@@ -526,8 +526,8 @@ export class GameLoop {
     this.optimisticCommands = [];
     this.optimisticCommandIds = [];
     this.deferredWorkerCommands.unshift(...retryCommands.map((cmd) => ({ cmd, sessionGen: this.sessionGen })));
-    // While a full-world import is in flight the loop's world is the session being installed; the
-    // host may still hold the departing colony's replica, so it must not replace the new session.
+    // While a session import is draining the old host or awaiting its upload acknowledgement,
+    // the host may still hold the departing colony; never replace the entering world with it.
     if (!this.workerImportInFlight && !this.workerBooting) this.syncAfterWorkerMutation();
     this.catalog.rebuild(this.world.entities);
     this.catalogDirtyFromDeferredTick = false;
@@ -1092,21 +1092,21 @@ export class GameLoop {
     // A session import waits for the old host to drain; booting/paused must not disable
     // the same stall check that can unblock that wait.
     if (this.workerEnabled && this.workerHost) {
-    const now = performance.now();
-    const stallMs = this.workerStallThresholdMs();
-    const silenceMs = now - Math.max(this.lastWorkerActivity, this.lastWorkerTickRequest);
-    const tickStalled = this.workerHost.hasTickInFlight() && silenceMs > stallMs;
-    // A pending command blocks every tick, so it needs its own watchdog; otherwise a hung
-    // command freezes the colony until the host's reply deadline.
-    const commandStalled = (this.workerHost.hasCommandInFlight?.() ?? false)
-      && now - this.lastWorkerCommandRequest > stallMs;
+      const now = performance.now();
+      const stallMs = this.workerStallThresholdMs();
+      const silenceMs = now - Math.max(this.lastWorkerActivity, this.lastWorkerTickRequest);
+      const tickStalled = this.workerHost.hasTickInFlight() && silenceMs > stallMs;
+      // A pending command blocks every tick, so it needs its own watchdog; otherwise a hung
+      // command freezes the colony until the host's reply deadline.
+      const commandStalled = (this.workerHost.hasCommandInFlight?.() ?? false)
+        && now - this.lastWorkerCommandRequest > stallMs;
 
-    if (tickStalled || commandStalled) {
-      console.warn(
-        `[GameLoop] Worker silent ${silenceMs.toFixed(0)}ms with ${this.workerHost.getTicksInFlight?.() ?? 'unknown'} tick(s) in flight (threshold ${stallMs.toFixed(0)}ms, last measured tick latency ${this.workerTickLatencyMs.toFixed(0)}ms, command in flight=${this.workerHost.hasCommandInFlight?.() ? 'yes' : 'no'}, hidden=${pageHidden()})`,
-      );
-      this.fallbackFromWorker(commandStalled ? 'Worker command stalled' : 'Worker tick stalled');
-    }
+      if (tickStalled || commandStalled) {
+        console.warn(
+          `[GameLoop] Worker silent ${silenceMs.toFixed(0)}ms with ${this.workerHost.getTicksInFlight?.() ?? 'unknown'} tick(s) in flight (threshold ${stallMs.toFixed(0)}ms, last measured tick latency ${this.workerTickLatencyMs.toFixed(0)}ms, command in flight=${this.workerHost.hasCommandInFlight?.() ? 'yes' : 'no'}, hidden=${pageHidden()})`,
+        );
+        this.fallbackFromWorker(commandStalled ? 'Worker command stalled' : 'Worker tick stalled');
+      }
     }
 
     if (!this.world.paused) {
