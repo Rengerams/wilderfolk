@@ -249,6 +249,7 @@ export function findOverstaffedDonorBuilding(
   recipient: Building | undefined,
   preserveEssentialCoverage = false,
   rejectedDonors?: ReadonlySet<number>,
+  eligibleDonor?: (building: Building) => boolean,
 ): Building | undefined {
   let best: Building | undefined;
   let smallestCount = Infinity;
@@ -257,7 +258,8 @@ export function findOverstaffedDonorBuilding(
   let seed: Building | undefined;
   let smallestSeedCount = Infinity;
   for (const building of jobBuildings) {
-    if (building.id === recipient?.id || rejectedDonors?.has(building.id)) continue;
+    if (building.id === recipient?.id || rejectedDonors?.has(building.id)
+      || (eligibleDonor && !eligibleDonor(building))) continue;
     const count = index.counts.get(building.id) ?? 0;
     const foodSeed = recipient != null && (index.counts.get(recipient.id) ?? 0) === 0
       && isFoodWorkplace(building) && isFoodWorkplace(recipient)
@@ -297,12 +299,13 @@ export function pickWorkerToTransfer(
   buildings: readonly Building[] = [fromBuilding, toBuilding],
   excludedWorkers?: ReadonlySet<number>,
   foodEmergency = false,
+  sharedBuildingById?: ReadonlyMap<number, Building>,
 ): Entity | undefined {
   const toJob = BUILDING_JOB_TYPES[toBuilding.type];
   const fromJob = BUILDING_JOB_TYPES[fromBuilding.type];
   if (!toJob || !fromJob) return undefined;
 
-  const buildingById = new Map(buildings.map((site) => [site.id, site]));
+  const buildingById = sharedBuildingById ?? new Map(buildings.map((site) => [site.id, site]));
   const speed = SPECIES_CONFIG[EntityType.Human].speed;
   const toX = toBuilding.x + toBuilding.width / 2;
   const toY = toBuilding.y + toBuilding.height / 2;
@@ -469,6 +472,15 @@ export function rebalanceJobWorkers(
   const jobBuildings = completedJobBuildings(buildings, policy, focus);
   const index = buildWorkforceAssignmentIndex(humans, currentTick, foodEmergency);
   const movedThisPass = new Set<number>();
+  const buildingById = new Map(buildings.map((site) => [site.id, site]));
+  // Incoming transfers are excluded by movedThisPass, so initial donor buckets remain valid.
+  const workersBySite = new Map<number, Entity[]>();
+  for (const human of humans) {
+    if (human.workerBuildingId == null) continue;
+    const bucket = workersBySite.get(human.workerBuildingId);
+    if (bucket) bucket.push(human);
+    else workersBySite.set(human.workerBuildingId, [human]);
+  }
 
   // The cheapest donor may have no worker who can actually commute here; try each other
   // eligible donor before leaving the vacancy. A donor is skipped for this destination only.
@@ -482,25 +494,21 @@ export function rebalanceJobWorkers(
     const criticalPost = needy.type === BuildingType.Barracks || needy.type === BuildingType.Prison;
     const priorityFood = isFoodWorkplace(needy);
     const rejectedDonors = new Set<number>();
+    const recipientSector = workforceSectorForBuilding(needy.type);
+    // Reject coverage and focus failures during the existing selection scan, not by
+    // repeatedly selecting and rejecting one building at a time.
+    const eligibleDonor = (donor: Building): boolean => {
+      if (criticalPost) return true;
+      if ((index.counts.get(donor.id) ?? 0) - 1 <= baseStaffed) return false;
+      const sector = workforceSectorForBuilding(donor.type);
+      return (foodEmergency && priorityFood) || !sector
+        || !focus.includes(sector) || sector === recipientSector;
+    };
     while (staffed < target) {
-      const donor = findOverstaffedDonorBuilding(jobBuildings, index, needy, true, rejectedDonors);
+      const donor = findOverstaffedDonorBuilding(jobBuildings, index, needy, true, rejectedDonors, eligibleDonor);
       if (!donor) break;
-      // An ordinary low-priority vacancy cannot undo the player's selected focus.
-      const donorSector = workforceSectorForBuilding(donor.type);
-      if (!criticalPost && !(foodEmergency && priorityFood)
-        && donorSector && focus.includes(donorSector)
-        && donorSector !== workforceSectorForBuilding(needy.type)) {
-        rejectedDonors.add(donor.id);
-        continue;
-      }
-      if (!criticalPost && (index.counts.get(donor.id) ?? 0) - 1 <= baseStaffed) {
-        // Donors are ordered from smallest to largest. An insufficient small crew must not
-        // hide a larger eligible donor that can still lend safely.
-        rejectedDonors.add(donor.id);
-        continue;
-      }
-      const worker = pickWorkerToTransfer(humans, donor, needy, currentTick, buildings,
-        movedThisPass, foodEmergency && priorityFood);
+      const worker = pickWorkerToTransfer(workersBySite.get(donor.id) ?? [], donor, needy, currentTick, buildings,
+        movedThisPass, foodEmergency && priorityFood, buildingById);
       if (!worker) {
         // A donor whose eligible roster has already moved cannot supply this vacancy again in the
         // same reconciliation pass.
