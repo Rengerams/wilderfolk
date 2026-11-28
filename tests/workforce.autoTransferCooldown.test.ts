@@ -5,7 +5,7 @@ import {
   AUTO_JOB_TRANSFER_COOLDOWN_TICKS,
   canAutoChangeWorkplace,
   buildWorkforceAssignmentIndex,
-  findOverstaffedDonorBuilding,
+  rankOverstaffedDonorBuildings,
   pickWorkerToTransfer,
   transferWorkerBetweenBuildings,
   assignMissingWorkers,
@@ -34,7 +34,7 @@ describe('automatic job stability without blocking new colonies', () => {
       workerBuildingId: quarry.id, apprenticeOfId: 99,
     }));
     expect(canAutoChangeWorkplace(workers[0], 100, true)).toBe(false);
-    expect(findOverstaffedDonorBuilding([quarry, farm], buildWorkforceAssignmentIndex(workers, 100, true), farm, true)).toBeUndefined();
+    expect(rankOverstaffedDonorBuildings([quarry, farm], buildWorkforceAssignmentIndex(workers, 100, true), farm, true)).toEqual([]);
     expect(pickWorkerToTransfer(workers, quarry, farm, 100, [quarry, farm], undefined, true)).toBeUndefined();
   });
 
@@ -112,7 +112,7 @@ describe('automatic job stability without blocking new colonies', () => {
     const quarry = building(10, BuildingType.Quarry, { occupants: [1, 2, 3] });
     const farm = building(11, BuildingType.Farm);
     const workers = [1, 2, 3].map((id) => human(id, { workerBuildingId: quarry.id }));
-    expect(findOverstaffedDonorBuilding([quarry, farm], buildWorkforceAssignmentIndex(workers, 100), farm, true)?.id).toBe(quarry.id);
+    expect(rankOverstaffedDonorBuildings([quarry, farm], buildWorkforceAssignmentIndex(workers, 100), farm, true)[0]?.id).toBe(quarry.id);
     rebalanceJobWorkers(workers, [quarry, farm], undefined, 100);
     expect(quarry.occupants).toHaveLength(1);
     expect(farm.occupants).toHaveLength(2);
@@ -184,8 +184,8 @@ describe('automatic job stability without blocking new colonies', () => {
     const workers = [1, 2].map((id) => human(id, { workerBuildingId: farm.id }));
     // Manual staffing may request an eligible worker; auto-staff can share a full food crew across
     // food sites, because two half-crewed sites out-produce one full site and an idle one.
-    expect(findOverstaffedDonorBuilding([farm, empty], buildWorkforceAssignmentIndex(workers, 100), empty)?.id).toBe(farm.id);
-    expect(findOverstaffedDonorBuilding([farm, empty], buildWorkforceAssignmentIndex(workers, 100), empty, true)?.id).toBe(farm.id);
+    expect(rankOverstaffedDonorBuildings([farm, empty], buildWorkforceAssignmentIndex(workers, 100), empty)[0]?.id).toBe(farm.id);
+    expect(rankOverstaffedDonorBuildings([farm, empty], buildWorkforceAssignmentIndex(workers, 100), empty, true)[0]?.id).toBe(farm.id);
     rebalanceJobWorkers(workers, [farm, empty], undefined, 100);
     expect(farm.occupants).toHaveLength(1);
     expect(empty.occupants).toHaveLength(1);
@@ -207,12 +207,12 @@ describe('automatic job stability without blocking new colonies', () => {
 
     expect(AUTO_JOB_TRANSFER_COOLDOWN_TICKS).toBe(3 * TICKS_PER_DAY);
     expect(canAutoChangeWorkplace(workers[0], 100 + AUTO_JOB_TRANSFER_COOLDOWN_TICKS - 1)).toBe(false);
-    expect(findOverstaffedDonorBuilding(jobs, buildWorkforceAssignmentIndex(workers, 101), jobs.find((site) => site.id === 11))).toBeUndefined();
+    expect(rankOverstaffedDonorBuildings(jobs, buildWorkforceAssignmentIndex(workers, 101), jobs.find((site) => site.id === 11))).toEqual([]);
     expect(pickWorkerToTransfer(workers, farm, quarry, 101)).toBeUndefined();
 
     const eligibleTick = 100 + AUTO_JOB_TRANSFER_COOLDOWN_TICKS;
     expect(canAutoChangeWorkplace(workers[0], eligibleTick)).toBe(true);
-    expect(findOverstaffedDonorBuilding(jobs, buildWorkforceAssignmentIndex(workers, eligibleTick), jobs.find((site) => site.id === 11))?.id).toBe(10);
+    expect(rankOverstaffedDonorBuildings(jobs, buildWorkforceAssignmentIndex(workers, eligibleTick), jobs.find((site) => site.id === 11))[0]?.id).toBe(10);
     const eligible = pickWorkerToTransfer(workers, farm, quarry, eligibleTick);
     expect(eligible).toBeDefined();
     transferWorkerBetweenBuildings(eligible!, farm, quarry, eligibleTick);
@@ -246,13 +246,13 @@ describe('automatic job stability without blocking new colonies', () => {
       ...[6, 7].map((id) => human(id, { workerBuildingId: 12 })),
       ...[8, 9].map((id) => human(id, { workerBuildingId: 13 })),
     ];
-    expect(findOverstaffedDonorBuilding(jobs, buildWorkforceAssignmentIndex(workers), undefined)?.id).toBe(11);
-    expect(findOverstaffedDonorBuilding(jobs, buildWorkforceAssignmentIndex(workers), jobs.find((site) => site.id === 11))?.id).toBe(12);
-    expect(findOverstaffedDonorBuilding(jobs, buildWorkforceAssignmentIndex(workers), jobs.find((site) => site.id === 12))?.id).toBe(11);
+    expect(rankOverstaffedDonorBuildings(jobs, buildWorkforceAssignmentIndex(workers), undefined)[0]?.id).toBe(11);
+    expect(rankOverstaffedDonorBuildings(jobs, buildWorkforceAssignmentIndex(workers), jobs.find((site) => site.id === 11))[0]?.id).toBe(12);
+    expect(rankOverstaffedDonorBuildings(jobs, buildWorkforceAssignmentIndex(workers), jobs.find((site) => site.id === 12))[0]?.id).toBe(11);
     // An eligible worker at a donor is necessary, not merely two assigned employees.
     workers[3].lastAutoJobTransferTick = 99;
     workers[4].lastAutoJobTransferTick = 99;
-    expect(findOverstaffedDonorBuilding(jobs, buildWorkforceAssignmentIndex(workers, 100), undefined)?.id).toBe(12);
+    expect(rankOverstaffedDonorBuildings(jobs, buildWorkforceAssignmentIndex(workers, 100), undefined)[0]?.id).toBe(12);
   });
 
   it('handles thousands of settlers without one population scan per donor building', () => {
@@ -262,8 +262,8 @@ describe('automatic job stability without blocking new colonies', () => {
     const workers = Array.from({ length: 8000 }, (_, i) =>
       human(10000 + i, { workerBuildingId: 1000 + Math.floor(i / 40) }),
     );
-    expect(findOverstaffedDonorBuilding(jobs, buildWorkforceAssignmentIndex(workers), undefined)?.id).toBe(1000);
-    expect(findOverstaffedDonorBuilding(jobs, buildWorkforceAssignmentIndex(workers), jobs[0])?.id).toBe(1001);
+    expect(rankOverstaffedDonorBuildings(jobs, buildWorkforceAssignmentIndex(workers), undefined)[0]?.id).toBe(1000);
+    expect(rankOverstaffedDonorBuildings(jobs, buildWorkforceAssignmentIndex(workers), jobs[0])[0]?.id).toBe(1001);
   });
 
   it('allows older saves without timestamps and never blocks a first job', () => {
@@ -296,7 +296,7 @@ describe('a prisoner keeps the reserved post', () => {
 
     expect(canAutoChangeWorkplace(jailed, tick)).toBe(false);
     // Two active workers make a donor; the jailed assignment supplies no coverage or movable worker.
-    expect(findOverstaffedDonorBuilding([lumber, quarry], buildWorkforceAssignmentIndex(workers, tick), quarry)?.id).toBe(10);
+    expect(rankOverstaffedDonorBuildings([lumber, quarry], buildWorkforceAssignmentIndex(workers, tick), quarry)[0]?.id).toBe(10);
     expect(pickWorkerToTransfer(workers, lumber, quarry, tick)).toBe(free);
 
     rebalanceJobWorkers(workers, [lumber, quarry], undefined, tick);
@@ -313,7 +313,7 @@ describe('a prisoner keeps the reserved post', () => {
     const workers = [free, jailed];
     const tick = 100 + AUTO_JOB_TRANSFER_COOLDOWN_TICKS * 2;
 
-    expect(findOverstaffedDonorBuilding([lumber, quarry], buildWorkforceAssignmentIndex(workers, tick), quarry)).toBeUndefined();
+    expect(rankOverstaffedDonorBuildings([lumber, quarry], buildWorkforceAssignmentIndex(workers, tick), quarry)).toEqual([]);
     rebalanceJobWorkers(workers, [lumber, quarry], undefined, tick);
     expect(quarry.occupants).toEqual([]);
     expect(free.workerBuildingId).toBe(10);
@@ -327,7 +327,7 @@ describe('a prisoner keeps the reserved post', () => {
       human(id, { workerBuildingId: 10, prisonBuildingId: 90, prisonerUntilTick: 10_000 }),
     );
 
-    expect(findOverstaffedDonorBuilding([farm, quarry], buildWorkforceAssignmentIndex(prisoners, 100), quarry)).toBeUndefined();
+    expect(rankOverstaffedDonorBuildings([farm, quarry], buildWorkforceAssignmentIndex(prisoners, 100), quarry)).toEqual([]);
     rebalanceJobWorkers(prisoners, [farm, quarry], undefined, 100);
     expect(quarry.occupants).toEqual([]);
   });
