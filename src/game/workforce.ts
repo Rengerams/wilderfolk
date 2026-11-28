@@ -198,22 +198,28 @@ function hasFoodStaffingPressure(state: WorldState): boolean {
 interface WorkforceAssignmentIndex {
   counts: Map<number, number>;
   movable: Map<number, number>;
+  /** Original assigned rosters; workers moved during this pass are excluded by movedThisPass. */
+  rosters: Map<number, Entity[]>;
 }
 
 export function buildWorkforceAssignmentIndex(humans: Entity[], currentTick?: number, foodEmergency = false): WorkforceAssignmentIndex {
   const counts = new Map<number, number>();
   const movable = new Map<number, number>();
+  const rosters = new Map<number, Entity[]>();
   for (const human of humans) {
     if (!human.alive || !isPlayerHuman(human)) continue;
     const id = human.workerBuildingId;
     if (id == null) continue;
+    const roster = rosters.get(id);
+    if (roster) roster.push(human);
+    else rosters.set(id, [human]);
     // Jailed holders reserve the post for release, but they are not coverage for a staffing decision.
     if (!isImprisoned(human)) counts.set(id, (counts.get(id) ?? 0) + 1);
     if (human.age >= HUMAN_ADULT_MIN_AGE && canAutoChangeWorkplace(human, currentTick, foodEmergency)) {
       movable.set(id, (movable.get(id) ?? 0) + 1);
     }
   }
-  return { counts, movable };
+  return { counts, movable, rosters };
 }
 
 /** The four staffed food producers whose crew the coverage rule protects. */
@@ -243,6 +249,34 @@ function donationFloor(donor: Building, recipient: Building | undefined): number
   return Math.min(coverage, Math.max(1, BUILDING_CONFIGS[donor.type].maxOccupants - 1));
 }
 
+/** Rank once per successful transfer, not once per rejected donor. Stable ties retain policy order. */
+function rankOverstaffedDonorBuildings(
+  jobBuildings: Building[],
+  index: WorkforceAssignmentIndex,
+  recipient: Building | undefined,
+  preserveEssentialCoverage: boolean,
+  rejectedDonors?: ReadonlySet<number>,
+): Building[] {
+  const ordinary: Array<{ building: Building; count: number }> = [];
+  const seeds: Array<{ building: Building; count: number }> = [];
+  const emptyFoodRecipient = recipient != null && isFoodWorkplace(recipient)
+    && (index.counts.get(recipient.id) ?? 0) === 0;
+  for (const building of jobBuildings) {
+    if (building.id === recipient?.id || rejectedDonors?.has(building.id)) continue;
+    const count = index.counts.get(building.id) ?? 0;
+    const foodSeed = emptyFoodRecipient && isFoodWorkplace(building)
+      && count >= BUILDING_CONFIGS[building.type].maxOccupants;
+    const keep = preserveEssentialCoverage
+      ? (foodSeed ? donationFloor(building, recipient) : minimumAutoCoverage(building))
+      : 1;
+    if (count <= keep || (index.movable.get(building.id) ?? 0) === 0) continue;
+    (foodSeed ? seeds : ordinary).push({ building, count });
+  }
+  ordinary.sort((a, b) => a.count - b.count);
+  seeds.sort((a, b) => a.count - b.count);
+  return ordinary.concat(seeds).map(({ building }) => building);
+}
+
 export function findOverstaffedDonorBuilding(
   jobBuildings: Building[],
   index: WorkforceAssignmentIndex,
@@ -250,36 +284,7 @@ export function findOverstaffedDonorBuilding(
   preserveEssentialCoverage = false,
   rejectedDonors?: ReadonlySet<number>,
 ): Building | undefined {
-  let best: Building | undefined;
-  let smallestCount = Infinity;
-  // A food site seeding an empty food site is the last resort: an ordinary workplace with a clear
-  // surplus donates first, so the established farm is not robbed while a mill sits overstaffed.
-  let seed: Building | undefined;
-  let smallestSeedCount = Infinity;
-  for (const building of jobBuildings) {
-    if (building.id === recipient?.id || rejectedDonors?.has(building.id)) continue;
-    const count = index.counts.get(building.id) ?? 0;
-    const foodSeed = recipient != null && (index.counts.get(recipient.id) ?? 0) === 0
-      && isFoodWorkplace(building) && isFoodWorkplace(recipient)
-      && count >= BUILDING_CONFIGS[building.type].maxOccupants;
-    const keep = preserveEssentialCoverage
-      ? (foodSeed ? donationFloor(building, recipient) : minimumAutoCoverage(building))
-      : 1;
-    if (count <= keep || (index.movable.get(building.id) ?? 0) === 0) continue;
-
-    if (foodSeed) {
-      if (count < smallestSeedCount) {
-        seed = building;
-        smallestSeedCount = count;
-      }
-      continue;
-    }
-    if (count < smallestCount) {
-      best = building;
-      smallestCount = count;
-    }
-  }
-  return best ?? seed;
+  return rankOverstaffedDonorBuildings(jobBuildings, index, recipient, preserveEssentialCoverage, rejectedDonors)[0];
 }
 
 /** Shared idle employment eligibility, including construction and apprenticeship reservations. */
@@ -297,12 +302,12 @@ export function pickWorkerToTransfer(
   buildings: readonly Building[] = [fromBuilding, toBuilding],
   excludedWorkers?: ReadonlySet<number>,
   foodEmergency = false,
+  buildingById: ReadonlyMap<number, Building> = new Map(buildings.map((site) => [site.id, site])),
 ): Entity | undefined {
   const toJob = BUILDING_JOB_TYPES[toBuilding.type];
   const fromJob = BUILDING_JOB_TYPES[fromBuilding.type];
   if (!toJob || !fromJob) return undefined;
 
-  const buildingById = new Map(buildings.map((site) => [site.id, site]));
   const speed = SPECIES_CONFIG[EntityType.Human].speed;
   const toX = toBuilding.x + toBuilding.width / 2;
   const toY = toBuilding.y + toBuilding.height / 2;
@@ -469,6 +474,7 @@ export function rebalanceJobWorkers(
   const jobBuildings = completedJobBuildings(buildings, policy, focus);
   const index = buildWorkforceAssignmentIndex(humans, currentTick, foodEmergency);
   const movedThisPass = new Set<number>();
+  const buildingById = new Map(buildings.map((site) => [site.id, site]));
 
   // The cheapest donor may have no worker who can actually commute here; try each other
   // eligible donor before leaving the vacancy. A donor is skipped for this destination only.
@@ -483,38 +489,34 @@ export function rebalanceJobWorkers(
     const priorityFood = isFoodWorkplace(needy);
     const rejectedDonors = new Set<number>();
     while (staffed < target) {
-      const donor = findOverstaffedDonorBuilding(jobBuildings, index, needy, true, rejectedDonors);
-      if (!donor) break;
-      // An ordinary low-priority vacancy cannot undo the player's selected focus.
-      const donorSector = workforceSectorForBuilding(donor.type);
-      if (!criticalPost && !(foodEmergency && priorityFood)
-        && donorSector && focus.includes(donorSector)
-        && donorSector !== workforceSectorForBuilding(needy.type)) {
-        rejectedDonors.add(donor.id);
-        continue;
+      // Only a successful transfer changes the ranking. Exhaust failed candidates in this
+      // snapshot instead of rescanning every building for every rejection.
+      const donors = rankOverstaffedDonorBuildings(jobBuildings, index, needy, true, rejectedDonors);
+      let transferred = false;
+      for (const donor of donors) {
+        const donorSector = workforceSectorForBuilding(donor.type);
+        if ((!criticalPost && !(foodEmergency && priorityFood)
+          && donorSector && focus.includes(donorSector)
+          && donorSector !== workforceSectorForBuilding(needy.type))
+          || (!criticalPost && (index.counts.get(donor.id) ?? 0) - 1 <= baseStaffed)) {
+          rejectedDonors.add(donor.id);
+          continue;
+        }
+        const worker = pickWorkerToTransfer(index.rosters.get(donor.id) ?? [], donor, needy,
+          currentTick, buildings, movedThisPass, foodEmergency && priorityFood, buildingById);
+        if (!worker) {
+          rejectedDonors.add(donor.id);
+          continue;
+        }
+        transferWorkerBetweenBuildings(worker, donor, needy, currentTick);
+        movedThisPass.add(worker.id);
+        index.counts.set(donor.id, (index.counts.get(donor.id) ?? 0) - 1);
+        index.counts.set(needy.id, ++staffed);
+        index.movable.set(donor.id, (index.movable.get(donor.id) ?? 0) - 1);
+        transferred = true;
+        break;
       }
-      if (!criticalPost && (index.counts.get(donor.id) ?? 0) - 1 <= baseStaffed) {
-        // Donors are ordered from smallest to largest. An insufficient small crew must not
-        // hide a larger eligible donor that can still lend safely.
-        rejectedDonors.add(donor.id);
-        continue;
-      }
-      const worker = pickWorkerToTransfer(humans, donor, needy, currentTick, buildings,
-        movedThisPass, foodEmergency && priorityFood);
-      if (!worker) {
-        // A donor whose eligible roster has already moved cannot supply this vacancy again in the
-        // same reconciliation pass.
-        rejectedDonors.add(donor.id);
-        continue;
-      }
-
-      transferWorkerBetweenBuildings(worker, donor, needy, currentTick);
-      movedThisPass.add(worker.id);
-      index.counts.set(donor.id, (index.counts.get(donor.id) ?? 0) - 1);
-      index.counts.set(needy.id, ++staffed);
-      index.movable.set(donor.id, (index.movable.get(donor.id) ?? 0) - 1);
-      // The new employee is not available as a donor during this pass, even when a unit-level
-      // caller has no tick to enforce the cooldown; existing coworkers remain eligible.
+      if (!transferred) break;
     }
   };
 
@@ -540,7 +542,7 @@ export function rebalanceJobWorkers(
     fillFromDonors(needy, capacity);
   }
 
-  fillPriorityStaffing(jobBuildings, index, humans, buildings, focus, currentTick, foodEmergency, movedThisPass);
+  fillPriorityStaffing(jobBuildings, index, humans, buildings, focus, currentTick, foodEmergency, movedThisPass, buildingById);
   swapReachableWorkersIntoVacancies(jobBuildings, index, humans, buildings, currentTick, movedThisPass);
 }
 
@@ -573,6 +575,7 @@ function fillPriorityStaffing(
   currentTick: number | undefined,
   foodEmergency: boolean,
   movedThisPass: Set<number>,
+  buildingById: ReadonlyMap<number, Building>,
 ): void {
   const targets = jobBuildings.filter((site) => {
     const sector = workforceSectorForBuilding(site.type);
@@ -609,8 +612,8 @@ function fillPriorityStaffing(
       const keep = Math.max(donorFloor, sameSectorDemand);
       while (staffed < target && (index.counts.get(donor.id) ?? 0) > keep) {
         const worker = pickWorkerToTransfer(
-          humans, donor, recipient, currentTick, buildings, movedThisPass,
-          foodEmergency && isFoodWorkplace(recipient),
+          index.rosters.get(donor.id) ?? [], donor, recipient, currentTick, buildings, movedThisPass,
+          foodEmergency && isFoodWorkplace(recipient), buildingById,
         );
         if (!worker) break;
         transferWorkerBetweenBuildings(worker, donor, recipient, currentTick);
@@ -666,8 +669,8 @@ function swapReachableWorkersIntoVacancies(
       if (donor.id === needy.id || (index.movable.get(donor.id) ?? 0) <= 0) continue;
       donorChecksLeft--;
       // The replacement refills the donor's post, so a donor at its floor can still supply the swap.
-      const worker = pickWorkerToTransfer(humans, donor, needy, currentTick, buildings,
-        movedThisPass, false);
+      const worker = pickWorkerToTransfer(index.rosters.get(donor.id) ?? [], donor, needy, currentTick, buildings,
+        movedThisPass, false, buildingById);
       if (!worker) continue;
       const replacement = pickIdleWorkerForBuilding(
         donor, idle, buildings, crewIds, buildingById, movedThisPass,
