@@ -250,11 +250,11 @@ function donationFloor(donor: Building, recipient: Building | undefined): number
 }
 
 /** Rank once per successful transfer, not once per rejected donor. Stable ties retain policy order. */
-function rankOverstaffedDonorBuildings(
+export function rankOverstaffedDonorBuildings(
   jobBuildings: Building[],
   index: WorkforceAssignmentIndex,
   recipient: Building | undefined,
-  preserveEssentialCoverage: boolean,
+  preserveEssentialCoverage = false,
   rejectedDonors?: ReadonlySet<number>,
 ): Building[] {
   const ordinary: Array<{ building: Building; count: number }> = [];
@@ -275,16 +275,6 @@ function rankOverstaffedDonorBuildings(
   ordinary.sort((a, b) => a.count - b.count);
   seeds.sort((a, b) => a.count - b.count);
   return ordinary.concat(seeds).map(({ building }) => building);
-}
-
-export function findOverstaffedDonorBuilding(
-  jobBuildings: Building[],
-  index: WorkforceAssignmentIndex,
-  recipient: Building | undefined,
-  preserveEssentialCoverage = false,
-  rejectedDonors?: ReadonlySet<number>,
-): Building | undefined {
-  return rankOverstaffedDonorBuildings(jobBuildings, index, recipient, preserveEssentialCoverage, rejectedDonors)[0];
 }
 
 /** Shared idle employment eligibility, including construction and apprenticeship reservations. */
@@ -520,16 +510,17 @@ export function rebalanceJobWorkers(
     }
   };
 
+  const priorityClassroom = jobBuildings.some((site) => site.type === BuildingType.School
+    && preferredSchoolStaff(site, humans) > 1);
+  const relaxedFoodCoverageAllowed = !foodEmergency && !focus.includes('food')
+    && (focus.some((sector) => sector !== 'food') || priorityClassroom);
+
   // Finish the bounded minimum-coverage rebalance in this invocation, before `assignMissingWorkers`
   // caches the post-pass fingerprint; a newly transferred employee remains at their new post.
   for (const needy of jobBuildings) {
     if (BUILDING_CONFIGS[needy.type].maxOccupants <= 0) continue;
     const capacity = staffingCapFor(needy, humans, index.counts.get(needy.id) ?? 0).cap;
-    const relaxedFoodCoverage = isFoodWorkplace(needy) && !foodEmergency
-      && (focus.some((sector) => sector !== 'food')
-        || jobBuildings.some((site) => site.type === BuildingType.School
-          && preferredSchoolStaff(site, humans) > 1))
-      && !focus.includes('food');
+    const relaxedFoodCoverage = isFoodWorkplace(needy) && relaxedFoodCoverageAllowed;
     fillFromDonors(needy, Math.min(capacity,
       relaxedFoodCoverage ? 1 : minimumAutoCoverage(needy)));
   }
@@ -588,7 +579,7 @@ function fillPriorityStaffing(
     const focused = sector != null && focus.includes(sector);
     const target = recipient.type === BuildingType.School
       ? preferredSchoolStaff(recipient, humans)
-      : focused ? staffingCapFor(recipient, humans).cap : 1;
+      : focused ? staffingCapFor(recipient, humans, index.counts.get(recipient.id) ?? 0).cap : 1;
     let staffed = index.counts.get(recipient.id) ?? 0;
     if (staffed >= target) continue;
 
@@ -604,7 +595,7 @@ function fillPriorityStaffing(
       const sameSectorDemand = donorSector != null && donorSector === sector
         ? donor.type === BuildingType.School
           ? preferredSchoolStaff(donor, humans)
-          : focused ? staffingCapFor(donor, humans).cap : minimumAutoCoverage(donor)
+          : focused ? staffingCapFor(donor, humans, index.counts.get(donor.id) ?? 0).cap : minimumAutoCoverage(donor)
         : 0;
       const donorFloor = isFoodWorkplace(donor) && !foodEmergency
         && sector !== 'food' && !focus.includes('food')
