@@ -1,0 +1,460 @@
+# Wilderfolk — Unified duty, Market trade and physiology-based productivity
+
+**Document type:** feature architecture and phased Codebot execution plan, based on [CODEBOT_FEATURE_TEMPLATE.md](CODEBOT_FEATURE_TEMPLATE.md).
+**Status:** PROPOSED — NOT IMPLEMENTED. Approval of this plan is not approval to merge implementation.
+**Evidence baseline:** main commit [427771660bc9130dd9ac1d03d7c5a4411d657f9d](https://github.com/Rengerams/wilderfolk/tree/427771660bc9130dd9ac1d03d7c5a4411d657f9d), inspected through GitHub on 2026-11-28. Re-read all affected files against the actual implementation branch before editing.
+**Authority:** [AGENTS.md](../../AGENTS.md), [command rules](../command.md), [ownership overview](../../OWNERSHIP_OVERVIEW.md), [decision registry](../../src/game/simulation/decisionRegistry.ts).
+
+## 0. Feature contract
+
+| Field | Answer |
+| --- | --- |
+| Feature name | Unified workplace duty, Market-owned trade, removal of hidden schedule fatigue |
+| User-visible result | Settlers follow their real workplace shifts, the Market contains trade management, and visible stamina, sleep/rest and nutrition explain needs-related production penalties. |
+| Origin / priority | Direct owner request, 2026-11-28: three separate implementations following the source audit. |
+| Target version | 0.6.5.2, verified in AGENTS.md; working package version stated there is 0.6.5.1. |
+| Authoritative design | Sections 1–4 of this plan; existing domain rules remain authoritative except for explicit changes. |
+| Current status | NOT IMPLEMENTED — existing shift owners, trade pipeline and fatigue/attendance owners are present, but not consolidated as requested. |
+| Main owners | A: workDuty.resolveShift and existing roster/schedule owners. B: tradeCaravans and existing economy/skill owners. C: humanPhysiology.getHumanNeedsWorkMultiplier and attendance owners. |
+| State affected | A: derived duty only, existing work/venue schedules unchanged. B: existing tradeRoutes, resources, caravan entities and logs only. C: remove Entity.scheduleFatigue; retain existing attendance, needs and career fields. |
+| Existing save compatibility | Preserve format 1 and audited unversioned releases 0.6.5.0–0.6.5.2 from saveSchema.ts. Retire only obsolete schedule fatigue data at canonical serialization/load boundary; no history backfill. |
+| Scope excluded | General directory reorganization, village anchor/perimeter redesign, new diplomacy rules, new needs bars, new fatigue system, new trade route types, new jobs, general balance overhaul. |
+| Delivery approach | Three reviewable implementation PRs: A duty → B trade → C physiology and attendance. Each cuts over its own complete pipeline; no simultaneous old/new execution. |
+
+**Problem:** duty scheduling is partially centralized but hospital next-shift and commute calculations leak into humanTick and status projections; trade rewards depend on civic officials and the renderer independently chooses a trade hub; fatigue duplicates physical needs and stores a hidden overtime penalty.
+
+**Solution:** extend existing rule owners and migrate their callers. Use one read-only duty result, one Market-oriented trade calculation and route UI, and one needs-related work multiplier. Preserve attendance as a separate factual record of work, not a physical need.
+
+**Risks:** midnight/week transitions; next-shift sleep/commute; hospital/prison staffing gaps; trade reward rounding and outstanding cargo; renderer/simulation agreement; production before midnight; old saves retaining obsolete fields; career credits for absent workers; additional allocations in realtime paths.
+
+**Done means:**
+
+1. Hospital, prison, venue and ordinary work resolve current and upcoming duty through the same public duty contract; actual absolute shift times drive sleep, commute and labels.
+2. Hospital roster genuinely rotates when fully staffed, without introducing contiguous double shifts; prison handovers and weekly rotation remain intact.
+3. Market is the commercial entrypoint. All route controls and status use one UI projection and one existing command path, including emergency material purchases before a Market exists.
+4. Town Hall officials no longer directly increase caravan rewards; only eligible Market merchants and existing trade research affect the commercial bonus.
+5. The route overlay agrees with the actual caravan destination, including fallback behavior.
+6. No live schedule fatigue field, penalty, warning or parallel recovery rule remains. Existing needs and attendance determine output; actual work still advances careers.
+7. Save/worker parity, deterministic tests and both architecture registers are verified separately for each PR.
+
+### 0.1 Non-goals and invariants
+
+- Preserve ordinary default 07:00–16:00, player-configurable non-wrapping work window, existing workday rules, venue opening/service policy, school and apprenticeship rules, special Moon Howler priest duty, barracks patrol assignment and deployment/equipment eligibility. Do not equate opening hours with worker attendance.
+- Preserve hospital eight-hour shifts, prison nine-hour shifts with one-hour overlaps, custody/presence, and existing automatic staffing limits. Proposed hospital rotation correction is explicitly scoped in §2.
+- Preserve trade eligibility, cost, resource ledgers, research modifiers, material purchase exemption, departure/arrival timing, storage limits and cargo refund semantics. No new caravan lifecycle.
+- Preserve the existing needs owner, sleep/stamina/nutrition progression and thresholds unless a regression proves a specific necessary fix. Do not infer new health penalties or retune physiology without approval.
+- Preserve actual attendance, site/job provenance, offscreen equivalence, production timing and career history. No artificial warnings or victory conditions.
+- New file/function names below are proposed targets, not claims about existing exports. No unapproved broad folder moves.
+
+## 1. Mandatory repository reconnaissance
+
+The GitHub planning pass inspected the template, AGENTS rules and target version, command-document sections, package scripts, relevant registry and ownership entries, source functions and the recursive tree of the pinned baseline. Source excerpts provide static evidence; no local checkout, gameplay reproduction, timing measurements or implementation tests have been run. This is not a completed execution audit.
+
+Before each implementation PR:
+
+1. Read AGENTS.md and docs/command.md in full; verify the actual shell on the coding host. Read package.json and discover the current targeted test command with npm test -- help.
+2. Re-read ownership/decision registers and relevant architecture; reconcile any concurrent PR changes before editing.
+3. Search every affected symbol, import, state field, string, schema path, guard and test, including private helpers and generated ownership inventories. The migration map below is the required minimum, not a claim that code search has found every consumer.
+4. Trace gameLoop → gameTick → existing realtime/systems/daily layers and command handling, including main-thread fallback and worker projections. Inspect gameWorker.ts, GameWorkerHost.ts, simPrep.ts and simDelta.ts where affected.
+5. Check the existing bug index and protocol before reporting defects; record confirmed bugs with evidence and status in the implementation PR.
+6. Reuse → improve → narrowly generalize. Resolve ownership conflicts before writing code. Verify source guards, lint, dependency cycles and call graph.
+
+### Evidence ledger
+
+| Responsibility | Canonical current owner | Actual caller/cadence | Reads/writes | Decision |
+| --- | --- | --- | --- | --- |
+| Ordinary and venue configuration | [workSchedule.ts](../../src/game/workSchedule.ts), [venueSchedule.ts](../../src/game/venueSchedule.ts) | Existing schedule commands; duty/read projections | world.workSchedule, tavernSchedule, hotelSchedule; existing command writes | KEEP |
+| Individual duty | [workDuty.ts](../../src/game/workDuty.ts): resolveShift, resolveArmedDuty | humanTick, humanStatus, workAbsence, combat | Assignment, roster, clock; read-only | EXTEND existing duty boundary |
+| Hospital roster | [hospitalShifts.ts](../../src/game/hospitalShifts.ts): hospitalDoctorRoster, hospitalDoctorSlotForDay, doctorHospitalShift, isHospitalDoctorOnShift, isHospitalDoctorCommuteTime | Duty, humanTick, humanHospitalBehavior, workAbsence, SelectedBuildingPanel | Occupants and calendar; read-only | MODIFY roster/duty projection; remove duplicate time calculations |
+| Prison roster | [prisonShifts.ts](../../src/game/prisonShifts.ts): prisonDutyForGuard, prisonRoster, shiftCoversHour | workDuty, guard/presence/UI | Guard IDs, tick; read-only | KEEP policy; use absolute shift result |
+| Shift execution | [humanTick.ts](../../src/game/humanTick.ts): tickHumans | Realtime human loop | Existing movement, attendance and needs writes through owners | MODIFY to consume duty result, not compute parallel rosters |
+| Trade command/lifecycle | [tradeCaravans.ts](../../src/game/tradeCaravans.ts): canEstablishTradeRoute, establishTradeRoute, tickTradeCaravans, tryAdvanceCaravanLeg | Worker command, systems pulse, human movement | tradeRoutes, entities, resources, ledgers, log via existing owners | KEEP lifecycle |
+| Commercial multiplier | townHall.ts: getTownHallTradeMultiplier; tradeCaravans.ts: tradeMultiplier | Caravan arrival | Officials, Official skill, research; pure | REMOVE civic bonus; move responsibility into trade owner |
+| Hub geometry | tradeCaravans.getTradeHubCenter; renderer/humans.drawTradeRouteLines | Caravans; render frame | Buildings, positions; pure | One hub selection rule |
+| Trade UI | components/tabPanels/ProgressTabPanel.tsx; App.tsx open_trade; GameHeader.tsx | Existing Progress → Trade and header/alerts | Routes and eligibility; route command callback | One reusable route panel, reachable from Market |
+| Attendance | scheduleFatigue.ts: recordScheduleWorkTick, recordPresentWorkTick, getWorkdayAttendance, getPracticedJobForCompletedDay | humanTick, tickLayerDaily, economy, ecology, townHall | Existing attendance fields; recorders write, queries read | KEEP, rename module |
+| Fatigue | scheduleFatigue.ts: resolveDailyScheduleFatigue, getScheduleFatigue, getScheduleProductivityMultiplier | Midnight, production/workshop | Entity.scheduleFatigue plus attendance reset | REMOVE fatigue portion; preserve settlement |
+| Needs | [simulation/humanPhysiology.ts](../../src/game/simulation/humanPhysiology.ts): getHumanNeedsWorkMultiplier | Production/workshop | Entity.needs; pure | Sole needs-related productivity multiplier |
+| Daily attendance/career | dailyScheduleFatigue.ts: resolveDailyVillageScheduleFatigue | tickLayerDaily midnight | Attendance snapshot; careerHistory through existing owner; fatigue eventLog | MODIFY, rename, preserve career dispatch |
+| Save contract | gameTypes.ts: Entity; saveSchema.ts: ENTITY_PERSISTED_FIELDS, SAVE_FORMAT_VERSION | Load/save/worker | Attendance fields explicit; scheduleFatigue type exists but not listed in this explicit persisted-field list | Inspect actual whole-entity serialization; remove obsolete field without losing other data |
+
+**Architecture conflict check:** workDuty already owns duty selection; do not create a replacement scheduler. The existing trade lifecycle remains the sole route/resource writer. Fatigue is explicitly registered as a separate mechanic today, so removing it requires a deliberate register cutover, not an additional multiplier.
+
+### 1.1 AS-IS architecture (verified source)
+
+**A — duty**
+
+    humanTick.tickHumans / humanStatus / workAbsence
+      -> workDuty.resolveShift(state, entity, workplace, hour)
+      -> workSchedule / venueSchedule / prisonDutyForGuard / hospital on-shift predicate
+      -> current onShift, next clock-hour metadata, optional prisonDuty
+      -> humanTick separately searches hospital shift starts and computes commute branches
+      -> humanSchedule.preShiftSleepPlan, movement and attendance
+      -> inspector/roster status
+
+workDuty.ts:71–74 sets a doctor's next hour to 0 regardless of roster; prisonDutyForGuard already returns an absolute start tick, handling prior night's watch across midnight and weekly rotation. humanTick.ts:577–669 computes prison commute, scans today's/tomorrow's hospital shift, and selects venue/day commute paths separately. workAbsence independently checks hospital commute/on-shift; humanStatus.ts:321–323 falls back to ordinary schedule hours except venue. hospitalDoctorRoster uses (day * 3 + slot) modulo crew size, with a mathematically inverse helper; exactly three doctors never rotate. For fewer than three doctors only the first one/two slots are covered. This last point is current policy, not proof of a bug by itself.
+
+**B — trade**
+
+    ProgressTabPanel trade / App open_trade / header
+      -> existing establishTradeRoute worker command
+      -> tradeCaravans.canEstablishTradeRoute and establishTradeRoute
+      -> tickLayerSystems.tickTradeCaravans
+      -> humanTick carrier movement / tryAdvanceCaravanLeg
+      -> tradeMultiplier = research multiplier * Town Hall bonus
+      -> applyImports / existing resource and food-ledger owners / eventLog
+      -> existing worker/view projection
+    renderer/humans.drawTradeRouteLines independently selects a hub
+
+tradeCaravans.ts:45–47 imports getTownHallTradeMultiplier. townHall.ts:50–54 returns 1 + min(0.30, officials * 0.06 + Official skill average * 0.0015), or 1 without a staffed hall. Market already requires research, has three worker slots, and maps to JobType.Merchant (buildings.ts and gameTypes.ts). Long-range route establishment requires a completed Market, except gold-for-material purchases. getTradeHubCenter prioritizes Market, Store, Town Hall and Workshop, then any completed building or settler/map fallback; the renderer instead finds the first matching building in array order and uses its own geometry. ProgressTabPanel.tsx:255 onward currently contains the route list.
+
+**C — fatigue and attendance**
+
+    humanTick.tickHumans
+      -> scheduleFatigue.recordScheduleWorkTick / recordPresentWorkTick
+      -> dailyBuildingEconomy / workshopEconomy:
+           attendance + min(schedule productivity, human needs multiplier)
+      -> tickLayerDaily midnight:
+           practiced-job check / skill decay
+           dailyScheduleFatigue.resolveDailyVillageScheduleFatigue
+           -> resolveDailyScheduleFatigue -> fatigue and attendance settlement
+           -> recordCareerWork / advanceCareerProgression
+           -> optional village overtime event
+      -> WorkSchedulePanel.readVillageFatigue / scheduleFeedback preview
+
+scheduleFatigue.ts:68–91 settles against the fixed nine-hour baseline: excess hours ×10 minus 4 base recovery and 3 per short hour, clamped to 0–100. The productivity multiplier falls to 0.65. This recovery ignores actual sleep. humanPhysiology.ts:207–212 already returns the clamped weakest reserve from nutrition/20, rest/20, stamina/15 with a 0.55 floor. Both production consumers take the minimum of these two separate penalties. getWorkdayAttendance distinguishes schedule/presence samples, mobile hunters and deployment; no positive sample can fall back to last-worked hours. Midnight career dispatch currently receives result.workedHours (scheduled hours), despite the comment saying witnessed attendance. On non-workdays, only prior hours are restored, not site/job provenance.
+
+| Current owner / function | Cadence / result | Reads | Writes | Gap |
+| --- | --- | --- | --- | --- |
+| workDuty.resolveShift | Per duty query; current shift and clock-hour metadata | Work schedule, workplace, roster, tick | None | Missing uniform absolute shift result |
+| hospitalShifts roster/slot/commute | Per query; doctor window | Occupants, day/tick | None | False rotation for 3; overlapping callers |
+| prisonShifts.prisonDutyForGuard | Per query; active or upcoming duty | Crew, tick | None | Reuse existing midnight semantics |
+| humanTick.tickHumans | Realtime | Duty, commute routes, needs | Existing entity state | Duplicated scheduling/next-start decisions |
+| tradeCaravans.tradeMultiplier | Arrival | Research, officials | None | Wrong domain bonus |
+| tradeCaravans.getTradeHubCenter | Spawn/movement/arrival | Buildings, settlers | None | Renderer implements divergent selection |
+| tradeCaravans.establishTradeRoute / tickTradeCaravans / tryAdvanceCaravanLeg | Command / systems / arrival | Routes, cargo, storage | Existing route/resource/entity/log fields | Reuse |
+| scheduleFatigue recorders / getWorkdayAttendance | Realtime / production | Job, age, presence, sites | Attendance counters only in recorders | Keep separate from physiology |
+| scheduleFatigue.resolveDailyScheduleFatigue | Midnight | Scheduled ticks, fatigue | Fatigue, last hours/site/job and counter reset | Remove independent fatigue |
+| dailyScheduleFatigue.resolveDailyVillageScheduleFatigue | Midnight | Entity list, building index | Attendance via owner, careers via owner, overtime log | Retire fatigue loop semantics; preserve daily settlement |
+| humanPhysiology.getHumanNeedsWorkMultiplier | Production projection | needs | None | Reuse without second fatigue penalty |
+
+### 1.2 Baseline and protected behavior
+
+| Existing contract | Evidence | Preserve? | Regression files (verified present) |
+| --- | --- | --- | --- |
+| Ordinary work window and clock | workSchedule, dayCycleClock | YES | tests/workSchedule.bounds.test.ts; tests/workSchedule.test.ts |
+| Hospital shifts and care/pregnancy priority | hospitalShifts, humanHospitalBehavior | YES, except explicit rotation/timing fix | tests/hospitalShifts.test.ts; tests/hospitalWalk.regression.test.ts; tests/pregnancyHospitalWork.test.ts |
+| Prison overnight watch, handover, festival and stay | prisonShifts, humanTick | YES | tests/prisonShifts.test.ts; tests/prisonFestivalWorkContinuity.test.ts; tests/prisonGuardOnDuty.postStay.test.ts |
+| Venue service and work-status reasons | venueSchedule, workAbsence | YES | tests/venueSchedule.test.ts; tests/workAbsence.reasons.test.ts |
+| Trade prerequisites, purchases, iron, refunds | tradeCaravans | YES | tests/tradeRoutes.eligibility.test.ts; tests/tradeImports.iron.test.ts; tests/tradeCaravan.carrierRetention.test.ts |
+| Route text and initialization | economy, trade UI | YES except ownership/copy | tests/tradeRouteRewards.copy.test.ts; tests/tradeRoutes.bootstrap.test.ts |
+| Needs progression and minimum work multiplier | humanPhysiology | YES | tests/humanNeeds.calibration.test.ts; tests/humanNeeds.restAndWell.test.ts |
+| Actual production attendance, skills and careers | scheduleFatigue, careers, daily economy | YES; correct false credit where evidenced | tests/production.attendancePacing.test.ts; tests/skills.attendanceOwner.test.ts; tests/careers.history.test.ts; tests/careers.progression.test.ts |
+| Existing legacy save and worker contract | saveSchema, simWorker | YES except retired field | tests/saveLoad.valueIntegrity.test.ts; tests/saveLoad.workerRngSnapshot.test.ts; tests/workerMainThread.parity.test.ts |
+
+Time and memory baselines: NOT MEASURED. Existing work scheduling is realtime, trade systems/arrival driven, fatigue settlement daily. No new cadence is authorized.
+
+## 2. TO-BE architecture — one canonical pipeline per decision
+
+### A. Unified duty and shift timing
+
+    KEEP: existing schedule commands and realtime humanTick
+      -> MODIFY: workDuty.resolveShift (single workplace duty contract)
+      -> KEEP/MODIFY: workSchedule, venueSchedule, hospitalShifts, prisonShifts
+      -> MODIFY: absolute active/upcoming shift windows from their policy owners
+      -> KEEP: existing commute/path quotation and humanSchedule.preShiftSleepPlan
+      -> MODIFY: humanTick consumes duty timing and movement plan; workAbsence reads same result
+      -> MODIFY: humanStatus and roster UI display same actual shift
+
+Keep different workplace policies; unifying their interface does not mean making all workplaces use the ordinary schedule. No new timer, global roster state or generic manager.
+
+Proposed public contract in workDuty.ts: extend existing resolveShift(state: WorldState, entity: Entity, workplace: Building | undefined, hour: number) to return a typed duty projection containing onShift, kind, current: DutyWindow | null, upcoming: DutyWindow | null, existing patrolAssignment/moonPriestDuty and any necessary prison watch metadata. DutyWindow contains startTick and endTick (absolute, end exclusive). Derive display hours from the same clock, not duplicate saved fields. A rest day or unassigned worker must not be represented by an invented midnight shift.
+
+Existing work/venue schedule owners provide current/upcoming windows using their own calendar rules; prisonDutyForGuard supplies the real watch and upcoming window (extend existing signature/result only as required; preserve active watch through weekly turnover). Hospital owner supplies actual active and next assigned shift from one canonical roster formula, searching a bounded roster cycle rather than assuming tomorrow is enough. Proposed signature: doctorHospitalDuty(hospital: Pick<Building, 'occupants'>, tick: number, doctorId: number): { current: DutyWindow | null; upcoming: DutyWindow | null }. This is a proposed replacement boundary for existing doctorHospitalShift/on-shift/commute calculations, not an additional competing API; remove superseded wrappers after migrating all callers. Keep hospitalDoctorRoster for the distinct full-roster UI projection, deriving its slot assignments from the same rule.
+
+**Proposed policy decision (not a user-specified numerical rule):** keep existing hospital coverage slot order and maximum three active shifts per day; rotate roster start by one crew index per calendar day rather than three. For stable roster [A,B,C], day 0 has A/B/C on night/day/evening, day 1 B/C/A. This rotates all three and avoids evening-to-midnight consecutive shifts. For 4–5 doctors preserve one active slot per doctor per day and rotate rest days; search up to a full roster cycle for the next assigned duty. Preserve existing uncovered slots for 1–2 doctors rather than silently changing service policy. The agent must test roster changes, midnight, fatigue-free sleep/commute and no new contiguous double shift for a stable roster. Do not claim real-time staffing guarantees for changing rosters.
+
+Commute routes remain owned by existing movement/quote utilities; humanTick supplies route-specific lead time, including prison's current two-hour approach allowance and existing departure commitment. Consolidate only timing/due evaluation at the duty/schedule boundary (absolute window + existing lead), not pathfinding or movement. Preserve special patrol, school, venue, church, festival and prison behavior. Remove the hospital two-day search and duplicate schedule checks from humanTick/workAbsence in the same cutover. No schedule calculation in panels.
+
+### B. Market-owned commerce
+
+    KEEP: existing UI callback and typed establishTradeRoute command
+      -> KEEP: tradeCaravans eligibility and lifecycle
+      -> MODIFY: single hub selection and tradeMultiplier
+      -> KEEP: skill read owner, research and resource/ledger writers
+      -> KEEP: existing systems/arrival cadence and save/worker state
+      -> MODIFY: one shared Trade panel; Market, header and alert navigation reach it
+      -> MODIFY: render projection uses the same hub rule
+
+Proposed commercial rule: retain current research multiplier; replace civic multiplier with bounded Market merchant contribution. Use completed Market and verified eligible assigned living adult player Merchants at that Market (not foreign carrier, dead, imprisoned or duplicate/stale occupants). Reuse skills.readSkill for JobType.Merchant and existing assignment/eligibility owners. Preserve the existing 30% cap and coefficients as an explicit initial balance choice: 1 + min(0.30, eligibleMerchantCount * 0.06 + meanMerchantSkill * 0.0015), neutral 1 for no eligible Market crew. Compute at the same existing trade reward evaluation point, not at a second tick. No double-counting daily Market production skill. Verify whether an existing crew projection can supply the needed inputs without a new world scan; do not copy unrelated production formulas. Remove getTownHallTradeMultiplier and any private helper only used by it after checking remaining governance consumers. Preserve Town Hall governance, taxation, immigration, elections, festivals and existing diplomacy authority.
+
+Keep tradeCaravans.getTradeHubCenter authoritative. Narrow its input to the existing required building/entity/map fields if the render snapshot is structurally compatible, or have renderSnapshot.buildRenderSnapshot project the canonical hub once; no renderer dependency on a mutable world or simulation writer. Prefer a focused pure hub selection owner only if this is required to avoid renderer/domain import cycles; move the rule (not a duplicate wrapper). Market first; preserve Store/Town Hall/Workshop/any-building/settler fallback for pre-Market purchases and existing active route recovery. Town Hall fallback is logistical compatibility, not commercial management or bonus. Renderer draws the actual hub access point and uses the existing camera transform; no independent building ordering.
+
+Extract route display from ProgressTabPanel into proposed src/components/TradeRoutesPanel.tsx with read-only route data and the existing onEstablishTradeRoute callback. Existing global Progress → Trade remains available as the same panel, not a second list; Market inspector opens that view (or hosts the same component, but only one canonical route presentation should be active). Header/alerts/tutorials and pre-Market emergency purchases retain access. Route eligibility and reasons come from tradeCaravans; if a narrow new read-only view projection is needed, it belongs with trade rules and is used by every presentation. Do not add a new worker op or per-building route state. Market staff, route status, exports, imports and partner details remain consistent; display only values actually supplied by existing owners. No fabricated trade revenue history or new accounting subsystem.
+
+### C. Remove fatigue; retain attendance
+
+    KEEP: humanTick records scheduled and witnessed work
+      -> MODIFY: workAttendance.ts (renamed scheduleFatigue.ts)
+      -> KEEP/MODIFY: production and workshop read canonical attendance
+      -> KEEP: humanPhysiology.getHumanNeedsWorkMultiplier (sole physical penalty)
+      -> KEEP: skill/economy owners for actual output
+      -> MODIFY: dailyWorkAttendance.ts (renamed dailyScheduleFatigue.ts)
+      -> KEEP: careers owners and daily cadence
+      -> MODIFY: save/load retirement and WorkSchedulePanel/feedback
+      -> no hidden fatigue field, daily recovery, penalty or fatigue warning
+
+No new physical state. Production uses the existing needs multiplier directly instead of min(fatigueMultiplier, needsMultiplier); keep current needs floor/thresholds and skill/attendance factors. Longer shifts already spend stamina and reduce time for sleep/rest and nutrition. Do not add a second overtime multiplier, hidden counter or fixed-hours punishment. Keep ordinary configured hours and production's duration/attendance scaling; those are not fatigue penalties.
+
+Rename scheduleFatigue.ts to workAttendance.ts; preserve public recordScheduleWorkTick, recordPresentWorkTick, getWorkdayAttendance, getPracticedJobForCompletedDay, getWorkplacePresenceShare and their actual types unless a necessary attendance-contract correction is made. Replace resolveDailyScheduleFatigue with proposed settleDailyWorkAttendance(entity: Entity): { workedHours: number; attendedTicks: number; attendedSiteId: number | undefined; practicedJob: JobType | undefined }; calculate current witnessed credit before clearing counters, preserve last schedule hours/site/job semantics used by existing production, and dispatch career credit from this result. This proposed signature may narrow to a Pick after checking actual consumers. No new persistent attendance history. Preserve explicit mobile hunter rule and avoid awarding a fixed-post worker a career day for merely being scheduled. Preserve legitimate construction provenance and transformed player shift ownership.
+
+Rename dailyScheduleFatigue.ts to dailyWorkAttendance.ts; replace resolveDailyVillageScheduleFatigue with settleDailyVillageWorkAttendance(state: WorldState, humans: readonly Entity[], buildingById: ReadonlyMap<number, Building>, moonHowlers: readonly Entity[] = []): void, on the same midnight pass. Career work must use verified present ticks/site/job for fixed workplaces and existing mobile attendance semantics, not previous-day fallback. Preserve valid last-worked hours/site/job together when retaining an earlier non-workday record; do not synthesize history. The production legacy fallback is an existing compatibility contract: test it, preserve only supported legacy behavior and record any unresolved stale-credit issue rather than silently changing unrelated production cadence. Do not expand fallback to scheduled-but-absent workers.
+
+Remove getScheduleFatigue, getScheduleProductivityMultiplier, fatigue constants, readVillageFatigue, VillageFatigueReading, fatigue event generation and obsolete Entity.scheduleFatigue. Remove old file paths and imports rather than compatibility aliases. WorkSchedulePanel displays work schedule and existing visible needs where appropriate; replace fatigue prediction in scheduleFeedback with a truthful statement about longer scheduled work leaving less recovery time. Do not promise exact future output from schedule alone.
+
+### 2.1 Module and state ownership
+
+| Module | Action / sole responsibility | Public API | Writes | Direct caller |
+| --- | --- | --- | --- | --- |
+| workDuty.ts | EDIT, duty projection | resolveShift; resolveArmedDuty unchanged in eligibility | [] | humanTick, humanStatus, workAbsence, combat |
+| workSchedule.ts / venueSchedule.ts | EDIT as needed, own calendar/window policy | Existing schedule APIs, proposed absolute window result only where needed | Existing command schedule fields only | workDuty, commands |
+| hospitalShifts.ts | EDIT, own doctor rota | hospitalDoctorRoster; proposed doctorHospitalDuty replacing superseded individual projections; coverage summary | [] | workDuty, hospital behavior, roster |
+| prisonShifts.ts | EDIT, own prison watch | prisonDutyForGuard (extend result), prisonRoster and coverage helpers | [] | workDuty, guard and roster consumers |
+| humanSchedule.ts / movement owner | KEEP, rest/commute execution policies | preShiftSleepPlan, existing movement/quote functions | Existing owner fields only | humanTick |
+| humanTick.ts / workAbsence.ts / humanStatus.ts | EDIT, consume duty | tickHumans, resolveWorkPresence, existing status queries | Existing movement/attendance through owners; projections [] | Realtime and UI |
+| tradeCaravans.ts | EDIT, own route calculation/lifecycle | getTradeHubCenter, existing eligibility/route APIs, private tradeMultiplier | Existing route/entity/resource/log writes via registered owners; pure queries [] | Commands, tickLayerSystems, humanTick, UI |
+| townHall.ts | EDIT, civic rules only | Existing civic functions; remove getTownHallTradeMultiplier | Existing civic writes | Daily civic systems |
+| renderSnapshot.ts / renderer/humans.ts | EDIT, project and draw actual hub | buildRenderSnapshot, drawTradeRouteLines | No gameplay writes | gameLoop/render |
+| components/TradeRoutesPanel.tsx | CREATE, one trade presentation | TradeRoutesPanel(props: { state: WorldState; onEstablishTradeRoute: (routeId: string) => void }) or narrower existing view props | Local UI state only | ProgressTabPanel and Market navigation |
+| App.tsx / SelectedBuildingPanel.tsx / ProgressTabPanel.tsx | EDIT, existing UI navigation | Existing component callbacks; no new gameplay command | UI state only | Player |
+| workAttendance.ts | RENAME/EDIT, work facts only | Existing attendance APIs; settleDailyWorkAttendance | Existing attendance counters/site/job and last-worked snapshot only | humanTick, dailyWorkAttendance, economy/skills/ecology/townHall |
+| dailyWorkAttendance.ts | RENAME/EDIT, midnight orchestration | settleDailyVillageWorkAttendance | Calls attendance/career owners; no fatigue writes or log | tickLayerDaily |
+| simulation/humanPhysiology.ts | KEEP, sole needs work penalty | getHumanNeedsWorkMultiplier | [] for multiplier; other needs writes unchanged | Economy/workshop |
+| dailyBuildingEconomy.ts / workshopEconomy.ts | EDIT, consume attendance and needs | Existing production owners | Existing resources/skill credits | Daily layer |
+| gameTypes.ts / saveSchema.ts / saveLoad.ts | EDIT as needed, retire legacy fatigue property at boundary | Existing serialization/load APIs | Canonical normalized entity only | Save/load |
+| WorkSchedulePanel.tsx / scheduleFeedback.ts | EDIT, display schedule/realistic consequences | getScheduleImpactPreview; existing component | [] gameplay | Player UI |
+
+### 2.2 Core contracts and decisions
+
+| Question | A: duty | B: Market trade | C: attendance/needs |
+| --- | --- | --- | --- |
+| Trigger | Existing per-human duty query | Existing route command/systems/arrival | Existing work tick, production and midnight |
+| Eligibility | Existing job, roster, completion, day, deployment and custody guards; preserve exceptions | Existing route prerequisites; valid Market crew only for bonus | Living player worker, age/custody rules, actual presence/mobile rule, no deployed local output |
+| Calculation | Absolute tick windows from policy owners; one due predicate using existing commute lead | Existing research × bounded merchant contribution; one hub location | Existing physiology multiplier + attendance + skill; no hidden fatigue |
+| Transition | Time advances → duty projection changes → existing movement owner acts | Route establishment/arrival → existing resource/route transition once | Record work → production reads facts → midnight snapshot/reset and career dispatch |
+| Sole writers | Existing schedule commands and movement/needs owners | tradeCaravans through resource/ledger/entity/log owners | Attendance recorders/settlement; career and physiology owners unchanged |
+| UI | Same roster/duty/status result | Shared trade route panel, Market entrypoint, correct reasons | Visible needs and attendance, no fatigue gauge |
+| RNG | None added | Preserve existing RNG and resource rounding | None added |
+| Save/worker | Derived only; existing schedule fields | No new route data | Remove obsolete fatigue value; preserve all attendance fields |
+| Complexity | Bounded small roster lookup, no new population pass | No per-carrier full-population scan; reuse available indices; one render hub read | Existing midnight loop; no extra per-human physiology pass |
+
+Examples: a doctor assigned 08:00–16:00 exposes 08:00 actual start, not 00:00; next week's prison morning guard can commute before midnight while outgoing night guard retains watch. A Market with no valid merchants gets neutral commercial bonus, even with three skilled Town Hall officials. A fully rested, well-fed worker who previously worked overtime is not penalized by historical fatigue; a low-rest worker is penalized by the existing needs function.
+
+### 2.3 AS-IS → TO-BE migration matrix (binding minimum)
+
+| AS-IS function | Action | TO-BE owner/function | Direct callers migrated | Writes | PR / proof |
+| --- | --- | --- | --- | --- | --- |
+| workDuty.resolveShift | MODIFY | Same owner, absolute current/upcoming duty result | humanTick, workAbsence, humanStatus, resolveArmedDuty, other verified consumers | [] | A; hospital/prison/venue/workSchedule tests |
+| hospitalDoctorRoster / hospitalDoctorSlotForDay | MODIFY | hospitalShifts, single assignment rule | Roster UI, individual duty | [] | A; rotation and coverage cases |
+| doctorHospitalShift / isHospitalDoctorOnShift / isHospitalDoctorCommuteTime | REPLACE superseded logic | hospitalShifts.doctorHospitalDuty (proposed), workDuty projection | humanTick, humanHospitalBehavior, workAbsence, workDuty, tests | [] | A; exact next shift and commuting |
+| prisonDutyForGuard / prisonRoster | MODIFY as needed | Same prison owner | workDuty, prison UI/guards | [] | A; midnight and week turnover |
+| workSchedule / venueSchedule window queries | MODIFY as needed | Existing policy owners | workDuty; retain actual configuration APIs | Existing setter writes only | A; ordinary/weekend/venue behavior |
+| humanTick.get-next-shift and commute timing branches | REMOVE duplicated timing | resolveShift absolute windows; existing commute/movement owner | tickHumans, workAbsence | Existing movement only | A; hospitalWalk/prison continuity |
+| workAbsence re-export of resolveShift | REMOVE | Direct workDuty import | humanTick, humanStatus and all callers | [] | A; no alias, workAbsence reasons |
+| humanStatus schedule labels; scheduleFeedback scope | MODIFY | Read actual duty projection | Inspector, WorkSchedulePanel | [] | A; status/preview consistency |
+| townHall.getTownHallTradeMultiplier | REMOVE | tradeCaravans.tradeMultiplier uses eligible Merchant skill | tradeCaravans, registries, copy | [] | B; officials neutral, merchants bounded |
+| tradeCaravans.tradeMultiplier | MODIFY | Same private owner | tryAdvanceCaravanLeg and related existing reward reads | [] | B; trade imports and rounding |
+| tradeCaravans.getTradeHubCenter / drawTradeRouteLines | MODIFY | One hub rule, render projection/draw only | Lifecycle, movementExplanation, renderer, tests | [] | B; Market priority and fallback |
+| ProgressTabPanel trade block | MOVE | TradeRoutesPanel | Existing Progress and Market navigation | UI only | B; same callback and reasons |
+| establishTradeRoute / tickTradeCaravans / tryAdvanceCaravanLeg | KEEP lifecycle | Same owner | Existing commands/systems/humanTick | Existing registered route/resource/entity/log writes | B; eligibility/refund/carrier tests |
+| recordScheduleWorkTick / recordPresentWorkTick | MOVE | workAttendance, signatures unchanged | humanTick, tests | Existing today counters/site/job | C; attendance pacing |
+| getWorkdayAttendance / getPracticedJobForCompletedDay / getWorkplacePresenceShare | MOVE/MODIFY only where necessary | workAttendance | Economy, workshop, ecology, townHall, daily layer, tests | [] | C; attendance and skills |
+| resolveDailyScheduleFatigue | REPLACE | workAttendance.settleDailyWorkAttendance (proposed) | dailyWorkAttendance | Last-worked snapshot and reset today counters | C; midnight/zero-presence tests |
+| resolveDailyVillageScheduleFatigue | REPLACE | dailyWorkAttendance.settleDailyVillageWorkAttendance (proposed) | tickLayerDaily | Calls attendance and career owners | C; history and transformed settlers |
+| getScheduleFatigue / getScheduleProductivityMultiplier | REMOVE | humanPhysiology.getHumanNeedsWorkMultiplier for physical penalty | dailyBuildingEconomy, workshopEconomy | [] | C; needs regression |
+| readVillageFatigue / fatigue bands and event text | REMOVE | No replacement fatigue concept | WorkSchedulePanel, daily layer | Remove overtime log | C; preview and UI |
+| Entity.scheduleFatigue | REMOVE | No replacement state | Save/load, type, worker, fixtures | Canonical load retirement only | C; save round-trip |
+
+Signatures for changed existing APIs use current types unless explicitly changed in §2. Proposed DutyWindow is a plain read-only value of absolute startTick/endTick; define it once in the existing appropriate scheduling owner after dependency review, not as multiple structural copies. No public new helper until its unique caller and role are established. List all additional touched named functions discovered during execution in the ownership inventory and update this matrix with actual signatures.
+
+**Dependencies / cutover:** A removes indirect duty re-export and duplicate timing in the same PR; schedule policy leaves must not import workDuty or humanTick. B removes townHall → trade bonus dependency and renderer's copied hub selection; UI calls existing command boundary. C changes all scheduleFatigue/dailyScheduleFatigue imports atomically, removing the old paths; no live fatigue reader/writer remains. No cross-phase compatibility wrappers.
+
+### 2.4 Module boundaries and isolation
+
+| Bounded context | Owns | Inputs/output | Allowed dependencies | Forbidden writes/imports | Trigger |
+| --- | --- | --- | --- | --- | --- |
+| Schedule policies | Ordinary, venue, hospital, prison windows | Roster/clock/config → absolute windows | Clock, own types/policy | No movement, UI or tick orchestration imports | Query |
+| workDuty | Which policy applies | Entity/workplace/context → duty result | Policy owners, existing assignment/guard predicates | No physiology mutation, no new roster state | Query |
+| Human execution | Move, rest, attend | Duty result + existing route quotation → movement/attendance | Duty and established movement/needs owners | No independent calendar/rota | Realtime |
+| Trade owner | Route lifecycle, bonus, hub | Route, research, valid crew, world geometry → eligibility/reward/hub | Existing skills, economy, building access, clock | No governance bonus, no UI dependencies | Existing systems/arrival/command |
+| Trade UI/render | Read-only route view/navigation | Canonical projection → display and existing callback | Owner queries or projected data | No new route writes or eligibility formula | Render/input |
+| Attendance | Witnessed and scheduled work facts | Entity/site/job/step → counters or read-only attendance | Clock, human/job predicates | No needs/fatigue state or resource writes | Work tick/query/midnight |
+| Daily attendance orchestration | Reset and dispatch actual career work | Indexed entities/buildings → owner calls | Attendance and career owners | No second skill writer, extra daily timer or physiology penalty | Midnight |
+| Physiology | Stamina, rest, nutrition and existing work multiplier | Needs → multiplier | Existing physiology primitives | No attendance/rota calculations | Existing cadence/query |
+
+    humanTick / status -> workDuty -> existing schedule policies -> clock
+    humanTick -> existing movement and attendance recorders
+    command / systems / humanTick arrival -> tradeCaravans -> skills / resource owners
+    renderSnapshot and Trade UI -> trade read-only projection
+    tickLayerDaily -> dailyWorkAttendance -> workAttendance + career owners
+    dailyBuildingEconomy / workshopEconomy -> workAttendance + humanPhysiology
+
+All arrows are direct calls/imports to established owners, not new independent schedulers. No reverse policy-to-orchestrator edge, no renderer state mutation, no cross-domain mutable singleton. Shared pure primitives have one owner. A single Market UI component avoids duplicated route panels; the attendance module rename is justified by removal of its old physical responsibility rather than cosmetic folder churn.
+
+### 2.5 Acceptance and boundary proof
+
+- A: exact shift times, stable hospital rotation, correct upcoming commute including rest days, preserved prison overlap and weekend duty. Roster UI and real status agree. Existing movement/attendance still execute once.
+- B: Market merchant contribution affects caravan rewards within cap, not officials; route management is accessible via Market and existing pre-Market path; renderer and arrival share hub; imports/exports/refunds occur once.
+- C: equal visible needs/attendance/skill produce equal output regardless of retired fatigue in old save. Lower needs still reduce output; absent fixed-post worker earns no fabricated current-day career credit. Actual attendance and career history survive.
+- No new RNG, persisted schedules, route representations or duplicate timers. Use real worker/fallback/save fixtures. Measure hot-path changes on existing seeded harness; baseline not run.
+- Each phase updates actual ownership rows, decision keys, cadence, writes and tests. Retire registrations for removed code; no registration of planned functions before implementation.
+
+## 3. Persistence, migration and worker parity
+
+A and B: no new persisted fields. C: intentional removal of obsolete optional Entity.scheduleFatigue. Inspect actual save serializer and load normalizer; explicit ENTITY_PERSISTED_FIELDS already lists the attendance fields but not scheduleFatigue. Do not assume omission from that list proves it cannot be serialized by a whole-entity copy. Remove the legacy field at the existing canonical boundary if retained by unknown-field copying; verify new saves and worker projections omit it. No conversion into stamina, rest, nutrition or career history. Preserve legitimate current/last work provenance, skills, needs, transformation, assignments, route cargo and RNG. Keep save format version 1 and existing accepted legacy game versions unless repository policy demonstrably requires a migration version change; do not bump only the release display.
+
+| Fixture | Expected | Existing test file or proposed extension |
+| --- | --- | --- |
+| Fresh world | No scheduleFatigue; existing duty/attendance/needs defaults | tests/scheduleFatigue.test.ts, migrate relevant attendance cases; tests/humanNeeds.calibration.test.ts |
+| Old supported save | Retired fatigue ignored/removed; no new penalty or needs adjustment | tests/saveLoad.valueIntegrity.test.ts |
+| Valid old partial attendance and route cargo | Preserved; no fabricated history or lost cargo | tests/tradeCaravan.carrierRetention.test.ts; tests/saveLoad.valueIntegrity.test.ts |
+| Malformed fatigue value | Discard obsolete value; do not affect valid fields | tests/saveLoad.valueIntegrity.test.ts |
+| Load → save → load | Idempotent canonical state, no fatigue revival | tests/saveLoad.valueIntegrity.test.ts |
+| Worker delta + fallback | Same duty, trade and output as main path; no retired field | tests/workerMainThread.parity.test.ts |
+| Rollback/replay | No new mutable references; existing snapshots retain legitimate state | tests/workerMainThread.parity.test.ts; inspect actual rollback fixtures before selecting exact additional tests |
+| RNG snapshot | No unexpected draws introduced | tests/saveLoad.workerRngSnapshot.test.ts |
+
+Trace entity creation, transformations, save schema, load, simPrep and simDelta together in C. No delayed migration. Actual compatibility and rollback execution: NOT RUN.
+
+## 4. Architecture migration phases — three implementation PRs
+
+| Phase | Depends on | Starting active architecture | Cutover | Active after | Proof / rollback |
+| --- | --- | --- | --- | --- | --- |
+| A | Current main, revalidated | workDuty plus duplicated hospital/commute timing | Extend duty, fix hospital roster, migrate callers, remove duplicate branches/re-export | One duty interface, distinct workplace policies | Hospital/prison/venue/ordinary tests, movement/status/worker parity; revert coherent PR if needed |
+| B | Merged A preferred for clean registry history; no runtime dependency | A duty plus civic trade bonus and separate route rendering | Market contribution, one hub rule, shared panel and navigation, remove civic trade copy/bonus | Existing sole caravan pipeline with Market commerce | Route eligibility/import/refund/UI/renderer tests; no new persisted route data |
+| C | Merged B preferred; rebase to actual main | A/B plus fatigue and attendance | Replace penalty, rename attendance modules, remove field/UI/log, preserve daily career path and save parity | Existing physiology penalty + one attendance owner | Attendance, careers, needs, old saves, production and parity tests; rollback via full PR, not resurrecting obsolete data mid-simulation |
+
+Implementation PRs must each update OWNERSHIP_OVERVIEW.md, decisionRegistry.ts, CHANGELOG.md, this plan's actual status and applicable architecture. Record confirmed bugs in docs/bug_report and the single SUMMARY index after duplicate search. No implementation stage may leave a shadow owner or unused future API.
+
+### PR A — Unified workplace duty and correct hospital shift timing
+
+**Goal:** one duty contract, real shift/commute/status timing, preserve workplace-specific policy.
+**CREATE:** no new runtime module planned; extend existing owners. New tests only if existing suites cannot express a boundary.
+**EDIT:** src/game/workDuty.ts, hospitalShifts.ts, prisonShifts.ts, workSchedule.ts, venueSchedule.ts, humanSchedule.ts where contract needs it, humanTick.ts, workAbsence.ts, humanStatus.ts, humanHospitalBehavior.ts, scheduleFeedback.ts, src/components/SelectedBuildingPanel.tsx and WorkSchedulePanel.tsx where status/copy changes; other actual callers identified by search. Both registers, changelog, bug report/index and relevant tests.
+
+1. Establish current/upcoming absolute window contract and clock semantics. Preserve prison's actual-start ownership, including night watch across rotation.
+2. Correct hospital roster and bounded next-shift lookup; migrate treatment rounds and inspector to same roster assignment. Preserve pregnancy/medical priority.
+3. Feed existing preShiftSleepPlan and commute quotation from the canonical timing; preserve prison travel allowance and movement commitment, remove duplicate hospital search and raw schedule fallbacks in projections. Direct imports to workDuty.
+4. Check ordinary, venue, church, school and patrol exceptions, off-duty/absence labels, schedule impact preview and audio/other real consumers.
+5. Verify, register all changed functions, record concrete bugs and report actual timings. Do not move unrelated modules.
+
+**Accept only when:** all three doctors rotate with no stable-roster double shift, under/overstaffed coverage is truthful, next shift can be more than one day away, prison night/watch continuity passes, ordinary/venue behavior remains unchanged, and no UI or humanTick code implements its own roster.
+
+### PR B — Market trade consolidation
+
+**Goal:** Market owns commerce; Town Hall owns civic work. One route UI, one hub.
+**CREATE:** src/components/TradeRoutesPanel.tsx (one reusable presentation, not a second route owner).
+**EDIT:** src/game/tradeCaravans.ts, townHall.ts, buildings.ts, src/game/renderSnapshot.ts if projection required, src/game/renderer/humans.ts, src/components/tabPanels/ProgressTabPanel.tsx, SelectedBuildingPanel.tsx, App.tsx; existing header/alerts/tutorial/help text only where necessary. Search all trade multiplier/hub/route copy references. Both registers, changelog, bug report/index and tests.
+
+1. Replace Town Hall trade modifier within the existing trade multiplier; use valid Market merchant crew and readSkill, preserve existing research and cap. Remove unused civic export and related claims from Town Hall description/perks.
+2. Consolidate hub location and renderer projection; preserve actual access-point geometry, pre-Market fallback and in-flight/refund behavior.
+3. Extract the existing route UI, wire Market entry into the existing Trade navigation without duplicate lists. Keep header/alerts and emergency purchases accessible.
+4. Verify actual route command eligibility, merchant bonus and neutral unstafﬁed behavior, storage and refunds, route reward text, and seeded/browsed route behavior.
+
+**Accept only when:** staffed officials alone confer no caravan bonus, eligible merchants influence the same reward calculation, no duplicate imports/exports or route state is created, and the same Market/fallback hub is used by caravans and render lines. No removal of civic immigration or governance perks.
+
+### PR C — Remove fatigue and retain work attendance
+
+**Goal:** visible physical needs explain the work penalty; attendance remains a factual accounting system.
+**CREATE/RENAME:** src/game/workAttendance.ts from scheduleFatigue.ts; src/game/dailyWorkAttendance.ts from dailyScheduleFatigue.ts. Remove old paths in the same commit.
+**EDIT:** src/game/gameTypes.ts, saveSchema.ts/saveLoad.ts and actual serialization paths where required, humanTick.ts, tickLayerDaily.ts, dailyBuildingEconomy.ts, workshopEconomy.ts, dailyEcology.ts, townHall.ts, scheduleFeedback.ts, src/components/WorkSchedulePanel.tsx, career integration and other verified consumers. Check simPrep/simDelta and tests/source guards. Both registers, changelog, bug report/index.
+
+1. Separate attendance settlement from fatigue and ensure current-day witnessed provenance is read before reset. Preserve career and skill owners and transformed settlers. Preserve valid non-workday history consistently, not a lone prior-hours value.
+2. Switch production/workshop to getHumanNeedsWorkMultiplier; preserve skill, attendance and existing work-hours scaling.
+3. Remove fatigue field, constants, math, events, UI indicators, preview claims and stale imports. Do not add a new fatigue substitute.
+4. Retire old persisted field in the same PR, verify fresh/old/round-trip/worker paths and no live references. Migrate tests to attendance or needs contracts; remove tests exclusively asserting the intentionally retired mechanic with explicit explanation, never weaken attendance assertions.
+5. Verify current-day attendance, fixed-post absence, mobile hunter, construction, jail, deployment, full storage XP and career progression against actual existing tests.
+
+**Accept only when:** old fatigue no longer affects output, low visible needs still affect output, attendance still controls earned production/career credit, prior valid data is preserved, and no fatigue-only code or UI remains. No hidden penalty added under a new name.
+
+## 5. Determinism, gameplay and performance proof
+
+No new timers or global loops. Duty is queried per human, so roster lookups must be bounded and avoid constructing full arrays on every call; reuse existing context/indices for crew lookup. Trade should avoid repeated population scans per carrier arrival or renderer frame; compute merchant bonus only where used, and project hub with the existing snapshot if needed. Attendance settlement reuses the same midnight entity pass and building index. Remove fatigue work rather than replace it with a second population-wide needs aggregate.
+
+Preserve clock (288 ticks/day), existing seeded RNG, offscreen movement/attendance behavior and resource/career ownership. Use current script entrypoints, including audit:deps:cycles, graph:calls and build's overlap/duplication checks. Do not introduce a blanket architecture exception.
+
+| Measurement | Before | After | Method |
+| --- | --- | --- | --- |
+| Fixed seed small/medium/larger colonies; matching days and population | NOT RUN | NOT RUN | Existing scripts/colonyHealth.ts or scripts/run-full-year.mts after verifying flags; bounded representative sample first |
+| Duty hot-path timing/allocations | NOT MEASURED | NOT RUN | Existing profiling/harness; compare identical scenarios |
+| Caravan progression and hub render | Static source trace only | NOT RUN | Existing browser probe and route fixtures |
+| Daily production/career and needs | Static source trace only | NOT RUN | Attendance/needs regression fixtures and representative seeded colony |
+| RNG / replay | NOT RUN | NOT RUN | Existing worker/RNG tests |
+| Save round trip | NOT RUN | NOT RUN | Existing save fixtures |
+
+No numerical performance claim. Full-year checks are not an automatic per-PR gate; use the established risk-proportionate suite and broader CI as necessary.
+
+## 6. Tests — execution evidence required
+
+All filenames in this table exist on the inspected baseline. Extend meaningful cases in these files; proposed new tests, if needed, must be explicitly named and registered by the implementer. No tests have been run for this plan.
+
+| Invariant | Existing test file(s) | Required assertions | PR |
+| --- | --- | --- | --- |
+| Hospital roster | tests/hospitalShifts.test.ts | 0–5 doctors; true rotation, nonoverlap, current/next time and rest days | A |
+| Hospital movement and care | tests/hospitalWalk.regression.test.ts; tests/pregnancyHospitalWork.test.ts | Real assigned shift reached; midnight travel/sleep; pregnancy priority | A |
+| Prison continuity | tests/prisonShifts.test.ts; tests/prisonFestivalWorkContinuity.test.ts; tests/prisonGuardOnDuty.postStay.test.ts | Prior-night ownership, one-hour overlap, weekly rest and festival behavior | A |
+| Ordinary/venue duty and absence | tests/workSchedule.bounds.test.ts; tests/workSchedule.test.ts; tests/venueSchedule.test.ts; tests/workAbsence.reasons.test.ts | Existing policy preserved; actual status times and no false on-duty | A |
+| Route eligibility | tests/tradeRoutes.eligibility.test.ts; tests/tradeRoutes.bootstrap.test.ts | Completed Market gate and material exemption unchanged | B |
+| Import/refund | tests/tradeImports.iron.test.ts; tests/tradeCaravan.carrierRetention.test.ts | Actual accepted imports; cap, cargo and refund retained; bonus from merchants only | B |
+| UI/copy/hub | tests/tradeRouteRewards.copy.test.ts; tests/renderer.humanHotPaths.test.ts | Correct labels and same canonical hub; early no-route return | B |
+| Attendance facts | tests/scheduleFatigue.test.ts; tests/dailyScheduleFatigue.test.ts (rename as appropriate); tests/production.attendancePacing.test.ts | Actual presence, scheduled-but-absent zero, midnight reset, mobile and mixed sites, old fallback contract | C |
+| Career history and skill | tests/careers.history.test.ts; tests/careers.progression.test.ts; tests/skills.attendanceOwner.test.ts | Valid work advances once; absent workers do not earn false history; transformation/legacy provenance | C |
+| Physiology penalty | tests/humanNeeds.calibration.test.ts; tests/humanNeeds.restAndWell.test.ts; tests/hospitalCare.stamina.test.ts | Low needs reduce output; fully recovered worker unaffected by obsolete fatigue | C |
+| Save, worker, RNG | tests/saveLoad.valueIntegrity.test.ts; tests/saveLoad.workerRngSnapshot.test.ts; tests/workerMainThread.parity.test.ts | Compatibility, canonical output, no new RNG, same main/worker behavior | A/B/C as affected |
+
+Verified package scripts: npm run test:types, npm run lint, npm run build, npm run check:source, npm run audit:deps:cycles, npm run graph:calls, npm run audit:knip. Discover the current targeted Vitest invocation via npm test -- help; do not guess flags. Use existing scripts/autoplay_playwright_probe.py and src/game/virtualPlayer.ts for actual UI/game interaction; use existing seeded harness for gameplay. Report exact commands and PASS/FAIL/BLOCKED/NOT RUN. Do not retry failing checks blindly or weaken behavior assertions.
+
+## 7. Documentation and bug tracking
+
+| PR | Ownership overview / decision registry | Changelog / plan | Defects to confirm and index |
+| --- | --- | --- | --- |
+| A | Work schedule, hospital rota, prison duty, work presence, human status and touched helpers; workSchedule key and actual affected decisions | True shift/roster timing and unified duty | Three-doctor rotation does not rotate; hospital next shift reports midnight; duplicate next-start/commute path; inspect misleading inspector and schedule preview |
+| B | Trade caravan/hub, Market bonus, renderer projection and civic functions; tradeCaravans key, affected civic/lookup entries | Market trade management and bonus ownership | Renderer hub selection can disagree with actual hub; stale civic trade copy |
+| C | Replace scheduleFatigue ownership/key with actual attendance ownership; update production, careerHistory, skills/physiology references and actual writes | Remove hidden overtime penalty while preserving attendance | Scheduled vs witnessed career hours; non-workday prior hours without matching provenance; review stale fallback separately if beyond scope |
+
+Read docs/bug_report/readme.md and existing index first; avoid duplicate reports. Confirm static findings against current implementation head and reproduce or state evidence; record bugs even if fixed immediately. Scope-expanding discoveries remain open with reasons. The plan itself records findings but does not claim that formal bug reports have already been filed.
+
+Update OWNERSHIP_OVERVIEW.md with every named new/moved/changed/removed function including helpers; update decisionRegistry.ts with actual decision keys, cadence, callers, exact writes and test files, not proposed ones. Pure decision projections have writes: []. Changelog entries under 300 characters, no file paths/extensions/links. Active roadmap roadmap_V.0.6.5.2.md only reflects actual merged work; no completion claim from this plan. Historical reports, year narratives and archives remain unchanged except the active bug summary index.
+
+## 8. End-of-PR handover
+
+**Planning handover (current state): NOT IMPLEMENTED — architectural plan only.**
+
+- Baseline: pinned main SHA above. Implementation PR A/B/C: NOT CREATED by this planning document.
+- Scope delivered: proposed design, verified source findings, migration and cutover matrix, acceptance tests. No gameplay, save, UI or registry code changed.
+- Save/worker: planned compatibility above; actual migration, parity and rollback checks NOT RUN.
+- Verification: GitHub source inspection and file existence check performed. Local shell/full implementation reconnaissance, TypeScript, lint, build, targeted tests, gameplay and performance: NOT RUN. No test results claimed.
+- Documentation: this plan only; implementation changelog, ownership registers, roadmap and bug reports remain to be updated at their respective implementation phases.
+- Risks: concurrent code changes; hospital rotation policy and Market bonus formula are explicit proposed balance choices, not previously confirmed numeric requirements; verify before coding. Unmeasured performance and existing attendance fallback must be checked.
+- Cleanup: no local checkout or scratch files created for the planning pass.
+- Next smallest PR: A, beginning with revalidation of the current scheduling contracts.
+
+Each implementation PR must replace its own handover with actual PR/commit URL, observable delivered scope, changed owner functions and registry writes, save/worker results, exact commands and outcomes, documentation/bug links, measured performance or NOT RUN, open risks and next step. Do not mark later phases complete.
+
+## 9. Final review gate
+
+- [ ] Re-read current branch and all mandatory engineering/command rules; verify execution environment.
+- [ ] Confirm scope and proposed numeric policies; reconcile AS-IS with any newly merged PRs.
+- [ ] All changed functions mapped to a single final owner, direct callers, actual types and permitted writes.
+- [ ] A: one absolute duty interface, one rota rule per workplace; no duplicated timing or re-exports.
+- [ ] B: one trade lifecycle, one commercial multiplier, one hub rule and one trade presentation.
+- [ ] C: no live schedule fatigue property, formula, events, gauge or compatibility aliases; attendance, needs and career owners intact.
+- [ ] Every phase has a coherent cutover, no dual execution and no new timer or unbounded state.
+- [ ] Save/worker/rollback compatibility and determinism verified where affected.
+- [ ] Ownership overview and decision registry updated with implemented functions in every code PR.
+- [ ] Changelog, active plan, bug reports and bug index accurate; roadmap completion only after merge.
+- [ ] Targeted regression, typecheck, lint, build, source/ownership/dependency checks recorded honestly.
+- [ ] Real gameplay/visible behavior verified through existing harness, performance measured where needed.
+- [ ] No weakened tests, unrelated cleanup, historical rewrites or unsupported completion claims.
+
+**Stop rule:** This is a plan, not an implementation. No implementation PR is ready for merge without the required ownership, migration, bug-report and reproducible acceptance evidence.
