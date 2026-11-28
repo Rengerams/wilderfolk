@@ -149,6 +149,35 @@ describe('automatic job stability without blocking new colonies', () => {
     expect(farm.occupants).toHaveLength(2);
   });
 
+  it('tries many rejected donor rosters without repeatedly scanning unrelated settlers', () => {
+    const distant = Array.from({ length: 60 }, (_, i) => building(100 + i, BuildingType.LumberMill, {
+      x: 100_000, y: 100_000, occupants: [1000 + i * 2, 1001 + i * 2],
+    }));
+    const nearby = building(200, BuildingType.Quarry, { x: 0, y: 0, occupants: [1, 2, 3] });
+    const recipient = building(201, BuildingType.Farm, { x: 0, y: 0 });
+    const unrelated = building(202, BuildingType.Farm, { x: 100_000, y: 100_000, occupants: [4, 5] });
+    const probe = human(4, { x: 100_000, y: 100_000, workerBuildingId: unrelated.id });
+    let reads = 0;
+    let assignment = probe.workerBuildingId;
+    Object.defineProperty(probe, 'workerBuildingId', {
+      get: () => { reads++; return assignment; },
+      set: (value: typeof assignment) => { assignment = value; },
+      configurable: true,
+    });
+    const workers = [
+      ...distant.flatMap((site) => site.occupants.map((id) =>
+        human(id, { x: site.x, y: site.y, workerBuildingId: site.id }))),
+      ...[1, 2, 3].map((id) => human(id, { x: 0, y: 0, workerBuildingId: nearby.id })),
+      probe, human(5, { x: 100_000, y: 100_000, workerBuildingId: unrelated.id }),
+    ];
+    rebalanceJobWorkers(workers, [...distant, nearby, recipient, unrelated], undefined, 100);
+    expect(recipient.occupants).toHaveLength(2);
+    expect(nearby.occupants).toHaveLength(1);
+    expect(distant.every((site) => site.occupants.length === 2)).toBe(true);
+    // No wall-clock assertion: the unrelated worker must not be inspected once per donor.
+    expect(reads).toBeLessThan(30);
+  });
+
   it('lets a full two-post food building seed another food site without emptying itself', () => {
     const farm = building(10, BuildingType.Farm, { occupants: [1, 2] });
     const empty = building(11, BuildingType.Greenhouse);
