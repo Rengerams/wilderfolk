@@ -164,13 +164,15 @@ function _assignIdleWorkerToBuildingMut(
   return state;
 }
 
-/** Staffing-owner assign entry. Generic command routing lives in buildingActionRouting. */
+/** Construction-only command; completed workplaces and residences are automatic. */
 export function assignStaffWorkerToBuilding(
   originalState: WorldState,
   buildingId: number,
   preferredHumanId?: number,
   ownership: 'isolated' | 'owned' = 'isolated',
 ): WorldState {
+  const building = findPlayerBuilding(originalState, buildingId);
+  if (!building || building.completed) return originalState;
   return _assignIdleWorkerToBuildingMut(ownership === 'owned' ? originalState : structuredClone(originalState), buildingId, preferredHumanId);
 }
 
@@ -250,7 +252,7 @@ export function autoStaffAllWorkers(
   return state;
 }
 
-/** Staffing-owner remove entry. Generic command routing lives in buildingActionRouting. */
+/** Construction-only removal command; completed buildings cannot be changed here. */
 export function removeStaffWorkerFromBuilding(
   originalState: WorldState,
   buildingId: number,

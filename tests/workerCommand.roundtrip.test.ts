@@ -150,6 +150,22 @@ describe('worker command round trips (shared worker + fallback implementation)',
     expect(priest.workerBuildingId).toBe(4);
   });
 
+  it.each(['isolated', 'owned'] as const)('completed homes reject manual assignment and eviction (%s)', (ownership) => {
+    const resident = human(1, { residenceBuildingId: 4 });
+    const homeless = human(2);
+    const home = building(4, BuildingType.House, { occupants: [1] });
+    const world = makeWorld([resident, homeless], [home]);
+    const before = structuredClone(world);
+
+    expect(applyWorkerCommand(world, cmd({ op: 'assignWorker', buildingId: 4, humanId: 2 }), ownership)).toBe(world);
+    expect(applyWorkerCommand(world, cmd({ op: 'assignWorker', buildingId: 4 }), ownership)).toBe(world);
+    expect(applyWorkerCommand(world, cmd({ op: 'removeWorker', buildingId: 4, humanId: 1 }), ownership)).toBe(world);
+    expect(world).toEqual(before);
+    expect(home.occupants).toEqual([1]);
+    expect(resident.residenceBuildingId).toBe(4);
+    expect(homeless.residenceBuildingId).toBeUndefined();
+  });
+
   it('legacy assignWorker cannot transfer employees between job sites', () => {
     const workerA = human(1, { workerBuildingId: 2, job: JobType.Farmer });
     const workerB = human(2, { workerBuildingId: 2, job: JobType.Farmer });
