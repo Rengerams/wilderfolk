@@ -45,14 +45,6 @@ export interface DashboardResource {
   cap: number;
 }
 
-/**
- * How full a capped resource is, as the 0–100 percentage the dashboard bar draws.
- * Derived here per this module's contract: panels render numbers, they do not derive them.
- */
-export function resourceFillPercent(resource: Pick<DashboardResource, 'amount' | 'cap'>): number {
-  if (!(resource.cap > 0)) return 0;
-  return Math.min(100, Math.round((resource.amount / resource.cap) * 100));
-}
 
 interface DashboardSettler {
   id: number;
@@ -61,12 +53,12 @@ interface DashboardSettler {
   juvenile: boolean;
   /** Colony work-hours logged so far today (0..24). */
   hoursToday: number;
-  energyPct: number;
+  staminaPct: number;
   /** Adult without an assigned workplace. */
   noWork: boolean;
   /** No residence assigned (homeless). */
   noHome: boolean;
-  status: 'working' | 'idle' | 'at school' | 'going to school' | 'school off-hours' | 'no school place' | 'too young for school' | 'prison' | 'leader' | 'home' | 'none';
+  status: SettlerWorkReason['code'] | 'at school' | 'going to school' | 'school off-hours' | 'no school place' | 'too young for school';
   /** Why this settler is, or is not, at their post — the work-absence owner's verdict. */
   workReason: SettlerWorkReason;
 }
@@ -165,8 +157,8 @@ function sumRecord(record: Record<string, number>): number {
   return total;
 }
 
-/** Stamina percentage of a settler, 0..100 (legacy dashboard field name). */
-function energyPct(e: Entity): number {
+/** Stamina percentage of a settler, 0..100. */
+function staminaPct(e: Entity): number {
   return Math.round(getHumanStaminaRatio(e) * 100);
 }
 
@@ -175,13 +167,6 @@ function hoursToday(e: Entity): number {
   if (e.isJuvenile) return 0;
   const ticks = e.scheduleWorkedTicksToday ?? 0;
   return Math.min(24, Math.round((ticks / (TICKS_PER_DAY / 24)) * 10) / 10);
-}
-
-function settlerStatus(e: Entity): DashboardSettler['status'] {
-  if (e.isJuvenile) return 'idle';
-  if (e.prisonBuildingId != null) return 'prison';
-  if ((e.scheduleWorkedTicksToday ?? 0) > 0) return 'working';
-  return 'idle';
 }
 
 /**
@@ -223,7 +208,7 @@ function deriveConcerns(state: WorldState, postAbsences: string | null = null): 
       severity: 'critical',
       title: 'No food',
       detail: 'The stores are empty.',
-      hint: 'Assign farms/hunting or buy food from visitors before settlers starve.',
+      hint: 'Staff farms and hunting spots or import food through trade routes before settlers starve.',
     });
   } else if (humans > 0 && isFoodCritical(state)) {
     concerns.push({
@@ -344,7 +329,7 @@ function deriveConcerns(state: WorldState, postAbsences: string | null = null): 
 }
 
 /** Read-only "daily council" summary — a compact day report for the dashboard. */
-function deriveCouncil(state: WorldState, postAbsences: string | null = null): CouncilLine[] {
+function deriveCouncil(state: WorldState, concerns: readonly VillageConcern[]): CouncilLine[] {
   const lines: CouncilLine[] = [];
 
   const humans = state.humanPopulation ?? 0;
@@ -431,7 +416,6 @@ function deriveCouncil(state: WorldState, postAbsences: string | null = null): C
     tone: counts.deaths > 0 || counts.scandals > 0 || counts.prisons > 0 ? 'warn' : 'neutral',
   });
 
-  const concerns = deriveConcerns(state, postAbsences);
   const critical = concerns.filter((c) => c.severity === 'critical').length;
   const warnings = concerns.filter((c) => c.severity === 'warning').length;
   lines.push({
@@ -533,7 +517,7 @@ export function collectDashboard(state: WorldState): DashboardData {
       role,
       juvenile: e.isJuvenile,
       hoursToday: hoursToday(e),
-      energyPct: energyPct(e),
+      staminaPct: staminaPct(e),
       // The same indexed roster and age rule as the workforce-summary owner.
       noWork: e.age >= HUMAN_ADULT_MIN_AGE && !workplace && e.prisonBuildingId == null,
       // A prisoner is neither homeless nor idle: imprisonment clears residence and workplace by design.
@@ -548,7 +532,7 @@ export function collectDashboard(state: WorldState): DashboardData {
               ? 'no school place'
               : e.isJuvenile
                 ? 'school off-hours'
-                : settlerStatus(e),
+                : workReason.code,
       workReason,
     });
   }
@@ -568,6 +552,7 @@ export function collectDashboard(state: WorldState): DashboardData {
 
   const foodNeedPerDay = dailyFoodNeedForSettlers(settlers.length);
   const foodStore = state.resources?.food ?? 0;
+  const concerns = deriveConcerns(state, postAbsences);
 
   return {
     year: state.year,
@@ -599,8 +584,8 @@ export function collectDashboard(state: WorldState): DashboardData {
         bySource: { ...sample.produced },
       };
     }),
-    concerns: deriveConcerns(state, postAbsences),
-    council: deriveCouncil(state, postAbsences),
+    concerns,
+    council: deriveCouncil(state, concerns),
     settlers,
     buildings: deriveDashboardBuildings(state),
     history,
@@ -675,23 +660,16 @@ export function explainSettler(state: WorldState, id: number): ExplanationLine[]
   });
 
   lines.push({
-    label: 'Energy',
-    value: `${energyPct(settler)}%`,
-    tone: energyPct(settler) < 30 ? 'warn' : 'neutral',
+    label: 'Stamina',
+    value: `${staminaPct(settler)}%`,
+    tone: staminaPct(settler) < 30 ? 'warn' : 'neutral',
   });
 
-  const status = settlerStatus(settler);
-  if (status === 'idle' && !settler.isJuvenile) {
-    // The absence owner's reason, so a posted worker is never told only that nobody logged work.
+  if (!settler.isJuvenile) {
     const workReason = getSettlerWorkReason(state, settler);
     lines.push({
-      label: 'Why idle',
-      value:
-        (state.resources?.food ?? 0) <= 0
-          ? 'Stores are empty — a settler will hunt in a famine.'
-          : workReason.code === 'no-post'
-            ? 'Outside work hours or free time with nothing scheduled.'
-            : `${workReason.label} — no work logged today.`,
+      label: 'Current activity',
+      value: workReason.label,
       tone: 'neutral',
     });
   }

@@ -14,9 +14,11 @@ export function createEmptyLifetimeStats(): LifetimeStats {
     totalHumansDied: 0,
     totalMarriages: 0,
     marriagesThisYear: 0,
+    humanBirthsThisYear: 0,
+    buildingsConstructedThisYear: 0,
     totalBuildings: 0,
     totalBuildingsUpgraded: 0,
-    totalResourcesGathered: { wood: 0, stone: 0, food: 0, gold: 0 },
+    totalResourcesGathered: { wood: 0, stone: 0, food: 0, gold: 0, iron: 0 },
     disastersSurvived: 0,
     technologiesResearched: 0,
     tradeRoutesEstablished: 0,
@@ -33,6 +35,8 @@ export function normalizeLifetimeStats(value: unknown): LifetimeStats {
   const empty = createEmptyLifetimeStats();
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     delete empty.marriagesThisYear;
+    delete empty.humanBirthsThisYear;
+    delete empty.buildingsConstructedThisYear;
     return empty;
   }
   const saved = value as Partial<LifetimeStats>;
@@ -52,6 +56,10 @@ export function normalizeLifetimeStats(value: unknown): LifetimeStats {
     totalMarriages: count(saved.totalMarriages, empty.totalMarriages),
     ...(typeof saved.marriagesThisYear === 'number' && Number.isSafeInteger(saved.marriagesThisYear) && saved.marriagesThisYear >= 0
       ? { marriagesThisYear: saved.marriagesThisYear } : {}),
+    ...(typeof saved.humanBirthsThisYear === 'number' && Number.isSafeInteger(saved.humanBirthsThisYear) && saved.humanBirthsThisYear >= 0
+      ? { humanBirthsThisYear: saved.humanBirthsThisYear } : {}),
+    ...(typeof saved.buildingsConstructedThisYear === 'number' && Number.isSafeInteger(saved.buildingsConstructedThisYear) && saved.buildingsConstructedThisYear >= 0
+      ? { buildingsConstructedThisYear: saved.buildingsConstructedThisYear } : {}),
     totalBuildings: count(saved.totalBuildings, empty.totalBuildings),
     totalBuildingsUpgraded: count(saved.totalBuildingsUpgraded, empty.totalBuildingsUpgraded),
     totalResourcesGathered: {
@@ -59,6 +67,7 @@ export function normalizeLifetimeStats(value: unknown): LifetimeStats {
       stone: count(gathered.stone, empty.totalResourcesGathered.stone),
       food: count(gathered.food, empty.totalResourcesGathered.food),
       gold: count(gathered.gold, empty.totalResourcesGathered.gold),
+      iron: count(gathered.iron, empty.totalResourcesGathered.iron),
     },
     disastersSurvived: count(saved.disastersSurvived, empty.disastersSurvived),
     technologiesResearched: count(saved.technologiesResearched, empty.technologiesResearched),
@@ -82,10 +91,10 @@ export function normalizeLifetimeStats(value: unknown): LifetimeStats {
 
 /**
  * The single writer of `lifetimeStats.totalResourcesGathered`: adds the amount storage accepted, so a
- * capped or partial deposit records only what entered. Iron is ignored.
+ * capped or partial deposit records only what entered, including iron.
  */
 export function recordResourcesGathered(state: WorldState, type: ResourceKey, accepted: number): void {
-  if (!(accepted > 0) || type === 'iron') return;
+  if (!(accepted > 0)) return;
   // A partial fixture can omit the record; a world without it has nothing to update.
   const gathered = state.lifetimeStats.totalResourcesGathered as GatheredResources | undefined;
   if (!gathered) return;
@@ -149,6 +158,51 @@ export function recordMarriageEvent(state: WorldState): void {
   state.lifetimeStats.totalMarriages += 1;
 }
 
+/** Recover only retained evidence for old saves; standing buildings are never a completion count. */
+export function reconcileHistoricalEventStatistics(state: WorldState): void {
+  const lifetime = state.lifetimeStats;
+  if (!lifetime) return;
+  if (lifetime.humanBirthsThisYear == null) {
+    const logged = (state.eventLog ?? []).filter(event => event.type === 'birth' && event.year === state.year).length;
+    const living = state.entities.filter(h => h.alive && isPlayerHumanShiftOwner(h) && h.birthYear === state.year).length;
+    lifetime.humanBirthsThisYear = Math.max(logged, living);
+  }
+  if (lifetime.buildingsConstructedThisYear == null) {
+    const byYear = new Map<number, number>();
+    for (const event of state.eventLog ?? []) {
+      if (event.type !== 'building') continue;
+      const match = / completed(?: ×(\d+))?$/.exec(event.message);
+      if (!match) continue;
+      byYear.set(event.year, (byYear.get(event.year) ?? 0) + Number(match[1] ?? 1));
+    }
+    lifetime.buildingsConstructedThisYear = byYear.get(state.year) ?? 0;
+    // The old record measured standing stock. Discard it; only genuine completion evidence qualifies.
+    lifetime.mostProductiveYear = { year: 0, buildings: 0 };
+    for (const record of state.yearlyStats ?? []) {
+      const known = record.buildings.constructed ?? byYear.get(record.year);
+      if (known == null) continue;
+      record.buildings.constructed = known;
+      if (known > lifetime.mostProductiveYear.buildings) {
+        lifetime.mostProductiveYear = { year: record.year, buildings: known };
+      }
+    }
+  }
+}
+
+/** Record a live player birth at delivery, before the child can die or be removed. */
+export function recordHumanBirth(state: WorldState, child: Entity): void {
+  if (!state.lifetimeStats || !isPlayerHuman(child)) return;
+  reconcileHistoricalEventStatistics(state);
+  state.lifetimeStats.humanBirthsThisYear = (state.lifetimeStats.humanBirthsThisYear ?? 0) + 1;
+}
+
+/** Record the one incomplete-to-complete construction transition, not standing stock. */
+export function recordBuildingCompletion(state: WorldState): void {
+  if (!state.lifetimeStats) return;
+  reconcileHistoricalEventStatistics(state);
+  state.lifetimeStats.buildingsConstructedThisYear = (state.lifetimeStats.buildingsConstructedThisYear ?? 0) + 1;
+}
+
 export function recordYearlyStats(state: WorldState, forYear?: number): YearlyStats {
   const entities = state.entities;
   const alive = entities.filter(e => e.alive);
@@ -157,8 +211,13 @@ export function recordYearlyStats(state: WorldState, forYear?: number): YearlySt
   const humans = alive.filter((e) => e.type === ET.Human && isPlayerHuman(e));
   const prevYearStats = state.yearlyStats[state.yearlyStats.length - 1];
 
-  // Humans born during this calendar year (birthYear set at birth in `humanLifecycle`)
-  const humanBirths = humans.filter((h) => h.birthYear === statsYear).length;
+  // Delivery counts survive death and removal; old closed years retain their recorded values.
+  const priorRecord = state.yearlyStats.find(record => record.year === statsYear);
+  const humanBirths = (statsYear === state.year ? state.lifetimeStats?.humanBirthsThisYear : priorRecord?.births.humans)
+    ?? humans.filter(h => h.birthYear === statsYear).length;
+  const constructed = statsYear === state.year
+    ? state.lifetimeStats?.buildingsConstructedThisYear
+    : priorRecord?.buildings.constructed;
 
   // Current married population is a stock; completed marriage events are a flow.
   // Divorce and death must not subtract completed weddings.
@@ -218,6 +277,7 @@ export function recordYearlyStats(state: WorldState, forYear?: number): YearlySt
     marriedCount: marriedHumans,
     buildings: {
       completed: state.buildings.filter(b => b.completed).length,
+      ...(constructed == null ? {} : { constructed }),
       total: state.totalBuildingsCompleted,
       upgraded: upgradesThisYear,
       upgradedTotal: currentUpgrades,
@@ -253,6 +313,8 @@ export function updateLifetimeStats(state: WorldState, stats: LifetimeStats): Li
   if (latestYear) {
     // Weddings are counted at the event, not again at the year boundary.
     s.marriagesThisYear = 0;
+    s.humanBirthsThisYear = 0;
+    s.buildingsConstructedThisYear = 0;
     s.totalBuildingsUpgraded += latestYear.buildings.upgraded;
   }
   // tradeRoutesEstablished incremented in establishTradeRoute; disastersSurvived in worldEvents.ts
@@ -275,8 +337,9 @@ export function updateLifetimeStats(state: WorldState, stats: LifetimeStats): Li
   // Most productive year, on the same scan as the two records above. Guarded on a non-zero
   // completion count so a year that built nothing cannot take the record from the empty default.
   for (const ys of state.yearlyStats) {
-    if (ys.buildings.completed > s.mostProductiveYear.buildings) {
-      s.mostProductiveYear = { year: ys.year, buildings: ys.buildings.completed };
+    const constructed = ys.buildings.constructed ?? 0;
+    if (constructed > s.mostProductiveYear.buildings) {
+      s.mostProductiveYear = { year: ys.year, buildings: constructed };
     }
   }
 

@@ -2,6 +2,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (28 Nov 2026):** Dashboard stamina and current work-status labels follow their owners; concerns are calculated once, obsolete visitor advice removed, and statistics rendering moved into components. Historical births and construction completions use event counters, and iron is included in resource records.
+
 - **Fixed (28 Nov 2026):** Keep romantic candidate cleanup reciprocal, migrate legacy focus once, and prevent stale focus from completing marriage.
 
 - **Fixed (28 Nov 2026):** Preserve the symmetric courtship stamina gate when sharing pending romantic interest; exhausted settlers neither pursue nor advance dates, and their existing progress remains intact.

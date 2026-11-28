@@ -374,7 +374,7 @@ describe('a loaded lifetime record is complete and numeric', () => {
     const world = buildWorld(payload)!;
 
     expect(world.lifetimeStats.totalHumansDied).toBe(0);
-    expect(world.lifetimeStats.totalResourcesGathered).toEqual({ wood: 0, stone: 0, food: 0, gold: 0 });
+    expect(world.lifetimeStats.totalResourcesGathered).toEqual({ wood: 0, stone: 0, food: 0, gold: 0, iron: 0 });
     expect(world.lifetimeStats.longestLivingHuman).toEqual({ name: '', age: 0 });
     expect(world.lifetimeStats.largestPopulation).toEqual({ count: 0, year: 0 });
     expect(world.lifetimeStats.mostProductiveYear).toEqual({ year: 0, buildings: 0 });

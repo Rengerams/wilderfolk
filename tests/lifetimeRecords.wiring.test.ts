@@ -1,11 +1,11 @@
 /**
- * `totalResourcesGathered` follows `addResource`'s accepted gain (four keys, no iron), and
+ * `totalResourcesGathered` follows `addResource`'s accepted gain (all five keys), and
  * `mostProductiveYear` is settled at the year boundary.
  */
 import { describe, expect, it } from 'vitest';
 import { initGame } from '../src/game/worldGen';
 import { addResource } from '../src/game/resourceUtils';
-import { recordYearlyStats, updateLifetimeStats } from '../src/game/stats';
+import { recordBuildingCompletion, recordHumanBirth, recordYearlyStats, updateLifetimeStats } from '../src/game/stats';
 import { EntityType } from '../src/game/gameTypes';
 import { isPlayerHuman } from '../src/game/playerHuman';
 
@@ -14,7 +14,7 @@ const FIXTURE_SEED = 20_260_929;
 describe('lifetime gathering is recorded where storage accepts it', () => {
   it('adds each accepted gain to the matching resource', () => {
     const state = initGame({ skipTerrain: true, seed: FIXTURE_SEED });
-    expect(state.lifetimeStats.totalResourcesGathered).toEqual({ wood: 0, stone: 0, food: 0, gold: 0 });
+    expect(state.lifetimeStats.totalResourcesGathered).toEqual({ wood: 0, stone: 0, food: 0, gold: 0, iron: 0 });
 
     addResource(state, 'wood', 120);
     addResource(state, 'food', 45);
@@ -25,6 +25,7 @@ describe('lifetime gathering is recorded where storage accepts it', () => {
       stone: 7,
       food: 45,
       gold: 0,
+      iron: 0,
     });
   });
 
@@ -37,16 +38,18 @@ describe('lifetime gathering is recorded where storage accepts it', () => {
     expect(state.lifetimeStats.totalResourcesGathered.wood).toBe(50);
   });
 
-  it('leaves the record alone when nothing is accepted, and never records iron', () => {
+  it('leaves the record alone when nothing is accepted, and records accepted iron', () => {
     const state = initGame({ skipTerrain: true, seed: FIXTURE_SEED });
     state.resources.gold = state.storageMax.gold;
 
     expect(addResource(state, 'gold', 500)).toBe(0);
     addResource(state, 'wood', 0);
     addResource(state, 'wood', -30);
-    addResource(state, 'iron', 25);
+    state.resources.iron = 0;
+    const acceptedIron = addResource(state, 'iron', 25);
+    expect(acceptedIron).toBeGreaterThan(0);
 
-    expect(state.lifetimeStats.totalResourcesGathered).toEqual({ wood: 0, stone: 0, food: 0, gold: 0 });
+    expect(state.lifetimeStats.totalResourcesGathered).toEqual({ wood: 0, stone: 0, food: 0, gold: 0, iron: acceptedIron });
   });
 });
 
@@ -54,9 +57,9 @@ describe('the most productive year is settled at the year boundary', () => {
   it('takes the year with the most completions, not the latest one', () => {
     const state = initGame({ skipTerrain: true, seed: FIXTURE_SEED });
     state.yearlyStats = [
-      { ...recordYearlyStats(state, 0), year: 0, buildings: { completed: 12, total: 12, upgraded: 0, upgradedTotal: 0 } },
-      { ...recordYearlyStats(state, 1), year: 1, buildings: { completed: 40, total: 52, upgraded: 0, upgradedTotal: 0 } },
-      { ...recordYearlyStats(state, 2), year: 2, buildings: { completed: 3, total: 55, upgraded: 0, upgradedTotal: 0 } },
+      { ...recordYearlyStats(state, 0), year: 0, buildings: { completed: 12, constructed: 12, total: 12, upgraded: 0, upgradedTotal: 0 } },
+      { ...recordYearlyStats(state, 1), year: 1, buildings: { completed: 52, constructed: 40, total: 52, upgraded: 0, upgradedTotal: 0 } },
+      { ...recordYearlyStats(state, 2), year: 2, buildings: { completed: 55, constructed: 3, total: 55, upgraded: 0, upgradedTotal: 0 } },
     ];
 
     const lifetime = updateLifetimeStats(state, state.lifetimeStats);
@@ -67,7 +70,7 @@ describe('the most productive year is settled at the year boundary', () => {
   it('keeps the empty record when no year completed a building', () => {
     const state = initGame({ skipTerrain: true, seed: FIXTURE_SEED });
     state.yearlyStats = [
-      { ...recordYearlyStats(state, 0), year: 0, buildings: { completed: 0, total: 0, upgraded: 0, upgradedTotal: 0 } },
+      { ...recordYearlyStats(state, 0), year: 0, buildings: { completed: 0, constructed: 0, total: 0, upgraded: 0, upgradedTotal: 0 } },
     ];
 
     const lifetime = updateLifetimeStats(state, state.lifetimeStats);
@@ -125,5 +128,28 @@ describe('the longest life belongs to a player settler', () => {
 
     expect(lifetime.longestLivingHuman.age).toBe(40);
     expect(lifetime.longestLivingHuman.name).not.toContain('Rival');
+  });
+});
+
+describe('historical event counts are not standing population or building stock', () => {
+  it('retains a live birth even after the child is removed and clears the open-year counters at rollover', () => {
+    const state = initGame({ skipTerrain: true, seed: FIXTURE_SEED });
+    const child = state.entities.find(isPlayerHuman)!;
+    recordHumanBirth(state, child);
+    state.entities = state.entities.filter(e => e.id !== child.id);
+    recordBuildingCompletion(state);
+    recordBuildingCompletion(state);
+    state.buildings = [];
+    state.totalBuildingsCompleted = 0;
+    const yearly = recordYearlyStats(state);
+    expect(yearly.births.humans).toBe(1);
+    expect(yearly.buildings.completed).toBe(0);
+    expect(yearly.buildings.constructed).toBe(2);
+    state.yearlyStats.push(yearly);
+    const lifetime = updateLifetimeStats(state, state.lifetimeStats);
+    expect(lifetime.totalHumansBorn).toBe(1);
+    expect(lifetime.mostProductiveYear).toEqual({ year: state.year, buildings: 2 });
+    expect(lifetime.humanBirthsThisYear).toBe(0);
+    expect(lifetime.buildingsConstructedThisYear).toBe(0);
   });
 });

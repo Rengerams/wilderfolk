@@ -65,6 +65,7 @@ export type DecisionKey =
   | 'immigration'
   | 'housing'
   | 'construction'
+  | 'historicalStatistics'
   | 'production'
   | 'civicPetition'
   | 'tradeCaravans'
@@ -333,6 +334,14 @@ export const SIMULATION_DECISIONS = {
     ],
     scheduledFrom: 'gameTick tick boundary + tickLayerAssign.syncResidenceOccupants (mirror); tickLayerAssign.assignMissingResidences (assignment); commands.ts "assignResidentToBuilding"',
     testFile: 'tests/housingPlanner.contract.test.ts, tests/housingAuthority.pipeline.test.ts, tests/housingPipeline.invariants.test.ts, tests/housingDiagnostics.test.ts, tests/adultChild.moveOutTarget.test.ts, tests/residenceCommuteRelocation.test.ts, tests/divorceHousing.custody.test.ts, tests/leaderHouse.successionHousehold.test.ts, tests/simulation.invariants.test.ts, tests/longRunColony.integration.test.ts, tests/residencyCapacity.writers.test.ts, tests/housing.custodianSplit.test.ts, tests/housingPipeline.invariants.test.ts',
+  },
+  historicalStatistics: {
+    owner: 'stats.ts — recordHumanBirth, recordBuildingCompletion, reconcileHistoricalEventStatistics, recordYearlyStats, updateLifetimeStats',
+    cadence: 'on-demand',
+    cadenceNote: 'Committed delivery and construction events increment persisted open-year counters. Year rollover consumes and resets them; legacy saves recover only retained evidence. Dashboard status is read-only from workAbsence.getSettlerWorkReason, independently of attendance history.',
+    writes: ['lifetimeStats.humanBirthsThisYear', 'lifetimeStats.buildingsConstructedThisYear', 'lifetimeStats.mostProductiveYear', 'yearlyStats.buildings.constructed'],
+    scheduledFrom: 'humanLifecycle.tickPregnancyAndBirth, dailyBuildingEconomy.tickBuildingProgress, gameTick year rollover, saveLoad legacy normalization',
+    testFile: 'tests/lifetimeRecords.wiring.test.ts, tests/dashboardData.prisonAndCouncil.test.ts',
   },
   construction: {
     owner: 'buildingStaffingActions.assignBuilderToBuilding + workforce.assignBuilderInPlace (crew membership); dailyBuildingEconomy.tickBuildingProgress (progress advance at 23:00 after the latest legal work shift)',
