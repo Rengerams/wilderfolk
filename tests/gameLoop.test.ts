@@ -1249,6 +1249,56 @@ describe('gameLoop.sessionSwapWorker.test.ts', () => {
       expect(internals.workerBooting).toBe(false);
     });
 
+    it('recovers from a stalled departing tick while a paused session waits for idle', () => {
+      const host = Object.assign(fakeHost(), {
+        hasTickInFlight: () => true,
+        whenIdle: () => new Promise<void>(() => {}),
+        setPaused: vi.fn(),
+        getAuthoritativeWorld: () => departing,
+      });
+      const departing = makeWorldSessionSwap();
+      const entering = makeWorldSessionSwap();
+      entering.villageName = 'Entering colony';
+      entering.paused = true;
+      const loop = liveLoop(host);
+      const internals = loop as unknown as {
+        frameBody: (time: number) => void;
+        lastWorkerActivity: number;
+        lastWorkerTickRequest: number;
+      };
+      internals.lastWorkerActivity = 0;
+      internals.lastWorkerTickRequest = 0;
+      const now = vi.spyOn(performance, 'now').mockReturnValue(16_000);
+      try {
+        loop.setSession(entering, createInitialView(400, 300));
+        internals.frameBody(1_000);
+        expect(host.dispose).toHaveBeenCalledOnce();
+        expect(loop.getWorld()).toBe(entering);
+        expect(host.importSave).not.toHaveBeenCalled();
+      } finally {
+        loop.stop();
+        now.mockRestore();
+      }
+    });
+
+    it('does not publish a departing tick or command while an import drains the old host', () => {
+      const departing = makeWorldSessionSwap();
+      const entering = makeWorldSessionSwap();
+      entering.villageName = 'Entering colony';
+      const host = fakeHost();
+      const loop = liveLoop(host);
+      const tick = vi.spyOn(host, 'setTickResultHandler');
+      const command = vi.spyOn(host, 'setCommandResultHandler');
+      (loop as unknown as { registerWorkerHandlers: () => void }).registerWorkerHandlers();
+      const onTick = tick.mock.calls[0] as unknown as [(world: WorldState, delta: null, render: null, changed: boolean) => void];
+      const onCommand = command.mock.calls[0] as unknown as [(world: WorldState, delta: null, render: null, ok: boolean) => void];
+      loop.setSession(entering, createInitialView(400, 300));
+      onTick[0](departing, null, null, true);
+      onCommand[0](departing, null, null, true);
+      expect(loop.getWorld()).toBe(entering);
+      loop.stop();
+    });
+
     it('keeps the entering session when the worker refuses the import', async () => {
       const host = fakeHost();
       const departingReplica = makeWorldSessionSwap();
