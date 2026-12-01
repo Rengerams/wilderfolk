@@ -28,7 +28,7 @@ The construction donor floor must use the same active coverage as normal job reb
 The old countWorkersAtBuilding path included prisoners. The traversal refactor preserved that total in buildWorkforceAssignmentIndex.totalCounts and decremented it after removeWorkerTransition. This was consistent with employment pointers but not active coverage. Reusing the existing counts map corrects the policy mismatch without duplicating count logic. No evidence of double counting a valid construction-only member.
 
 ## Fix
-Use buildWorkforceAssignmentIndex(...).counts for construction loans, remove unused totalCounts, retain one decrement after the canonical removal transition. Preserve priority ordering and cooldown. No commute policy change: both manual and automatic temporary construction assignments previously omit the permanent-job two-hour admission check. Whether temporary crews should gain that rule requires separate review across assignment and crew sharing; this fix does not establish reachability.
+Use buildWorkforceAssignmentIndex(...).counts for construction loans, remove unused totalCounts, retain one decrement after the canonical removal transition. Preserve priority ordering and cooldown. Owner decision (2026-12-01): the two-hour admission limit applies only to permanent employment, not temporary construction crews, so remote development remains possible. Automatic assignment and crew sharing retain that exception; real movement and attendance still govern progress. Manual job and residential assignment are retired. The retained construction-only command surface is not a permanent job assignment.
 
 ## Save/migration impact
 None; all donor counts are transient. No state schema or genetic balance change.

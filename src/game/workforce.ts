@@ -866,7 +866,8 @@ function assignBuilderInPlace(
   if (building.occupants.length >= cap) return false;
 
   const buildJob = getJobForBuilding(building.type, 'construction');
-  // Temporary crews retain their existing assignment policy (no permanent-post commute admission).
+  // Temporary crews intentionally have no permanent-post two-hour admission limit: distant expansion
+  // must remain possible. Movement and witnessed attendance still govern actual construction.
   // Only one candidate is needed. A strict improvement retains the first exact tie.
   let freeBuilder: Entity | undefined;
   let bestBuilderScore = -Infinity;

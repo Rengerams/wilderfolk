@@ -38,7 +38,6 @@ import {
   transferWorkerBetweenBuildings,
 } from '../src/game/workforce';
 import { buildConstructionCrewIndex, countWorkingAndIdleSettlers } from '../src/game/workforceSummary';
-import { removeWorkerFromBuilding } from '../src/game/buildingActionRouting';
 import { collectSimulationInvariantErrors } from '../src/game/simulation/simulationInvariants';
 import { setHumanBirthFromAge } from '../src/game/dayCycle';
 import { recordScheduleWorkTick } from '../src/game/scheduleFatigue';
@@ -533,7 +532,7 @@ describe('workforce command surface', () => {
     const church = building(4, BuildingType.Church, { occupants: [1], staffingMode: 'manual' });
     const world = makeWorld([priest], [church]);
 
-    const next = removeWorkerFromBuilding(world, 4, 1);
+    const next = removeStaffWorkerFromBuilding(world, 4, 1);
     expect(next).toBe(world);
     expect(next.buildings.find((b) => b.id === 4)!.staffingMode).toBe('manual');
     assignMissingWorkers(next.entities, next.buildings, next, true);
@@ -1109,4 +1108,13 @@ it('does not count a reserved prisoner post or an existing builder as active don
   expect(staffed.occupants).toEqual([5]);
   expect(empty.occupants).toEqual([]);
   expect(prisoner.workerBuildingId).toBe(farm.id);
+});
+
+
+it('does not apply the permanent-job commute admission limit to temporary construction crews', () => {
+  const site = building(20, BuildingType.Farm, { completed: false, x: 100_000, y: 100_000 });
+  const builder = human(1, { x: 0, y: 0 });
+  staffConstructionCrews([builder], [site]);
+  expect(site.occupants).toEqual([builder.id]);
+  expect(builder.workerBuildingId).toBeUndefined();
 });

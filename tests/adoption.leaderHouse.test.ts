@@ -4,7 +4,8 @@ import { HUMAN_ADULT_MIN_AGE } from '../src/game/daycycleconstants';
  * residents, and `syncLeaderHouseResidency` must not pull the child in afterwards.
  */
 import { describe, expect, it } from 'vitest';
-import { ensureOrphanAdoption } from '../src/game/housingPipeline';
+import { createHousingLedger, ensureOrphanAdoption } from '../src/game/housingPipeline';
+import { getChildCustodian, getResidenceCapacity } from '../src/game/housingModel';
 import { syncLeaderHouseResidency } from '../src/game/leaderHouse';
 
 import { BuildingType, EntityType, LEADER_OCCUPATION } from '../src/game/gameTypes';
@@ -214,5 +215,131 @@ describe("orphans are not adopted into the Leader's House", () => {
     ensureOrphanAdoption(orphan, humans, residences);
 
     expect(orphan.residenceBuildingId).toBe(HOUSE_ID);
+  });
+});
+
+describe('repeated orphan adoption', () => {
+  it('distributes unrelated orphans between equally eligible couples', () => {
+    const a = human(10, { partnerId: 11, residenceBuildingId: 30 });
+    const b = human(11, { gender: 'female', partnerId: 10, residenceBuildingId: 30 });
+    const c = human(20, { partnerId: 21, residenceBuildingId: 31 });
+    const d = human(21, { gender: 'female', partnerId: 20, residenceBuildingId: 31 });
+    const first = human(40, { age: 6, motherId: 900, fatherId: 901 });
+    const second = human(41, { age: 7, motherId: 902, fatherId: 903 });
+    const people = [a, b, c, d, first, second];
+    const homes = [residence(30, BuildingType.House), residence(31, BuildingType.House)];
+    expect(ensureOrphanAdoption(first, people, homes)).toBe(true);
+    expect(ensureOrphanAdoption(second, people, homes)).toBe(true);
+    expect(first.adoptiveFatherId).toBe(a.id);
+    expect(second.adoptiveFatherId).toBe(c.id);
+  });
+
+  it('does not count grown adoptive children as active dependents', () => {
+    const a = human(10, { residenceBuildingId: 30, childrenIds: [50] });
+    const b = human(20, { residenceBuildingId: 31 });
+    const grown = human(50, { age: HUMAN_ADULT_MIN_AGE, adoptiveFatherId: 10, residenceBuildingId: 32 });
+    const orphan = human(40, { age: 6, motherId: 900, fatherId: 901 });
+    const homes = [30, 31, 32].map((id) => residence(id, BuildingType.House));
+    expect(ensureOrphanAdoption(orphan, [a, b, grown, orphan], homes)).toBe(true);
+    expect(orphan.adoptiveFatherId).toBe(a.id);
+    expect(grown.adoptiveFatherId).toBe(a.id);
+    expect(grown.residenceBuildingId).toBe(32);
+  });
+});
+
+describe('adoption custody and accepted placement', () => {
+  it('counts only the actual custodian, even with reverse parent links on both ex-partners', () => {
+    const a = human(10, { residenceBuildingId: 30, childrenIds: [50] });
+    const b = human(20, { gender: 'female', residenceBuildingId: 31, childrenIds: [50] });
+    const child = human(50, { age: 6, motherId: 20, fatherId: 10, residenceBuildingId: 31 });
+    const orphan = human(40, { age: 7, motherId: 900, fatherId: 901 });
+    const people = [a, b, child, orphan];
+    const homes = [30, 31].map((id) => residence(id, BuildingType.House));
+    expect(getChildCustodian(child, people)?.id).toBe(b.id);
+    expect(ensureOrphanAdoption(orphan, people, homes)).toBe(true);
+    expect(orphan.adoptiveFatherId).toBe(a.id);
+    expect(child.residenceBuildingId).toBe(31);
+  });
+
+  it('counts forward adoptive links even when childrenIds is stale', () => {
+    const a = human(10, { residenceBuildingId: 30 });
+    const b = human(20, { residenceBuildingId: 31 });
+    const child = human(50, { age: 6, adoptiveFatherId: 10, residenceBuildingId: 30 });
+    const orphan = human(40, { age: 7, motherId: 900, fatherId: 901 });
+    expect(ensureOrphanAdoption(orphan, [a, b, child, orphan],
+      [30, 31].map((id) => residence(id, BuildingType.House)))).toBe(true);
+    expect(orphan.adoptiveFatherId).toBe(b.id);
+  });
+
+  it('tries another candidate when the first home is refused by the ledger', () => {
+    const a = human(10, { residenceBuildingId: 30 });
+    const b = human(20, { residenceBuildingId: 31 });
+    const orphan = human(40, { age: 6, motherId: 900, fatherId: 901 });
+    const ledger = createHousingLedger();
+    ledger.visited.set(orphan.id, new Set([30]));
+    expect(ensureOrphanAdoption(orphan, [a, b, orphan],
+      [30, 31].map((id) => residence(id, BuildingType.House)), undefined, undefined, undefined, ledger)).toBe(true);
+    expect(orphan.adoptiveFatherId).toBe(b.id);
+    expect(orphan.residenceBuildingId).toBe(31);
+    expect(a.childrenIds).toEqual([]);
+  });
+
+  it('does not record adoption when no household fits', () => {
+    const home = residence(30, BuildingType.House);
+    const adults = Array.from({ length: getResidenceCapacity(home) }, (_, index) =>
+      human(10 + index, { residenceBuildingId: home.id }));
+    const orphan = human(40, { age: 6, motherId: 900, fatherId: 901, surname: 'Birth' });
+    expect(ensureOrphanAdoption(orphan, [...adults, orphan], [home])).toBe(false);
+    expect(orphan.adoptiveFatherId).toBeUndefined();
+    expect(orphan.adoptiveMotherId).toBeUndefined();
+    expect(orphan.surname).toBe('Birth');
+    expect(adults.every((adult) => adult.childrenIds?.length === 0)).toBe(true);
+  });
+
+  it('places siblings together under one guardian', () => {
+    const guardian = human(10, { residenceBuildingId: 30 });
+    const a = human(40, { age: 6, motherId: 900, fatherId: 901 });
+    const b = human(41, { age: 7, motherId: 900, fatherId: 901 });
+    const home = residence(30, BuildingType.House);
+    expect(ensureOrphanAdoption(a, [guardian, a, b], [home])).toBe(true);
+    expect([a.adoptiveFatherId, b.adoptiveFatherId]).toEqual([10, 10]);
+    expect([a.residenceBuildingId, b.residenceBuildingId]).toEqual([30, 30]);
+    expect(ensureOrphanAdoption(b, [guardian, a, b], [home])).toBe(false);
+  });
+
+  it('does not select a partnered minor as a guardian or an adult with a minor partner', () => {
+    const a = human(10, { age: HUMAN_ADULT_MIN_AGE - 1, partnerId: 11, residenceBuildingId: 30 });
+    const b = human(11, { gender: 'female', partnerId: 10, residenceBuildingId: 30 });
+    const adult = human(20, { residenceBuildingId: 31 });
+    const orphan = human(40, { age: 6, motherId: 900, fatherId: 901 });
+    expect(ensureOrphanAdoption(orphan, [a, b, adult, orphan],
+      [30, 31].map((id) => residence(id, BuildingType.House)))).toBe(true);
+    expect(orphan.adoptiveFatherId).toBe(adult.id);
+    expect(orphan.adoptiveMotherId).toBeUndefined();
+  });
+
+  it('allows another dependent to join a stationary guardian in the same ledger', () => {
+    const guardian = human(10, { residenceBuildingId: 30 });
+    const a = human(40, { age: 6, motherId: 900, fatherId: 901 });
+    const b = human(41, { age: 7, motherId: 902, fatherId: 903 });
+    const people = [guardian, a, b];
+    const home = residence(30, BuildingType.House);
+    const ledger = createHousingLedger();
+    expect(ensureOrphanAdoption(a, people, [home], undefined, undefined, undefined, ledger)).toBe(true);
+    expect(ensureOrphanAdoption(b, people, [home], undefined, undefined, undefined, ledger)).toBe(true);
+    expect(b.adoptiveFatherId).toBe(guardian.id);
+    expect(b.residenceBuildingId).toBe(30);
+  });
+
+  it('keeps deterministic load balancing in a colony of 1000 adults', () => {
+    const adults = Array.from({ length: 1000 }, (_, i) =>
+      human(100 + i, { residenceBuildingId: i < 2 ? 30 + i : undefined }));
+    const a = human(40, { age: 6, motherId: 9000, fatherId: 9001 });
+    const b = human(41, { age: 7, motherId: 9002, fatherId: 9003 });
+    const people = [...adults].reverse().concat(a, b);
+    const homes = [30, 31].map((id) => residence(id, BuildingType.House));
+    expect(ensureOrphanAdoption(a, people, homes)).toBe(true);
+    expect(ensureOrphanAdoption(b, people, homes)).toBe(true);
+    expect([a.adoptiveFatherId, b.adoptiveFatherId]).toEqual([100, 101]);
   });
 });

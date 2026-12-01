@@ -48,4 +48,4 @@ None. All indexes are transient, the existing fingerprint and state mutations re
 ## Verification result
 Static inspection: confirmed and source remediation committed. Added tests in `tests/workforce.transitions.test.ts` for authoritative supplied indexes/missing IDs, stale tick map identity and stable construction donor/crew behavior. Existing workforce, school, custody, commute and population performance suites remain relevant. Full CI, actual large-colony measurements and live save replay: NOT RUN by this agent; pending. No timing target or gameplay balance was changed.
 
-- 2026-12-01 review follow-up: active donor count replaces total count. Multi-site and prisoner-floor regression cases added; temporary construction commute policy remains unchanged, not proven reachable. CI pending.
+- 2026-12-01 review follow-up: active donor count replaces total count. Multi-site and prisoner-floor regression cases added; owner confirmed temporary construction has no permanent-post two-hour admission limit; actual route reachability is separate. CI pending.
