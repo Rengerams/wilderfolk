@@ -144,7 +144,7 @@ export function tickLayerAssign(world: WorldState, ctx: TickContext): void {
   syncResidenceOccupants(residentEntities, updatedBuildings);
   profileEnd('assign.syncResidenceOccupantsFinal', finalOccupancySync);
   const startedassignMissingWorkers = profileStart();
-  assignMissingWorkers(playerHumans, updatedBuildings, world);
+  assignMissingWorkers(playerHumans, updatedBuildings, world, false, ctx.buildingById);
   profileEnd('assign.assignMissingWorkers', startedassignMissingWorkers);
   checkLeader('assignMissingWorkers');
 }

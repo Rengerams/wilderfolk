@@ -7,7 +7,7 @@ import { HUMAN_ADULT_MIN_AGE as HUMAN_CHILDHOOD_YEARS } from '../src/game/daycyc
  * `workforce.ts` owns assignment: `workerBuildingId`, workplace `occupants`, `occupation` and `job`
  * must agree after every transition, no living human may hold two workplaces, and a leader keeps office.
  */
-import { describe, expect, it, afterEach } from 'vitest';
+import { describe, expect, it, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
@@ -1036,4 +1036,30 @@ describe('Staffing command and custody regressions', () => {
       expect(prison.occupants).toContain(prisoner.id);
     });
   });
+});
+
+
+it('uses authoritative supplied indexes for empty posts and missing residence ids', () => {
+  const site = building(10, BuildingType.Farm);
+  const person = human(1, { residenceBuildingId: 999 });
+  const sites = [site];
+  const index = new Map([[site.id, site]]);
+  const counts = new Map<number, number>();
+  const scans = vi.spyOn(sites, 'find');
+  try {
+    expect(assignWorkerInPlace(site, [person], sites, new Set(), index, counts)).toBe(true);
+    expect(scans).not.toHaveBeenCalled();
+    expect(counts.get(site.id)).toBe(1);
+  } finally {
+    scans.mockRestore();
+  }
+});
+
+it('rebuilds a stale tick building index before workforce reconciliation', () => {
+  const site = building(10, BuildingType.Farm);
+  const stale = { ...site, completed: false };
+  const person = human(1, { job: JobType.Farmer, workerBuildingId: site.id });
+  assignMissingWorkers([person], [site], undefined, false, new Map([[site.id, stale]]));
+  expect(person.workerBuildingId).toBe(site.id);
+  expect(site.occupants).toEqual([person.id]);
 });

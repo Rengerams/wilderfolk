@@ -191,7 +191,7 @@ function logCompletedBuildings(state: WorldState, completedToday: ReadonlyMap<Bu
 }
 
 /** Construction / repair / winter decay — once at 23:00, after the latest legal shift. */
-export function tickBuildingProgress(state: WorldState): void {
+export function tickBuildingProgress(state: WorldState, buildingIndex?: ReadonlyMap<number, Building>): void {
   const entityById = new Map<number, Entity>();
   const livingPlayerHumans: Entity[] = [];
 
@@ -206,7 +206,7 @@ export function tickBuildingProgress(state: WorldState): void {
   }
 
   // Fill crews before progress so unfinished sites always get hands on site this day.
-  assignMissingWorkers(livingPlayerHumans, state.buildings, state);
+  assignMissingWorkers(livingPlayerHumans, state.buildings, state, false, buildingIndex);
 
   const isWinter = state.season === Season.Winter;
   const globalMult = getMultiplier(state, 'global_efficiency');
@@ -345,7 +345,7 @@ export function tickBuildingProgress(state: WorldState): void {
     // economy owner now, before overnight trade/gathering can be clamped to stale caps.
     updateStorageCaps(state);
     logCompletedBuildings(state, completedToday);
-    assignMissingWorkers(livingPlayerHumans, state.buildings, state);
+    assignMissingWorkers(livingPlayerHumans, state.buildings, state, false, buildingIndex);
   }
 }
 

@@ -421,8 +421,8 @@ export function isWithinAssignableCommute(
   // the commute origin. For an unhoused settler, use their current position.
   const home = entity.residenceBuildingId == null
     ? undefined
-    : buildingById?.get(entity.residenceBuildingId)
-      ?? buildings.find((candidate) => candidate.id === entity.residenceBuildingId);
+    : buildingById ? buildingById.get(entity.residenceBuildingId)
+      : buildings.find((candidate) => candidate.id === entity.residenceBuildingId);
   const from = home ?? entity;
   // Speculative placements use their own map; the unfinished plot is not a solid footprint yet.
   const previewBuildings = worldMap
