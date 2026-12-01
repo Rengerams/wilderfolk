@@ -14,6 +14,10 @@
 
 - **Fixed (1 Dec 2026):** Select builders in one linear scan, share the pure skill reader, and add an offline seeded vocational balance diagnostic.
 
+- **Fixed (1 Dec 2026):** Show current-year human births in lifetime statistics immediately; recover only human delivery/family evidence in old saves and retain construction records outside the yearly history window.
+
+- **Fixed (28 Nov 2026):** Dashboard uses authoritative stamina and work status, shares concerns, removes visitor advice and relocates statistics UI. Births and construction use event counters; iron joins resource records.
+
 - **Fixed (28 Nov 2026):** Distribute orphan adoption by actual minor custody using one indexed household ranking; retry refused placement plans, preserve existing custody and independent adult descendants, and reject unsupported guardian fallbacks.
 
 - **Removed (28 Nov 2026):** Retire manual residency command routes and their redundant dispatch wrapper. Worker assignment/removal commands apply only to unfinished construction; housing and completed job staffing remain automatic.

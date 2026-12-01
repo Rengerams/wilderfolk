@@ -101,3 +101,9 @@ export function consumeResources(state: WorldState, cost: Partial<Resources>): b
   }
   return true;
 }
+
+/** Percentage of a capacity used, for any capped quantity. */
+export function resourceFillPercent(resource: { amount: number; cap: number }): number {
+  if (!(resource.cap > 0)) return 0;
+  return Math.min(100, Math.round((resource.amount / resource.cap) * 100));
+}

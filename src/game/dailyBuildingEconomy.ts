@@ -29,6 +29,7 @@ import { refreshFoodLedgerTotals, rollEconomyLedgerForDay } from './economyLedge
 import { getAvailableStorageHeadroom } from './resourceUtils';
 import { canAffordWorkshopRecipe } from './workshops';
 import { logEvent } from './eventLog';
+import { recordBuildingCompletion } from './stats';
 import { getForgeQuarryMultiplier, tickVillageForge } from './forge';
 import { getHuntFoodMultiplier } from './combat';
 import { getCompletedWildlifePreserves } from './wildlifePopulationPolicy';
@@ -289,6 +290,7 @@ export function tickBuildingProgress(state: WorldState, buildingIndex?: Readonly
         completedToday.set(building.type, (completedToday.get(building.type) ?? 0) + 1);
 
         state.totalBuildingsCompleted++;
+        recordBuildingCompletion(state);
         const repGain = 2;
         addReputation(state, repGain);
 

@@ -202,6 +202,7 @@ describe('human lifecycle golden contracts', () => {
 
     const child = ctx.newEntities.find((entity) => entity.type === EntityType.Human);
     expect(child).toBeDefined();
+    expect(state.lifetimeStats.humanBirthsThisYear).toBe(1);
     expect(child?.id).toBe(NEWBORN_ID);
     expect(child?.motherId).toBe(MATERNAL_ID);
     expect(child?.fatherId).toBe(FATHER_ID);
@@ -289,6 +290,7 @@ describe('human lifecycle golden contracts', () => {
     runBirth(state, ctx, mother);
 
     expect(ctx.newEntities).toEqual([]);
+    expect(state.lifetimeStats.humanBirthsThisYear).toBe(0);
     expect(mother.pregnant).toBe(false);
     expect(mother.pregnancyDueProgress).toBeUndefined();
     expect(mother.pregnantById).toBeUndefined();
@@ -325,6 +327,7 @@ describe('human lifecycle golden contracts', () => {
 
     expect(ctx.newEntities).toHaveLength(1);
     expect(ctx.newEntities[0]?.type).toBe(EntityType.Wildkin);
+    expect(state.lifetimeStats.humanBirthsThisYear).toBe(0);
     const child = ctx.newEntities[0]!;
     expect(child.motherId).toBe(mother.id);
     expect(child.fatherId).toBe(deer.id);
