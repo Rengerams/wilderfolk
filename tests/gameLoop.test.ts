@@ -5,13 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  BuildingType,
-  EntityType,
-  JobType,
-  Season,
-  WeatherType,
-} from '../src/game/gameTypes';
+import { BuildingType, EntityType, Season, WeatherType } from '../src/game/gameTypes';
 import type { Building, Entity, WorldState } from '../src/game/gameTypes';
 import { BASE_TICKS_PER_SECOND, GameLoop } from '../src/game/gameLoop';
 import { initGame } from '../src/game/gameEngine';
@@ -1150,7 +1144,7 @@ describe('gameLoop.sessionSwapWorker.test.ts', () => {
       childrenIds: [],
       generation: 0,
       isJuvenile: false,
-      job: JobType.Settler,
+      job: undefined,
     };
   }
 

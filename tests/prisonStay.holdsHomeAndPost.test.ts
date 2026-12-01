@@ -126,7 +126,7 @@ describe('a workforce pulse during the sentence', () => {
     state.buildings = [prison, house, farm];
 
     prepareWorkforce(state.entities, state.buildings);
-    const available = human(7002, { job: JobType.Settler });
+    const available = human(7002, { job: undefined });
     state.entities.push(available);
     assignMissingWorkers(state.entities, state.buildings, state);
 

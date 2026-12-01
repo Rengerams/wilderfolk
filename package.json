@@ -43,7 +43,8 @@
     "perf:compare-runtimes": "node scripts/compare-runtimes.mjs",
     "build:ci": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json --noEmit && vite build",
     "test:ci": "node scripts/test.mjs ci",
-    "test:calendar": "node scripts/test.mjs calendar-scheduler"
+    "test:calendar": "node scripts/test.mjs calendar-scheduler",
+    "balance:vocations": "tsx scripts/measure-vocational-balance.ts"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.5",

@@ -8,12 +8,13 @@ import {
   LEADER_OCCUPATION,
   PATH_CELL,
 } from './gameTypes';
-import { getOccupationForBuilding, ensureEntitySkills, readSkill, writableEntitySkills } from './skills';
+import { getOccupationForBuilding, getJobForBuilding, ensureEntitySkills, writableEntitySkills } from './skills';
+import { readSkill } from './skillRead';
 import { getBuildingConfig } from './buildingConfig';
 import { SPECIES_CONFIG } from './speciesConfig';
 import {
   beginCommuteRoutePass, isWithinAssignableCommute, wereCommuteRouteChecksDeferred,
-  straightLineCommuteLowerBoundHours, MAX_ASSIGNABLE_COMMUTE_HOURS, quoteBuildingCommute,
+  straightLineCommuteLowerBoundHours, MAX_ASSIGNABLE_COMMUTE_HOURS, quoteBuildingCommute, commuteQuarterHourBand,
 } from './commuteReach';
 import { TICKS_PER_HOUR } from './dayCycleClock';
 import { isPlayerHuman } from './playerHuman';
@@ -29,6 +30,7 @@ import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
 import { Human, VirtualPlayer, SCHOOL_MIN_AGE, SCHOOL_CHILDREN_PER_TEACHER } from './gameConstants';
 import { isMeasuredFoodDeficit, isProjectedFoodShortfall } from './economyLedger';
 import { evaluateWorkerFit } from './careers/workerFit';
+import { vocationalDiagnosticSink, type VocationalCandidate } from './careers/vocationalDiagnostics';
 import { profileStart, profileEnd } from './performanceProfiler';
 import {
   DEFAULT_WORKFORCE_POLICY,
@@ -109,12 +111,15 @@ export function staffingCapFor(
 }
 
 export function countStaffedWorkersAtType(buildings: Building[], humans: Entity[], type: BuildingType): number {
+  const sites = new Set<number>();
+  for (const building of buildings) {
+    if (building.completed && building.type === type) sites.add(building.id);
+  }
+  if (!sites.size) return 0;
   let total = 0;
-  for (let i = 0; i < buildings.length; i++) {
-    const b = buildings[i];
-    if (b.completed && b.type === type) {
-      total += countActiveWorkersAtBuilding(humans, b.id);
-    }
+  for (const human of humans) {
+    if (human.alive && isPlayerHuman(human) && !isImprisoned(human)
+      && human.workerBuildingId != null && sites.has(human.workerBuildingId)) total++;
   }
   return total;
 }
@@ -127,7 +132,7 @@ export const SMITH_BONUS_PER_WORKER = 0.25;
 export const SMITH_BONUS_CAP = 1.5;
 
 export function getSmithBonus(buildings: Building[], humans: Entity[]): number {
-  const workers = countStaffedWorkersAtType(buildings, humans.filter((human) => !isImprisoned(human)), BuildingType.Blacksmith);
+  const workers = countStaffedWorkersAtType(buildings, humans, BuildingType.Blacksmith);
   if (workers <= 0) return 1.0;
   return Math.min(SMITH_BONUS_CAP, 1 + workers * SMITH_BONUS_PER_WORKER);
 }
@@ -198,16 +203,22 @@ function hasFoodStaffingPressure(state: WorldState): boolean {
 interface WorkforceAssignmentIndex {
   counts: Map<number, number>;
   movable: Map<number, number>;
-  /** Original assigned rosters; workers moved during this pass are excluded by movedThisPass. */
+  pupilCounts: Map<number, number>;
+  /** Original assigned rosters; moved workers cannot donate again in the same pass. */
   rosters: Map<number, Entity[]>;
 }
 
 export function buildWorkforceAssignmentIndex(humans: Entity[], currentTick?: number, foodEmergency = false): WorkforceAssignmentIndex {
   const counts = new Map<number, number>();
   const movable = new Map<number, number>();
+  const pupilCounts = new Map<number, number>();
   const rosters = new Map<number, Entity[]>();
   for (const human of humans) {
     if (!human.alive || !isPlayerHuman(human)) continue;
+    if (human.age >= SCHOOL_MIN_AGE && human.age < HUMAN_ADULT_MIN_AGE && human.schoolBuildingId != null) {
+      const schoolId = human.schoolBuildingId;
+      pupilCounts.set(schoolId, (pupilCounts.get(schoolId) ?? 0) + 1);
+    }
     const id = human.workerBuildingId;
     if (id == null) continue;
     const roster = rosters.get(id);
@@ -219,7 +230,7 @@ export function buildWorkforceAssignmentIndex(humans: Entity[], currentTick?: nu
       movable.set(id, (movable.get(id) ?? 0) + 1);
     }
   }
-  return { counts, movable, rosters };
+  return { counts, movable, pupilCounts, rosters };
 }
 
 /** The four staffed food producers whose crew the coverage rule protects. */
@@ -294,12 +305,13 @@ export function pickWorkerToTransfer(
   buildings: readonly Building[] = [fromBuilding, toBuilding],
   excludedWorkers?: ReadonlySet<number>,
   foodEmergency = false,
-  buildingById: ReadonlyMap<number, Building> = new Map(buildings.map((site) => [site.id, site])),
+  buildingIndex?: ReadonlyMap<number, Building>,
 ): Entity | undefined {
   const toJob = BUILDING_JOB_TYPES[toBuilding.type];
   const fromJob = BUILDING_JOB_TYPES[fromBuilding.type];
   if (!toJob || !fromJob) return undefined;
 
+  const buildingById = buildingIndex ?? new Map(buildings.map((site) => [site.id, site]));
   const speed = SPECIES_CONFIG[EntityType.Human].speed;
   const toX = toBuilding.x + toBuilding.width / 2;
   const toY = toBuilding.y + toBuilding.height / 2;
@@ -354,6 +366,11 @@ export function assignWorkerTransition(human: Entity, building: Building): boole
   human.occupation = keepOffice ? LEADER_OCCUPATION : getOccupationForBuilding(building.type);
   human.job = job;
   ensureEntitySkills(human)[job] = readSkill(human, job);
+  if (vocationalDiagnosticSink) {
+    const fit = evaluateWorkerFit(human, job);
+    vocationalDiagnosticSink({ kind: 'assignment', personId: human.id, buildingId: building.id,
+      job, aptitudeFactor: fit.aptitudeFactor, skill: fit.skill });
+  }
   return true;
 }
 
@@ -367,8 +384,8 @@ export function clearWorkerAssignment(human: Entity, buildings?: readonly Buildi
     if (workplace) workplace.occupants = workplace.occupants.filter((id) => id !== human.id);
   }
   human.workerBuildingId = undefined;
-  human.occupation = human.occupation === LEADER_OCCUPATION ? LEADER_OCCUPATION : 'settler';
-  human.job = JobType.Settler;
+  human.occupation = human.occupation === LEADER_OCCUPATION ? LEADER_OCCUPATION : undefined;
+  human.job = undefined;
 }
 
 /**
@@ -453,6 +470,11 @@ export function transferWorkerBetweenBuildings(
   worker.occupation = keepOffice ? LEADER_OCCUPATION : getOccupationForBuilding(toBuilding.type);
   worker.job = job;
   ensureEntitySkills(worker)[job] = readSkill(worker, job);
+  if (vocationalDiagnosticSink) {
+    const fit = evaluateWorkerFit(worker, job);
+    vocationalDiagnosticSink({ kind: 'transfer', personId: worker.id, fromBuildingId: fromBuilding.id,
+      buildingId: toBuilding.id, job, aptitudeFactor: fit.aptitudeFactor, skill: fit.skill });
+  }
 }
 
 export function rebalanceJobWorkers(
@@ -462,12 +484,13 @@ export function rebalanceJobWorkers(
   currentTick?: number,
   foodEmergency = false,
   focus: readonly WorkforceFocusSector[] = [],
+  buildingIndex?: ReadonlyMap<number, Building>,
+  orderedJobs?: Building[],
 ): void {
-  const jobBuildings = completedJobBuildings(buildings, policy, focus);
+  const jobBuildings = orderedJobs ?? completedJobBuildings(buildings, policy, focus);
+  const buildingById = buildingIndex ?? new Map(buildings.map((site) => [site.id, site]));
   const index = buildWorkforceAssignmentIndex(humans, currentTick, foodEmergency);
   const movedThisPass = new Set<number>();
-  const buildingById = new Map(buildings.map((site) => [site.id, site]));
-
   // The cheapest donor may have no worker who can actually commute here; try each other
   // eligible donor before leaving the vacancy. A donor is skipped for this destination only.
   const fillFromDonors = (needy: Building, target: number): void => {
@@ -481,7 +504,8 @@ export function rebalanceJobWorkers(
     const priorityFood = isFoodWorkplace(needy);
     const rejectedDonors = new Set<number>();
     const recipientSector = workforceSectorForBuilding(needy.type);
-    // Filter coverage and focus before ranking, using the recipient's original staffing baseline.
+    // Reject coverage and focus failures during the existing selection scan, not by
+    // repeatedly selecting and rejecting one building at a time.
     const eligibleDonor = (donor: Building): boolean => {
       if (criticalPost) return true;
       if ((index.counts.get(donor.id) ?? 0) - 1 <= baseStaffed) return false;
@@ -513,17 +537,17 @@ export function rebalanceJobWorkers(
     }
   };
 
-  const priorityClassroom = jobBuildings.some((site) => site.type === BuildingType.School
-    && preferredSchoolStaff(site, humans) > 1);
-  const relaxedFoodCoverageAllowed = !foodEmergency && !focus.includes('food')
-    && (focus.some((sector) => sector !== 'food') || priorityClassroom);
-
+  const schoolNeedsExtraStaff = jobBuildings.some(site => site.type === BuildingType.School
+    && preferredSchoolStaff(site, index.pupilCounts) > 1);
   // Finish the bounded minimum-coverage rebalance in this invocation, before `assignMissingWorkers`
   // caches the post-pass fingerprint; a newly transferred employee remains at their new post.
   for (const needy of jobBuildings) {
     if (BUILDING_CONFIGS[needy.type].maxOccupants <= 0) continue;
     const capacity = staffingCapFor(needy, humans, index.counts.get(needy.id) ?? 0).cap;
-    const relaxedFoodCoverage = isFoodWorkplace(needy) && relaxedFoodCoverageAllowed;
+    const relaxedFoodCoverage = isFoodWorkplace(needy) && !foodEmergency
+      && (focus.some((sector) => sector !== 'food')
+        || schoolNeedsExtraStaff)
+      && !focus.includes('food');
     fillFromDonors(needy, Math.min(capacity,
       relaxedFoodCoverage ? 1 : minimumAutoCoverage(needy)));
   }
@@ -536,21 +560,18 @@ export function rebalanceJobWorkers(
     fillFromDonors(needy, capacity);
   }
 
-  fillPriorityStaffing(jobBuildings, index, humans, buildings, focus, currentTick, foodEmergency, movedThisPass, buildingById);
-  swapReachableWorkersIntoVacancies(jobBuildings, index, humans, buildings, currentTick, movedThisPass, buildingById);
+  fillPriorityStaffing(jobBuildings, index, humans, buildings, focus, currentTick, foodEmergency,
+    movedThisPass, buildingById);
+  swapReachableWorkersIntoVacancies(jobBuildings, index, humans, buildings, currentTick,
+    movedThisPass, buildingById);
 }
 
 /**
  * Staffing demand for an enrolled classroom. Ten pupils exhaust one teacher's seats, so
  * request the second teacher at ten rather than waiting for an eleventh to be turned away.
  */
-function preferredSchoolStaff(school: Building, humans: readonly Entity[]): number {
-  let pupils = 0;
-  for (const person of humans) {
-    if (person.alive && isPlayerHuman(person)
-      && person.age >= SCHOOL_MIN_AGE && person.age < HUMAN_ADULT_MIN_AGE
-      && person.schoolBuildingId === school.id) pupils++;
-  }
+function preferredSchoolStaff(school: Building, pupilCounts: ReadonlyMap<number, number>): number {
+  const pupils = pupilCounts.get(school.id) ?? 0;
   return Math.min(BUILDING_CONFIGS[BuildingType.School].maxOccupants,
     Math.max(1, Math.floor(pupils / SCHOOL_CHILDREN_PER_TEACHER) + 1));
 }
@@ -574,20 +595,21 @@ function fillPriorityStaffing(
   const targets = jobBuildings.filter((site) => {
     const sector = workforceSectorForBuilding(site.type);
     return (sector != null && focus.includes(sector))
-      || (site.type === BuildingType.School && preferredSchoolStaff(site, humans) > 1);
+      || (site.type === BuildingType.School && preferredSchoolStaff(site, index.pupilCounts) > 1);
   });
 
   for (const recipient of targets) {
     const sector = workforceSectorForBuilding(recipient.type);
     const focused = sector != null && focus.includes(sector);
     const target = recipient.type === BuildingType.School
-      ? preferredSchoolStaff(recipient, humans)
+      ? preferredSchoolStaff(recipient, index.pupilCounts)
       : focused ? staffingCapFor(recipient, humans, index.counts.get(recipient.id) ?? 0).cap : 1;
     let staffed = index.counts.get(recipient.id) ?? 0;
     if (staffed >= target) continue;
 
     // Lower-ranked donors are tried first; no donor may lose its last worker.
-    for (const donor of [...jobBuildings].reverse()) {
+    for (let i = jobBuildings.length - 1; i >= 0; i--) {
+      const donor = jobBuildings[i];
       if (staffed >= target) break;
       if (donor.id === recipient.id) continue;
       const donorSector = workforceSectorForBuilding(donor.type);
@@ -597,7 +619,7 @@ function fillPriorityStaffing(
       // A site in the same sector may lend only workers above its own staffing demand.
       const sameSectorDemand = donorSector != null && donorSector === sector
         ? donor.type === BuildingType.School
-          ? preferredSchoolStaff(donor, humans)
+          ? preferredSchoolStaff(donor, index.pupilCounts)
           : focused ? staffingCapFor(donor, humans, index.counts.get(donor.id) ?? 0).cap : minimumAutoCoverage(donor)
         : 0;
       const donorFloor = isFoodWorkplace(donor) && !foodEmergency
@@ -736,7 +758,7 @@ function pickIdleWorkerForBuilding(
   humans: readonly Entity[],
   buildings: readonly Building[],
   crewIds: ReadonlySet<number>,
-  buildingById?: ReadonlyMap<number, Building>,
+  buildingById: ReadonlyMap<number, Building>,
   excludedWorkers?: ReadonlySet<number>,
 ): Entity | undefined {
   const job = BUILDING_JOB_TYPES[building.type];
@@ -745,13 +767,15 @@ function pickIdleWorkerForBuilding(
   const buildingY = building.y + building.height / 2;
   let worker: Entity | undefined;
   let bestDistance = Infinity;
-  let bestSkill = -Infinity;
+  let bestBand = Infinity;
+  let bestScore = -Infinity;
+  let bestDays = -Infinity;
+  const observed: VocationalCandidate[] | undefined = vocationalDiagnosticSink ? [] : undefined;
   for (const candidate of humans) {
     if (!isIdleWorkforceCandidate(candidate, crewIds) || excludedWorkers?.has(candidate.id)) continue;
     const home = candidate.residenceBuildingId == null
       ? undefined
-      : buildingById?.get(candidate.residenceBuildingId)
-        ?? buildings.find((site) => site.id === candidate.residenceBuildingId);
+      : buildingById.get(candidate.residenceBuildingId);
     const origin = home ?? candidate;
     // Exclude geometrically impossible commutes before spending an A* search allowance.
     if (straightLineCommuteLowerBoundHours(origin, building, SPECIES_CONFIG[EntityType.Human].speed)
@@ -769,19 +793,23 @@ function pickIdleWorkerForBuilding(
       // The same unit as a priced leg: plain walk-hours, without the scheduling lead's one-hour
       // floor and rush factor, which would tie every near candidate and let skill outrank distance.
       : Math.hypot(dx, dy) / SPECIES_CONFIG[EntityType.Human].speed / TICKS_PER_HOUR;
-    const skill = readSkill(candidate, job);
-    if (worker && (distance > bestDistance || (distance === bestDistance && skill < bestSkill))) continue;
-    if (worker && distance === bestDistance && skill === bestSkill) {
-      const bestFit = evaluateWorkerFit(worker, job);
-      const candidateFit = evaluateWorkerFit(candidate, job);
-      if (candidateFit.creditedDays < bestFit.creditedDays
-        || (candidateFit.creditedDays === bestFit.creditedDays
-          && candidateFit.aptitudeFactor <= bestFit.aptitudeFactor)) continue;
-    }
+    // Among reachable commutes in the same quarter-hour band, skill and DNA can genuinely
+    // influence hiring. Longer commutes and established assignments retain their protection.
+    const band = commuteQuarterHourBand(distance);
+    if (worker && band > bestBand) continue;
+    const fit = evaluateWorkerFit(candidate, job);
+    observed?.push({ id: candidate.id, ...fit, commuteBand: band, commuteHours: distance });
+    if (worker && band === bestBand && (fit.selectionScore < bestScore
+      || (fit.selectionScore === bestScore && (fit.creditedDays < bestDays
+        || (fit.creditedDays === bestDays && distance >= bestDistance))))) continue;
     worker = candidate;
     bestDistance = distance;
-    bestSkill = skill;
+    bestBand = band;
+    bestScore = fit.selectionScore;
+    bestDays = fit.creditedDays;
   }
+  if (worker && observed) vocationalDiagnosticSink?.({ kind: 'selection', mode: 'idle', buildingId: building.id,
+    job, selectedId: worker.id, winningBand: bestBand, candidates: observed.filter(candidate => candidate.commuteBand === bestBand) });
   return worker;
 }
 
@@ -799,7 +827,7 @@ export function assignWorkerInPlace(
   // Auto means fill all available staff positions, including Taverns and Hotels; opening-hour
   // minimum shift coverage is not a staffing limit.
   // A jailed holder's post is reserved but unfilled, so the fill count excludes them.
-  const workerCount = workerCounts?.get(building.id) ?? countActiveWorkersAtBuilding(humans, building.id);
+  const workerCount = workerCounts ? (workerCounts.get(building.id) ?? 0) : countActiveWorkersAtBuilding(humans, building.id);
   const cap = staffingCapFor(building, humans, workerCount).cap;
 
   if (workerCount >= cap) return false;
@@ -807,7 +835,8 @@ export function assignWorkerInPlace(
   // Select the best candidate in one pass. Sorting every idle settler for every
   // vacant slot repeated expensive commute checks O(N log N) times.
   const crewIds = constructionWorkerIds ?? new Set(buildConstructionCrewIndex(buildings).keys());
-  const worker = pickIdleWorkerForBuilding(building, humans, buildings, crewIds, buildingById);
+  const index = buildingById ?? new Map(buildings.map(site => [site.id, site]));
+  const worker = pickIdleWorkerForBuilding(building, humans, buildings, crewIds, index);
   if (!worker) return false;
 
   const assigned = assignWorkerTransition(worker, building);
@@ -815,18 +844,15 @@ export function assignWorkerInPlace(
   return assigned;
 }
 
-function clearJobAssignment(human: Entity, buildings: Building[]): void {
-  removeWorkerTransition(human, buildings);
-}
-
 function assignBuilderInPlace(
   building: Building,
   humans: Entity[],
   allBuildings: Building[],
-  policy: WorkforcePolicy = DEFAULT_WORKFORCE_POLICY,
-  currentTick?: number,
-  constructionWorkerIds?: Set<number>,
-  buildingById?: ReadonlyMap<number, Building>,
+  policy: WorkforcePolicy,
+  currentTick: number | undefined,
+  crewIds: Set<number>,
+  buildingById: ReadonlyMap<number, Building>,
+  donorCounts: Map<number, number>,
   allowJobTransfers = true,
   focus: readonly WorkforceFocusSector[] = [],
 ): boolean {
@@ -834,63 +860,57 @@ function assignBuilderInPlace(
 
   const cap = BUILDING_CONFIGS[building.type].maxOccupants;
   if (building.occupants.length >= cap) return false;
-  const crewIds = constructionWorkerIds ?? new Set(buildConstructionCrewIndex(allBuildings).keys());
 
-  const freeBuilder = humans.find(
-    (h) =>
-      isPlayerHuman(h) &&
-      h.alive &&
-      h.age >= HUMAN_ADULT_MIN_AGE &&
-      !hasWorkAssignment(h) &&
-      h.apprenticeOfId == null &&
-      !isImprisoned(h) &&
-      !building.occupants.includes(h.id) &&
-      !crewIds.has(h.id),
-  );
+  const buildJob = getJobForBuilding(building.type, 'construction');
+  // Temporary crews intentionally have no permanent-post two-hour admission limit: distant expansion
+  // must remain possible. Movement and witnessed attendance still govern actual construction.
+  // Only one candidate is needed. A strict improvement retains the first exact tie.
+  let freeBuilder: Entity | undefined;
+  let bestBuilderScore = -Infinity;
+  const observed: VocationalCandidate[] | undefined = vocationalDiagnosticSink ? [] : undefined;
+  for (const h of humans) {
+    if (!isIdleWorkforceCandidate(h, crewIds) || building.occupants.includes(h.id)) continue;
+    const fit = evaluateWorkerFit(h, buildJob);
+    const score = fit.selectionScore;
+    observed?.push({ id: h.id, ...fit });
+    if (freeBuilder === undefined || score > bestBuilderScore) {
+      freeBuilder = h;
+      bestBuilderScore = score;
+    }
+  }
 
   if (freeBuilder) {
     building.occupants.push(freeBuilder.id);
     crewIds.add(freeBuilder.id);
+    if (observed) vocationalDiagnosticSink?.({ kind: 'selection', mode: 'construction', buildingId: building.id,
+      job: buildJob, selectedId: freeBuilder.id, candidates: observed });
     return true;
   }
 
   // Borrow from an established workplace only when starting an empty site.
   if (!allowJobTransfers) return false;
-  const jobHolder = humans
-    .filter(
-      (h) =>
-        isPlayerHuman(h) &&
-        h.alive &&
-        h.age >= HUMAN_ADULT_MIN_AGE &&
-        hasWorkAssignment(h) &&
-        canAutoChangeWorkplace(h, currentTick) &&
-        !isImprisoned(h) &&
-        !building.occupants.includes(h.id) &&
-        !crewIds.has(h.id),
-    )
-    .sort((a, b) => {
-      const aPri = jobBuildingPriority(
-        (buildingById?.get(a.workerBuildingId!) ?? allBuildings.find((x) => x.id === a.workerBuildingId))?.type ?? BuildingType.Farm,
-        policy, focus,
-      );
-      const bPri = jobBuildingPriority(
-        (buildingById?.get(b.workerBuildingId!) ?? allBuildings.find((x) => x.id === b.workerBuildingId))?.type ?? BuildingType.Farm,
-        policy, focus,
-      );
-      return bPri - aPri;
-    })
-    .find((h) => {
-      const site = (buildingById?.get(h.workerBuildingId!) ?? allBuildings.find((b) => b.id === h.workerBuildingId));
-      if (!site || !site.completed) return false;
-      if (focus.includes(workforceSectorForBuilding(site.type)!)) return false;
-      const staffed = countWorkersAtBuilding(humans, site.id);
-      // Construction must not strip the last ordinary producer or protected food/guard crew.
-      // This is the same donor-coverage invariant that job rebalancing applies.
-      return staffed > minimumAutoCoverage(site);
-    });
-
-  if (!jobHolder) return false;
-  clearJobAssignment(jobHolder, allBuildings);
+  let jobHolder: Entity | undefined;
+  let donorSite: Building | undefined;
+  let bestPriority = -Infinity;
+  for (const human of humans) {
+    if (!isPlayerHuman(human) || !human.alive || human.age < HUMAN_ADULT_MIN_AGE
+      || !hasWorkAssignment(human) || !canAutoChangeWorkplace(human, currentTick)
+      || human.workerBuildingId == null || building.occupants.includes(human.id) || crewIds.has(human.id)) continue;
+    const site = buildingById.get(human.workerBuildingId);
+    if (!site?.completed || focus.includes(workforceSectorForBuilding(site.type)!)) continue;
+    if ((donorCounts.get(site.id) ?? 0) <= minimumAutoCoverage(site)) continue;
+    const priority = jobBuildingPriority(site.type, policy, focus);
+    // Strict improvement preserves the former stable-sort order on exact priority ties.
+    if (!jobHolder || priority > bestPriority) {
+      jobHolder = human;
+      donorSite = site;
+      bestPriority = priority;
+    }
+  }
+  if (!jobHolder || !donorSite) return false;
+  removeWorkerTransition(jobHolder, allBuildings);
+  // One committed active post was removed. Construction membership has no workerBuildingId.
+  donorCounts.set(donorSite.id, (donorCounts.get(donorSite.id) ?? 0) - 1);
   if (currentTick != null) jobHolder.lastAutoJobTransferTick = currentTick;
   building.occupants.push(jobHolder.id);
   crewIds.add(jobHolder.id);
@@ -900,12 +920,10 @@ function assignBuilderInPlace(
 export function prepareWorkforce(
   humans: Entity[],
   buildings: Building[],
+  buildingIndex?: ReadonlyMap<number, Building>,
 ): Entity[] {
   const alive = humans.filter((h) => h.alive && isPlayerHuman(h));
-  const buildingById = new Map<number, Building>();
-  for (let i = 0; i < buildings.length; i++) {
-    buildingById.set(buildings[i].id, buildings[i]);
-  }
+  const buildingById = buildingIndex ?? new Map(buildings.map(site => [site.id, site]));
 
   for (let i = 0; i < alive.length; i++) {
     const human = alive[i];
@@ -989,6 +1007,7 @@ export function staffConstructionCrews(
   policy: WorkforcePolicy = DEFAULT_WORKFORCE_POLICY,
   currentTick?: number,
   focus: readonly WorkforceFocusSector[] = [],
+  buildingIndex?: ReadonlyMap<number, Building>,
 ): void {
   const incomplete = buildings
     // Passive zero-capacity sites (Wildlife Preserve, roads, decor) cannot hold builders, and the
@@ -1002,19 +1021,23 @@ export function staffConstructionCrews(
     });
 
   const constructionWorkerIds = new Set(buildConstructionCrewIndex(buildings).keys());
-  const buildingById = new Map(buildings.map((building) => [building.id, building]));
+  const buildingById = buildingIndex ?? new Map(buildings.map((building) => [building.id, building]));
+  // The same active-post counts used by ordinary rebalance; prisoners reserve a post but supply no coverage.
+  const donorCounts = buildWorkforceAssignmentIndex(alive, currentTick).counts;
 
   // Fill empty sites from unemployed builders before disturbing established jobs.
   for (const site of incomplete) {
     if (site.occupants.length === 0) {
-      assignBuilderInPlace(site, alive, buildings, policy, currentTick, constructionWorkerIds, buildingById, false);
+      assignBuilderInPlace(site, alive, buildings, policy, currentTick, constructionWorkerIds, buildingById, donorCounts, false);
     }
   }
 
-  // Share existing crews before considering a transfer out of a workplace.
+  // Donor sizes only decrease in this phase; retain the first eligible donor in stable order.
+  let donorIndex = 0;
   for (const needy of incomplete) {
     if (needy.occupants.length > 0) continue;
-    const donor = incomplete.find((b) => b.id !== needy.id && b.occupants.length > 1);
+    while (donorIndex < incomplete.length && incomplete[donorIndex].occupants.length <= 1) donorIndex++;
+    const donor = incomplete[donorIndex];
     if (!donor) break;
     const moved = donor.occupants.pop();
     if (moved != null) needy.occupants.push(moved);
@@ -1023,13 +1046,13 @@ export function staffConstructionCrews(
   // At most one established worker is borrowed to start each still-empty project.
   for (const site of incomplete) {
     if (site.occupants.length === 0) {
-      assignBuilderInPlace(site, alive, buildings, policy, currentTick, constructionWorkerIds, buildingById, true, focus);
+      assignBuilderInPlace(site, alive, buildings, policy, currentTick, constructionWorkerIds, buildingById, donorCounts, true, focus);
     }
   }
 
   // Extra construction places never trigger another workplace transfer.
   for (const site of incomplete) {
-    while (assignBuilderInPlace(site, alive, buildings, policy, currentTick, constructionWorkerIds, buildingById, false)) {
+    while (assignBuilderInPlace(site, alive, buildings, policy, currentTick, constructionWorkerIds, buildingById, donorCounts, false)) {
       // Fill crew capacity with unemployed settlers only.
     }
   }
@@ -1045,35 +1068,30 @@ function staffJobsBeforeConstruction(
   buildings: Building[],
   world: WorldState | undefined,
   buildingById: ReadonlyMap<number, Building>,
+  jobBuildings: Building[],
 ): boolean {
   if (!world) return false;
   const policy = getWorkforcePolicy(world);
   const focus = getWorkforceFocus(world);
-  const jobBuildings = completedJobBuildings(buildings, policy, focus);
   // Completed jobs get the idle pool before new construction. Survival first protects food
   // capacity, then seeds other workplaces in the preset's normal priority order.
   if (jobBuildings.length === 0) return false;
   const constructionIds = new Set(buildConstructionCrewIndex(buildings).keys());
-  const workerCounts = new Map<number, number>();
-  for (const human of alive) {
-    if (human.workerBuildingId != null && !isImprisoned(human)) {
-      workerCounts.set(human.workerBuildingId, (workerCounts.get(human.workerBuildingId) ?? 0) + 1);
-    }
-  }
+  const { counts: workerCounts, pupilCounts } = buildWorkforceAssignmentIndex(alive);
   let relocatedJobSeeker = false;
   for (const site of jobBuildings) {
     const selected = focus.includes(workforceSectorForBuilding(site.type)!);
     const fillPriority = (policy === 'survival' && isFoodWorkplace(site)) || selected;
     const target = fillPriority
-      ? (site.type === BuildingType.School ? preferredSchoolStaff(site, alive) : staffingCapFor(site, alive).cap)
+      ? (site.type === BuildingType.School ? preferredSchoolStaff(site, pupilCounts) : staffingCapFor(site, alive, workerCounts.get(site.id) ?? 0).cap)
       : 1;
     while ((workerCounts.get(site.id) ?? 0) < target
       && assignWorkerInPlace(site, alive, buildings, constructionIds, buildingById, workerCounts)) {
       // First try all applicants already able to commute from their current homes.
     }
     const relocationTarget = site.type === BuildingType.School
-      ? preferredSchoolStaff(site, alive)
-      : staffingCapFor(site, alive).cap;
+      ? preferredSchoolStaff(site, pupilCounts)
+      : staffingCapFor(site, alive, workerCounts.get(site.id) ?? 0).cap;
     if (relocatedJobSeeker || (workerCounts.get(site.id) ?? 0) >= relocationTarget) continue;
     const unemployed = alive.filter((person) => isIdleWorkforceCandidate(person, constructionIds));
     if (unemployed.length === 0) continue;
@@ -1092,18 +1110,13 @@ export function staffJobBuildings(
   worldSlices?: Pick<WorldState, 'tavernSchedule' | 'hotelSchedule'> & Partial<Pick<WorldState, 'tick' | 'workforceFocus'>>,
   policy: WorkforcePolicy = DEFAULT_WORKFORCE_POLICY,
   buildingIndex?: ReadonlyMap<number, Building>,
+  orderedJobs?: Building[],
 ): void {
   const focus = getWorkforceFocus(worldSlices ?? {});
-  const jobBuildings = completedJobBuildings(buildings, policy, focus);
+  const jobBuildings = orderedJobs ?? completedJobBuildings(buildings, policy, focus);
   const buildingById = buildingIndex ?? new Map(buildings.map((building) => [building.id, building]));
   // One scan for the whole pass: every vacancy would otherwise rescan all settlers.
-  const workerCounts = new Map<number, number>();
-  for (const human of alive) {
-    if (!human.alive || !isPlayerHuman(human) || human.workerBuildingId == null
-      || isImprisoned(human)) continue;
-    const id = human.workerBuildingId;
-    workerCounts.set(id, (workerCounts.get(id) ?? 0) + 1);
-  }
+  const workerCounts = buildWorkforceAssignmentIndex(alive).counts;
   const constructionWorkerIds = new Set(buildConstructionCrewIndex(buildings).keys());
 
   const staffStart = profileStart();
@@ -1118,7 +1131,7 @@ export function staffJobBuildings(
   const rebalanceStart = profileStart();
   const world = worldSlices as WorldState | undefined;
   const urgentFood = world?.entities && world.resources && hasFoodStaffingPressure(world);
-  rebalanceJobWorkers(alive, buildings, policy, worldSlices?.tick, !!urgentFood, focus);
+  rebalanceJobWorkers(alive, buildings, policy, worldSlices?.tick, !!urgentFood, focus, buildingById, jobBuildings);
   profileEnd('workforce.rebalance', rebalanceStart);
   const syncStart = profileStart();
   syncJobBuildingOccupants(alive, buildings);
@@ -1170,6 +1183,7 @@ export function assignMissingWorkers(
     'tavernSchedule' | 'hotelSchedule' | 'workforcePolicy' | 'workforceFocus'
   > & Partial<Pick<WorldState, 'tick' | 'resources'>>,
   forceReconcile = false,
+  buildingIndex?: ReadonlyMap<number, Building>,
 ): void {
   // A full WorldState is used by all production callers; the optional slices form
   // keeps unit-level API callers backwards compatible without shared cache state.
@@ -1190,13 +1204,20 @@ export function assignMissingWorkers(
     if (BUILDING_JOB_TYPES[building.type]
       && building.staffingMode === 'manual') building.staffingMode = 'auto';
   }
-  const alive = prepareWorkforce(humans, buildings);
+  // Tick callers lend their existing index; verify membership/identity once at the pass boundary.
+  const buildingById = buildingIndex && buildingIndex.size === buildings.length
+    && buildings.every(site => buildingIndex.get(site.id) === site)
+    ? buildingIndex : new Map(buildings.map(site => [site.id, site]));
+  const alive = prepareWorkforce(humans, buildings, buildingById);
   profileEnd('workforce.prepare', prepStart);
-  const buildingById = new Map(buildings.map((building) => [building.id, building]));
   const policy = getWorkforcePolicy(worldSlices ?? {});
+  const focus = getWorkforceFocus(worldSlices ?? {});
+  const jobBuildings = completedJobBuildings(buildings, policy, focus);
   // Reserve one idle producer when a core material is exhausted, before builders
   // consume every free hand. Existing jobs remain assigned.
-  if (worldSlices?.resources) {
+  if (worldSlices?.resources && (worldSlices.resources.wood <= 0 || worldSlices.resources.stone <= 0)) {
+    const counts = buildWorkforceAssignmentIndex(alive).counts;
+    const crewIds = new Set(buildConstructionCrewIndex(buildings).keys());
     for (const [resource, type] of [
       ['wood', BuildingType.LumberMill],
       ['stone', BuildingType.Quarry],
@@ -1204,18 +1225,18 @@ export function assignMissingWorkers(
       if (worldSlices.resources[resource] > 0) continue;
       const producer = buildings.find((site) =>
         site.completed && site.type === type
-        && countActiveWorkersAtBuilding(alive, site.id) === 0,
+        && (counts.get(site.id) ?? 0) === 0,
       );
-      if (producer) assignWorkerInPlace(producer, alive, buildings, undefined, buildingById);
+      if (producer) assignWorkerInPlace(producer, alive, buildings, crewIds, buildingById, counts);
     }
   }
   // The preset's jobs get their hands before construction can take the whole idle pool.
-  const relocatedJobSeeker = staffJobsBeforeConstruction(alive, buildings, world, buildingById);
+  const relocatedJobSeeker = staffJobsBeforeConstruction(alive, buildings, world, buildingById, jobBuildings);
   const constructionStart = profileStart();
-  staffConstructionCrews(alive, buildings, policy, worldSlices?.tick, getWorkforceFocus(worldSlices ?? {}));
+  staffConstructionCrews(alive, buildings, policy, worldSlices?.tick, focus, buildingById);
   profileEnd('workforce.construction', constructionStart);
   const jobsStart = profileStart();
-  staffJobBuildings(alive, buildings, worldSlices, policy, buildingById);
+  staffJobBuildings(alive, buildings, worldSlices, policy, buildingById, jobBuildings);
   profileEnd('workforce.jobs', jobsStart);
   if (world && cacheable) {
     if (wereCommuteRouteChecksDeferred() || relocatedJobSeeker) {
@@ -1229,8 +1250,6 @@ export function assignMissingWorkers(
     }
   }
 }
-
-export { findHumanWorkplace } from './workforceSummary';
 
 export function releasePrisoners(state: WorldState): void {
   const releasedSettlers: Entity[] = [];

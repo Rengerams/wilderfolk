@@ -40,7 +40,7 @@ function human(id: number, overrides: Partial<Entity> = {}): Entity {
     childrenIds: [],
     generation: 0,
     isJuvenile: false,
-    job: JobType.Settler,
+    job: undefined,
     ...overrides,
   } as Entity;
 }
@@ -216,7 +216,7 @@ describe('worker command round trips (shared worker + fallback implementation)',
 
     expect(next.buildings.some((b) => b.id === 2)).toBe(false);
     expect(survivor.workerBuildingId).toBeUndefined();
-    expect(survivor.occupation).toBe('settler');
+    expect(survivor.occupation).toBeUndefined();
     expect(collectSimulationInvariantErrors(next)).toEqual([]);
   });
 

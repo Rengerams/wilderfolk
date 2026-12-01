@@ -74,7 +74,7 @@ describe('personal combat equipment and condition', () => {
     const unarmed = { counter: 0, block: 0.05 };
     const barracks = { ...state.buildings[0], id: 2, type: BuildingType.Barracks, occupants: [h.id] };
     state.buildings.push(barracks);
-    const civilian = { ...h, job: JobType.Settler, workerBuildingId: barracks.id };
+    const civilian = { ...h, job: undefined, workerBuildingId: barracks.id };
     for (const person of [civilian, h]) {
       expect(resolvePredatorCombatChances(state, person, wolf)).toEqual(unarmed);
       // JavaScript callers cannot revive the old authority argument, even without TS checks.

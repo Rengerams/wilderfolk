@@ -11,9 +11,8 @@ import { CAREER_TIER_DAYS, CAREER_TIER_LABELS } from '../game/careers/careerProg
 import { evaluateWorkerFit } from '../game/careers/workerFit';
 import { isPlayerHuman } from '../game/playerHuman';
 
-/** Canonical job order for career rows; `settler` is the absence of a trade, not a row. */
-const CAREER_JOB_ORDER: readonly JobType[] = (Object.values(JobType) as JobType[])
-  .filter((job) => job !== JobType.Settler);
+/** Canonical job order; only actual professions are in the enum. */
+const CAREER_JOB_ORDER: readonly JobType[] = Object.values(JobType);
 
 /** Below this relative factor the activity is shown as neutral and omitted from the list. */
 const VISIBLE_ACTIVITY_DELTA = 0.01;
@@ -45,7 +44,7 @@ export default function PersonalityCareerDetails({ entity }: { entity: Entity })
   const activities = genome
     ? evaluateAllAptitudeActivities(entity).filter((result) => Math.abs(result.factor - 1) >= VISIBLE_ACTIVITY_DELTA)
     : [];
-  const fitJob = entity.job !== undefined && entity.job !== JobType.Settler ? entity.job : null;
+  const fitJob = entity.job ?? null;
   const fit = fitJob === null ? null : evaluateWorkerFit(entity, fitJob, true);
   const careerJobs = CAREER_JOB_ORDER.filter((job) =>
     (entity.skills?.[job] ?? 0) > 0
@@ -90,7 +89,8 @@ export default function PersonalityCareerDetails({ entity }: { entity: Entity })
           )}
 
           <div className="mt-1 rounded bg-stone-900/40 px-1.5 py-1">
-            <p className="font-semibold text-amber-100">Activity effect</p>
+            <p className="font-semibold text-amber-100">Activity effect (general)</p>
+            <p className="text-[9px] text-stone-400">Vocational aptitude uses a stronger DNA-only factor shown in job fit below.</p>
             {activities.length > 0 ? (
               <ul className="space-y-0.5">
                 {activities.map((result) => {

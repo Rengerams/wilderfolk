@@ -41,7 +41,7 @@ function human(id: number, overrides: Partial<Entity> = {}): Entity {
     childrenIds: [],
     generation: 0,
     isJuvenile: false,
-    job: 'settler' as Entity['job'],
+    job: undefined,
     ...overrides,
   } as Entity;
 }

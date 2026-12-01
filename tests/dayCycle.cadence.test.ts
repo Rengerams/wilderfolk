@@ -176,7 +176,7 @@ describe('real gameTick calendar integration', () => {
       const settler = world.entities.find((entity) => entity.alive && !entity.isJuvenile && isPlayerHuman(entity));
       expect(settler).toBeDefined();
       if (!settler) return;
-      settler.job = JobType.Settler;
+      settler.job = undefined;
       settler.skills = { [JobType.Miner]: 50 };
 
       gameTick(world);
@@ -234,7 +234,7 @@ describe('real gameTick calendar integration', () => {
         const settler = world.entities.find((entity) => entity.alive && !entity.isJuvenile && isPlayerHuman(entity));
         expect(settler).toBeDefined();
         if (!settler) continue;
-        settler.job = JobType.Settler;
+        settler.job = undefined;
         settler.skills = { [JobType.Miner]: 50 };
         const storedFood = world.resources.food;
 

@@ -113,8 +113,8 @@ describe("Leader's House", () => {
   it('releases the former leader and PRESERVES the incoming leader\'s valid workplace', () => {
     // The leader participates in normal workforce assignment: office-taking preserves
     // a valid workplace and repairs only stale assignments.
-    const incoming = human(1, { workerBuildingId: 20, occupation: 'settler', job: JobType.Farmer });
-    const former = human(2, { occupation: LEADER_OCCUPATION, job: JobType.Settler });
+    const incoming = human(1, { workerBuildingId: 20, occupation: undefined, job: JobType.Farmer });
+    const former = human(2, { occupation: LEADER_OCCUPATION, job: undefined });
     const farm = building(20, BuildingType.Farm, { occupants: [1] });
     const construction = building(21, BuildingType.House, { occupants: [1] });
     const state = {
@@ -130,12 +130,12 @@ describe("Leader's House", () => {
     expect(incoming.workerBuildingId).toBe(20);
     expect(farm.occupants).toContain(1);
     expect(construction.occupants).toContain(1); // crews preserved too
-    expect(former.occupation).toBe('settler');
-    expect(former.job).toBe(JobType.Settler);
+    expect(former.occupation).toBeUndefined();
+    expect(former.job).toBeUndefined();
   });
 
   it('repairs a STALE leader workplace (missing building) at office-taking', () => {
-    const incoming = human(1, { workerBuildingId: 99, occupation: 'settler', job: JobType.Farmer });
+    const incoming = human(1, { workerBuildingId: 99, occupation: undefined, job: JobType.Farmer });
     const state = {
       entities: [incoming],
       buildings: [],
@@ -146,7 +146,7 @@ describe("Leader's House", () => {
 
     expect(incoming.occupation).toBe(LEADER_OCCUPATION);
     expect(incoming.workerBuildingId).toBeUndefined();
-    expect(incoming.job).toBe(JobType.Settler);
+    expect(incoming.job).toBeUndefined();
   });
 
   it('save-load reconcile (applyLeaderOccupation on load) PRESERVES a valid leader assignment', () => {

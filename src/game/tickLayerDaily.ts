@@ -145,7 +145,7 @@ export function tickLayerDaily(
   // This is the existing construction owner in the same daily layer, not a new scheduler.
   if (hour === DAILY_PHASE_HOURS.construction) {
     const constructionStart = profileStart();
-    tickBuildingProgress(state);
+    tickBuildingProgress(state, ctx.buildingById);
     profileEnd('daily.tickBuildingProgress', constructionStart);
   }
 

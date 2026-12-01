@@ -53,7 +53,7 @@ function settler(world: WorldState, id: number, overrides: Partial<Entity> = {})
     vy: 0,
     alive: true,
     isJuvenile: false,
-    job: JobType.Settler,
+    job: undefined,
     workerBuildingId: undefined,
     residenceBuildingId: undefined,
     prisonBuildingId: undefined,

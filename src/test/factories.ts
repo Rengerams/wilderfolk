@@ -41,9 +41,9 @@ function settlerBase(id: number): Entity {
   };
 }
 
-/** A living adult settler with a default `Settler` job — the suite's most-copied fixture. */
+/** A living adult settler with a no default job — the suite's most-copied fixture. */
 export function human(id: number, overrides: Partial<Entity> = {}): Entity {
-  const base = { ...settlerBase(id), job: JobType.Settler, ...overrides };
+  const base = { ...settlerBase(id), job: undefined, ...overrides };
   // A hand-built settler is a fully rested adult: native needs, never a legacy energy conversion.
   return { ...base, needs: base.needs ?? initialHumanNeeds(100) };
 }

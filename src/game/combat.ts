@@ -15,7 +15,7 @@ import { hasTech, resolveResearchEffect } from './simHelpers';
 import { seededRandomForRun } from './simRng';
 import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
 import { evaluateAptitudeInfluence } from './personality/traitEvaluation';
-import { readSkill } from './skills';
+import { readSkill } from './skillRead';
 import { SPECIES_CONFIG } from './speciesConfig';
 import { resolveArmedDuty } from './workDuty';
 import { initialHumanNeeds } from './simulation/humanPhysiology';

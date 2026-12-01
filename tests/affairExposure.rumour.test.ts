@@ -47,7 +47,7 @@ function human(id: number, overrides: Partial<Entity> = {}): Entity {
     surname: 'Vale',
     generation: 1,
     isJuvenile: false,
-    job: JobType.Settler,
+    job: undefined,
     childrenIds: [],
     reproductionCooldown: 0,
     relationshipStatus: 'single',
