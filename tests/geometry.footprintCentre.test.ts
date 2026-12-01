@@ -60,7 +60,7 @@ function townHall(x: number, y: number, overrides: Partial<Building> = {}): Buil
   return building(500, BuildingType.TownHall, { x, y, width: config.width, height: config.height }, overrides);
 }
 
-function human(id: number, x: number, y: number, job: JobType): Entity {
+function human(id: number, x: number, y: number, job: JobType | undefined): Entity {
   return {
     id,
     type: EntityType.Human,
@@ -106,7 +106,7 @@ function civicWorld(): { state: WorldState; hall: Building; petitioner: Entity }
   const state = initGame({ skipTerrain: true, seed: FIXTURE_SEED });
   const hall = townHall(HALL_X, HALL_Y, { occupants: [OFFICIAL_ID] });
   const official = human(OFFICIAL_ID, HALL_X, HALL_Y, JobType.Official);
-  const petitioner = human(PETITIONER_ID, HALL_X, HALL_Y, JobType.Settler);
+  const petitioner = human(PETITIONER_ID, HALL_X, HALL_Y, undefined);
   const tick = servableTick();
   petitioner.scandalCooldownUntilTick = tick + 100;
   state.entities = [official, petitioner];

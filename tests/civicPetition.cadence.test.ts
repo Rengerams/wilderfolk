@@ -22,7 +22,7 @@ const HALL_Y = 100;
 /** Hour 8 of the day: inside the hall's open hours. */
 const WORK_HOUR_TICK_OFFSET = 8 * TICKS_PER_HOUR;
 
-function human(id: number, job: JobType): Entity {
+function human(id: number, job: JobType | undefined): Entity {
   return {
     id,
     type: EntityType.Human,
@@ -87,7 +87,7 @@ function makeWorld(): { state: WorldState; hall: Building; official: Entity; pet
   const state = initGame({ skipTerrain: true, seed: FIXTURE_SEED });
   const hall = makeHall();
   const official = human(OFFICIAL_ID, JobType.Official);
-  const petitioner = human(PETITIONER_ID, JobType.Settler);
+  const petitioner = human(PETITIONER_ID, undefined);
   // `wantsCivicAudience` is satisfied by an active scandal cooldown; the "heard" branch
   // then needs its own passing roll, which `servableTick` finds.
   petitioner.scandalCooldownUntilTick = servableTick() + 100;

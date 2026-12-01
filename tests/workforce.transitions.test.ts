@@ -70,7 +70,7 @@ function human(id: number, overrides: Partial<Entity> = {}): Entity {
     childrenIds: [],
     generation: 0,
     isJuvenile: false,
-    job: JobType.Settler,
+    job: undefined,
     ...overrides,
   } as Entity;
 }
@@ -308,7 +308,7 @@ describe('workforce named transitions', () => {
   it('automatically assigns the leader without losing office or manor residency', () => {
     const leader = human(1, {
       occupation: LEADER_OCCUPATION,
-      job: JobType.Settler,
+      job: undefined,
       residenceBuildingId: 9,
     });
     const manor = building(9, BuildingType.LeaderHouse, { occupants: [1] });
@@ -400,7 +400,7 @@ describe('workforce named transitions', () => {
   });
 
   it('fills an empty barracks with the available idle leader before assigning builders', () => {
-    const leader = human(1, { occupation: LEADER_OCCUPATION, job: JobType.Settler });
+    const leader = human(1, { occupation: LEADER_OCCUPATION, job: undefined });
     const barracks = building(15, BuildingType.Barracks);
     const construction = building(16, BuildingType.House, { completed: false });
     const world = makeWorld([leader], [barracks, construction]);
@@ -458,7 +458,7 @@ describe('workforce named transitions', () => {
     prepareWorkforce([leader], [farm]);
 
     expect(leader.workerBuildingId).toBeUndefined();
-    expect(leader.job).toBe(JobType.Settler);
+    expect(leader.job).toBeUndefined();
     expect(leader.occupation).toBe(LEADER_OCCUPATION);
   });
 
@@ -492,8 +492,8 @@ describe('workforce named transitions', () => {
 
     expect(farm.occupants).toEqual([]);
     expect(worker.workerBuildingId).toBeUndefined();
-    expect(worker.occupation).toBe('settler');
-    expect(worker.job).toBe(JobType.Settler);
+    expect(worker.occupation).toBeUndefined();
+    expect(worker.job).toBeUndefined();
   });
 
   it('keeps the leader office occupation on removal', () => {
@@ -508,7 +508,7 @@ describe('workforce named transitions', () => {
 
     expect(leader.occupation).toBe(LEADER_OCCUPATION);
     expect(leader.workerBuildingId).toBeUndefined();
-    expect(leader.job).toBe(JobType.Settler);
+    expect(leader.job).toBeUndefined();
   });
 
   it('adds a settler to a construction crew without a workplace', () => {
@@ -576,7 +576,7 @@ describe('idle-worker counts', () => {
     prepareWorkforce([settler], []);
 
     expect(settler.workerBuildingId).toBeUndefined();
-    expect(settler.job).toBe(JobType.Settler);
+    expect(settler.job).toBeUndefined();
     expect(countWorkingAndIdleSettlers([settler], [])).toEqual({ working: 0, idle: 1 });
   });
 
@@ -615,7 +615,7 @@ describe('the childhood boundary bars work until the adult floor', () => {
     expect(assignWorkerTransition(youth, youthFarm)).toBe(false);
     expect(youthFarm.occupants).toEqual([]);
     expect(youth.workerBuildingId).toBeUndefined();
-    expect(youth.job).toBe(JobType.Settler);
+    expect(youth.job).toBeUndefined();
 
     const adultFarm = building(3, BuildingType.Farm);
     expect(assignWorkerTransition(adult, adultFarm)).toBe(true);

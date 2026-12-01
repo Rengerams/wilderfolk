@@ -103,7 +103,7 @@ describe('the militia prices each defender\'s own aptitudes', () => {
     expect(militia(state, [...own, soldier(92, DEFENSIVE_GENOME, { faction: 'rival' })])).toBe(base);
     expect(militia(state, [...own, soldier(93, DEFENSIVE_GENOME, { faction: 'visitor' })])).toBe(base);
     expect(militia(state, [...own, soldier(94, DEFENSIVE_GENOME, { age: 12, isJuvenile: true })])).toBe(base);
-    expect(militia(state, [...own, soldier(95, DEFENSIVE_GENOME, { job: JobType.Settler })])).toBe(base);
+    expect(militia(state, [...own, soldier(95, DEFENSIVE_GENOME, { job: undefined })])).toBe(base);
     expect(militia(state, [...own, soldier(96, DEFENSIVE_GENOME, { prisonBuildingId: 9 })])).toBe(base);
   });
 
@@ -141,7 +141,7 @@ function huntWorld(genomeV2: GenomeV2, preyDistance: number): { state: WorldStat
   const state = initGame({ skipTerrain: true, seed: FIXTURE_SEED });
   const hunter = state.entities.find((e) => e.alive && isPlayerHuman(e));
   expect(hunter, 'fixture premise: the colony starts with a settler').toBeTruthy();
-  hunter!.job = JobType.Settler;
+  hunter!.job = undefined;
   hunter!.isJuvenile = false;
   hunter!.genomeV2 = genomeV2;
   hunter!.x = 200;
@@ -238,7 +238,7 @@ function fleeFromHowler(genomeV2: GenomeV2): { speed: number } {
   const found = state.entities.find((e) => e.alive && isPlayerHuman(e) && !e.isJuvenile);
   expect(found, 'fixture premise: the colony starts with a settler').toBeTruthy();
   const runner = found!;
-  runner.job = JobType.Settler;
+  runner.job = undefined;
   runner.genomeV2 = genomeV2;
   runner.workerBuildingId = undefined;
   runner.residenceBuildingId = undefined;

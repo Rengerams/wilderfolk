@@ -125,7 +125,7 @@ describe('apprenticeships', () => {
     expect(master.apprenticeId).toBe(scholar.id);
     expect(scholar.apprenticeOfId).toBe(master.id);
     expect(scholar.workerBuildingId).toBeUndefined();
-    expect(scholar.job).toBe(JobType.Settler);
+    expect(scholar.job).toBeUndefined();
     expect(lumber.occupants).not.toContain(scholar.id);
     expect(getApprenticeTrainingSite(scholar,
       new Map(world.entities.map((person) => [person.id, person])),
