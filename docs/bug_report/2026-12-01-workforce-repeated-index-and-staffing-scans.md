@@ -37,7 +37,7 @@ Separate public entrypoints independently prepared snapshots even when invoked i
 ## Fix
 - Validate a supplied tick map once against building membership/object identity; construct one map at a standalone pass boundary or after a stale snapshot. Pass it into prepare, construction, idle selection, donor selection, priority rebalance and swaps.
 - Reuse the ordered completed-job list across staffing phases. Read missing indexed worker counts as zero, and remove commute lookup fallback when the map is supplied.
-- Extend the existing assignment index with total donor counts and pupil counts. Preserve total versus active staffing semantics; update construction donor counts after each borrow.
+- Extend the existing assignment index with pupil counts and reuse active worker counts. Review follow-up identified the prior total-donor count incorrectly included jailed reserved posts; use the same active-coverage definition as rebalance and update once after each borrow. See the separate donor-floor report.
 - Replace builder donor sorting with a stable linear best-eligible selection and use a monotonic cursor to share existing crews. Aggregate completed-type staffing with one building membership pass and one human pass.
 - Remove forwarding wrapper and convenience re-export; migrate the identified direct consumer.
 - Keep necessary one-off fallback scans for index-free calls, full stale-roster cleanup, and policy/reachability checks. No new cache, scheduler, route authority or balance change.
@@ -47,3 +47,5 @@ None. All indexes are transient, the existing fingerprint and state mutations re
 
 ## Verification result
 Static inspection: confirmed and source remediation committed. Added tests in `tests/workforce.transitions.test.ts` for authoritative supplied indexes/missing IDs, stale tick map identity and stable construction donor/crew behavior. Existing workforce, school, custody, commute and population performance suites remain relevant. Full CI, actual large-colony measurements and live save replay: NOT RUN by this agent; pending. No timing target or gameplay balance was changed.
+
+- 2026-12-01 review follow-up: active donor count replaces total count. Multi-site and prisoner-floor regression cases added; temporary construction commute policy remains unchanged, not proven reachable. CI pending.

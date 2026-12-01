@@ -2,6 +2,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (1 Dec 2026):** Protect active construction donor coverage excluding jailed reserved posts; make vocational skill-gap comparisons explicit and add seeded tracing parity coverage.
+
 - **Fixed (1 Dec 2026):** Reuse the workforce pass building index and job order, index worker and pupil counts, and select construction donors without repeated sorting or population scans.
 
 - **Added (1 Dec 2026):** Opt-in full-year vocational diagnostics log real hiring choices, skill credits/decay, training, production and monthly genetic/career census without changing the simulation schedule.

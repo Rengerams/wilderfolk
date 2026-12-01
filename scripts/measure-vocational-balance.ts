@@ -33,14 +33,18 @@ for (const [cohort, genomes] of Object.entries(cohorts)) {
     const factors = fits.map(fit => fit.aptitudeFactor);
     const sorted = factors.slice().sort((a, b) => a - b);
     const quantile = (p: number) => sorted[Math.floor((n - 1) * p)];
-    // Use actual selection scores for the current model, rather than duplicating its coefficient.
+    // Compare explicit acquired-skill gaps using the actual worker-fit evaluator. The second
+    // candidate has zero acquired skill; both have equal credited days and commute. Ties are not wins.
     let wins2 = 0, wins5 = 0, wins10 = 0, wins20 = 0, wins5Half = 0, wins5Double = 0;
     for (let i = 0; i < n / 2; i++) {
-      const advantage = fits[i + n / 2].selectionScore - fits[i].selectionScore;
-      if (advantage > 2) wins2++;
-      if (advantage > 5) wins5++;
-      if (advantage > 10) wins10++;
-      if (advantage > 20) wins20++;
+      const challenger = fits[i + n / 2].selectionScore;
+      const incumbent = genomes[i];
+      if (challenger > evaluateWorkerFit({ genomeV2: incumbent, skills: { [job]: 2 } }, job).selectionScore) wins2++;
+      if (challenger > evaluateWorkerFit({ genomeV2: incumbent, skills: { [job]: 5 } }, job).selectionScore) wins5++;
+      if (challenger > evaluateWorkerFit({ genomeV2: incumbent, skills: { [job]: 10 } }, job).selectionScore) wins10++;
+      if (challenger > evaluateWorkerFit({ genomeV2: incumbent, skills: { [job]: 20 } }, job).selectionScore) wins20++;
+      // Sensitivity only: scale the zero-skill genetic-score difference, not acquired skill.
+      const advantage = challenger - fits[i].selectionScore;
       if (advantage * 0.5 > 5) wins5Half++;
       if (advantage * 2 > 5) wins5Double++;
     }

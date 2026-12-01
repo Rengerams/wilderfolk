@@ -203,14 +203,12 @@ function hasFoodStaffingPressure(state: WorldState): boolean {
 interface WorkforceAssignmentIndex {
   counts: Map<number, number>;
   movable: Map<number, number>;
-  totalCounts: Map<number, number>;
   pupilCounts: Map<number, number>;
 }
 
 export function buildWorkforceAssignmentIndex(humans: Entity[], currentTick?: number, foodEmergency = false): WorkforceAssignmentIndex {
   const counts = new Map<number, number>();
   const movable = new Map<number, number>();
-  const totalCounts = new Map<number, number>();
   const pupilCounts = new Map<number, number>();
   for (const human of humans) {
     if (!human.alive || !isPlayerHuman(human)) continue;
@@ -220,14 +218,13 @@ export function buildWorkforceAssignmentIndex(humans: Entity[], currentTick?: nu
     }
     const id = human.workerBuildingId;
     if (id == null) continue;
-    totalCounts.set(id, (totalCounts.get(id) ?? 0) + 1);
     // Jailed holders reserve the post for release, but they are not coverage for a staffing decision.
     if (!isImprisoned(human)) counts.set(id, (counts.get(id) ?? 0) + 1);
     if (human.age >= HUMAN_ADULT_MIN_AGE && canAutoChangeWorkplace(human, currentTick, foodEmergency)) {
       movable.set(id, (movable.get(id) ?? 0) + 1);
     }
   }
-  return { counts, movable, totalCounts, pupilCounts };
+  return { counts, movable, pupilCounts };
 }
 
 /** The four staffed food producers whose crew the coverage rule protects. */
@@ -869,6 +866,7 @@ function assignBuilderInPlace(
   if (building.occupants.length >= cap) return false;
 
   const buildJob = getJobForBuilding(building.type, 'construction');
+  // Temporary crews retain their existing assignment policy (no permanent-post commute admission).
   // Only one candidate is needed. A strict improvement retains the first exact tie.
   let freeBuilder: Entity | undefined;
   let bestBuilderScore = -Infinity;
@@ -914,6 +912,7 @@ function assignBuilderInPlace(
   }
   if (!jobHolder || !donorSite) return false;
   removeWorkerTransition(jobHolder, allBuildings);
+  // One committed active post was removed. Construction membership has no workerBuildingId.
   donorCounts.set(donorSite.id, (donorCounts.get(donorSite.id) ?? 0) - 1);
   if (currentTick != null) jobHolder.lastAutoJobTransferTick = currentTick;
   building.occupants.push(jobHolder.id);
@@ -1026,7 +1025,8 @@ export function staffConstructionCrews(
 
   const constructionWorkerIds = new Set(buildConstructionCrewIndex(buildings).keys());
   const buildingById = buildingIndex ?? new Map(buildings.map((building) => [building.id, building]));
-  const donorCounts = buildWorkforceAssignmentIndex(alive, currentTick).totalCounts;
+  // The same active-post counts used by ordinary rebalance; prisoners reserve a post but supply no coverage.
+  const donorCounts = buildWorkforceAssignmentIndex(alive, currentTick).counts;
 
   // Fill empty sites from unemployed builders before disturbing established jobs.
   for (const site of incomplete) {

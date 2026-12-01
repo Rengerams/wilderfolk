@@ -1077,3 +1077,36 @@ it('shares existing construction crews in their original order without stealing 
   expect(first.occupants).toEqual([1]);
   expect(second.occupants).toEqual([4, 5]);
 });
+
+
+it('borrows from one completed donor repeatedly but retains its active coverage when a prisoner reserves a post', () => {
+  const donor = building(10, BuildingType.Quarry, { occupants: [1, 2, 3] });
+  const prison = building(11, BuildingType.Prison, { occupants: [4] });
+  const sites = [20, 21, 22].map(id => building(id, BuildingType.Farm, { completed: false }));
+  const people = [1, 2, 3].map(id => human(id, { job: JobType.Miner, workerBuildingId: donor.id }));
+  const prisoner = human(4, { job: JobType.Miner, workerBuildingId: donor.id, prisonBuildingId: prison.id });
+  staffConstructionCrews([...people, prisoner], [donor, prison, ...sites]);
+  expect(sites.map(site => site.occupants)).toEqual([[1], [2], []]);
+  expect(donor.occupants).toEqual([3]);
+  expect(countActiveWorkersAtBuilding([...people, prisoner], donor.id)).toBe(1);
+  expect(prisoner.workerBuildingId).toBe(donor.id);
+  expect(prison.occupants).toEqual([4]);
+  expect(people[0].workerBuildingId).toBeUndefined();
+  expect(people[1].workerBuildingId).toBeUndefined();
+  expect(people[2].workerBuildingId).toBe(donor.id);
+});
+
+it('does not count a reserved prisoner post or an existing builder as active donor coverage', () => {
+  const farm = building(10, BuildingType.Farm, { occupants: [1, 2, 3] });
+  const prison = building(11, BuildingType.Prison, { occupants: [4] });
+  const staffed = building(20, BuildingType.Farm, { completed: false, occupants: [5] });
+  const empty = building(21, BuildingType.Farm, { completed: false });
+  const workers = [1, 2, 3].map(id => human(id, { job: JobType.Farmer, workerBuildingId: farm.id }));
+  const prisoner = human(4, { job: JobType.Farmer, workerBuildingId: farm.id, prisonBuildingId: prison.id });
+  const builder = human(5);
+  staffConstructionCrews([...workers, prisoner, builder], [farm, prison, staffed, empty]);
+  expect(farm.occupants).toEqual([1, 2, 3]);
+  expect(staffed.occupants).toEqual([5]);
+  expect(empty.occupants).toEqual([]);
+  expect(prisoner.workerBuildingId).toBe(farm.id);
+});
