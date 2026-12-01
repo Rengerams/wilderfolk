@@ -2,6 +2,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (1 Dec 2026):** Show current-year human births in lifetime statistics immediately; recover only human delivery/family evidence in old saves and retain construction records outside the yearly history window.
+
 - **Fixed (28 Nov 2026):** Dashboard stamina and current work-status labels follow their owners; concerns are calculated once, obsolete visitor advice removed, and statistics rendering moved into components. Historical births and construction completions use event counters, and iron is included in resource records.
 
 - **Fixed (28 Nov 2026):** Keep romantic candidate cleanup reciprocal, migrate legacy focus once, and prevent stale focus from completing marriage.

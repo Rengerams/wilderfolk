@@ -5,9 +5,11 @@
 import { describe, expect, it } from 'vitest';
 import { initGame } from '../src/game/worldGen';
 import { addResource } from '../src/game/resourceUtils';
-import { recordBuildingCompletion, recordHumanBirth, recordYearlyStats, updateLifetimeStats } from '../src/game/stats';
+import { getLifetimeHumanBirths, reconcileHistoricalEventStatistics, recordBuildingCompletion, recordHumanBirth, recordYearlyStats, updateLifetimeStats } from '../src/game/stats';
 import { EntityType } from '../src/game/gameTypes';
 import { isPlayerHuman } from '../src/game/playerHuman';
+import { recordGenealogyBirth } from '../src/game/genealogyRegistry';
+import { logEvent } from '../src/game/eventLog';
 
 const FIXTURE_SEED = 20_260_929;
 
@@ -141,6 +143,7 @@ describe('historical event counts are not standing population or building stock'
     recordBuildingCompletion(state);
     state.buildings = [];
     state.totalBuildingsCompleted = 0;
+    expect(getLifetimeHumanBirths(state.lifetimeStats)).toBe(1);
     const yearly = recordYearlyStats(state);
     expect(yearly.births.humans).toBe(1);
     expect(yearly.buildings.completed).toBe(0);
@@ -148,8 +151,54 @@ describe('historical event counts are not standing population or building stock'
     state.yearlyStats.push(yearly);
     const lifetime = updateLifetimeStats(state, state.lifetimeStats);
     expect(lifetime.totalHumansBorn).toBe(1);
+    expect(getLifetimeHumanBirths(lifetime)).toBe(1);
     expect(lifetime.mostProductiveYear).toEqual({ year: state.year, buildings: 2 });
     expect(lifetime.humanBirthsThisYear).toBe(0);
     expect(lifetime.buildingsConstructedThisYear).toBe(0);
+  });
+});
+
+
+describe('legacy event evidence', () => {
+  it('recovers a deceased human from genealogy without counting Wildkin, conceptions or a duplicate source', () => {
+    const state = initGame({ skipTerrain: true, seed: FIXTURE_SEED });
+    state.year = 3;
+    delete state.lifetimeStats.humanBirthsThisYear;
+    const mother = state.entities.find(isPlayerHuman)!;
+    const child = { ...mother, id: state.nextEntityId++, motherId: mother.id, birthYear: 3, age: 0 };
+    recordGenealogyBirth(state, child);
+    logEvent(state, 'birth', 'A child was born');
+    logEvent(state, 'birth', 'A second child was born a bastard');
+    logEvent(state, 'birth', 'Wildkin #99 was born to two Wildkin — out in the wilds');
+    logEvent(state, 'birth', 'A settler gave birth to Wildkin #100 — half human');
+    logEvent(state, 'birth', 'Two settlers are expecting a child');
+    const other = { ...child, id: state.nextEntityId++ };
+    recordGenealogyBirth(state, other);
+    state.entities.push(other);
+    const wildkin = { ...child, id: state.nextEntityId++, type: EntityType.Wildkin };
+    recordGenealogyBirth(state, wildkin);
+    reconcileHistoricalEventStatistics(state);
+    expect(state.lifetimeStats.humanBirthsThisYear).toBe(2);
+    // Reconciliation is one-shot and must not overwrite live increments.
+    recordHumanBirth(state, { ...child, id: state.nextEntityId++ });
+    reconcileHistoricalEventStatistics(state);
+    expect(state.lifetimeStats.humanBirthsThisYear).toBe(3);
+  });
+
+  it('recovers completed construction outside the yearly window without accepting future or invalid counts', () => {
+    const state = initGame({ skipTerrain: true, seed: FIXTURE_SEED });
+    delete state.lifetimeStats.buildingsConstructedThisYear;
+    state.lifetimeStats.mostProductiveYear = { year: 1, buildings: 500 };
+    state.year = 1;
+    logEvent(state, 'building', 'House completed ×7');
+    state.year = 3;
+    logEvent(state, 'building', 'Farm completed ×2');
+    logEvent(state, 'building', 'Farm completed ×99999999999999999999');
+    state.year = 4;
+    logEvent(state, 'building', 'Farm completed ×100');
+    state.year = 3;
+    reconcileHistoricalEventStatistics(state);
+    expect(state.lifetimeStats.buildingsConstructedThisYear).toBe(2);
+    expect(state.lifetimeStats.mostProductiveYear).toEqual({ year: 1, buildings: 7 });
   });
 });

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { GameState } from '../game/gameEngine';
 import { displayYear } from '../game/dayCycleClock';
+import { getLifetimeHumanBirths } from '../game/stats';
 import { ResourceIcon, type ResourceKey } from './ResourceIcons';
 import { RESOURCE_LABELS } from './resourceLabels';
 import { RESOURCE_METAS } from '../game/resourceTypes';
@@ -44,7 +45,7 @@ export default function StatisticsPanel({ state }: Props) {
       <div className="rounded-xl bg-stone-700/50 p-3">
         <h3 className="mb-2 text-sm font-bold text-cyan-300">Lifetime Records</h3>
         <div className="grid grid-cols-2 gap-1.5">
-          <StatBox label="Humans Born" value={lifetime.totalHumansBorn} icon="👶" color="text-pink-400" />
+          <StatBox label="Humans Born" value={getLifetimeHumanBirths(lifetime)} icon="👶" color="text-pink-400" />
           <StatBox label="Humans Died" value={lifetime.totalHumansDied} icon="⚰️" color="text-stone-400" />
           <StatBox label="Marriages" value={lifetime.totalMarriages} icon="💍" color="text-amber-400" />
           {/* No "Buildings" tile here: `totalBuildingsCompleted` decrements on demolition, so it is a

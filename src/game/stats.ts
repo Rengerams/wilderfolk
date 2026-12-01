@@ -163,35 +163,63 @@ export function reconcileHistoricalEventStatistics(state: WorldState): void {
   const lifetime = state.lifetimeStats;
   if (!lifetime) return;
   if (lifetime.humanBirthsThisYear == null) {
-    const logged = (state.eventLog ?? []).filter(event => event.type === 'birth' && event.year === state.year).length;
-    const living = state.entities.filter(h => h.alive && isPlayerHumanShiftOwner(h) && h.birthYear === state.year).length;
-    lifetime.humanBirthsThisYear = Math.max(logged, living);
+    // Older Chronicle birth categories also contain Wildkin and, in early saves, conceptions.
+    // Only the human delivery writer's two message forms are positive evidence of a human birth.
+    const logged = (state.eventLog ?? []).filter(event => event.type === 'birth'
+      && event.year === state.year && / was born(?: a bastard)?$/.test(event.message)).length;
+    // The durable family registry retains children who died before the year closed. Union IDs
+    // with the live world rather than summing overlapping sources; parent links exclude founders.
+    const knownBirthIds = new Set<number>();
+    for (const person of Object.values(state.genealogyRegistry?.people ?? {})) {
+      if ((person.entityType == null || person.entityType === ET.Human)
+        && person.bornYear === state.year && person.motherId != null) knownBirthIds.add(person.id);
+    }
+    for (const human of state.entities) {
+      if (isPlayerHumanShiftOwner(human) && human.birthYear === state.year && human.motherId != null) {
+        knownBirthIds.add(human.id);
+      }
+    }
+    // Chronicle entries have no child ID; adding both sources could double count the same birth.
+    lifetime.humanBirthsThisYear = Math.max(logged, knownBirthIds.size);
   }
   if (lifetime.buildingsConstructedThisYear == null) {
     const byYear = new Map<number, number>();
     for (const event of state.eventLog ?? []) {
       if (event.type !== 'building') continue;
       const match = / completed(?: ×(\d+))?$/.exec(event.message);
-      if (!match) continue;
-      byYear.set(event.year, (byYear.get(event.year) ?? 0) + Number(match[1] ?? 1));
+      if (!match || !Number.isSafeInteger(event.year) || event.year < 0 || event.year > state.year) continue;
+      const count = Number(match[1] ?? 1);
+      const total = (byYear.get(event.year) ?? 0) + count;
+      if (count > 0 && Number.isSafeInteger(total)) byYear.set(event.year, total);
     }
     lifetime.buildingsConstructedThisYear = byYear.get(state.year) ?? 0;
     // The old record measured standing stock. Discard it; only genuine completion evidence qualifies.
     lifetime.mostProductiveYear = { year: 0, buildings: 0 };
     for (const record of state.yearlyStats ?? []) {
+      if (record.year >= state.year) continue;
       const known = record.buildings.constructed ?? byYear.get(record.year);
       if (known == null) continue;
       record.buildings.constructed = known;
-      if (known > lifetime.mostProductiveYear.buildings) {
-        lifetime.mostProductiveYear = { year: record.year, buildings: known };
+      // A persisted completion count is authoritative over a potentially pruned log.
+      byYear.set(record.year, known);
+    }
+    // Retained Chronicle evidence can predate the capped yearly-record window.
+    for (const [year, buildings] of [...byYear].sort(([a], [b]) => a - b)) {
+      if (year < state.year && buildings > lifetime.mostProductiveYear.buildings) {
+        lifetime.mostProductiveYear = { year, buildings };
       }
     }
   }
 }
 
+/** All recorded births, including this open year; the persisted lifetime baseline covers closed years. */
+export function getLifetimeHumanBirths(stats: LifetimeStats): number {
+  return stats.totalHumansBorn + (stats.humanBirthsThisYear ?? 0);
+}
+
 /** Record a live player birth at delivery, before the child can die or be removed. */
 export function recordHumanBirth(state: WorldState, child: Entity): void {
-  if (!state.lifetimeStats || !isPlayerHuman(child)) return;
+  if (!state.lifetimeStats || !child.alive || !isPlayerHuman(child)) return;
   reconcileHistoricalEventStatistics(state);
   state.lifetimeStats.humanBirthsThisYear = (state.lifetimeStats.humanBirthsThisYear ?? 0) + 1;
 }

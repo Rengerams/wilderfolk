@@ -40,6 +40,7 @@ export interface YearlyStats {
 }
 
 export interface LifetimeStats {
+  /** Closed-year birth baseline; getLifetimeHumanBirths includes the open-year tally. */
   totalHumansBorn: number;
   totalHumansDied: number;
   totalMarriages: number;
