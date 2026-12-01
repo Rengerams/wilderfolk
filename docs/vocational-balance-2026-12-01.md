@@ -40,3 +40,37 @@ For example, the middle 90% of founder builders has factors 0.9677–1.0319: at 
 ## Remaining verification
 
 Run the full test suite, typecheck, Knip, ownership/duplicate/cycle gates, and large-colony performance baseline. Run the existing producer parity or an explicit multi-year world simulation before final gameplay sign-off, comparing career distribution, vacancies, food and output, apprentice completion, and worker stalls. The genetics-only experiment does not substitute for those checks.
+
+
+## Rebalance: threefold vocational influence (commit 1e4eec4)
+
+The preceding tables are the historical baseline. The central evaluator now applies 3x genetic influence in vocational context only, capped at ±25%, preserving the small existing exact-tie fallback and all ordinary activity effects. The genome, job weights, earned skill ceiling and selection coefficient 100 remain unchanged.
+
+Same seed, cohorts and methods as above, rerun with the updated production function bodies:
+
+| Founder job profile | P05 | P95 |
+|---|---:|---:|
+| Farming | -7.91% | +7.67% |
+| Extraction | -12.17% | +11.91% |
+| Craft | -10.59% | +10.06% |
+| Commerce | -10.56% | +10.40% |
+| Teaching | -8.99% | +8.77% |
+| Medicine | -10.84% | +10.83% |
+| Administration | -10.59% | +10.52% |
+| Pastoral care | -10.60% | +10.72% |
+| Hunting | -8.74% | +8.96% |
+| Fishing | -12.06% | +11.70% |
+| Construction | -9.69% | +9.57% |
+| Defense | -7.72% | +7.92% |
+| Hospitality | -10.95% | +10.97% |
+
+| Cohort | Absolute deviation >=5% | >=10% | >=20% | Overcomes 5 skill points | Overcomes 10 skill points |
+|---|---:|---:|---:|---:|---:|
+| Founder | 41.50% | 10.48% | 0.13% | 27.81% | 12.20% |
+| Legacy | 11.20% | 0.17% | 0.00% | 12.94% | 1.28% |
+| Generation 1 | 41.00% | 10.41% | 0.13% | 27.71% | 11.98% |
+| Generation 5 | 41.06% | 10.51% | 0.11% | 27.75% | 12.32% |
+
+At coefficient 100, a founder with 20 points less acquired skill wins only about 1.13% of equal-commute paired contests, averaged over 13 distinct profiles. At 50 the five-point reversal rate would instead be 12.20%. Retain 100 as an initial choice; actual workforce composition and long-running outcomes remain unverified.
+
+Builder P05/P95 now correspond to approximately 554/457 fully credited shifts from zero to skill 100 at base credit 0.20 (ceil of 500/factor), compared with about 517/485 before. No bonus or decay in these estimates. The measured distribution is strong enough for more meaningful specialization without a genetic skill ceiling. Multi-year live colony outcomes and large-colony performance remain necessary before balance sign-off.

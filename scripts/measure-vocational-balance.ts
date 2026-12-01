@@ -34,12 +34,13 @@ for (const [cohort, genomes] of Object.entries(cohorts)) {
     const sorted = factors.slice().sort((a, b) => a - b);
     const quantile = (p: number) => sorted[Math.floor((n - 1) * p)];
     // Use actual selection scores for the current model, rather than duplicating its coefficient.
-    let wins2 = 0, wins5 = 0, wins10 = 0, wins5Half = 0, wins5Double = 0;
+    let wins2 = 0, wins5 = 0, wins10 = 0, wins20 = 0, wins5Half = 0, wins5Double = 0;
     for (let i = 0; i < n / 2; i++) {
       const advantage = fits[i + n / 2].selectionScore - fits[i].selectionScore;
       if (advantage > 2) wins2++;
       if (advantage > 5) wins5++;
       if (advantage > 10) wins10++;
+      if (advantage > 20) wins20++;
       if (advantage * 0.5 > 5) wins5Half++;
       if (advantage * 2 > 5) wins5Double++;
     }
@@ -47,7 +48,9 @@ for (const [cohort, genomes] of Object.entries(cohorts)) {
     console.log(JSON.stringify({ cohort, job,
       p05: pct(quantile(0.05) - 1), p50: pct(quantile(0.5) - 1), p95: pct(quantile(0.95) - 1),
       over5: pct(factors.filter(factor => Math.abs(factor - 1) >= 0.05).length / n),
-      flip2: rate(wins2), flip5: rate(wins5), flip10: rate(wins10),
+      over10: pct(factors.filter(factor => Math.abs(factor - 1) >= 0.10).length / n),
+      over20: pct(factors.filter(factor => Math.abs(factor - 1) >= 0.20).length / n),
+      flip2: rate(wins2), flip5: rate(wins5), flip10: rate(wins10), flip20: rate(wins20),
       flip5Half: rate(wins5Half), flip5Double: rate(wins5Double),
     }));
   }
