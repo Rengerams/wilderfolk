@@ -103,7 +103,7 @@ describe('M35 zero-candidate election reveal', () => {
     tickElectionCeremony(state, 5);
 
     expect(state.villageLeaderId).toBeNull();
-    expect(leader.occupation).toBe('settler');
+    expect(leader.occupation).toBeUndefined();
     expect(state.pendingElectionYear).toBeCloseTo(vacancyYear(), 10);
     expect(collectSimulationInvariantErrors(state)).toEqual([]);
   });

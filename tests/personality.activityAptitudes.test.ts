@@ -69,11 +69,12 @@ describe('activity aptitude registry', () => {
   });
 
   it('maps every trade to a registered aptitude, excluding unemployment', () => {
+    expect(Object.keys(JobType)).not.toContain('Settler');
+    expect(Object.keys(JobType)).not.toContain('Unemployed');
     expect(Object.keys(JOB_APTITUDE_ACTIVITIES).sort()).toEqual(Object.values(JobType).sort());
     for (const job of Object.values(JobType)) {
       const activity = JOB_APTITUDE_ACTIVITIES[job];
-      if (job === JobType.Settler) expect(activity).toBeUndefined();
-      else expect(APTITUDE_ACTIVITY_IDS).toContain(activity);
+      expect(APTITUDE_ACTIVITY_IDS).toContain(activity);
     }
     expect(new Set(Object.values(JOB_APTITUDE_ACTIVITIES)).size).toBeGreaterThan(10);
   });

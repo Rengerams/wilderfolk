@@ -118,14 +118,10 @@ const RELATION_LABEL: Record<KinRelation, string> = {
   grandchild: 'Grandchild',
 };
 
-/** Default occupation every settler is created with; it says nothing, so it is not shown. */
-const DEFAULT_OCCUPATION = 'settler';
-
-/** The job a relative holds, or `undefined` when it is only the factory default. */
+/** The occupation a relative holds; absence is not an occupation. */
 function occupationOf(person: Entity): string | undefined {
   const occupation = person.occupation?.trim();
-  if (!occupation || occupation === DEFAULT_OCCUPATION) return undefined;
-  return occupation;
+  return occupation || undefined;
 }
 
 /** Ticks a marriage must be over before the pair may court each other again; the owner's rule. */

@@ -66,7 +66,7 @@ it('ranks distinct vocational talents rather than one routine factor for every j
   const person = human(1, { genomeV2: genomeFrom({ sociability: 95, cooperation: 90, flexibility: 90, discipline: 10, persistence: 10 }) });
   expect(evaluateWorkerFit(person, JobType.Hotelier).aptitudeFactor).toBeGreaterThan(1);
   expect(evaluateWorkerFit(person, JobType.Miner).aptitudeFactor).toBeLessThan(1);
-  expect(evaluateWorkerFit(person, JobType.Settler).aptitudeFactor).toBe(1);
+  expect(evaluateWorkerFit(person, undefined).aptitudeFactor).toBe(1);
 });
 
 it('uses aptitude for a vacancy even when nearby candidates have different earned skills', () => {
@@ -90,11 +90,12 @@ it('quantizes commute bands consistently at quarter-hour boundaries', () => {
 
 
 it('ignores historical unemployment skill in every vocational read', () => {
-  const person = human(1, { skills: { settler: 80 } });
-  expect(evaluateWorkerFit(person, JobType.Settler)).toMatchObject({
-    skill: 0, aptitudeFactor: 1, selectionScore: 0,
-  });
-  expect(person.skills?.settler).toBe(80);
+  const skills = { settler: 80, unemployed: 99, farmer: 13 };
+  const person = human(1, { skills });
+  for (const job of [undefined, null, 'settler' as JobType, 'unemployed' as JobType]) {
+    expect(evaluateWorkerFit(person, job)).toMatchObject({ skill: 0, aptitudeFactor: 1, selectionScore: 0, creditedDays: 0 });
+  }
+  expect(person.skills).toEqual({ settler: 80, unemployed: 99, farmer: 13 });
 });
 
 it.each([false, true])('construction selects best fit and retains input order on exact ties (reverse=%s)', reverse => {

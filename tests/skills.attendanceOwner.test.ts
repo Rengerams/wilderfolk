@@ -22,13 +22,17 @@ describe('skills have one writer and a pure reader', () => {
   });
 
   it('rejects unemployment skill awards and removes only the obsolete saved score', () => {
-    const settler = human(1, { job: JobType.Settler, skills: { [JobType.Settler]: 15, [JobType.Miner]: 53 } });
-    expect(readSkill(settler, JobType.Settler)).toBe(0);
-    expect(settler.skills?.[JobType.Settler]).toBe(15);
-    increaseEntitySkill(settler, JobType.Settler, 10);
+    const legacy = { settler: 15, unemployed: 17, [JobType.Miner]: 53 };
+    const settler = human(1, { job: undefined, skills: legacy });
+    for (const job of [undefined, null, 'settler' as JobType, 'unemployed' as JobType]) {
+      expect(readSkill(settler, job)).toBe(0);
+      increaseEntitySkill(settler, job, 10);
+      increaseEntitySkill(settler, job, 10, true);
+    }
+    expect(settler.skills).toEqual({ settler: 15, unemployed: 17, miner: 53 });
     expect(revisionOf(settler, PROFILE_REVISION)).toBe(0);
     expect(ensureEntitySkills(settler)).toEqual({ [JobType.Miner]: 53 });
-    increaseEntitySkill(settler, JobType.Settler, 10);
+    increaseEntitySkill(settler, undefined, 10);
     expect(settler.skills).toEqual({ [JobType.Miner]: 53 });
     increaseEntitySkill(settler, JobType.Miner, 1);
     expect(readSkill(settler, JobType.Miner)).toBe(54);

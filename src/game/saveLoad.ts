@@ -166,6 +166,7 @@ function migrateEntityPersistedFields(entity: Entity, saved: Partial<Entity>): v
     // subsequent serialization must have the same authoritative workplace field.
     delete legacy.homeBuildingId;
     if (!isJobType(assignment.job)) assignment.job = undefined;
+    if (assignment.occupation === 'settler' || assignment.occupation === 'unemployed') assignment.occupation = undefined;
   }
   if (entity.type === EntityType.Human || entity.type === EntityType.Werewolf) {
     entity.careerHistory = normalizeCareerHistory(saved.careerHistory);
