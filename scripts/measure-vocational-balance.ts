@@ -28,7 +28,6 @@ console.log(JSON.stringify({ seed, genomesPerCohort: n, pairedContestsPerJob: n 
   method: 'random mating with replacement; fixed skill gaps; equal commute; no world simulation' }));
 for (const [cohort, genomes] of Object.entries(cohorts)) {
   for (const job of Object.values(JobType)) {
-    if (job === JobType.Settler) continue;
     const fits = genomes.map(genomeV2 => evaluateWorkerFit({ genomeV2 }, job));
     const factors = fits.map(fit => fit.aptitudeFactor);
     const sorted = factors.slice().sort((a, b) => a - b);

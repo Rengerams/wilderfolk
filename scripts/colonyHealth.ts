@@ -1266,7 +1266,7 @@ export function formatColonyStallVerdict(verdict: ColonyStallVerdict): string {
 export function observeVocationalPopulation(world: WorldState) {
   const people = world.entities.filter(person => person.alive && isPlayerHuman(person));
   const indexes = buildWorkplaceIndexes(world.entities, world.buildings);
-  const jobs = Object.values(JobType).filter(job => job !== JobType.Settler);
+  const jobs = Object.values(JobType);
   const citizens = people.map(person => {
     const { workplace, trainingSite } = resolveHumanWorkplace(person, world.buildings, world.entities, indexes);
     const job = workplace ? getJobForBuilding(workplace.type, workplace.completed ? 'production' : 'construction') : undefined;

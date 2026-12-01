@@ -89,7 +89,7 @@ export function simulateElectionVotes(
           relationshipScore(voter, c.entityId, 'friend') * FRIEND_WEIGHT - relationshipScore(voter, c.entityId, 'feud') * FEUD_WEIGHT,
         ),
       );
-      const occupationAffinity = voter.job != null && voter.job !== JobType.Settler && voter.job === c.job ? 8 : 0;
+      const occupationAffinity = voter.job != null && voter.job === c.job ? 8 : 0;
       const foodPreference = foodNeed && c.farming >= 30 ? 4 : 0;
       const defensePreference = securityNeed ? Math.min(12, c.battle / 5) : 0;
       const support = c.totalScore * c.supportFactor + bond + occupationAffinity + foodPreference + defensePreference;

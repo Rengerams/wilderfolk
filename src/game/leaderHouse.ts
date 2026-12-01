@@ -10,7 +10,7 @@ import type { HousingLedger, HousingMoveContext } from './housingPipeline';
 import { buildHousingUnits, listPlayerResidences } from './housingPipeline';
 import {
   EntityType,
-  JobType,
+  JOB_LABELS,
   LEADER_OCCUPATION,
   BUILDING_JOB_TYPES,
 } from './gameTypes';
@@ -59,9 +59,9 @@ export function applyLeaderOccupation(state: WorldState, prevLeaderId: number | 
   if (prevLeaderId != null && prevLeaderId !== state.villageLeaderId) {
     const prev = state.entities.find((e) => e.id === prevLeaderId);
     if (prev?.alive && prev.occupation === LEADER_OCCUPATION) {
-      prev.occupation = 'settler';
+      prev.occupation = prev.workerBuildingId != null && prev.job ? JOB_LABELS[prev.job] : undefined;
       if (!prev.workerBuildingId) {
-        prev.job = JobType.Settler;
+        prev.job = undefined;
       }
     }
   }

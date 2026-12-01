@@ -1,4 +1,4 @@
-import { EntityType, JobType } from './gameTypes';
+import { EntityType } from './gameTypes';
 import type { Entity, WorldState } from './gameTypes';
 
 import { HUMAN_ADULT_MIN_AGE,HUMAN_VENERABLE_AGE } from './daycycleconstants';
@@ -212,7 +212,7 @@ export function repairJuvenileAssignmentsOnLoad(world: WorldState): void {
     }
     // A sitting leader is `validateVillageLeaderOnLoad`'s business, not this pass's.
     if (entity.id === world.villageLeaderId) continue;
-    if (!hasWorkAssignment(entity) && entity.job === JobType.Settler) continue;
+    if (!hasWorkAssignment(entity) && entity.job == null) continue;
     clearWorkerAssignment(entity, world.buildings ?? []);
   }
 }

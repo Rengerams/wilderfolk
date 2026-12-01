@@ -520,9 +520,9 @@ export function collectDashboard(state: WorldState): DashboardData {
     const assignment = resolveHumanWorkplace(e, state.buildings, state.entities, indexes);
     const { workplace, trainingSite } = assignment;
     const role = e.isJuvenile ? 'Child' : trainingSite ? `Apprentice — ${getBuildingConfig(trainingSite.type).label}` :
-      e.occupation && e.occupation !== 'settler'
+      e.occupation
         ? e.occupation
-        : (e.job ?? 'settler');
+        : (workplace && !workplace.completed ? 'Builder' : (e.job ?? 'Unemployed'));
     const workReason = getSettlerWorkReason(state, e, assignment);
     if (e.age >= HUMAN_ADULT_MIN_AGE && e.prisonBuildingId == null && workplace) {
       postedReasons.push(workReason);
@@ -552,7 +552,7 @@ export function collectDashboard(state: WorldState): DashboardData {
       workReason,
     });
   }
-  settlers.sort((a, b) => Number(b.role === 'settler') - Number(a.role === 'settler'));
+  settlers.sort((a, b) => Number(b.role === 'Unemployed') - Number(a.role === 'Unemployed'));
   const postAbsences = summarizePostAbsences(postedReasons);
 
   const history: HistoryPoint[] = (state.populationHistory ?? []).slice(-30).map((p) => ({

@@ -387,8 +387,8 @@ export function clearWorkerAssignment(human: Entity, buildings?: readonly Buildi
     if (workplace) workplace.occupants = workplace.occupants.filter((id) => id !== human.id);
   }
   human.workerBuildingId = undefined;
-  human.occupation = human.occupation === LEADER_OCCUPATION ? LEADER_OCCUPATION : 'settler';
-  human.job = JobType.Settler;
+  human.occupation = human.occupation === LEADER_OCCUPATION ? LEADER_OCCUPATION : undefined;
+  human.job = undefined;
 }
 
 /**
