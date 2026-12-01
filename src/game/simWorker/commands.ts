@@ -21,8 +21,7 @@ import {
   type WorkforcePreset,
 } from '../workforcePolicy';
 import { startBuilding, placeStripChain } from '../buildingPlacementActions';
-import { assignIdleWorkerToBuilding, removeWorkerFromBuilding } from '../buildingActionRouting';
-import { fillBuildingWorkers, autoStaffAllWorkers } from '../buildingStaffingActions';
+import { assignStaffWorkerToBuilding, removeStaffWorkerFromBuilding, fillBuildingWorkers, autoStaffAllWorkers } from '../buildingStaffingActions';
 import { repairBuilding, repairBuildings, upgradeBuilding } from '../buildingMaintenanceActions';
 import { setWorkshopRecipe, setHuntingSpotPrey, setMineMode, setBuildingStaffingMode } from '../buildingConfigurationActions';
 import { recruitSettler, tameEntity, spawnMoonHowlerDebug } from '../settlerInteractionActions';
@@ -287,12 +286,12 @@ export function applyWorkerCommand(world: WorldState, cmd: WorkerCommand, owners
       return placeStripChain(world, cmd.type, cmd.segments, cmd.rotation ?? 0);
     case 'assignWorker':
       return cmd.humanId != null
-        ? assignIdleWorkerToBuilding(world, cmd.buildingId, cmd.humanId, ownership)
+        ? assignStaffWorkerToBuilding(world, cmd.buildingId, cmd.humanId, ownership)
         : fillBuildingWorkers(world, cmd.buildingId);
     case 'autoStaffWorkers':
       return autoStaffAllWorkers(world, ownership);
     case 'removeWorker':
-      return removeWorkerFromBuilding(world, cmd.buildingId, cmd.humanId);
+      return removeStaffWorkerFromBuilding(world, cmd.buildingId, cmd.humanId);
     case 'repairBuilding':
       return repairBuilding(world, cmd.buildingId);
     case 'repairBuildings':

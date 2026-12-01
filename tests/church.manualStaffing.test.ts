@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { BuildingType, EntityType, JOB_LABELS, JobType } from '../src/game/gameTypes';
 import type { Building, Entity, WorldState } from '../src/game/gameTypes';
 import { assignMissingWorkers, rebalanceJobWorkers } from '../src/game/workforce';
-import { assignIdleWorkerToBuilding } from '../src/game/buildingActionRouting';
+import { assignStaffWorkerToBuilding } from '../src/game/buildingStaffingActions';
 import { buildSaveData, loadGameFromParsedOutcome } from '../src/game/saveLoad';
 import { initGame } from '../src/game/worldGen';
 import { createInitialView } from '../src/game/viewState';
@@ -53,7 +53,7 @@ describe('Church automatic staffing and continuity', () => {
     const priest = human(1);
     const church = building(4, BuildingType.Church);
     const world = makeWorld([priest], [church]);
-    const next = assignIdleWorkerToBuilding(world, 4, 1);
+    const next = assignStaffWorkerToBuilding(world, 4, 1);
     expect(next).toBe(world);
     expect(priest.workerBuildingId).toBeUndefined();
     expect(church.occupants).toEqual([]);
