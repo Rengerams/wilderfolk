@@ -639,7 +639,7 @@ describe('villageLeadership.vacancy.test.ts', () => {
       childrenIds: [],
       generation: 0,
       isJuvenile: false,
-      job: JobType.Settler,
+      job: undefined,
       ...overrides,
     } as Entity;
   }
