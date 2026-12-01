@@ -10,7 +10,7 @@ import { EntityType, BuildingType, JobType, TerrainType, WeatherType, DEFAULT_WO
 import { rebakeTerrainGrids, setTileOverride, tileTypeAt } from './terrain/terrainGrid';
 import { isWaterTerrainType } from './terrain/terrainTraits';
 import { INITIAL_CHALLENGES } from './challenges';
-import { normalizeLifetimeStats, reconcileMarriageStatistics } from './stats';
+import { normalizeLifetimeStats, reconcileMarriageStatistics, reconcileHistoricalEventStatistics } from './stats';
 import {
   mergeForSave,
   createViewFromSave,
@@ -1665,6 +1665,10 @@ export function loadGameFromParsedOutcome(parsed: Record<string, unknown>): Save
     world.yearlyStats = world.yearlyStats ?? [];
     world.lifetimeStats = normalizeLifetimeStats(world.lifetimeStats);
     reconcileMarriageStatistics(world);
+    reconcileHistoricalEventStatistics(world);
+    for (const record of world.yearlyStats) {
+      if (record.resources && !Number.isFinite(record.resources.iron)) record.resources.iron = 0;
+    }
     world.eventsThisYear = worldData.eventsThisYear ?? [];
     if (!Array.isArray(world.chronicleChapters)) {
       world.chronicleChapters = [];

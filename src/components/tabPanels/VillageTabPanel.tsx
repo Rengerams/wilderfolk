@@ -11,7 +11,7 @@ import SubjectWindow from '../SubjectWindow';
 import { collectHousingDiagnostics, isHousingDiagnosticsHealthy } from '../../game/housingDiagnostics';
 import { getBuildingCenter } from '../../game/placementUtils';
 import { getRecruitSettlerEligibility, RECRUITMENT_COST } from '../../game/settlerInteractionActions';
-import { resourceFillPercent } from '../../game/dashboardData';
+import { resourceFillPercent } from '../../game/resourceUtils';
 import { resolvePopulationCap } from '../../game/populationGrowth';
 import { summarizeFoodLedger, ECONOMY_SOURCE_LABELS } from '../../game/economyLedger';
 import { describeSchoolingSummary, summarizeSchooling } from '../../game/education';

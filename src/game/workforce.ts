@@ -256,6 +256,7 @@ export function rankOverstaffedDonorBuildings(
   recipient: Building | undefined,
   preserveEssentialCoverage = false,
   rejectedDonors?: ReadonlySet<number>,
+  eligibleDonor?: (building: Building) => boolean,
 ): Building[] {
   const ordinary: Array<{ building: Building; count: number }> = [];
   const seeds: Array<{ building: Building; count: number }> = [];
@@ -269,7 +270,8 @@ export function rankOverstaffedDonorBuildings(
     const keep = preserveEssentialCoverage
       ? (foodSeed ? donationFloor(building, recipient) : minimumAutoCoverage(building))
       : 1;
-    if (count <= keep || (index.movable.get(building.id) ?? 0) === 0) continue;
+    if (count <= keep || (index.movable.get(building.id) ?? 0) === 0
+      || (eligibleDonor && !eligibleDonor(building))) continue;
     (foodSeed ? seeds : ordinary).push({ building, count });
   }
   ordinary.sort((a, b) => a.count - b.count);
@@ -478,20 +480,21 @@ export function rebalanceJobWorkers(
     const criticalPost = needy.type === BuildingType.Barracks || needy.type === BuildingType.Prison;
     const priorityFood = isFoodWorkplace(needy);
     const rejectedDonors = new Set<number>();
+    const recipientSector = workforceSectorForBuilding(needy.type);
+    // Filter coverage and focus before ranking, using the recipient's original staffing baseline.
+    const eligibleDonor = (donor: Building): boolean => {
+      if (criticalPost) return true;
+      if ((index.counts.get(donor.id) ?? 0) - 1 <= baseStaffed) return false;
+      const sector = workforceSectorForBuilding(donor.type);
+      return (foodEmergency && priorityFood) || !sector
+        || !focus.includes(sector) || sector === recipientSector;
+    };
     while (staffed < target) {
       // Only a successful transfer changes the ranking. Exhaust failed candidates in this
       // snapshot instead of rescanning every building for every rejection.
-      const donors = rankOverstaffedDonorBuildings(jobBuildings, index, needy, true, rejectedDonors);
+      const donors = rankOverstaffedDonorBuildings(jobBuildings, index, needy, true, rejectedDonors, eligibleDonor);
       let transferred = false;
       for (const donor of donors) {
-        const donorSector = workforceSectorForBuilding(donor.type);
-        if ((!criticalPost && !(foodEmergency && priorityFood)
-          && donorSector && focus.includes(donorSector)
-          && donorSector !== workforceSectorForBuilding(needy.type))
-          || (!criticalPost && (index.counts.get(donor.id) ?? 0) - 1 <= baseStaffed)) {
-          rejectedDonors.add(donor.id);
-          continue;
-        }
         const worker = pickWorkerToTransfer(index.rosters.get(donor.id) ?? [], donor, needy,
           currentTick, buildings, movedThisPass, foodEmergency && priorityFood, buildingById);
         if (!worker) {
@@ -534,7 +537,7 @@ export function rebalanceJobWorkers(
   }
 
   fillPriorityStaffing(jobBuildings, index, humans, buildings, focus, currentTick, foodEmergency, movedThisPass, buildingById);
-  swapReachableWorkersIntoVacancies(jobBuildings, index, humans, buildings, currentTick, movedThisPass);
+  swapReachableWorkersIntoVacancies(jobBuildings, index, humans, buildings, currentTick, movedThisPass, buildingById);
 }
 
 /**
@@ -633,6 +636,7 @@ function swapReachableWorkersIntoVacancies(
   buildings: Building[],
   currentTick: number | undefined,
   movedThisPass: Set<number>,
+  buildingById: ReadonlyMap<number, Building>,
 ): void {
   // A deferred route verdict is unknown, not a passable road; the next pulse prices it properly.
   if (wereCommuteRouteChecksDeferred()) return;
@@ -642,7 +646,6 @@ function swapReachableWorkersIntoVacancies(
   );
   if (idle.length === 0) return;
 
-  const buildingById = new Map(buildings.map((site) => [site.id, site]));
   let transfersLeft = MAX_SWAP_TRANSFERS_PER_PASS;
   let donorChecksLeft = MAX_SWAP_DONOR_CHECKS_PER_PASS;
   for (const needy of jobBuildings) {
