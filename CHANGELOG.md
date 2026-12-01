@@ -3,8 +3,13 @@
 ## 0.6.5.2 [Unreleased]
 
 - **Performance (1 Dec 2026):** Filter ineligible workforce donors during ranking and reuse workplace rosters and building lookups across rebalance phases without changing staffing policy or commute checks.
+- **Fixed (1 Dec 2026):** Show current-year human births in lifetime statistics immediately; recover only human delivery/family evidence in old saves and retain construction records outside the yearly history window.
+
+- **Fixed (28 Nov 2026):** Dashboard uses authoritative stamina and work status, shares concerns, removes visitor advice and relocates statistics UI. Births and construction use event counters; iron joins resource records.
 
 - **Fixed (28 Nov 2026):** Distribute orphan adoption by actual minor custody using one indexed household ranking; retry refused placement plans, preserve existing custody and independent adult descendants, and reject unsupported guardian fallbacks.
+
+- **Removed (28 Nov 2026):** Retire manual residency command routes and their redundant dispatch wrapper. Worker assignment/removal commands apply only to unfinished construction; housing and completed job staffing remain automatic.
 
 - **Fixed (28 Nov 2026):** Keep romantic candidate cleanup reciprocal, migrate legacy focus once, and prevent stale focus from completing marriage.
 

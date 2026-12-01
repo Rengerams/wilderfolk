@@ -11,7 +11,7 @@ import SubjectWindow from '../SubjectWindow';
 import type { ProgressSubTab } from '../../hooks/useGameShellState';
 
 const ChallengesPanel = lazyWithRetry(() => import('../ChallengesPanel'));
-const StatisticsPanel = lazyWithRetry(() => import('../../game/StatisticsPanel'));
+const StatisticsPanel = lazyWithRetry(() => import('../StatisticsPanel'));
 const ValleyChroniclePanel = lazyWithRetry(() => import('./ValleyChroniclePanel'));
 const DynastyPanel = lazyWithRetry(() => import('./DynastyPanel'));
 
