@@ -4,9 +4,10 @@ import type { WorldState } from '../src/game/gameTypes';
 import { PROFILE_REVISION, revisionOf } from '../src/game/entityRevision';
 import { human, building } from '../src/test/factories';
 import {
-  MAX_SKILL, SKILL_IDLE_DECAY_PER_DAY, readSkill, increaseEntitySkill,
+  MAX_SKILL, SKILL_IDLE_DECAY_PER_DAY, increaseEntitySkill,
   decayIdleSkills, gainSkill, getWorkerSkillMultiplier, ensureEntitySkills,
 } from '../src/game/skills';
+import { readSkill } from '../src/game/skillRead';
 import {
   recordScheduleWorkTick, recordPresentWorkTick,
   getWorkdayAttendance, getPracticedJobForCompletedDay,

@@ -71,13 +71,13 @@ import { getTerrainEfficiencyMultiplier } from './terrainSystems';
 import {
   gainSkill,
   getJobForBuilding,
-  readSkill,
   rewardProductionSkills,
   getWorkerSkillMultiplier,
   SKILL_CREDIT_INTERVAL_TICKS,
   WORK_SKILL_BUILDING_TYPES,
   WORK_SKILL_PER_SHIFT,
 } from './skills';
+import { readSkill } from './skillRead';
 import { assignMissingWorkers, getSmithBonus } from './workforce';
 import { isImprisoned } from './housingModel';
 import { isPlayerHuman } from './playerHuman';

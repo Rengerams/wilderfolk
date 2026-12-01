@@ -36,8 +36,6 @@ export function writableEntitySkills(entity: Entity): Partial<Record<JobType, nu
   return ensureEntitySkills(entity);
 }
 
-// Keep the existing public skills API while sharing the dependency-free read owner.
-export { readSkill } from './skillRead';
 
 /** Skill ceiling — a trade is scored 0..100. */
 export const MAX_SKILL = 100;

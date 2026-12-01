@@ -33,7 +33,8 @@ import { jobBuildingPriorityForPolicy } from '../src/game/workforcePolicy';
 import { getWorkdayAttendance } from '../src/game/scheduleFatigue';
 import { getValleyFarmYieldMultiplier, getValleyHuntYieldMultiplier } from '../src/game/ecologyStage';
 import { getWorkScheduleHours, getWorkSchedule } from '../src/game/workSchedule';
-import { ensureEntitySkills, readSkill } from '../src/game/skills';
+import { ensureEntitySkills } from '../src/game/skills';
+import { readSkill } from '../src/game/skillRead';
 import { evaluateWorkerFit } from '../src/game/careers/workerFit';
 
 const TEST_SEED = 20_261_112;

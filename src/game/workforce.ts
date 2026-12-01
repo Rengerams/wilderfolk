@@ -8,7 +8,8 @@ import {
   LEADER_OCCUPATION,
   PATH_CELL,
 } from './gameTypes';
-import { getOccupationForBuilding, getJobForBuilding, ensureEntitySkills, readSkill, writableEntitySkills } from './skills';
+import { getOccupationForBuilding, getJobForBuilding, ensureEntitySkills, writableEntitySkills } from './skills';
+import { readSkill } from './skillRead';
 import { getBuildingConfig } from './buildingConfig';
 import { SPECIES_CONFIG } from './speciesConfig';
 import {

@@ -1,6 +1,7 @@
 import type { Building, Entity, WorldState } from './gameTypes';
 import { BUILDING_JOB_TYPES, EntityType, type JobType } from './gameTypes';
-import { readSkill, increaseEntitySkill } from './skills';
+import { increaseEntitySkill } from './skills';
+import { readSkill } from './skillRead';
 import { logEvent } from './eventLog';
 import { playerHumansFrom } from './playerHuman';
 import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
