@@ -8,7 +8,7 @@ import { initGame } from '../src/game/worldGen';
 import { gameTick } from '../src/game/gameTick';
 import { autoStaffAllWorkers } from '../src/game/buildingStaffingActions';
 import { startBuilding } from '../src/game/buildingPlacementActions';
-import { BuildingType, EntityType, JobType } from '../src/game/gameTypes';
+import { BuildingType, EntityType } from '../src/game/gameTypes';
 import { TICKS_PER_DAY } from '../src/game/dayCycleClock';
 
 function playerHumans(state: ReturnType<typeof initGame>) {
@@ -38,7 +38,7 @@ describe('autoStaffAllWorkers feedback', () => {
     worker.workerBuildingId = undefined;
     worker.residenceBuildingId = undefined;
     worker.lastAutoJobTransferTick = undefined;
-    worker.job = JobType.Settler;
+    worker.job = undefined;
     worker.x = farm.x + farm.width / 2;
     worker.y = farm.y + farm.height / 2;
 

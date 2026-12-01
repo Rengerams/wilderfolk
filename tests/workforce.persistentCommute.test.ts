@@ -12,7 +12,7 @@ describe('persistent automatic employment and commute eligibility', () => {
   it('does not sacrifice an occupied post to backfill it with a bonded apprentice', () => {
     const donor = building(100, BuildingType.Quarry, { x: 10_000, y: 0, occupants: [1] });
     const vacancy = building(101, BuildingType.Quarry, { x: 0, y: 0 });
-    const incumbent = human(1, { x: 0, y: 0, workerBuildingId: donor.id, job: JobType.Settler });
+    const incumbent = human(1, { x: 0, y: 0, workerBuildingId: donor.id, job: undefined });
     const trainee = human(2, { x: donor.x, y: donor.y, apprenticeOfId: 1 });
     rebalanceJobWorkers([incumbent, trainee], [donor, vacancy]);
     expect(incumbent.workerBuildingId).toBe(donor.id);
@@ -25,7 +25,7 @@ describe('persistent automatic employment and commute eligibility', () => {
     const donor = building(100, BuildingType.Quarry, { x: 10_000, y: 0, occupants: [1] });
     const vacancy = building(101, BuildingType.Quarry, { x: 0, y: 0 });
     const home = building(102, BuildingType.House, { x: donor.x, y: donor.y });
-    const incumbent = human(1, { x: 0, y: 0, workerBuildingId: donor.id, job: JobType.Settler });
+    const incumbent = human(1, { x: 0, y: 0, workerBuildingId: donor.id, job: undefined });
     const further = human(2, { x: donor.x - 45, y: donor.y });
     const nearer = human(3, { x: 0, y: 0, residenceBuildingId: home.id });
     rebalanceJobWorkers([incumbent, further, nearer], [donor, vacancy, home]);
