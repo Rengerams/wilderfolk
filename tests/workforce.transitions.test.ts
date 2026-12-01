@@ -1096,18 +1096,26 @@ it('borrows from one completed donor repeatedly but retains its active coverage 
 });
 
 it('does not count a reserved prisoner post or an existing builder as active donor coverage', () => {
-  const farm = building(10, BuildingType.Farm, { occupants: [1, 2, 3] });
+  // A Farm has two active slots, not three. The jailed worker retains a separate reserved pointer.
+  const farm = building(10, BuildingType.Farm, { occupants: [1, 2] });
   const prison = building(11, BuildingType.Prison, { occupants: [4] });
   const staffed = building(20, BuildingType.Farm, { completed: false, occupants: [5] });
   const empty = building(21, BuildingType.Farm, { completed: false });
-  const workers = [1, 2, 3].map(id => human(id, { job: JobType.Farmer, workerBuildingId: farm.id }));
+  const workers = [1, 2].map(id => human(id, { job: JobType.Farmer, workerBuildingId: farm.id }));
   const prisoner = human(4, { job: JobType.Farmer, workerBuildingId: farm.id, prisonBuildingId: prison.id });
   const builder = human(5);
-  staffConstructionCrews([...workers, prisoner, builder], [farm, prison, staffed, empty]);
-  expect(farm.occupants).toEqual([1, 2, 3]);
+  const people = [...workers, prisoner, builder];
+  expect(farm.occupants).toHaveLength(BUILDING_CONFIGS[BuildingType.Farm].maxOccupants);
+  expect(countActiveWorkersAtBuilding(people, farm.id)).toBe(2);
+  staffConstructionCrews(people, [farm, prison, staffed, empty]);
+  expect(farm.occupants).toEqual([1, 2]);
+  expect(countActiveWorkersAtBuilding(people, farm.id)).toBe(2);
+  expect(workers.map(worker => worker.workerBuildingId)).toEqual([farm.id, farm.id]);
   expect(staffed.occupants).toEqual([5]);
+  expect(builder.workerBuildingId).toBeUndefined();
   expect(empty.occupants).toEqual([]);
   expect(prisoner.workerBuildingId).toBe(farm.id);
+  expect(prison.occupants).toEqual([4]);
 });
 
 
