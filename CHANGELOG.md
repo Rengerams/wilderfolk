@@ -6,6 +6,8 @@
 
 - **Fixed (28 Nov 2026):** Dashboard uses authoritative stamina and work status, shares concerns, removes visitor advice and relocates statistics UI. Births and construction use event counters; iron joins resource records.
 
+- **Fixed (28 Nov 2026):** Distribute orphan adoption by actual minor custody using one indexed household ranking; retry refused placement plans, preserve existing custody and independent adult descendants, and reject unsupported guardian fallbacks.
+
 - **Fixed (28 Nov 2026):** Keep romantic candidate cleanup reciprocal, migrate legacy focus once, and prevent stale focus from completing marriage.
 
 - **Fixed (28 Nov 2026):** Preserve the symmetric courtship stamina gate when sharing pending romantic interest; exhausted settlers neither pursue nor advance dates, and their existing progress remains intact.
