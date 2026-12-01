@@ -220,6 +220,12 @@ describe('automatic job stability without blocking new colonies', () => {
     expect(findOverstaffedDonorBuilding(jobs, buildWorkforceAssignmentIndex(workers), undefined)?.id).toBe(11);
     expect(findOverstaffedDonorBuilding(jobs, buildWorkforceAssignmentIndex(workers), jobs.find((site) => site.id === 11))?.id).toBe(12);
     expect(findOverstaffedDonorBuilding(jobs, buildWorkforceAssignmentIndex(workers), jobs.find((site) => site.id === 12))?.id).toBe(11);
+    // Recipient-specific filtering must retain ranking and respect the rejected-donor set.
+    const index = buildWorkforceAssignmentIndex(workers);
+    expect(findOverstaffedDonorBuilding(jobs, index, jobs[0], false, undefined,
+      (site) => site.id !== 11)?.id).toBe(12);
+    expect(findOverstaffedDonorBuilding(jobs, index, jobs[0], false, new Set([12]),
+      (site) => site.id !== 11)?.id).toBe(13);
     // An eligible worker at a donor is necessary, not merely two assigned employees.
     workers[3].lastAutoJobTransferTick = 99;
     workers[4].lastAutoJobTransferTick = 99;
