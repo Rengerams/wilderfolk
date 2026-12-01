@@ -843,17 +843,19 @@ function assignBuilderInPlace(
   const crewIds = constructionWorkerIds ?? new Set(buildConstructionCrewIndex(allBuildings).keys());
 
   const buildJob = getJobForBuilding(building.type, 'construction');
-  const freeBuilder = humans.filter(
-    (h) =>
-      isPlayerHuman(h) &&
-      h.alive &&
-      h.age >= HUMAN_ADULT_MIN_AGE &&
-      !hasWorkAssignment(h) &&
-      h.apprenticeOfId == null &&
-      !isImprisoned(h) &&
-      !building.occupants.includes(h.id) &&
-      !crewIds.has(h.id),
-  ).sort((a, b) => evaluateWorkerFit(b, buildJob).selectionScore - evaluateWorkerFit(a, buildJob).selectionScore)[0];
+  // Only one candidate is needed. A strict improvement retains the first exact tie.
+  let freeBuilder: Entity | undefined;
+  let bestBuilderScore = -Infinity;
+  for (const h of humans) {
+    if (!isPlayerHuman(h) || !h.alive || h.age < HUMAN_ADULT_MIN_AGE
+      || hasWorkAssignment(h) || h.apprenticeOfId != null || isImprisoned(h)
+      || building.occupants.includes(h.id) || crewIds.has(h.id)) continue;
+    const score = evaluateWorkerFit(h, buildJob).selectionScore;
+    if (freeBuilder === undefined || score > bestBuilderScore) {
+      freeBuilder = h;
+      bestBuilderScore = score;
+    }
+  }
 
   if (freeBuilder) {
     building.occupants.push(freeBuilder.id);

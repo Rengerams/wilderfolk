@@ -3,6 +3,7 @@ import { BuildingType, BUILDING_JOB_TYPES, JOB_LABELS, JobType } from './gameTyp
 import { TICKS_PER_DAY } from './dayCycleClock';
 import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
 import { evaluateWorkerFit } from './careers/workerFit';
+import { readSkill } from './skillRead';
 import { PROFILE_REVISION, bumpRevision } from './entityRevision';
 import { isPlayerHuman } from './playerHuman';
 
@@ -35,9 +36,8 @@ export function writableEntitySkills(entity: Entity): Partial<Record<JobType, nu
   return ensureEntitySkills(entity);
 }
 
-export function readSkill(entity: { skills?: Partial<Record<JobType, number>> }, job: JobType): number {
-  return job === JobType.Settler ? 0 : entity.skills?.[job] ?? 0;
-}
+// Keep the existing public skills API while sharing the dependency-free read owner.
+export { readSkill } from './skillRead';
 
 /** Skill ceiling — a trade is scored 0..100. */
 export const MAX_SKILL = 100;
@@ -162,8 +162,9 @@ export function getWorkerSkillMultiplier(
     const h = entityById ? entityById.get(id) : state.entities.find((e) => e.id === id);
     if (!h || !isPlayerHuman(h) || !h.alive || h.age < HUMAN_ADULT_MIN_AGE
       || h.prisonBuildingId != null) continue;
-    total += readSkill(h, skillJob);
-    traitFactorSum += evaluateWorkerFit(h, skillJob).aptitudeFactor;
+    const fit = evaluateWorkerFit(h, skillJob);
+    total += fit.skill;
+    traitFactorSum += fit.aptitudeFactor;
     validWorkers++;
   }
   if (validWorkers === 0) return 1;

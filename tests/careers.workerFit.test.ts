@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { evaluateWorkerFit } from '../src/game/careers/workerFit';
-import { assignWorkerInPlace } from '../src/game/workforce';
+import { assignWorkerInPlace, staffConstructionCrews } from '../src/game/workforce';
 import { commuteQuarterHourBand } from '../src/game/commuteReach';
 import { JobType, BuildingType } from '../src/game/gameTypes';
 import { human, building } from '../src/test/factories';
@@ -82,4 +82,23 @@ it('quantizes commute bands consistently at quarter-hour boundaries', () => {
     expect(commuteQuarterHourBand(boundary - 1 / 3600)).toBe(boundary * 4 - 1);
     expect(commuteQuarterHourBand(boundary + 1 / 3600)).toBe(boundary * 4);
   }
+});
+
+
+it('ignores historical unemployment skill in every vocational read', () => {
+  const person = human(1, { skills: { settler: 80 } });
+  expect(evaluateWorkerFit(person, JobType.Settler)).toMatchObject({
+    skill: 0, aptitudeFactor: 1, selectionScore: 0,
+  });
+  expect(person.skills?.settler).toBe(80);
+});
+
+it.each([false, true])('construction selects best fit and retains input order on exact ties (reverse=%s)', reverse => {
+  const site = building(10, BuildingType.House, { completed: false });
+  const weaker = human(1, { skills: { builder: 10 } });
+  const first = human(2, { skills: { builder: 80 } });
+  const second = human(3, { skills: { builder: 80 } });
+  const ordered = reverse ? [weaker, second, first] : [weaker, first, second];
+  staffConstructionCrews(ordered, [site]);
+  expect(site.occupants[0]).toBe(reverse ? second.id : first.id);
 });
