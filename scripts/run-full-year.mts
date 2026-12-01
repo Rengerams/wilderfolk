@@ -1,6 +1,6 @@
 /**
  * Seeded long-run colony gate: one settlement, a JSONL run log, invariant checkpoints, a health report
- * and a stall verdict. Options: `--years` | `--days`, `--scenario`, `--seed`, `--bot`, `--movement`, `--verbose`.
+ * and a stall verdict. Options: `--years` | `--days`, `--scenario`, `--seed`, `--bot`, `--movement`, `--vocational`, `--verbose`.
  */
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
@@ -27,6 +27,8 @@ import {
   setRelationshipDiagnosticsEnabled,
 } from '../src/game/relationshipDiagnostics';
 import { resetSimRng } from '../src/game/simRng';
+import { setVocationalDiagnosticSink, type VocationalDiagnosticEvent } from '../src/game/careers/vocationalDiagnostics';
+import { VOCATIONAL_APTITUDE_BALANCE } from '../src/game/personality/activityAptitudes';
 import {
   PACING_TICK_BUDGET_MS,
   SCENARIOS,
@@ -41,6 +43,7 @@ import {
   formatColonyStallVerdict,
   isScenarioName,
   prepareColonyWorld,
+  observeVocationalPopulation,
   sampleDelta,
   summarizeLivingPopulation,
   type ColonyHealthReport,
@@ -73,6 +76,7 @@ interface RunOptions {
   /** True when the virtual player drives the run; false leaves the world ticking passively. */
   bot: boolean;
   movement: boolean;
+  vocational: boolean;
 }
 
 function readPositiveIntegerOption(args: readonly string[], name: string): number | null {
@@ -118,6 +122,7 @@ function readRunOptions(args: readonly string[]): RunOptions {
     verbose: args.includes('--verbose'),
     bot: args.includes('--bot'),
     movement: args.includes('--movement'),
+    vocational: args.includes('--vocational'),
   };
 }
 
@@ -128,6 +133,33 @@ const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const logDirectory = resolve(projectRoot, 'docs', 'log');
 const runId = new Date().toISOString().replaceAll(':', '-').replaceAll('.', '-');
 const logPath = resolve(logDirectory, `full-year-${runId}.jsonl`);
+const vocationalPath = resolve(logDirectory, `vocational-${runId}.jsonl`);
+const vocationalBuffer: string[] = [];
+const vocationalCounts: Record<string, number> = {};
+let vocationalSequence = 0;
+
+/** Persist batches without holding an entire multi-year trace in memory. */
+function flushVocationalLog(): void {
+  if (!vocationalBuffer.length) return;
+  appendFileSync(vocationalPath, vocationalBuffer.join(''), 'utf8');
+  vocationalBuffer.length = 0;
+}
+
+function recordVocationalEvent(world: WorldState, event: VocationalDiagnosticEvent): void {
+  vocationalCounts[event.kind] = (vocationalCounts[event.kind] ?? 0) + 1;
+  vocationalBuffer.push(JSON.stringify({ sequence: ++vocationalSequence, tick: world.tick, ...event }) + '\n');
+  if (vocationalBuffer.length >= 1000) flushVocationalLog();
+}
+
+function writeVocationalCensus(day: number, world: WorldState): void {
+  if (!options.vocational) return;
+  flushVocationalLog();
+  const census = observeVocationalPopulation(world);
+  appendFileSync(vocationalPath, JSON.stringify({ kind: 'census', day, tick: world.tick, ...census }) + '\n', 'utf8');
+  writeLog({ kind: 'vocational-checkpoint', day, tick: world.tick, byJob: census.byJob,
+    byGeneration: census.byGeneration, cumulativeEventCounts: { ...vocationalCounts } },
+    `[vocational] day ${day} people=${census.citizens.length} events=${vocationalSequence}`);
+}
 
 /** Counters the roadmap requires to stay separate; never merged into one "problems" number. */
 interface RunCounters {
@@ -417,6 +449,13 @@ function run(): void {
   activeWorld = world;
   const { startTick, startYear, restocksAtCheckpoint, settlement } = prepared;
   const observer = createColonyObserver(world);
+  if (options.vocational) {
+    writeFileSync(vocationalPath, JSON.stringify({ kind: 'start', seed: options.seed, scenario: options.scenario,
+      days: TOTAL_DAYS, bot: options.bot, balance: VOCATIONAL_APTITUDE_BALANCE,
+      scope: 'post-setup live observations; idle census is not a route-checked hiring pool' }) + '\n', 'utf8');
+    setVocationalDiagnosticSink(event => recordVocationalEvent(world, event));
+    writeVocationalCensus(0, world);
+  }
   const initialBuildingIds = new Set(world.buildings.map((building) => building.id));
   const healthObserved: ColonyHealthReport[] = [];
   const foodExhaustionCheckpointDays: number[] = [];
@@ -448,6 +487,7 @@ function run(): void {
     days: TOTAL_DAYS,
     ticks: TOTAL_TICKS,
     checkpointIntervalDays: CHECKPOINT_INTERVAL_DAYS,
+    vocationalTrace: options.vocational ? { path: vocationalPath, balance: VOCATIONAL_APTITUDE_BALANCE } : null,
     settlement,
     initialPopulation: summarizeLivingPopulation(world),
     initialResources: {
@@ -520,6 +560,7 @@ function run(): void {
       foodExhaustionCheckpointDays.push(day);
     }
     writeCheckpoint(day, world, startedAt, health, provisional);
+    writeVocationalCensus(day, world);
     if (options.verbose && options.bot && options.scenario === 'producers') {
       const proposed = decideVirtualPlayerAction(world);
       const foodSites = world.buildings.filter((building) => FOOD_PRODUCER_TYPES.includes(building.type));
@@ -627,6 +668,8 @@ function run(): void {
 
   writeLog({
     kind: 'full-year-complete',
+    vocationalTrace: options.vocational ? { path: vocationalPath, events: vocationalSequence,
+      counts: { ...vocationalCounts }, balance: VOCATIONAL_APTITUDE_BALANCE } : null,
     scenario: options.scenario,
     restocksAtCheckpoint,
     elapsedMs: Math.round(performance.now() - startedAt),
@@ -739,6 +782,8 @@ try {
   if (activeWorld) writeEventLogTrace(activeWorld);
   process.exitCode = 1;
 } finally {
+  setVocationalDiagnosticSink(undefined);
+  flushVocationalLog();
   resetRelationshipDiagnostics();
   resetSimRng();
 }

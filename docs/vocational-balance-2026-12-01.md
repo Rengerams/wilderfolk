@@ -74,3 +74,13 @@ Same seed, cohorts and methods as above, rerun with the updated production funct
 At coefficient 100, a founder with 20 points less acquired skill wins only about 1.13% of equal-commute paired contests, averaged over 13 distinct profiles. At 50 the five-point reversal rate would instead be 12.20%. Retain 100 as an initial choice; actual workforce composition and long-running outcomes remain unverified.
 
 Builder P05/P95 now correspond to approximately 554/457 fully credited shifts from zero to skill 100 at base credit 0.20 (ceil of 500/factor), compared with about 517/485 before. No bonus or decay in these estimates. The measured distribution is strong enough for more meaningful specialization without a genetic skill ceiling. Multi-year live colony outcomes and large-colony performance remain necessary before balance sign-off.
+
+## Live-colony follow-up
+
+Run the existing harness with the opt-in detailed trace:
+
+```bash
+npx tsx scripts/run-full-year.mts --scenario=producers --bot --years=5 --seed=20261201 --vocational
+```
+
+The normal full-year JSONL retains health, resources and performance. A sibling vocational JSONL contains the day-zero and monthly/final census (full per-citizen genome, parents, generation, workplace, all trade factors and skills, career days and milestones), actual evaluated candidates in the winning hiring band or matching cohort, assignments, base and accepted skill credits, decay, witnessed lessons, training starts/completions, accepted/requested resource output from daily building production, and construction progress/crew. Events carry tick and sequence; training duration can be derived by pairing starts and completions, with incomplete courses retained. Census idle adults are a broad comparison, not a reconstruction of route eligibility. Selection receipts record the selected candidate, not an assurance a later transition succeeds. Initialization is represented by the baseline census, not by pre-setup receipts. Other resource gains outside daily building production remain in the existing economy/lifetime records. No counterfactual hiring decision or new simulation is executed. The trace is opt-in because detailed logs can grow large and instrumentation affects wall-clock timings; compare performance with diagnostics disabled. Compare two source revisions using identical seeds and scenario parameters; the production constant is not overridden at runtime.
