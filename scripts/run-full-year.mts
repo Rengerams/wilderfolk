@@ -137,6 +137,19 @@ const vocationalPath = resolve(logDirectory, `vocational-${runId}.jsonl`);
 const vocationalBuffer: string[] = [];
 const vocationalCounts: Record<string, number> = {};
 let vocationalSequence = 0;
+const vocationalTrainingStarts = new Map<number, { tick: number; job: string; masterId: number }>();
+const vocationalInterval = {
+  selection: {} as Record<string, { decisions: number; comparedCandidates: number; selectedFactorSum: number; poolMeanFactorSum: number; lowerSkillChosen: number }>,
+  skill: {} as Record<string, { credits: number; base: number; gained: number; capped: number; fixed: number }>,
+  decay: {} as Record<string, number>,
+  training: {} as Record<string, { completed: number; matchedStarts: number; elapsedDaysSum: number }>,
+  output: {} as Record<string, { cycles: number; requested: number; accepted: number }>,
+};
+
+function vocationalTalentGroup(factor: number | null): string {
+  return factor === null ? 'fixed-award' : factor < 0.9 ? 'below-minus10' : factor < 0.95 ? 'minus10-to-minus5'
+    : factor < 1.05 ? 'near-neutral' : factor < 1.1 ? 'plus5-to-plus10' : 'plus10-and-above';
+}
 
 /** Persist batches without holding an entire multi-year trace in memory. */
 function flushVocationalLog(): void {
@@ -147,6 +160,51 @@ function flushVocationalLog(): void {
 
 function recordVocationalEvent(world: WorldState, event: VocationalDiagnosticEvent): void {
   vocationalCounts[event.kind] = (vocationalCounts[event.kind] ?? 0) + 1;
+  if (event.kind === 'selection') {
+    const winner = event.candidates.find(candidate => candidate.id === event.selectedId);
+    if (winner) {
+      const row = vocationalInterval.selection[`${event.job}:${event.mode}`] ??= {
+        decisions: 0, comparedCandidates: 0, selectedFactorSum: 0, poolMeanFactorSum: 0, lowerSkillChosen: 0,
+      };
+      row.decisions++;
+      row.comparedCandidates += event.candidates.length;
+      row.selectedFactorSum += winner.aptitudeFactor;
+      row.poolMeanFactorSum += event.candidates.reduce((sum, candidate) => sum + candidate.aptitudeFactor, 0) / event.candidates.length;
+      if (event.candidates.some(candidate => candidate.skill > winner.skill)) row.lowerSkillChosen++;
+    }
+  } else if (event.kind === 'skill-credit') {
+    const row = vocationalInterval.skill[`${event.job}:${vocationalTalentGroup(event.aptitudeFactor)}`] ??= {
+      credits: 0, base: 0, gained: 0, capped: 0, fixed: 0,
+    };
+    row.credits++;
+    row.base += event.base;
+    row.gained += event.after - event.before;
+    if (event.after === 100) row.capped++;
+    if (event.fixedAward) row.fixed++;
+  } else if (event.kind === 'skill-decay') {
+    vocationalInterval.decay[event.job] = (vocationalInterval.decay[event.job] ?? 0) + event.before - event.after;
+  } else if (event.kind === 'training-start') {
+    vocationalTrainingStarts.set(event.personId, { tick: world.tick, job: event.job, masterId: event.masterId });
+  } else if (event.kind === 'training-abort') {
+    const start = vocationalTrainingStarts.get(event.personId);
+    if (start?.masterId === event.masterId) vocationalTrainingStarts.delete(event.personId);
+  } else if (event.kind === 'training-complete') {
+    const row = vocationalInterval.training[`${event.job}:${vocationalTalentGroup(event.aptitudeFactor)}`] ??= {
+      completed: 0, matchedStarts: 0, elapsedDaysSum: 0,
+    };
+    row.completed++;
+    const start = vocationalTrainingStarts.get(event.personId);
+    if (start?.job === event.job && start.masterId === event.masterId) {
+      row.matchedStarts++;
+      row.elapsedDaysSum += (world.tick - start.tick) / TICKS_PER_DAY;
+    }
+    vocationalTrainingStarts.delete(event.personId);
+  } else if (event.kind === 'production') {
+    const row = vocationalInterval.output[`${event.job ?? 'unmapped'}:${event.resource}`] ??= { cycles: 0, requested: 0, accepted: 0 };
+    row.cycles++;
+    row.requested += event.requested;
+    row.accepted += event.accepted;
+  }
   vocationalBuffer.push(JSON.stringify({ sequence: ++vocationalSequence, tick: world.tick, ...event }) + '\n');
   if (vocationalBuffer.length >= 1000) flushVocationalLog();
 }
@@ -157,8 +215,12 @@ function writeVocationalCensus(day: number, world: WorldState): void {
   const census = observeVocationalPopulation(world);
   appendFileSync(vocationalPath, JSON.stringify({ kind: 'census', day, tick: world.tick, ...census }) + '\n', 'utf8');
   writeLog({ kind: 'vocational-checkpoint', day, tick: world.tick, byJob: census.byJob,
-    byGeneration: census.byGeneration, cumulativeEventCounts: { ...vocationalCounts } },
+    byGeneration: census.byGeneration, cumulativeEventCounts: { ...vocationalCounts }, interval: vocationalInterval,
+    unpairedTrainingStarts: vocationalTrainingStarts.size },
     `[vocational] day ${day} people=${census.citizens.length} events=${vocationalSequence}`);
+  for (const bucket of Object.values(vocationalInterval)) {
+    for (const key of Object.keys(bucket)) delete bucket[key];
+  }
 }
 
 /** Counters the roadmap requires to stay separate; never merged into one "problems" number. */

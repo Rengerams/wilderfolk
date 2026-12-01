@@ -463,6 +463,11 @@ export function transferWorkerBetweenBuildings(
   worker.occupation = keepOffice ? LEADER_OCCUPATION : getOccupationForBuilding(toBuilding.type);
   worker.job = job;
   ensureEntitySkills(worker)[job] = readSkill(worker, job);
+  if (vocationalDiagnosticSink) {
+    const fit = evaluateWorkerFit(worker, job);
+    vocationalDiagnosticSink({ kind: 'transfer', personId: worker.id, fromBuildingId: fromBuilding.id,
+      buildingId: toBuilding.id, job, aptitudeFactor: fit.aptitudeFactor, skill: fit.skill });
+  }
 }
 
 export function rebalanceJobWorkers(

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { evaluateWorkerFit } from '../src/game/careers/workerFit';
+import { setVocationalDiagnosticSink, type VocationalDiagnosticEvent } from '../src/game/careers/vocationalDiagnostics';
+import { increaseEntitySkill } from '../src/game/skills';
 import { evaluateAptitudeInfluence } from '../src/game/personality/traitEvaluation';
 import { JOB_APTITUDE_ACTIVITIES, VOCATIONAL_APTITUDE_BALANCE } from '../src/game/personality/activityAptitudes';
 import { assignWorkerInPlace, staffConstructionCrews } from '../src/game/workforce';
@@ -131,4 +133,33 @@ it('bounds extreme vocational profiles in both directions and keeps experience d
   expect(evaluateWorkerFit(strong, JobType.Farmer).aptitudeFactor).toBeGreaterThan(1.1);
   expect(evaluateWorkerFit(weak, JobType.Farmer).aptitudeFactor).toBeLessThan(0.9);
   expect(evaluateWorkerFit(weak, JobType.Farmer).selectionScore).toBeGreaterThan(evaluateWorkerFit(strong, JobType.Farmer).selectionScore);
+});
+
+
+it('records real hiring and skill receipts without changing simulation results', () => {
+  const people = [
+    human(1, { x: 10, y: 10, skills: { farmer: 1 }, genomeV2: genomeFrom() }),
+    human(2, { x: 10, y: 10, skills: {}, genomeV2: genomeFrom({ discipline: 95, persistence: 95, sociability: 5 }) }),
+  ];
+  const site = building(10, BuildingType.Farm);
+  const control = structuredClone(people);
+  const controlSite = structuredClone(site);
+  expect(assignWorkerInPlace(controlSite, control, [controlSite])).toBe(true);
+  increaseEntitySkill(control[1], JobType.Farmer, 0.2);
+
+  const events: VocationalDiagnosticEvent[] = [];
+  setVocationalDiagnosticSink(event => events.push(event));
+  try {
+    expect(assignWorkerInPlace(site, people, [site])).toBe(true);
+    increaseEntitySkill(people[1], JobType.Farmer, 0.2);
+  } finally {
+    setVocationalDiagnosticSink(undefined);
+  }
+  expect(people).toEqual(control);
+  expect(site).toEqual(controlSite);
+  expect(events).toContainEqual(expect.objectContaining({ kind: 'selection', selectedId: 2,
+    candidates: expect.arrayContaining([expect.objectContaining({ id: 1 }), expect.objectContaining({ id: 2 })]) }));
+  expect(events).toContainEqual(expect.objectContaining({ kind: 'assignment', personId: 2, job: JobType.Farmer }));
+  expect(events).toContainEqual(expect.objectContaining({ kind: 'skill-credit', personId: 2,
+    base: 0.2, before: 0, after: evaluateWorkerFit(people[1], JobType.Farmer).skill }));
 });

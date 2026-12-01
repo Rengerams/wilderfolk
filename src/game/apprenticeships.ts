@@ -60,6 +60,7 @@ export function advanceApprenticeships(
     if (p.apprenticeOfId != null && !trainingSite) {
       const master = byId.get(p.apprenticeOfId);
       if (master?.apprenticeId === p.id) master.apprenticeId = undefined;
+      vocationalDiagnosticSink?.({ kind: 'training-abort', personId: p.id, masterId: p.apprenticeOfId });
       p.apprenticeOfId = undefined;
     }
     if (p.apprenticeId != null && byId.get(p.apprenticeId)?.apprenticeOfId !== p.id) p.apprenticeId = undefined;

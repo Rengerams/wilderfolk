@@ -604,7 +604,7 @@ reported as stalled — never softened until it passes.
 
 | Decision | True owner | Cadence / called from | Key entry functions |
 |---|---|---|---|
-| Full-year vocational trace | `scripts/run-full-year.mts` + `scripts/colonyHealth.ts` | opt-in initial and existing monthly/final checkpoints; batched event output | `recordVocationalEvent`, `flushVocationalLog`, `writeVocationalCensus`, `observeVocationalPopulation` — persist exact decision receipts and read-only per-citizen aptitude/skill/generation census; no new tick or route pass. |
+| Full-year vocational trace | `scripts/run-full-year.mts` + `scripts/colonyHealth.ts` | opt-in initial and existing monthly/final checkpoints; batched event output | `recordVocationalEvent`, `flushVocationalLog`, `writeVocationalCensus`, `vocationalTalentGroup` (reporting-only talent buckets), `observeVocationalPopulation` — persist exact decision receipts and read-only per-citizen aptitude/skill/generation census; no new tick or route pass. |
 | Simulation residence-move diagnostics | `scripts/run-full-year.mts` | full-year checkpoint and movement measurement | `countResidenceMoves` |
 | Housing benchmark statistics | `scripts/benchmark-housing-pipeline.mts` | housing performance comparison | `median` |
 | Naming the residence behind a failed housing verdict | `scripts/run-full-year.mts` | both the per-checkpoint and the final housing assertion | `describeHousingFailure` |

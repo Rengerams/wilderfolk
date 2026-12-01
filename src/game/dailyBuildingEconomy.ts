@@ -494,6 +494,9 @@ function tickBuildingProduction(
       workHourMult *
       presenceMult;
     const staffed = !BUILDING_JOB_TYPES[building.type] || workers > 0;
+    if (productionJob) vocationalDiagnosticSink?.({ kind: 'production-context', buildingId: building.id, job: productionJob,
+      workedIds: [...(workedIds ?? [])], workedHours: stats?.workedHoursSum ?? 0, skillMultiplier: skillMult,
+      presenceMultiplier: presenceMult, fatigueMultiplier: fatigueMult, totalMultiplier: totalMult });
 
     // Work is what teaches: a completed production workplace pays its crew trade skill once per
     // standard cadence, whatever the store accepted. The shift paid for is the attendance share, so
