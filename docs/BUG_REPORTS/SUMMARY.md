@@ -1,5 +1,7 @@
 # Bug report summary — one line per report
 
+**2026-12-01 — [Workforce repeats building indexes and staffing scans](../bug_report/2026-12-01-workforce-repeated-index-and-staffing-scans.md):** investigating; PR #259 shares the validated tick/pass index and ordered jobs, indexes worker/pupil counts and removes repeated donor sorting and crew scans; focused regressions added, final CI and large-colony timing pending.
+
 **2026-11-28 — [Children follow working caregivers and stale off-screen routes](../bug_report/2026-11-28-child-follows-working-caregiver-and-stale-route.md):** investigating; PR #245 uses real caregiver duty and commute, cancels cached following before school/bedtime and off-screen movement, and adds focused regression fixtures; current CI and live-save validation pending.
 
 **2026-11-28 — [Settled ecology type import cycle](../bug_report/2026-11-28-ecology-type-import-cycle.md):** investigating; move the shared metrics interface to dependency-free ecologyTypes; strict architecture regression reported red; fresh CI pending.

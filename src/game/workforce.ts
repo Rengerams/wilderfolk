@@ -1035,10 +1035,12 @@ export function staffConstructionCrews(
     }
   }
 
-  // Share existing crews before considering a transfer out of a workplace.
+  // Donor sizes only decrease in this phase; retain the first eligible donor in stable order.
+  let donorIndex = 0;
   for (const needy of incomplete) {
     if (needy.occupants.length > 0) continue;
-    const donor = incomplete.find((b) => b.id !== needy.id && b.occupants.length > 1);
+    while (donorIndex < incomplete.length && incomplete[donorIndex].occupants.length <= 1) donorIndex++;
+    const donor = incomplete[donorIndex];
     if (!donor) break;
     const moved = donor.occupants.pop();
     if (moved != null) needy.occupants.push(moved);
@@ -1206,7 +1208,7 @@ export function assignMissingWorkers(
       && building.staffingMode === 'manual') building.staffingMode = 'auto';
   }
   // Tick callers lend their existing index; verify membership/identity once at the pass boundary.
-  const buildingById = buildingIndex?.size === buildings.length
+  const buildingById = buildingIndex && buildingIndex.size === buildings.length
     && buildings.every(site => buildingIndex.get(site.id) === site)
     ? buildingIndex : new Map(buildings.map(site => [site.id, site]));
   const alive = prepareWorkforce(humans, buildings, buildingById);

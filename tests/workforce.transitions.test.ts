@@ -1063,3 +1063,17 @@ it('rebuilds a stale tick building index before workforce reconciliation', () =>
   expect(person.workerBuildingId).toBe(site.id);
   expect(site.occupants).toEqual([person.id]);
 });
+
+
+it('shares existing construction crews in their original order without stealing protected workers', () => {
+  const first = building(10, BuildingType.Farm, { completed: false, occupants: [1, 2, 3] });
+  const second = building(11, BuildingType.Farm, { completed: false, occupants: [4, 5] });
+  const third = building(12, BuildingType.Farm, { completed: false });
+  const fourth = building(13, BuildingType.Farm, { completed: false });
+  const people = [1, 2, 3, 4, 5].map(id => human(id));
+  staffConstructionCrews(people, [first, second, third, fourth]);
+  expect(third.occupants).toEqual([3]);
+  expect(fourth.occupants).toEqual([2]);
+  expect(first.occupants).toEqual([1]);
+  expect(second.occupants).toEqual([4, 5]);
+});

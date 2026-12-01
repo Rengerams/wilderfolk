@@ -2,6 +2,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (1 Dec 2026):** Reuse the workforce pass building index and job order, index worker and pupil counts, and select construction donors without repeated sorting or population scans.
+
 - **Added (1 Dec 2026):** Opt-in full-year vocational diagnostics log real hiring choices, skill credits/decay, training, production and monthly genetic/career census without changing the simulation schedule.
 
 - **Changed (1 Dec 2026):** Amplify vocational DNA differences threefold, capped at ±25%, without changing non-vocational activity factors or the skill ceiling.
