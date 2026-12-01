@@ -7,6 +7,7 @@ import { playerHumansFrom } from './playerHuman';
 import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
 import { SCHOOL_GRADUATION_DAYS, getEducationTier } from './education';
 import { evaluateWorkerFit } from './careers/workerFit';
+import { vocationalDiagnosticSink, type VocationalCandidate } from './careers/vocationalDiagnostics';
 import { advanceCareerProgression } from './careers/careerProgression';
 import { getAbsoluteCalendarDay, TICKS_PER_HOUR } from './dayCycleClock';
 import { getWorkSchedule } from './workSchedule';
@@ -52,11 +53,11 @@ export function advanceApprenticeships(
   // Delegate both job and construction-roster cleanup to the workforce transition owner.
   // Apprenticeship skills and school progress remain untouched.
   for (const p of people) {
-    if (p.apprenticeOfId != null && getApprenticeTrainingSite(p, byId, buildingById)
-      && hasCompetingWorkAssignment(p, state.buildings)) {
+    const trainingSite = p.apprenticeOfId != null ? getApprenticeTrainingSite(p, byId, buildingById) : null;
+    if (trainingSite && hasCompetingWorkAssignment(p, state.buildings)) {
       removeWorkerTransition(p, state.buildings);
     }
-    if (p.apprenticeOfId != null && !getApprenticeTrainingSite(p, byId, buildingById)) {
+    if (p.apprenticeOfId != null && !trainingSite) {
       const master = byId.get(p.apprenticeOfId);
       if (master?.apprenticeId === p.id) master.apprenticeId = undefined;
       p.apprenticeOfId = undefined;
@@ -119,11 +120,14 @@ export function advanceApprenticeships(
       // reachable age cohort; strict improvement preserves the lower ID for equal aptitude/skill.
       let scholar: Entity | undefined;
       let scholarFit = -Infinity;
+      const observed: VocationalCandidate[] | undefined = vocationalDiagnosticSink ? [] : undefined;
       if (grandmaster) {
         for (const candidate of scholars) {
           if (scholar && candidate.age < scholar.age) break;
           if (!eligible(candidate)) continue;
-          const fit = evaluateWorkerFit(candidate, job).selectionScore;
+          const projection = evaluateWorkerFit(candidate, job);
+          const fit = projection.selectionScore;
+          observed?.push({ id: candidate.id, age: candidate.age, ...projection });
           if (fit > scholarFit) {
             scholar = candidate;
             scholarFit = fit;
@@ -139,7 +143,9 @@ export function advanceApprenticeships(
         for (const j of candidates) {
           if (!eligible(j)) continue;
           const d = Math.hypot(j.x - bx, j.y - by);
-          const fit = evaluateWorkerFit(j, job).selectionScore;
+          const projection = evaluateWorkerFit(j, job);
+          const fit = projection.selectionScore;
+          observed?.push({ id: j.id, age: j.age, ...projection });
           if (fit > bestFit || (fit === bestFit && d < bestD)) {
             bestFit = fit;
             bestD = d;
@@ -154,6 +160,10 @@ export function advanceApprenticeships(
         master.apprenticeId = best.id;
         best.apprenticeOfId = master.id;
         claimed.add(best.id);
+        if (observed) vocationalDiagnosticSink?.({ kind: 'selection', mode: scholar ? 'scholar' : 'apprentice',
+          buildingId: b.id, job, selectedId: best.id, candidates: observed });
+        vocationalDiagnosticSink?.({ kind: 'training-start', personId: best.id, masterId: master.id, job,
+          skill: readSkill(best, job), aptitudeFactor: evaluateWorkerFit(best, job).aptitudeFactor, masterSkill: readSkill(master, job) });
         logEvent(state, 'event', `${best.name ?? 'A young settler'} began an apprenticeship under ${master.name ?? 'a master'}`);
       }
     }
@@ -163,7 +173,10 @@ export function advanceApprenticeships(
 function teach(ap: Entity, master: Entity, job: JobType, state: WorldState): void {
   const masterSkill = readSkill(master, job);
   // The skill owner applies the same vocational factor as employment and production.
+  const before = vocationalDiagnosticSink ? readSkill(ap, job) : 0;
   increaseEntitySkill(ap, job, 0.4 + (masterSkill / 100) * 0.5);
+  vocationalDiagnosticSink?.({ kind: 'training-lesson', personId: ap.id, masterId: master.id, job,
+    before, after: readSkill(ap, job), masterSkill });
   // A teacher keeps their own hand in without dirtying a saturated skill.
   increaseEntitySkill(master, job, 0.05);
   if (readSkill(ap, job) >= GRADUATE_SKILL) {
@@ -178,6 +191,8 @@ function teach(ap: Entity, master: Entity, job: JobType, state: WorldState): voi
     ap.apprenticeOfId = undefined;
     master.apprenticeId = undefined;
     advanceCareerProgression(ap, job, getAbsoluteCalendarDay(state.tick), 'training');
+    vocationalDiagnosticSink?.({ kind: 'training-complete', personId: ap.id, masterId: master.id, job,
+      skill: readSkill(ap, job), aptitudeFactor: evaluateWorkerFit(ap, job).aptitudeFactor, masterSkill });
     logEvent(state, 'milestone', `${ap.name ?? 'A young settler'} finished their apprenticeship under ${master.name ?? 'a master'} and joined the trade`);
   }
 }

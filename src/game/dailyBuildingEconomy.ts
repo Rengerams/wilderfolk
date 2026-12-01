@@ -78,6 +78,7 @@ import {
   WORK_SKILL_PER_SHIFT,
 } from './skills';
 import { readSkill } from './skillRead';
+import { vocationalDiagnosticSink } from './careers/vocationalDiagnostics';
 import { assignMissingWorkers, getSmithBonus } from './workforce';
 import { isImprisoned } from './housingModel';
 import { isPlayerHuman } from './playerHuman';
@@ -119,6 +120,8 @@ function addProductionOutput(
   amount: number,
 ): number {
   const added = addResource(state, type, amount);
+  vocationalDiagnosticSink?.({ kind: 'production', buildingId: building.id, buildingType: building.type,
+    job: getJobForBuilding(building.type), resource: type, requested: amount, accepted: added });
   if (amount > added) {
     addFloatingText(
       state,
@@ -264,8 +267,11 @@ export function tickBuildingProgress(state: WorldState): void {
       );
       const buildMultiplier = idleRate + baseGain + crewBonus;
 
+      const before = building.constructionProgress;
       building.constructionProgress +=
         baseRate * buildMultiplier * globalMult * ordinaryWorkHours;
+      vocationalDiagnosticSink?.({ kind: 'construction-progress', buildingId: building.id, buildingType: building.type,
+        before, after: Math.min(100, building.constructionProgress), crew: [...attendedShares].map(([id, share]) => ({ id, share })) });
       building.buildAnimTimer += ordinaryWorkHours * 0.1;
 
       const job = getJobForBuilding(building.type, 'construction');
@@ -705,6 +711,8 @@ function tickBuildingProduction(
       // As the Hunting Spot above: the ledger and the player-facing line carry what storage
       // accepted, not the nominal catch.
       const added = addResource(state, 'food', amount);
+      vocationalDiagnosticSink?.({ kind: 'production', buildingId: building.id, buildingType: building.type,
+        job: productionJob, resource: 'food', requested: amount, accepted: added });
       if (added <= 0) {
         addFloatingText(
           state,
@@ -928,6 +936,8 @@ function tickBuildingProduction(
             );
           } else {
             const added = addResource(state, 'gold', amount);
+            vocationalDiagnosticSink?.({ kind: 'production', buildingId: building.id, buildingType: building.type,
+              job: productionJob, resource: 'gold', requested: amount, accepted: added });
             consumeWorkshopRecipeInputs(state, recipe);
             rewardProductionSkills(state, building, 0.2, entityById, workedIds);
             addFloatingText(

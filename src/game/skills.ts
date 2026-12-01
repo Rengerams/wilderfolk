@@ -3,6 +3,7 @@ import { BuildingType, BUILDING_JOB_TYPES, JOB_LABELS, JobType } from './gameTyp
 import { TICKS_PER_DAY } from './dayCycleClock';
 import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
 import { evaluateWorkerFit } from './careers/workerFit';
+import { vocationalDiagnosticSink } from './careers/vocationalDiagnostics';
 import { readSkill } from './skillRead';
 import { PROFILE_REVISION, bumpRevision } from './entityRevision';
 import { isPlayerHuman } from './playerHuman';
@@ -63,8 +64,11 @@ export function increaseEntitySkill(entity: Entity, job: JobType, amount: number
   if (job === JobType.Settler || !isPlayerHuman(entity) || !entity.alive || entity.age < HUMAN_ADULT_MIN_AGE
     || !Number.isFinite(amount) || amount <= 0) return;
   const before = readSkill(entity, job);
-  const credit = fixedAward ? amount : amount * evaluateWorkerFit(entity, job).aptitudeFactor;
+  const aptitudeFactor = fixedAward ? null : evaluateWorkerFit(entity, job).aptitudeFactor;
+  const credit = amount * (aptitudeFactor ?? 1);
   const after = Math.min(MAX_SKILL, before + credit);
+  vocationalDiagnosticSink?.({ kind: 'skill-credit', personId: entity.id, job, aptitudeFactor,
+    base: amount, before, after, fixedAward });
   if (after === before) return;
   ensureEntitySkills(entity)[job] = after;
   bumpRevision(entity, PROFILE_REVISION);
@@ -95,6 +99,7 @@ export function decayIdleSkills(entity: Entity, activeJob?: JobType, amount = SK
     const next = Math.max(0, current - amount);
     if (next === current) continue;
     entity.skills[job] = next;
+    vocationalDiagnosticSink?.({ kind: 'skill-decay', personId: entity.id, job, before: current, after: next });
     changed = true;
   }
   if (changed) bumpRevision(entity, PROFILE_REVISION);
