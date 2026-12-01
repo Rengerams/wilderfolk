@@ -38,7 +38,7 @@ import {
   getWorkerAssignmentRefusal,
 } from './buildingStaffingActions';
 
-export interface DashboardResource {
+interface DashboardResource {
   key: 'food' | 'wood' | 'stone' | 'gold' | 'iron';
   label: string;
   amount: number;
