@@ -166,6 +166,34 @@ describe('worker command round trips (shared worker + fallback implementation)',
     expect(homeless.residenceBuildingId).toBeUndefined();
   });
 
+  it.each(['isolated', 'owned'] as const)('unfinished homes still accept construction crew assignment (%s)', (ownership) => {
+    const builder = human(1);
+    const site = building(4, BuildingType.House, { completed: false, constructionProgress: 0 });
+    const world = makeWorld([builder], [site]);
+    const next = applyWorkerCommand(world, cmd({ op: 'assignWorker', buildingId: 4, humanId: 1 }), ownership);
+
+    expect(next.buildings[0].occupants).toEqual([1]);
+    expect(next.entities[0].residenceBuildingId).toBeUndefined();
+    expect(next.entities[0].workerBuildingId).toBeUndefined();
+    if (ownership === 'owned') {
+      expect(next).toBe(world);
+    } else {
+      expect(next).not.toBe(world);
+      expect(site.occupants).toEqual([]);
+    }
+  });
+
+  it('bulk assignment still fills an unfinished home with builders, not residents', () => {
+    const world = makeWorld([human(1)], [
+      building(4, BuildingType.House, { completed: false, constructionProgress: 0 }),
+    ]);
+    const next = applyWorkerCommand(world, cmd({ op: 'assignWorker', buildingId: 4 }));
+
+    expect(next.buildings[0].occupants).toEqual([1]);
+    expect(next.entities[0].residenceBuildingId).toBeUndefined();
+    expect(world.buildings[0].occupants).toEqual([]);
+  });
+
   it('legacy assignWorker cannot transfer employees between job sites', () => {
     const workerA = human(1, { workerBuildingId: 2, job: JobType.Farmer });
     const workerB = human(2, { workerBuildingId: 2, job: JobType.Farmer });

@@ -55,8 +55,7 @@ export type WorkerAssignmentRefusal =
   | 'on-another-crew';
 
 /**
- * The shared candidate gates, each carrying its reason. `isEligibleStaffCandidate` and
- * The construction assignment command and its diagnostics share this eligibility rule.
+ * The construction assignment command and its diagnostics share these candidate gates.
  */
 function staffCandidateRefusal(entity: Entity): WorkerAssignmentRefusal | null {
   if (!isPlayerHuman(entity)) return 'not-a-settler';
@@ -143,27 +142,6 @@ export function assignBuilderToBuilding(
   return _applyBuilderAssignmentMut(structuredClone(originalState), buildingId, preferredHumanId);
 }
 
-/** 
- * Mutates state — assign an idle worker to a building.
- * Internal mutating version to avoid redundant structuredClone in loops.
- */
-function _assignIdleWorkerToBuildingMut(
-  state: WorldState,
-  buildingId: number,
-  preferredHumanId?: number,
-  quiet = false,
-): WorldState {
-  const building = findPlayerBuilding(state, buildingId);
-  if (!building) return state;
-
-  if (!building.completed) {
-    return _applyBuilderAssignmentMut(state, buildingId, preferredHumanId, quiet);
-  }
-
-  // Completed jobs belong to automatic workforce reconciliation, not player selection.
-  return state;
-}
-
 /** Construction-only command; completed workplaces and residences are automatic. */
 export function assignStaffWorkerToBuilding(
   originalState: WorldState,
@@ -173,7 +151,7 @@ export function assignStaffWorkerToBuilding(
 ): WorldState {
   const building = findPlayerBuilding(originalState, buildingId);
   if (!building || building.completed) return originalState;
-  return _assignIdleWorkerToBuildingMut(ownership === 'owned' ? originalState : structuredClone(originalState), buildingId, preferredHumanId);
+  return _applyBuilderAssignmentMut(ownership === 'owned' ? originalState : structuredClone(originalState), buildingId, preferredHumanId);
 }
 
 /** Fill every open worker/builder slot on one building (one click). */
@@ -199,7 +177,7 @@ export function fillBuildingWorkers(
     if (!building || building.occupants.length >= cap) break;
     
     const before = building.occupants.length;
-    state = _assignIdleWorkerToBuildingMut(state, buildingId, preferredHumanId, true);
+    state = _applyBuilderAssignmentMut(state, buildingId, preferredHumanId, true);
     
     const afterBuilding = state.buildings.find((candidate) => candidate.id === buildingId);
     if (!afterBuilding || afterBuilding.occupants.length <= before) break;
