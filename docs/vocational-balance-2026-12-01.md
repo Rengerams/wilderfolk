@@ -89,3 +89,6 @@ Monthly summaries additionally contain per-trade/talent-group actual awarded ski
 
 ## Diagnostic review follow-up
 The focused hiring/credit equality case is not whole-world proof. The existing long-run colony integration suite now also compares persisted JSON bytes (excluding only the wall-clock `_savedAt` field) and RNG stream snapshots after two identical seeded 15-day producer runs with tracing off/on. It asserts actual production and credit receipts. This tests the real engine and sink serialization, not the file writer or a complete five-year run. Result: NOT RUN / CI pending.
+
+### First live parity result (2026-12-01)
+Housing regression run [46750670403](https://github.com/Rengerams/wilderfolk/actions/runs/46750670403) on `e40f49a` passed the invariant, actual receipt and RNG assertions but failed the exact serialized-state assertion. Both complete JSON payloads were parsed and compared: only `bigNews[*].id` differed (bn_19–28 versus bn_29–38). All other serialized data, including news content, was identical. The existing module-scoped news sequence survived between independent fixtures. Reset it through `syncBigNewsIdFromState` before each new colony fixture, leaving the full byte assertion intact. No simulation behavior or diagnostic sink changes. Re-run pending.

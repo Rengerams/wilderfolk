@@ -10,6 +10,7 @@ import { HUMAN_ADULT_MIN_AGE } from '../src/game/daycycleconstants';
 import type { Entity } from '../src/game/gameTypes';
 import { resetRelationshipDiagnostics, setRelationshipDiagnosticsEnabled } from '../src/game/relationshipDiagnostics';
 import { resetSimRng, snapshotSimRng } from '../src/game/simRng';
+import { syncBigNewsIdFromState } from '../src/game/simEffects';
 import { setVocationalDiagnosticSink } from '../src/game/careers/vocationalDiagnostics';
 import { buildSaveData } from '../src/game/saveLoad';
 import { createInitialView } from '../src/game/viewState';
@@ -246,6 +247,8 @@ it('preserves identical persisted colony bytes and RNG streams with vocational t
       resetRelationshipDiagnostics();
       resetSimRng();
       setVocationalDiagnosticSink(undefined);
+      // Independent colonies must start with the same news sequence, not a prior run's module state.
+      syncBigNewsIdFromState({ bigNews: [], dismissedBigNewsIds: [] });
       const { world } = prepareColonyWorld({ size: MapSize.Medium, seed: SEED, scenario: 'producers' });
       if (enabled) setVocationalDiagnosticSink(event => {
         counts[event.kind] = (counts[event.kind] ?? 0) + 1;
