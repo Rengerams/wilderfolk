@@ -378,7 +378,7 @@ only in tests.
 | :--- | :--- | :--- |
 | Assignment pulse (`LAYER_ASSIGN_INTERVAL`, four per day) | `tickLayerAssign.ts` with `world.tick` | one sweep bucket; commute only on the last pulse |
 | Save load | `saveLoad.ts`, no tick | full convergence |
-| Player command (assign, evict) | `buildingResidencyActions.ts` / `settlerInteractionActions.ts` | full convergence |
+| Settler recruitment | `settlerInteractionActions.ts` | full convergence |
 | Building placed, upgraded, demolished | `buildingPlacementActions.ts` / `buildingMaintenanceActions.ts` | full convergence |
 | Births, arrivals | `dailyPopulation.ts` (with tick), and the assignment pulse | arrivals are seated in the daily call that admits them; a newborn joins the assignment pass running in its birth tick, so a birth the home could not hold is seated then. A birth on another tick self-seats with the mother when she has a free bed, otherwise it waits for the next pulse (the layer's four-a-day cadence). |
 | Divorce, marriage, leadership, arrest, release, moon-form | their owner modules | full convergence after the event's own write |
