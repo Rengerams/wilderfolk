@@ -7,6 +7,8 @@ import { addToConstructionCrew, assignWorkerInPlace, assignWorkerTransition, sta
 import { SCHOOL_GRADUATION_DAYS, SCHOOL_FULL_EDUCATION_DAYS } from '../src/game/education';
 import { addGeneratedSocialHuman } from '../src/test/factories';
 import { genomeFrom } from './helpers/genome';
+import { evaluateWorkerFit } from '../src/game/careers/workerFit';
+import { readSkill } from '../src/game/skillRead';
 
 describe('apprenticeships', () => {
   it('guarantees Tier 3 scholars a place under an available grandmaster, even after age 24', () => {
@@ -435,4 +437,64 @@ it.each([false, true])('preserves scholar age priority and ascending ID on equal
   } as Building);
   advanceApprenticeships(world, reverse ? [master, younger, higher, lower] : [master, lower, higher, younger]);
   expect(master.apprenticeId).toBe(lower.id);
+});
+
+it.each([
+  { masterSkill: 60, schoolDays: SCHOOL_GRADUATION_DAYS, reverse: false },
+  { masterSkill: 60, schoolDays: SCHOOL_GRADUATION_DAYS, reverse: true },
+  { masterSkill: 90, schoolDays: SCHOOL_FULL_EDUCATION_DAYS, reverse: false },
+  { masterSkill: 90, schoolDays: SCHOOL_FULL_EDUCATION_DAYS, reverse: true },
+])('selects and teaches the fitter apprentice (master skill $masterSkill, reverse=$reverse)', ({ masterSkill, schoolDays, reverse }) => {
+  const world = initGame({ villageName: 'Vocational matching', size: 'medium' });
+  world.entities = [];
+  world.buildings = [];
+  const master = addGeneratedSocialHuman(world, { id: 1, job: JobType.Farmer, workerBuildingId: 10 });
+  master.genomeV2 = genomeFrom();
+  master.skills = { farmer: masterSkill };
+  // Both IDs satisfy the ordinary apprenticeship admission rule, and both applicants
+  // have identical age, location and education. Only earned skill and DNA differ.
+  const neutral = addGeneratedSocialHuman(world, { id: 3 });
+  const talented = addGeneratedSocialHuman(world, { id: 7 });
+  for (const applicant of [neutral, talented]) {
+    applicant.age = 20;
+    applicant.educated = true;
+    applicant.schoolDays = schoolDays;
+    applicant.skills = {};
+  }
+  neutral.genomeV2 = genomeFrom();
+  neutral.skills = { farmer: 1 };
+  talented.genomeV2 = genomeFrom({ discipline: 95, persistence: 95, sociability: 5 });
+  const farm = {
+    id: 10, type: BuildingType.Farm, x: 300, y: 300, width: 60, height: 60,
+    occupants: [master.id], level: 1, constructionProgress: 100, completed: true,
+    health: 100, maxHealth: 100, spriteScale: 1, buildAnimTimer: 0,
+  } as Building;
+  world.buildings.push(farm);
+
+  const fit = evaluateWorkerFit(talented, JobType.Farmer);
+  expect(fit.aptitudeFactor).toBeGreaterThan(1);
+  expect(fit.selectionScore).toBeGreaterThan(evaluateWorkerFit(neutral, JobType.Farmer).selectionScore);
+  const people = reverse ? [master, talented, neutral] : [master, neutral, talented];
+  advanceApprenticeships(world, people);
+  expect(master.apprenticeId).toBe(talented.id);
+  expect(talented.apprenticeOfId).toBe(master.id);
+  expect(neutral.apprenticeOfId).toBeUndefined();
+  expect(talented.workerBuildingId).toBeUndefined();
+  expect(talented.job).toBeUndefined();
+  expect(readSkill(talented, JobType.Farmer)).toBe(0);
+
+  // The actual selected apprentice earns no skill merely for having a bond.
+  master.schedulePresentSiteIdToday = farm.id;
+  master.schedulePresentTicksToday = 108;
+  advanceApprenticeships(world, people);
+  expect(readSkill(talented, JobType.Farmer)).toBe(0);
+
+  talented.schedulePresentSiteIdToday = farm.id;
+  talented.schedulePresentTicksToday = 108;
+  advanceApprenticeships(world, people);
+  expect(readSkill(talented, JobType.Farmer)).toBeCloseTo((0.4 + masterSkill / 100 * 0.5) * fit.aptitudeFactor, 10);
+  expect(readSkill(neutral, JobType.Farmer)).toBe(1);
+  expect(readSkill(talented, JobType.Builder)).toBe(0);
+  expect(talented.job).toBeUndefined();
+  expect(farm.occupants).toEqual([master.id]);
 });
