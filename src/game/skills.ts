@@ -1,5 +1,5 @@
 import type { Entity, WorldState, Building } from './gameTypes';
-import { BuildingType, BUILDING_JOB_TYPES, JOB_LABELS, JobType } from './gameTypes';
+import { BuildingType, BUILDING_JOB_TYPES, JOB_LABELS, JobType, isJobType } from './gameTypes';
 import { TICKS_PER_DAY } from './dayCycleClock';
 import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
 import { evaluateWorkerFit } from './careers/workerFit';
@@ -27,7 +27,8 @@ export function ensureEntitySkills(entity: { skills?: Partial<Record<JobType, nu
     entity.skills = {};
   }
   // Old saves may contain a score for unemployment; it is not a trade.
-  delete entity.skills[JobType.Settler];
+  delete (entity.skills as Record<string, unknown>).settler;
+  delete (entity.skills as Record<string, unknown>).unemployed;
   return entity.skills;
 }
 
@@ -60,8 +61,8 @@ export const WORK_SKILL_BUILDING_TYPES: ReadonlySet<BuildingType> = new Set<Buil
 
 /** Single skill writer: earned practice is priced once by the job's inherited aptitude.
  * Fixed completion awards are already final amounts, not practice. */
-export function increaseEntitySkill(entity: Entity, job: JobType, amount: number, fixedAward = false): void {
-  if (job === JobType.Settler || !isPlayerHuman(entity) || !entity.alive || entity.age < HUMAN_ADULT_MIN_AGE
+export function increaseEntitySkill(entity: Entity, job: JobType | null | undefined, amount: number, fixedAward = false): void {
+  if (!isJobType(job) || !isPlayerHuman(entity) || !entity.alive || entity.age < HUMAN_ADULT_MIN_AGE
     || !Number.isFinite(amount) || amount <= 0) return;
   const before = readSkill(entity, job);
   const aptitudeFactor = fixedAward ? null : evaluateWorkerFit(entity, job).aptitudeFactor;
@@ -90,10 +91,10 @@ export function gainSkill(
 export function decayIdleSkills(entity: Entity, activeJob?: JobType, amount = SKILL_IDLE_DECAY_PER_DAY): void {
   if (!isPlayerHuman(entity) || !entity.alive || entity.age < HUMAN_ADULT_MIN_AGE
     || !Number.isFinite(amount) || amount <= 0 || !entity.skills) return;
-  let changed = Object.prototype.hasOwnProperty.call(entity.skills, JobType.Settler);
+  let changed = Object.hasOwn(entity.skills, 'settler') || Object.hasOwn(entity.skills, 'unemployed');
   if (changed) ensureEntitySkills(entity);
   for (const job of Object.values(JobType)) {
-    if (job === JobType.Settler || job === activeJob) continue;
+    if (job === activeJob) continue;
     const current = entity.skills[job] ?? 0;
     if (!Number.isFinite(current) || current <= 0) continue;
     const next = Math.max(0, current - amount);

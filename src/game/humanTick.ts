@@ -702,7 +702,7 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
       // A construction crew has no regular workerBuildingId. Its resolved workplace supplies
       // the witnessed site and trade through the existing attendance recorders.
       const attendedJob = apprenticeSite
-        ? (BUILDING_JOB_TYPES[apprenticeSite.type] ?? JobType.Settler)
+        ? (BUILDING_JOB_TYPES[apprenticeSite.type] ?? null)
         : workplace && !workplace.completed
           ? getJobForBuilding(workplace.type, 'construction')
           : (entity.job ?? null);

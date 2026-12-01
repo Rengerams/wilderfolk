@@ -1,4 +1,4 @@
-import type { Entity, JobType } from '../gameTypes';
+import { isJobType, type Entity, type JobType } from '../gameTypes';
 import { readSkill } from '../skillRead';
 import { JOB_APTITUDE_ACTIVITIES } from '../personality/activityAptitudes';
 import { evaluateAptitudeInfluence, type AptitudeReason } from '../personality/traitEvaluation';
@@ -15,9 +15,10 @@ export interface WorkerFit {
 
 export function evaluateWorkerFit(
   person: Pick<Entity, 'genomeV2' | 'skills' | 'careerHistory'>,
-  job: JobType,
+  job: JobType | null | undefined,
   includeReasons = false,
 ): WorkerFit {
+  if (!isJobType(job)) return { skill: 0, creditedDays: 0, aptitudeFactor: 1, selectionScore: 0 };
   // Vocational aptitude derives solely from inherited DNA, not acquired marks.
   const influence = evaluateAptitudeInfluence({ genomeV2: person.genomeV2 }, JOB_APTITUDE_ACTIVITIES[job],
     { vocational: true, includeReasons });

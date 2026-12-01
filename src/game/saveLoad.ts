@@ -6,7 +6,7 @@ import { normalizeCareerMilestones } from './careers/careerProgression';
 import { applyLeaderHousePhase } from './leaderHouse';
 import { assignMissingResidences, moveResident, rebuildChildrenIds } from './housingPipeline';
 import type { WorldState, Entity, TerrainTile, Building } from './gameTypes';
-import { EntityType, BuildingType, JobType, TerrainType, WeatherType, DEFAULT_WORKSHOP_RECIPE_ID, MAP_SIZE_DIMENSIONS, FACTION_WANDER_PHASES, MapSize, PATH_CELL, createInitialResearchNodes } from './gameTypes';
+import { EntityType, BuildingType, JobType, isJobType, TerrainType, WeatherType, DEFAULT_WORKSHOP_RECIPE_ID, MAP_SIZE_DIMENSIONS, FACTION_WANDER_PHASES, MapSize, PATH_CELL, createInitialResearchNodes } from './gameTypes';
 import { rebakeTerrainGrids, setTileOverride, tileTypeAt } from './terrain/terrainGrid';
 import { isWaterTerrainType } from './terrain/terrainTraits';
 import { INITIAL_CHALLENGES } from './challenges';
@@ -165,6 +165,7 @@ function migrateEntityPersistedFields(entity: Entity, saved: Partial<Entity>): v
     // Remove the retired own property, not merely its value: both restored objects and
     // subsequent serialization must have the same authoritative workplace field.
     delete legacy.homeBuildingId;
+    if (!isJobType(assignment.job)) assignment.job = undefined;
   }
   if (entity.type === EntityType.Human || entity.type === EntityType.Werewolf) {
     entity.careerHistory = normalizeCareerHistory(saved.careerHistory);
@@ -176,12 +177,14 @@ function migrateEntityPersistedFields(entity: Entity, saved: Partial<Entity>): v
     entity.scheduleLastWorkedSiteId = validSite(saved.scheduleLastWorkedSiteId)
       ? saved.scheduleLastWorkedSiteId : undefined;
     const validJob = (job: unknown): job is JobType | null =>
-      job === null || Object.values(JobType).includes(job as JobType);
+      job === null || isJobType(job);
     entity.scheduleWorkedJobToday = validJob(saved.scheduleWorkedJobToday)
       ? saved.scheduleWorkedJobToday : undefined;
     entity.scheduleLastWorkedJob = validJob(saved.scheduleLastWorkedJob)
       ? saved.scheduleLastWorkedJob : undefined;
   }
+  // Copy the saved map before removing obsolete keys; the parsed input remains untouched.
+  if (entity.skills && typeof entity.skills === 'object') entity.skills = { ...entity.skills };
   ensureEntitySkills(entity);
 }
 
@@ -998,7 +1001,6 @@ interface ElementFieldRule {
 }
 
 const ENTITY_TYPE_VALUES: ReadonlySet<unknown> = new Set(Object.values(EntityType));
-const JOB_TYPE_VALUES: ReadonlySet<unknown> = new Set(Object.values(JobType));
 const BUILDING_TYPE_VALUES: ReadonlySet<unknown> = new Set(Object.values(BuildingType));
 const TERRAIN_TYPE_VALUES: ReadonlySet<unknown> = new Set(Object.values(TerrainType));
 const WEATHER_TYPE_VALUES: ReadonlySet<unknown> = new Set(Object.values(WeatherType));
@@ -1231,7 +1233,7 @@ function entityFieldRules(width: number, height: number): readonly ElementFieldR
     { field: 'x', isValid: isFiniteWithin(width) },
     { field: 'y', isValid: isFiniteWithin(height) },
     { field: 'age', isValid: isFiniteNumber },
-    { field: 'job', isValid: isMemberOf(JOB_TYPE_VALUES) },
+    { field: 'job', isValid: value => value === 'settler' || value === 'unemployed' || isJobType(value) },
     // Absent in legacy saves; a present one must survive the metabolism that reads it — a JSON
     // round-trip turns the `NaN` that silently killed an animal into `null`.
     { field: 'energy', isValid: isFiniteNumber },

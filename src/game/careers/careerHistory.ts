@@ -1,5 +1,5 @@
 import type { Building } from '../buildings';
-import { BUILDING_JOB_TYPES, JobType } from '../gameTypes';
+import { BUILDING_JOB_TYPES, JobType, isJobType } from '../gameTypes';
 import { HUMAN_ADULT_MIN_AGE } from '../daycycleconstants';
 import { isPlayerHumanShiftOwner } from '../playerHuman';
 import { PROFILE_REVISION, bumpRevision } from '../entityRevision';
@@ -27,10 +27,10 @@ type CareerWorker = Parameters<typeof isPlayerHumanShiftOwner>[0] & {
 export function normalizeCareerHistory(raw: unknown): CareerHistory | undefined {
   if (raw === undefined || raw === null) return undefined;
   if (typeof raw !== 'object' || Array.isArray(raw)) return undefined;
-  if (Object.keys(raw).length > Object.values(JobType).length) return undefined;
+  if (Object.keys(raw).filter(key => key !== 'settler' && key !== 'unemployed').length > Object.values(JobType).length) return undefined;
   const out: CareerHistory = {};
   for (const job of Object.values(JobType)) {
-    if (job === JobType.Settler || job === JobType.Guard) continue;
+    if (job === JobType.Guard) continue;
     const row = (raw as Record<string, unknown>)[job];
     if (row === undefined) continue;
     if (row === null || typeof row !== 'object' || Array.isArray(row)) continue;
@@ -48,7 +48,7 @@ export function normalizeCareerHistory(raw: unknown): CareerHistory | undefined 
 export function recordCareerWork<T extends CareerWorker>(
   worker: T, site: Building, job: JobType, day: number, observedHours: number,
 ): boolean {
-  if (!isPlayerHumanShiftOwner(worker) || !worker.alive
+  if (!isJobType(job) || !isPlayerHumanShiftOwner(worker) || !worker.alive
     || worker.age < HUMAN_ADULT_MIN_AGE || worker.prisonBuildingId != null) return false;
   if (!Number.isSafeInteger(day) || day < 0 || day > MAX_CAREER_DAY
     || !Number.isFinite(observedHours) || observedHours <= 0) return false;

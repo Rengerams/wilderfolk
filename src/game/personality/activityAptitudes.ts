@@ -326,7 +326,6 @@ export const APTITUDE_ACTIVITIES: Readonly<Record<AptitudeActivityId, AptitudeAc
  * This is a mapping only, not a second weight registry or persisted attribute.
  */
 export const JOB_APTITUDE_ACTIVITIES = {
-  settler: undefined,
   farmer: 'routineWork',
   lumberjack: 'extraction',
   miner: 'extraction',
@@ -345,7 +344,7 @@ export const JOB_APTITUDE_ACTIVITIES = {
   prison_guard: 'defense',
   innkeeper: 'hospitality',
   hotelier: 'hospitality',
-} as const satisfies Readonly<Record<JobType, AptitudeActivityId | undefined>>;
+} as const satisfies Readonly<Record<JobType, AptitudeActivityId>>;
 
 /** Vocational context only: amplify the existing signed genetic influence, with a shared hard cap.
  * General activity effects (including hunting and defense) retain their original balance.
