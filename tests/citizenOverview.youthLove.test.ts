@@ -31,7 +31,7 @@ function human(id: number, overrides: Partial<Entity> = {}): Entity {
     childrenIds: [],
     generation: 0,
     isJuvenile: true, // a 12–17 year old is a juvenile below the adult floor
-    job: 'settler' as Entity['job'],
+    job: undefined,
     relationshipStatus: 'single',
     ...overrides,
   } as Entity;

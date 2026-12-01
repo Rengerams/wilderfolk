@@ -279,7 +279,7 @@ describe('the apprenticeship-training activity reaches the real teaching path', 
       x: blacksmith.x,
       y: blacksmith.y,
       age: 20,
-      job: JobType.Settler,
+      job: undefined,
       genomeV2,
       skills: { [JobType.Blacksmith]: 0 },
     });
