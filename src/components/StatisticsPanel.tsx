@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
-import type { GameState } from './gameEngine';
-import { displayYear } from './dayCycleClock';
-import { ResourceIcon, type ResourceKey } from '../components/ResourceIcons';
-import { RESOURCE_LABELS } from '../components/resourceLabels';
-import { RESOURCE_METAS } from './resourceTypes';
+import type { GameState } from '../game/gameEngine';
+import { displayYear } from '../game/dayCycleClock';
+import { getLifetimeHumanBirths } from '../game/stats';
+import { ResourceIcon, type ResourceKey } from './ResourceIcons';
+import { RESOURCE_LABELS } from './resourceLabels';
+import { RESOURCE_METAS } from '../game/resourceTypes';
 
 interface Props {
   state: GameState;
@@ -14,7 +15,7 @@ interface Props {
  */
 export default function StatisticsPanel({ state }: Props) {
   const lifetime = state.lifetimeStats;
-  const gatheredEntries = (['wood', 'stone', 'food', 'gold'] as const)
+  const gatheredEntries = (['wood', 'stone', 'food', 'gold', 'iron'] as const)
     .map((resource) => ({ resource, amount: lifetime.totalResourcesGathered[resource] ?? 0 }))
     .filter((entry) => entry.amount > 0);
 
@@ -37,13 +38,14 @@ export default function StatisticsPanel({ state }: Props) {
           <StatBox label="Stone" value={state.resources.stone} resource="stone" color="text-stone-400" />
           <StatBox label="Food" value={state.resources.food} resource="food" color="text-emerald-400" />
           <StatBox label="Gold" value={state.resources.gold} resource="gold" color="text-yellow-400" />
+          <StatBox label="Iron" value={state.resources.iron} resource="iron" color={RESOURCE_METAS.iron.color} />
         </div>
       </div>
 
       <div className="rounded-xl bg-stone-700/50 p-3">
         <h3 className="mb-2 text-sm font-bold text-cyan-300">Lifetime Records</h3>
         <div className="grid grid-cols-2 gap-1.5">
-          <StatBox label="Humans Born" value={lifetime.totalHumansBorn} icon="👶" color="text-pink-400" />
+          <StatBox label="Humans Born" value={getLifetimeHumanBirths(lifetime)} icon="👶" color="text-pink-400" />
           <StatBox label="Humans Died" value={lifetime.totalHumansDied} icon="⚰️" color="text-stone-400" />
           <StatBox label="Marriages" value={lifetime.totalMarriages} icon="💍" color="text-amber-400" />
           {/* No "Buildings" tile here: `totalBuildingsCompleted` decrements on demolition, so it is a

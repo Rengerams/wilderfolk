@@ -1,11 +1,8 @@
 import type { ResourceKey } from './resourceTypes';
 import type { BondCensus } from './bondTypes';
 
-/**
- * The four resources the yearly and lifetime records account for. Iron sits outside this record:
- * `Resources` carries it, but the four-key shape is what every stored world reads.
- */
-export type GatheredResources = Record<Exclude<ResourceKey, 'iron'>, number>;
+/** Every resource accepted into village storage. */
+export type GatheredResources = Record<ResourceKey, number>;
 
 export interface YearlyStats {
   year: number;
@@ -22,7 +19,10 @@ export interface YearlyStats {
   /** Married player humans at year-end (population stock, not wedding count). */
   marriedCount: number;
   buildings: {
+    /** Standing completed buildings at year end. */
     completed: number;
+    /** Completions during this year; absent on legacy years without reliable evidence. */
+    constructed?: number;
     total: number;
     /** Upgrades completed during this year. */
     upgraded: number;
@@ -40,11 +40,15 @@ export interface YearlyStats {
 }
 
 export interface LifetimeStats {
+  /** Closed-year birth baseline; getLifetimeHumanBirths includes the open-year tally. */
   totalHumansBorn: number;
   totalHumansDied: number;
   totalMarriages: number;
   /** Open-year event tally, absent only on pre-event-accounting saves. */
   marriagesThisYear?: number;
+  /** Open-year event counts; absent only on pre-event-accounting saves. */
+  humanBirthsThisYear?: number;
+  buildingsConstructedThisYear?: number;
   totalBuildings: number;
   totalBuildingsUpgraded: number;
   totalResourcesGathered: GatheredResources;

@@ -4,7 +4,8 @@
  */
 import { useState } from 'react';
 import type { WorldState } from '../../game/gameTypes';
-import { collectDashboard, explainSettler, resourceFillPercent, type DashboardData } from '../../game/dashboardData';
+import { collectDashboard, explainSettler, type DashboardData } from '../../game/dashboardData';
+import { resourceFillPercent } from '../../game/resourceUtils';
 import { displayYear } from '../../game/dayCycleClock';
 import { ECONOMY_SOURCE_LABELS } from '../../game/economyLedger';
 import { useOverlayKeyboard } from '../../hooks/useOverlayKeyboard';
@@ -27,7 +28,9 @@ const STATUS_STYLE: Record<string, string> = {
   'no school place': 'text-amber-300',
   'too young for school': 'text-stone-400',
   idle: 'text-stone-400',
-  prison: 'text-rose-300',
+  'in-prison': 'text-rose-300',
+  sleeping: 'text-stone-300',
+  'walking-to-work': 'text-cyan-300',
 };
 
 /** Where a concern's "Go" button should take the player. */
@@ -272,7 +275,7 @@ function SettlersTable({
             <th className="py-1 pr-2 font-medium">Settler</th>
             <th className="py-1 pr-2 font-medium">Role</th>
             <th className="py-1 pr-2 font-medium">Work hrs</th>
-            <th className="py-1 pr-2 font-medium">Energy</th>
+            <th className="py-1 pr-2 font-medium">Stamina</th>
             <th className="py-1 pr-2 font-medium">Status</th>
             <th className="py-1 font-medium">Flags</th>
           </tr>
@@ -303,13 +306,9 @@ function SettlersTable({
               <td className="py-1 pr-2 text-stone-100">{citizenGivenName(s)}</td>
               <td className="py-1 pr-2 capitalize text-sky-200">{s.role}</td>
               <td className="py-1 pr-2 text-stone-300">{s.hoursToday}h</td>
-              <td className="py-1 pr-2 text-stone-300">{s.energyPct}%</td>
+              <td className="py-1 pr-2 text-stone-300">{s.staminaPct}%</td>
               <td className={`py-1 ${STATUS_STYLE[s.status] ?? 'text-stone-400'}`}>
-                {s.status}
-                {/* A posted settler who logged no work is told why, from the absence owner. */}
-                {s.status === 'idle' && s.workReason.code !== 'no-post' && (
-                  <span className="block text-[9px] font-normal text-stone-400">{s.workReason.label}</span>
-                )}
+                {s.juvenile ? s.status : s.workReason.label}
               </td>
               <td className="py-1">
                 {s.juvenile && (

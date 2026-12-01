@@ -43,6 +43,7 @@ const REQUIRED_DECISIONS = [
   'colonyMovementObservation',
   'housing',
   'construction',
+  'historicalStatistics',
   'production',
   'civicPetition',
   'tradeCaravans',

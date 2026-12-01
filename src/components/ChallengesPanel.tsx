@@ -1,5 +1,5 @@
 import { getActiveChallengeId, getChallengeProgress } from '../game/challenges';
-import { resourceFillPercent } from '../game/dashboardData';
+import { resourceFillPercent } from '../game/resourceUtils';
 import type { WorldState } from '../game/gameTypes';
 
 /**
@@ -14,7 +14,7 @@ export default function ChallengesPanel({ state }: { state: WorldState }) {
       {state.challenges.map((c) => {
         const isActive = !c.completed && c.id === activeId;
         const progress = getChallengeProgress(c, state);
-        // Fill formula owned by `dashboardData.resourceFillPercent`; never copy it here.
+        // Fill formula owned by `resourceUtils.resourceFillPercent`; never copy it here.
         const pct = progress
           ? resourceFillPercent({ amount: progress.current, cap: progress.target })
           : 0;
