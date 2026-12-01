@@ -2,6 +2,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Performance (1 Dec 2026):** Filter ineligible workforce donors during ranking and reuse workplace rosters and building lookups across rebalance phases without changing staffing policy or commute checks.
+
 - **Fixed (1 Dec 2026):** Remove the fictitious Settler profession and default occupation; migrate old saves to absent jobs, retain genuine trade experience, reject unemployment skill and career credit.
 
 - **Fixed (1 Dec 2026):** Protect active construction donor coverage excluding jailed reserved posts; make vocational skill-gap comparisons explicit and add seeded tracing parity coverage.
