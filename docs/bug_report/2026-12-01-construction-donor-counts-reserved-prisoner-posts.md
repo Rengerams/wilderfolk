@@ -13,8 +13,10 @@
 ## Status history
 - 2026-12-01 — investigating: source defect confirmed; active count fix and targeted regressions added, execution pending.
 
+- 2026-12-01 — investigating: CI exposed an over-capacity Farm test fixture; corrected to the actual two-worker capacity, with additional post-transition checks. Fresh CI pending.
+
 ## Observed behavior
-The donor count includes alive settlers with a workerBuildingId even while imprisoned. A Quarry with three active workers and one prisoner retaining its post can lend three times under the old total count, leaving zero active workers despite a floor of one. A farm with three active workers and a jailed reserved fourth post can lend below its floor of three. Existing construction-only members have no workerBuildingId and are not themselves included in that count; removal changes one employment pointer, not every roster membership's count.
+The donor count includes alive settlers with a workerBuildingId even while imprisoned. A Quarry with three active workers and one prisoner retaining its post can lend three times under the old total count, leaving zero active workers despite a floor of one. A Farm with two active workers (its configured capacity) and a jailed worker retaining a separate reserved post can incorrectly lend one worker below its active floor of two. Existing construction-only members have no workerBuildingId and are not themselves included in that count; removal changes one employment pointer, not every roster membership's count.
 
 ## Expected behavior
 The construction donor floor must use the same active coverage as normal job rebalance, excluding imprisoned reserved posts. Every committed loan removes exactly one active post from the same donor count. Unfinished construction crew members are tracked separately.
@@ -22,7 +24,7 @@ The construction donor floor must use the same active coverage as normal job reb
 ## Reproduction steps
 1. Run the new multi-site and protected farm cases in tests/workforce.transitions.test.ts.
 2. With three active Quarry workers, one prisoner retaining that post, and three empty eligible construction sites, only two loans are permitted.
-3. With three active Farm workers and one prisoner retaining a post, no loan is permitted below the food floor; an existing one-person construction crew remains unchanged.
+3. With two active Farm workers and one prisoner retaining a post, no loan is permitted below the configured food floor of two; an existing one-person construction crew remains unchanged.
 
 ## Root cause and evidence
 The old countWorkersAtBuilding path included prisoners. The traversal refactor preserved that total in buildWorkforceAssignmentIndex.totalCounts and decremented it after removeWorkerTransition. This was consistent with employment pointers but not active coverage. Reusing the existing counts map corrects the policy mismatch without duplicating count logic. No evidence of double counting a valid construction-only member.
@@ -34,4 +36,4 @@ Use buildWorkforceAssignmentIndex(...).counts for construction loans, remove unu
 None; all donor counts are transient. No state schema or genetic balance change.
 
 ## Verification result
-Source trace confirms the defect. Focused multi-site and prisoner-floor regression tests added; NOT RUN in this environment. Full CI and large-colony behavior pending.
+CI on dc36883 passed 3,639 of 3,640 tests and all seven other workflows, including the 1,800-population performance gate. The only failed test used an invalid three-active-worker Farm fixture despite the configured capacity of two. The production floor is already capped at configured capacity; the fixture was corrected in 74d282b2 and now also checks active counts, employment pointers, and unchanged construction/prison rosters. No production policy or assertion protecting valid capacity was weakened. Fresh CI is required; full multi-year vocational behavior remains unverified.
