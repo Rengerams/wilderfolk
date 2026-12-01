@@ -40,7 +40,7 @@ function human(id: number, overrides: Partial<Entity> = {}): Entity {
     childrenIds: [],
     generation: 0,
     isJuvenile: false,
-    job: JobType.Settler,
+    job: undefined,
     ...overrides,
   } as Entity;
 }
@@ -233,8 +233,8 @@ describe('demolition round trip', () => {
 
     expect(next.buildings.some((b) => b.id === 2)).toBe(false);
     expect(survivor.workerBuildingId).toBeUndefined();
-    expect(survivor.occupation).toBe('settler');
-    expect(survivor.job).toBe(JobType.Settler);
+    expect(survivor.occupation).toBeUndefined();
+    expect(survivor.job).toBeUndefined();
     expect(next.totalBuildingsCompleted).toBe(2); // decremented
     expect(collectSimulationInvariantErrors(next)).toEqual([]);
   });

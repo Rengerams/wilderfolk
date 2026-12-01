@@ -17,7 +17,7 @@ describe('career milestone progression', () => {
     h.careerHistory.farmer!.days = CAREER_TIER_DAYS.master;
     expect(advanceCareerProgression(h, JobType.Farmer, 180, 'work')).toBe(true);
     expect(h.careerMilestones?.farmer?.tier).toBe('master');
-    expect(h.job).toBe(JobType.Settler);
+    expect(h.job).toBe(undefined);
   });
 
   it('records actual training completion without manufacturing a worked shift or changing skills', () => {
@@ -27,7 +27,7 @@ describe('career milestone progression', () => {
     expect(h.careerMilestones?.doctor).toEqual({ trainedAtDay: 12 });
     expect(h.careerHistory).toBeUndefined();
     expect(h.skills).toEqual({ doctor: 50 });
-    expect(h.job).toBe(JobType.Settler);
+    expect(h.job).toBe(undefined);
   });
 
   it('normalizes unsupported or fabricated milestone codes without legacy work history', () => {
@@ -38,4 +38,13 @@ describe('career milestone progression', () => {
       .toEqual({ doctor: { trainedAtDay: 9 } });
     expect(normalizeCareerMilestones({ doctor: { trainedAtDay: Infinity } })).toBeUndefined();
   });
+});
+
+
+it('does not award training milestones for missing or obsolete job values', () => {
+  const person = human(1);
+  for (const job of [undefined, null, 'settler', 'unemployed']) {
+    expect(advanceCareerProgression(person, job as JobType, 2, 'training')).toBe(false);
+  }
+  expect(person.careerMilestones).toBeUndefined();
 });

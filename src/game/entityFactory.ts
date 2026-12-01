@@ -2,7 +2,7 @@ import { legacyHumanNeeds } from './simulation/humanPhysiology';
 import type { Entity, WorldState } from './gameTypes';
 import { rollFounderGenome, type GenomeV2 } from './settlerTraits';
 import { rollBornMarks } from './personalMarks';
-import { EntityType, JobType } from './gameTypes';
+import { EntityType } from './gameTypes';
 import { isForeignFaction } from './playerHuman';
 import {
   getColonyDay,
@@ -138,8 +138,8 @@ export function createEntity(
     pregnancyProgress: undefined,
     workerBuildingId: undefined,
     residenceBuildingId: undefined,
-    occupation: isHuman ? 'settler' : undefined,
-    job: isHuman ? JobType.Settler : undefined,
+    occupation: undefined,
+    job: undefined,
     skills: {},
     genomeV2,
     marks,

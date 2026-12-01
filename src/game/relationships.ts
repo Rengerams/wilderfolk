@@ -1,6 +1,5 @@
 import type { Entity, WorldState } from './gameTypes';
 import type { BondCensus } from './bondTypes';
-import { JobType } from './gameTypes';
 import { combinePairFactors, evaluateAptitudeInfluence } from './personality/traitEvaluation';
 import { logEvent } from './eventLog';
 import { playerHumansFrom } from './playerHuman';
@@ -60,7 +59,7 @@ const PAIR_CONFLICT_FEUD_CHANCE_PER_DAY = 0.000005;
 const INCOMPATIBLE_PAIR_FEUD_AMOUNT = 30;
 
 function tradeOf(e: Entity): Entity['job'] | null {
-  return e.job && e.job !== JobType.Settler ? e.job : null;
+  return e.job ?? null;
 }
 
 function sharesContext(a: Entity, b: Entity): boolean {

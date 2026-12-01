@@ -3,6 +3,19 @@
 ## 0.6.5.2 [Unreleased]
 
 - **Performance (1 Dec 2026):** Filter ineligible workforce donors during ranking and reuse workplace rosters and building lookups across rebalance phases without changing staffing policy or commute checks.
+
+- **Fixed (1 Dec 2026):** Remove the fictitious Settler profession and default occupation; migrate old saves to absent jobs, retain genuine trade experience, reject unemployment skill and career credit.
+
+- **Fixed (1 Dec 2026):** Protect active construction donor coverage excluding jailed reserved posts; make vocational skill-gap comparisons explicit and add seeded tracing parity coverage.
+
+- **Fixed (1 Dec 2026):** Reuse the workforce pass building index and job order, index worker and pupil counts, and select construction donors without repeated sorting or population scans.
+
+- **Added (1 Dec 2026):** Opt-in full-year vocational diagnostics log real hiring choices, skill credits/decay, training, production and monthly genetic/career census without changing the simulation schedule.
+
+- **Changed (1 Dec 2026):** Amplify vocational DNA differences threefold, capped at ±25%, without changing non-vocational activity factors or the skill ceiling.
+
+- **Fixed (1 Dec 2026):** Select builders in one linear scan, share the pure skill reader, and add an offline seeded vocational balance diagnostic.
+
 - **Fixed (1 Dec 2026):** Show current-year human births in lifetime statistics immediately; recover only human delivery/family evidence in old saves and retain construction records outside the yearly history window.
 
 - **Fixed (28 Nov 2026):** Dashboard uses authoritative stamina and work status, shares concerns, removes visitor advice and relocates statistics UI. Births and construction use event counters; iron joins resource records.
@@ -16,6 +29,11 @@
 - **Fixed (28 Nov 2026):** Preserve the symmetric courtship stamina gate when sharing pending romantic interest; exhausted settlers neither pursue nor advance dates, and their existing progress remains intact.
 
 - Relationships: pending courtship and secret-affair interests share reciprocal pair progress, DNA and decay; settlers can develop interest in multiple people, with labels derived from marital status. Awake nearby contact may progress outside designated leisure without taking over mandatory movement. Existing saves reuse the same candidate map.
+
+- **Fixed (28 Nov 2026):** Credit only Builder skill and aptitude for all construction work; operational work alone teaches the site's profession. Stabilize vocational commute buckets and preserve scholar age/ID priority.
+
+- **Added (28 Nov 2026):** Derive trade aptitude from the existing genome and central activity weights; use it for reachable hiring, apprenticeship selection, earned skill growth and crew output without adding saved attributes.
+
 - **Fixed (28 Nov 2026):** Use one fixed nine-hour fatigue baseline for all jobs, independent of ordinary work hours; shorter shifts recover faster, and routine recovery no longer generates Chronicle messages.
 
 - **Fixed (28 Nov 2026):** Restore one-time legacy player stamina and Moon Howler human-snapshot migration on load; native needs take precedence and active wolf metabolism remains independent.

@@ -632,7 +632,7 @@ describe('moonHowler.rare.test.ts', () => {
       childrenIds: [],
       generation: 0,
       isJuvenile: false,
-      job: 'settler' as Entity['job'],
+      job: undefined,
       gender: 'male',
       ...overrides,
     } as Entity;
@@ -950,7 +950,7 @@ describe('moonHowler.staleLeaderOccupation.test.ts', () => {
 
       revert(state, leader, other.id);
 
-      expect(leader.occupation).toBe('settler');
+      expect(leader.occupation).toBeUndefined();
     });
 
     it('keeps the previous behaviour when the caller cannot say who leads', () => {
@@ -968,7 +968,7 @@ describe('moonHowler.staleLeaderOccupation.test.ts', () => {
 
       revert(state, leader, state.villageLeaderId);
 
-      expect(leader.occupation).toBe('settler');
+      expect(leader.occupation).toBeUndefined();
     });
   });
 });
@@ -1463,7 +1463,7 @@ describe('M21 — the rare moon-howler roll is a per-moon decision', () => {
       surname: 'Vale',
       generation: 1,
       isJuvenile: false,
-      job: JobType.Settler,
+      job: undefined,
       childrenIds: [],
       reproductionCooldown: 0,
       relationshipStatus: 'single',

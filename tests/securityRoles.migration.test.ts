@@ -91,8 +91,8 @@ describe('juvenile assignment load repair', () => {
     repairJuvenileAssignmentsOnLoad(world);
 
     expect(child.isJuvenile).toBe(true);
-    expect(child.job).toBe(JobType.Settler);
-    expect(child.occupation).toBe('settler');
+    expect(child.job).toBeUndefined();
+    expect(child.occupation).toBeUndefined();
     expect(child.workerBuildingId).toBeUndefined();
     expect(barracks10.occupants).not.toContain(1);
   });
@@ -127,8 +127,8 @@ describe('juvenile assignment load repair', () => {
     repairJuvenileAssignmentsOnLoad(world);
 
     expect(youth.isJuvenile).toBe(true);
-    expect(youth.job).toBe(JobType.Settler);
-    expect(youth.occupation).toBe('settler');
+    expect(youth.job).toBeUndefined();
+    expect(youth.occupation).toBeUndefined();
     expect(youth.workerBuildingId).toBeUndefined();
     expect(barracks10.occupants).not.toContain(5);
   });

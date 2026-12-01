@@ -3,7 +3,7 @@
  * child keeps their own unit, and a settler is never claimed as custodian twice.
  */
 import { describe, expect, it } from 'vitest';
-import { EntityType, JobType } from '../src/game/gameTypes';
+import { EntityType } from '../src/game/gameTypes';
 import type { Entity } from '../src/game/gameTypes';
 import { getChildCustodian } from '../src/game/housingModel';
 import { buildHousingUnits } from '../src/game/housingPipeline';
@@ -40,7 +40,7 @@ function human(id: number, overrides: Partial<Entity> = {}): Entity {
     surname: 'Vale',
     generation: 1,
     isJuvenile: false,
-    job: JobType.Settler,
+    job: undefined,
     childrenIds: [],
     reproductionCooldown: 0,
     relationshipStatus: 'single',

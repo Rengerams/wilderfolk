@@ -9,7 +9,11 @@ import { getChildCustodian } from '../src/game/housingModel';
 import { HUMAN_ADULT_MIN_AGE } from '../src/game/daycycleconstants';
 import type { Entity } from '../src/game/gameTypes';
 import { resetRelationshipDiagnostics, setRelationshipDiagnosticsEnabled } from '../src/game/relationshipDiagnostics';
-import { resetSimRng } from '../src/game/simRng';
+import { resetSimRng, snapshotSimRng } from '../src/game/simRng';
+import { syncBigNewsIdFromState } from '../src/game/simEffects';
+import { setVocationalDiagnosticSink } from '../src/game/careers/vocationalDiagnostics';
+import { buildSaveData } from '../src/game/saveLoad';
+import { createInitialView } from '../src/game/viewState';
 import { shouldVirtualPlayerAct } from '../src/hooks/useVirtualPlayer';
 import { applyColonyBotAction, assessColonyStall, captureConsoleVolume, collectInvariantErrors, createColonyObserver, formatColonyStallVerdict, livingHumans, prepareColonyWorld, sampleDelta, type ColonyHealthReport } from '../scripts/colonyHealth';
 
@@ -104,6 +108,7 @@ function verdictFor(run: ObservedRun) {
 }
 
 afterEach(() => {
+  setVocationalDiagnosticSink(undefined);
   resetRelationshipDiagnostics();
   resetSimRng();
 });
@@ -231,3 +236,37 @@ describe('90-day producer colony integration', () => {
   );
 
 });
+
+
+it('preserves identical persisted colony bytes and RNG streams with vocational tracing enabled', () => {
+  const consoleCapture = captureConsoleVolume();
+  const results: { bytes: string; rng: ReturnType<typeof snapshotSimRng> }[] = [];
+  const counts: Record<string, number> = {};
+  try {
+    for (const enabled of [false, true]) {
+      resetRelationshipDiagnostics();
+      resetSimRng();
+      setVocationalDiagnosticSink(undefined);
+      // Independent colonies must start with the same news sequence, not a prior run's module state.
+      syncBigNewsIdFromState({ bigNews: [], dismissedBigNewsIds: [] });
+      const { world } = prepareColonyWorld({ size: MapSize.Medium, seed: SEED, scenario: 'producers' });
+      if (enabled) setVocationalDiagnosticSink(event => {
+        counts[event.kind] = (counts[event.kind] ?? 0) + 1;
+        // Exercise the same JSON serialization as the full-year trace, not just receipt counting.
+        JSON.stringify(event);
+      });
+      const run = observeRun(world, CHECKPOINT_DAYS);
+      expect(run.invariantErrors).toEqual([]);
+      const payload = buildSaveData(run.world, createInitialView(run.world.width, run.world.height)) as Record<string, unknown>;
+      delete payload._savedAt;
+      results.push({ bytes: JSON.stringify(payload), rng: snapshotSimRng() });
+    }
+  } finally {
+    setVocationalDiagnosticSink(undefined);
+    consoleCapture.restore();
+  }
+  expect(counts['skill-credit'] ?? 0).toBeGreaterThan(0);
+  expect(counts['production'] ?? 0).toBeGreaterThan(0);
+  expect(results[1].rng).toEqual(results[0].rng);
+  expect(results[1].bytes).toBe(results[0].bytes);
+}, 600_000);

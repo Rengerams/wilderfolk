@@ -289,7 +289,7 @@ export default function SelectedEntityPanel({
               <p className="text-amber-300">🔨 Unemployed — no work assigned</p>
             )}
             <p className="text-sky-300">👕 {getHumanVariantLabel(entity.gender, entity.spriteVariant ?? 0)}</p>
-            {entity.occupation && entity.occupation !== 'settler' && <p>💼 {entity.occupation}</p>}
+            {entity.occupation && <p>💼 {entity.occupation}</p>}
             {entity.pregnant && (
               <p className="font-bold text-pink-400">
                 🤰 Pregnant! ({Math.round(((entity.pregnancyProgress ?? 0) / PREGNANCY_TICKS) * 100)}%)

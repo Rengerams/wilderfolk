@@ -7,6 +7,7 @@ import type { PersonalMark } from '../personalMarks';
 import {
   APTITUDE_ACTIVITIES,
   APTITUDE_ACTIVITY_IDS,
+  VOCATIONAL_APTITUDE_BALANCE,
   type AptitudeActivity,
   type AptitudeActivityId,
 } from './activityAptitudes';
@@ -38,6 +39,8 @@ export interface AptitudeInfluence {
 
 export interface AptitudeEvaluationOptions {
   readonly includeReasons?: boolean;
+  /** DNA-only vocational context; uses the same weighted activity, with stronger bounded influence. */
+  readonly vocational?: boolean;
 }
 
 export interface AptitudeActivityResult {
@@ -92,15 +95,18 @@ function markScoreOf(subject: AptitudeSubject | null | undefined, activity: Apti
  */
 export function evaluateAptitudeInfluence(
   subject: AptitudeSubject | null | undefined,
-  activityId: AptitudeActivityId,
+  activityId: AptitudeActivityId | undefined,
   options?: AptitudeEvaluationOptions,
 ): AptitudeInfluence {
   const explain = options?.includeReasons === true;
-  const activity = APTITUDE_ACTIVITIES[activityId];
+  const activity = activityId === undefined ? undefined : APTITUDE_ACTIVITIES[activityId];
   if (activity === undefined) return explain ? NEUTRAL_EXPLAINED : NEUTRAL;
 
   const genome = subject?.genomeV2;
-  const markScore = markScoreOf(subject, activity);
+  const vocational = options?.vocational === true;
+  const cap = vocational ? VOCATIONAL_APTITUDE_BALANCE.cap : activity.cap;
+  const geneticScale = vocational ? VOCATIONAL_APTITUDE_BALANCE.geneticScale * activity.cap / cap : 1;
+  const markScore = vocational ? 0 : markScoreOf(subject, activity);
   const reasons: AptitudeReason[] | undefined = explain ? [] : undefined;
   let mean = 0;
   let weighted = 0;
@@ -136,15 +142,15 @@ export function evaluateAptitudeInfluence(
       if (sign === 0) continue;
       const factor = 1 + sign * TIE_IMPACT;
       return explain
-        ? Object.freeze({ factor, score: (factor - 1) / activity.cap, reasons: Object.freeze(reasons ?? []) })
-        : Object.freeze({ factor, score: (factor - 1) / activity.cap });
+        ? Object.freeze({ factor, score: (factor - 1) / cap, reasons: Object.freeze(reasons ?? []) })
+        : Object.freeze({ factor, score: (factor - 1) / cap });
     }
     return explain ? NEUTRAL_EXPLAINED : NEUTRAL;
   }
 
   const aptitudeScore = weightSum === 0 ? 0 : Math.max(-1, Math.min(1, weighted / (50 * weightSum)));
-  const score = Math.max(-1, Math.min(1, aptitudeScore + markScore));
-  const factor = Math.max(1 - activity.cap, Math.min(1 + activity.cap, 1 + activity.cap * score));
+  const score = Math.max(-1, Math.min(1, aptitudeScore * geneticScale + markScore));
+  const factor = Math.max(1 - cap, Math.min(1 + cap, 1 + cap * score));
   return explain
     ? Object.freeze({ factor, score, reasons: Object.freeze(reasons ?? []) })
     : Object.freeze({ factor, score });

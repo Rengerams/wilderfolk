@@ -12,7 +12,7 @@ import { addNotification } from './simEffects';
 import { isPlayerHuman } from './playerHuman';
 import { requestDialogue, dialogueHoursFromNominalTicks } from './dialogueTrees';
 
-import { readSkill } from './skills';
+import { readSkill } from './skillRead';
 import { simulateElectionVotes } from './electionVotes';
 import { applyLeaderOccupation, syncLeaderHouseResidency } from './leaderHouse';
 import { findCompletedBuilding } from './buildings';

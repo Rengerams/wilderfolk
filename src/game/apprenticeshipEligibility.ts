@@ -2,7 +2,7 @@
 import type { Building, Entity } from './gameTypes';
 import { BuildingType, BUILDING_JOB_TYPES } from './gameTypes';
 import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
-import { readSkill } from './skills';
+import { readSkill } from './skillRead';
 import { isPlayerHuman } from './playerHuman';
 
 export const MASTER_SKILL = 40;

@@ -568,8 +568,6 @@ export function migrateLegacyMoonHowler(entity: Entity, colonyDay: number, hourO
 
   if (!shouldMoonHowlerTransform(colonyDay, hourOfDay)) {
     entity.type = EntityType.Human;
-    entity.job = entity.job ?? JobType.Settler;
-    entity.occupation = entity.occupation ?? 'settler';
     entity.relationshipStatus = entity.relationshipStatus ?? 'single';
     const cfg = HUMAN_FORM;
     // This path is called only by the legacy save loader; retain its historical human calibration.

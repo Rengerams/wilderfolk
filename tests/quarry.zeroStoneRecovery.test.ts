@@ -109,7 +109,7 @@ describe('zero stone with an unmanned Quarry', () => {
     let world = placed.world;
     for (const settler of adults(world)) {
       settler.workerBuildingId = undefined;
-      settler.job = JobType.Settler;
+      settler.job = undefined;
     }
     expect(adults(world).length, 'fixture needs settlers').toBeGreaterThan(0);
 
@@ -154,7 +154,7 @@ describe('zero stone with an unmanned Quarry', () => {
     let world = placed.world;
     for (const settler of adults(world)) {
       settler.workerBuildingId = undefined;
-      settler.job = JobType.Settler;
+      settler.job = undefined;
     }
 
     const result = runAutoplay(world, AUTOPLAY_DAYS, quarryId);

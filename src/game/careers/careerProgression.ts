@@ -1,4 +1,4 @@
-import { JobType } from '../gameTypes';
+import { JobType, isJobType } from '../gameTypes';
 import { MAX_CAREER_DAY, type CareerHistory } from './careerHistory';
 
 export type CareerTier = 'practiced' | 'experienced' | 'master';
@@ -28,10 +28,10 @@ export const CAREER_TIER_LABELS: Readonly<Record<CareerTier, string>> = {
 export function normalizeCareerMilestones(raw: unknown, history?: CareerHistory): CareerMilestones | undefined {
   if (raw === undefined || raw === null) return undefined;
   if (typeof raw !== 'object' || Array.isArray(raw)) return undefined;
-  if (Object.keys(raw).length > Object.values(JobType).length) return undefined;
+  if (Object.keys(raw).filter(key => key !== 'settler' && key !== 'unemployed').length > Object.values(JobType).length) return undefined;
   const out: CareerMilestones = {};
   for (const job of Object.values(JobType)) {
-    if (job === JobType.Settler || job === JobType.Guard) continue;
+    if (job === JobType.Guard) continue;
     const row = (raw as Record<string, unknown>)[job];
     if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
     const item = row as Record<string, unknown>;
@@ -56,7 +56,7 @@ export function normalizeCareerMilestones(raw: unknown, history?: CareerHistory)
 export function advanceCareerProgression(
   person: CareerProgressionCarrier, job: JobType, day: number, source: 'work' | 'training',
 ): boolean {
-  if (!Number.isSafeInteger(day) || day < 0 || day > MAX_CAREER_DAY) return false;
+  if (!isJobType(job) || !Number.isSafeInteger(day) || day < 0 || day > MAX_CAREER_DAY) return false;
   const previous = person.careerMilestones?.[job];
   if (source === 'training') {
     if (previous?.trainedAtDay !== undefined) return false;

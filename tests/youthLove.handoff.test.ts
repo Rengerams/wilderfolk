@@ -3,7 +3,7 @@
  * to adult courtship, within the same age gap that let the pair form.
  */
 import { describe, expect, it } from 'vitest';
-import { EntityType, JobType } from '../src/game/gameTypes';
+import { EntityType } from '../src/game/gameTypes';
 import type { Entity, WorldState } from '../src/game/gameTypes';
 import { initGame } from '../src/game/worldGen';
 import { TICKS_PER_DAY } from '../src/game/dayCycle';
@@ -42,7 +42,7 @@ function settler(id: number, age: number, gender: 'male' | 'female', overrides: 
     childrenIds: [],
     generation: 1,
     isJuvenile: age < 18,
-    job: JobType.Settler,
+    job: undefined,
     relationshipStatus: 'single',
     ...overrides,
   } as Entity;

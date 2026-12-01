@@ -3,7 +3,7 @@
  * chatter and the renderer cull; scripted dialogue sessions are exempt.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { BuildingType, EntityType, JobType, Season, WeatherType } from '../src/game/gameTypes';
+import { BuildingType, EntityType, Season, WeatherType } from '../src/game/gameTypes';
 import type { Building, Entity, WorldState } from '../src/game/gameTypes';
 import type { TickContext } from '../src/game/simulation/simulationTypes';
 import {
@@ -50,8 +50,8 @@ function settler(id: number, overrides: Partial<Entity> = {}): Entity {
     vy: 0,
     flash: 0,
     faction: undefined,
-    occupation: 'settler',
-    job: JobType.Settler,
+    occupation: undefined,
+    job: undefined,
     workerBuildingId: undefined,
     residenceBuildingId: undefined,
     prisonBuildingId: undefined,
