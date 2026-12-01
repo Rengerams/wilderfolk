@@ -90,7 +90,8 @@ export default function PersonalityCareerDetails({ entity }: { entity: Entity })
           )}
 
           <div className="mt-1 rounded bg-stone-900/40 px-1.5 py-1">
-            <p className="font-semibold text-amber-100">Activity effect</p>
+            <p className="font-semibold text-amber-100">Activity effect (general)</p>
+            <p className="text-[9px] text-stone-400">Vocational aptitude uses a stronger DNA-only factor shown in job fit below.</p>
             {activities.length > 0 ? (
               <ul className="space-y-0.5">
                 {activities.map((result) => {

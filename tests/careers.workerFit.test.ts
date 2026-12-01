@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { evaluateWorkerFit } from '../src/game/careers/workerFit';
+import { evaluateAptitudeInfluence } from '../src/game/personality/traitEvaluation';
+import { JOB_APTITUDE_ACTIVITIES, VOCATIONAL_APTITUDE_BALANCE } from '../src/game/personality/activityAptitudes';
 import { assignWorkerInPlace, staffConstructionCrews } from '../src/game/workforce';
 import { commuteQuarterHourBand } from '../src/game/commuteReach';
 import { JobType, BuildingType } from '../src/game/gameTypes';
@@ -101,4 +103,32 @@ it.each([false, true])('construction selects best fit and retains input order on
   const ordered = reverse ? [weaker, second, first] : [weaker, first, second];
   staffConstructionCrews(ordered, [site]);
   expect(site.occupants[0]).toBe(reverse ? second.id : first.id);
+});
+
+
+it('amplifies vocational DNA without changing the general activity factor or the skill ceiling', () => {
+  const person = human(1, { genomeV2: genomeFrom({ discipline: 70, persistence: 65, flexibility: 40 }) });
+  const general = evaluateAptitudeInfluence(person, 'routineWork');
+  const fit = evaluateWorkerFit(person, JobType.Farmer);
+  expect(general.factor).toBeGreaterThan(1);
+  expect(fit.aptitudeFactor - 1).toBeCloseTo(3 * (general.factor - 1), 10);
+  expect(evaluateAptitudeInfluence(person, 'routineWork')).toEqual(general);
+  expect(evaluateWorkerFit(human(2, { genomeV2: genomeFrom() }), JobType.Farmer).aptitudeFactor).toBe(1);
+});
+
+it('bounds extreme vocational profiles in both directions and keeps experience dominant over large gaps', () => {
+  const strong = human(1, { genomeV2: genomeFrom({ discipline: 100, persistence: 100, flexibility: 0, curiosity: 0 }) });
+  const weak = human(2, { genomeV2: genomeFrom({ discipline: 0, persistence: 0, flexibility: 100, curiosity: 100 }), skills: { farmer: 100 } });
+  for (const job of Object.values(JobType)) {
+    const activity = JOB_APTITUDE_ACTIVITIES[job];
+    for (const person of [strong, weak]) {
+      const fit = evaluateWorkerFit(person, job);
+      expect(fit.aptitudeFactor).toBeGreaterThanOrEqual(1 - VOCATIONAL_APTITUDE_BALANCE.cap);
+      expect(fit.aptitudeFactor).toBeLessThanOrEqual(1 + VOCATIONAL_APTITUDE_BALANCE.cap);
+      expect(fit.aptitudeFactor).toBe(evaluateAptitudeInfluence(person, activity, { vocational: true }).factor);
+    }
+  }
+  expect(evaluateWorkerFit(strong, JobType.Farmer).aptitudeFactor).toBeGreaterThan(1.1);
+  expect(evaluateWorkerFit(weak, JobType.Farmer).aptitudeFactor).toBeLessThan(0.9);
+  expect(evaluateWorkerFit(weak, JobType.Farmer).selectionScore).toBeGreaterThan(evaluateWorkerFit(strong, JobType.Farmer).selectionScore);
 });

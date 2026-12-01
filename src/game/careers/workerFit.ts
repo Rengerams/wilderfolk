@@ -20,7 +20,7 @@ export function evaluateWorkerFit(
 ): WorkerFit {
   // Vocational aptitude derives solely from inherited DNA, not acquired marks.
   const influence = evaluateAptitudeInfluence({ genomeV2: person.genomeV2 }, JOB_APTITUDE_ACTIVITIES[job],
-    includeReasons ? { includeReasons: true } : undefined);
+    { vocational: true, includeReasons });
   const skill = readSkill(person, job);
   const creditedDays = person.careerHistory?.[job]?.days ?? 0;
   const selectionScore = skill + (influence.factor - 1) * 100;

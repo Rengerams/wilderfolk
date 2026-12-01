@@ -54,7 +54,7 @@ describe('the crew multiplier prices the trade activity once', () => {
 
     const withoutAptitude = getWorkerSkillMultiplier(bare, farm, crew(plain));
     const withAptitude = getWorkerSkillMultiplier(bare, farm, crew(apt));
-    const factor = evaluateAptitudeInfluence(apt, 'routineWork').factor;
+    const factor = evaluateWorkerFit(apt, JobType.Farmer).aptitudeFactor;
 
     expect(factor, 'the fixture premise: the registry rewards routine production').toBeGreaterThan(1);
     expect(withAptitude).toBeCloseTo(withoutAptitude * factor, 10);
@@ -81,7 +81,7 @@ describe('the crew multiplier prices the trade activity once', () => {
     expect(getWorkerSkillMultiplier(bare, withStale, crew(plain)))
       .toBeCloseTo(getWorkerSkillMultiplier(bare, solo, crew(plain)), 10);
     // A stale slot is not a second neutral worker in the average.
-    const factor = evaluateAptitudeInfluence(apt, 'routineWork').factor;
+    const factor = evaluateWorkerFit(apt, JobType.Farmer).aptitudeFactor;
     expect(getWorkerSkillMultiplier(bare, withStale, crew(apt))).toBeCloseTo(factor, 10);
   });
 
@@ -107,7 +107,7 @@ describe('the crew multiplier prices the trade activity once', () => {
 
     expect(BUILDING_JOB_TYPES[BuildingType.House], 'fixture premise: a house has no production job')
       .toBeUndefined();
-    const factor = evaluateAptitudeInfluence(apt, 'construction').factor;
+    const factor = evaluateWorkerFit(apt, JobType.Builder).aptitudeFactor;
     expect(getWorkerSkillMultiplier(bare, site, crew(plain), 'construction')).toBe(1);
     expect(getWorkerSkillMultiplier(bare, site, crew(apt), 'construction')).toBeCloseTo(factor, 10);
     // The Builder trade still pays on that site: skill 100 is the documented 3x ceiling, then the factor.
@@ -174,7 +174,7 @@ describe('the real construction day prices the builder activity on a jobless sit
 
     expect(plain, 'fixture premise: the house site advanced').toBeGreaterThan(0);
     expect(plain, 'fixture premise: the site is still under construction').toBeLessThan(100);
-    const factor = evaluateAptitudeInfluence({ genomeV2: CONSTRUCTION_GENOME }, 'construction').factor;
+    const factor = evaluateWorkerFit({ genomeV2: CONSTRUCTION_GENOME }, JobType.Builder).aptitudeFactor;
     expect(apt / plain).toBeCloseTo(factor, 6);
   });
 });

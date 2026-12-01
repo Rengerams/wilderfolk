@@ -347,6 +347,11 @@ export const JOB_APTITUDE_ACTIVITIES = {
   hotelier: 'hospitality',
 } as const satisfies Readonly<Record<JobType, AptitudeActivityId | undefined>>;
 
+/** Vocational context only: amplify the existing signed genetic influence, with a shared hard cap.
+ * General activity effects (including hunting and defense) retain their original balance.
+ */
+export const VOCATIONAL_APTITUDE_BALANCE = { geneticScale: 3, cap: 0.25 } as const;
+
 /** The typed activity IDs in canonical order; the coverage test enumerates this. */
 export const APTITUDE_ACTIVITY_IDS = Object.freeze(Object.keys(APTITUDE_ACTIVITIES) as AptitudeActivityId[]);
 
