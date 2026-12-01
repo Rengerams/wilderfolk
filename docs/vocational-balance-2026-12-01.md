@@ -39,7 +39,7 @@ For example, the middle 90% of founder builders has factors 0.9677–1.0319: at 
 
 ## Remaining verification
 
-Run the full test suite, typecheck, Knip, ownership/duplicate/cycle gates, and large-colony performance baseline. Run the existing producer parity or an explicit multi-year world simulation before final gameplay sign-off, comparing career distribution, vacancies, food and output, apprentice completion, and worker stalls. The genetics-only experiment does not substitute for those checks.
+Run the full test suite, typecheck, Knip, ownership/duplicate/cycle gates, and large-colony performance baseline. Validate the implementation using controlled regressions for hiring, earned skill, production, construction, apprenticeship matching/attendance and diagnostic parity, plus the standard CI gates. Longer live-colony runs are optional balance research, not a merge prerequisite. The genetics-only experiment does not substitute for behavioral tests.
 
 
 ## Rebalance: threefold vocational influence (commit 1e4eec4)
@@ -73,11 +73,11 @@ Same seed, cohorts and methods as above, rerun with the updated production funct
 
 At coefficient 100, a founder with 20 points less acquired skill wins only about 1.13% of equal-commute paired contests, averaged over 13 distinct profiles. At 50 the five-point reversal rate would instead be 12.20%. Retain 100 as an initial choice; actual workforce composition and long-running outcomes remain unverified.
 
-Builder P05/P95 now correspond to approximately 554/457 fully credited shifts from zero to skill 100 at base credit 0.20 (ceil of 500/factor), compared with about 517/485 before. No bonus or decay in these estimates. The measured distribution is strong enough for more meaningful specialization without a genetic skill ceiling. Multi-year live colony outcomes and large-colony performance remain necessary before balance sign-off.
+Builder P05/P95 now correspond to approximately 554/457 fully credited shifts from zero to skill 100 at base credit 0.20 (ceil of 500/factor), compared with about 517/485 before. No bonus or decay in these estimates. The measured distribution is strong enough for more meaningful specialization without a genetic skill ceiling. Large-colony performance remains a CI requirement. Longer colony experiments can inform future balance tuning but have no prescribed minimum duration.
 
 ## Live-colony follow-up
 
-Run the existing harness with the opt-in detailed trace:
+For optional future balance research, run the existing harness with the opt-in detailed trace. The following five-year invocation is an example, not a validation requirement:
 
 ```bash
 npx tsx scripts/run-full-year.mts --scenario=producers --bot --years=5 --seed=20261201 --vocational
@@ -92,3 +92,7 @@ The focused hiring/credit equality case is not whole-world proof. The existing l
 
 ### First live parity result (2026-12-01)
 Housing regression run [46750670403](https://github.com/Rengerams/wilderfolk/actions/runs/46750670403) on `e40f49a` passed the invariant, actual receipt and RNG assertions but failed the exact serialized-state assertion. Both complete JSON payloads were parsed and compared: only `bigNews[*].id` differed (bn_19–28 versus bn_29–38). All other serialized data, including news content, was identical. The existing module-scoped news sequence survived between independent fixtures. Reset it through `syncBigNewsIdFromState` before each new colony fixture, leaving the full byte assertion intact. No simulation behavior or diagnostic sink changes. Re-run pending.
+
+## Focused acceptance criteria (owner decision, 2026-12-01)
+
+No arbitrary five-year simulation is required for this PR. Existing controlled tests cover vacancy ranking and commute protection (`careers.workerFit.test.ts`), exact single-factor skill/output application, real production and construction (`personality.workIntegration.test.ts`), attendance-based trade credit (`workSkillAttribution.accrual.test.ts`), and seeded 15-day trace parity (`longRunColony.integration.test.ts`). Commit `23964ee6` adds ordinary and grandmaster apprenticeship matching in both candidate orders: a talented applicant with less prior skill wins a comparable cohort, receives no unearned skill, and gets exactly one aptitude-adjusted lesson only when both people attend. The other applicant and unrelated trades remain unchanged. No runtime rule, ownership or cadence changes. Fresh CI is required for these new cases; longer balance tuning is optional.
