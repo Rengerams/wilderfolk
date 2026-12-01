@@ -228,7 +228,8 @@ function householdMayMove(
     const target = context.residences.find((residence) => residence.id === toId);
     if (!target || !isAssignableHome(target)) return false;
     if (isLeaderHouseResidence(target) && !MANOR_MOVE_REASONS.has(reason)) return false;
-    if (unit.some((member) => context.ledger.visited.get(member.id)?.has(toId))) return false;
+    // Staying members do not revisit a home when a new dependent joins them.
+    if (unit.some((member) => member.residenceBuildingId !== toId && context.ledger.visited.get(member.id)?.has(toId))) return false;
     // A unit already at the destination writes nothing; its current fit is an audit question.
     const alreadyThere = unit.every((member) => member.residenceBuildingId === toId);
     // The manor hold is unconditional: like the capacity rebalance, it never counts the bed cap.
@@ -1441,13 +1442,14 @@ function livingAdoptiveCustodian(child: Entity, humans: Entity[]): Entity | unde
 
 /** Ordinary couples eligible to adopt; the sitting leader's couple is never a candidate. */
 function listVillageCouples(humans: Entity[]): Array<{ mother?: Entity; father?: Entity; partnerA: Entity; partnerB: Entity }> {
-  const alive = humans.filter((h) => h.alive && isPlayerHuman(h) && !isImprisoned(h));
+  const alive = humans.filter((h) => h.alive && isPlayerHuman(h) && !isImprisoned(h) && h.age >= HUMAN_ADULT_MIN_AGE);
+  const byId = new Map(alive.map((human) => [human.id, human]));
   const couples: Array<{ mother?: Entity; father?: Entity; partnerA: Entity; partnerB: Entity }> = [];
   const seen = new Set<number>();
 
   for (const human of alive.sort((a, b) => a.id - b.id)) {
     if (seen.has(human.id)) continue;
-    const partner = findLivingHuman(alive, human.partnerId);
+    const partner = findLivingHuman(alive, human.partnerId, byId);
     if (!partner) continue;
     seen.add(human.id);
     seen.add(partner.id);
@@ -1472,7 +1474,8 @@ function listVillageSingleAdults(humans: Entity[]): Entity[] {
       && h.occupation !== LEADER_OCCUPATION,
   );
   // Partner lookup includes the leader, so their spouse cannot appear as a single guardian.
-  return candidates.filter((h) => !findLivingHuman(humans, h.partnerId));
+  const byId = new Map(humans.map((human) => [human.id, human]));
+  return candidates.filter((h) => !findLivingHuman(humans, h.partnerId, byId));
 }
 
 export function placeOrphanInHouse(
@@ -1533,82 +1536,98 @@ export function ensureOrphanAdoption(
     .sort((a, b) => a.id - b.id);
   const alive = humans.filter((human) => isResidenceOccupantEntity(human) && !isImprisoned(human));
   const residents = humans.filter((human) => isResidenceOccupantEntity(human));
-  // The Leader's House is not an orphan home, so a manor resident is never a guardian here:
-  // naming one would relocate the leader's household out of the manor to seat the child.
-  const guardianPool = humans.filter((human) => {
-    const homeId = human.residenceBuildingId;
-    return homeId == null || !residences.some((home) => home.id === homeId && isLeaderHouseResidence(home));
-  });
-  const relative = getChildCustodian(child, guardianPool, undefined, genealogy);
-  const existing = siblings.map((sibling) => livingAdoptiveCustodian(sibling, guardianPool)).find((guardian) => !!guardian);
-  const couples = listVillageCouples(guardianPool);
-  const singles = listVillageSingleAdults(guardianPool).sort((a, b) => a.id - b.id);
-  // Use the same live household for ranking and capacity; forward parent links also
-  // cover dependents whose reverse childrenIds projection has not been rebuilt yet.
-  const guardianHousehold = (guardian: Entity): Entity[] => [...new Map([
-    ...collectMinorHousehold(guardian, alive),
-    ...alive.filter((member) => member.age < HUMAN_ADULT_MIN_AGE && member.partnerId == null
-      && [member.motherId, member.fatherId, member.adoptiveMotherId, member.adoptiveFatherId]
-        .some((id) => id != null && (id === guardian.id || id === guardian.partnerId))),
-  ].map((member) => [member.id, member])).values()];
-  const adoptionHousehold = (guardian: Entity): Entity[] => [...new Map([
-    ...guardianHousehold(guardian), ...siblings,
-  ].map((member) => [member.id, member])).values()];
-  const canHouse = (guardian: Entity, currentOnly = false): boolean => {
-    const household = adoptionHousehold(guardian);
-    const candidates = currentOnly ? residences.filter((home) => home.id === guardian.residenceBuildingId) : residences;
-    return pickResidenceForFamily(household, residents, candidates, occupancy, traits) !== undefined;
+  // Build custody once from authoritative parent links, not the reverse genealogy projection.
+  const byId = new Map(humans.map((human) => [human.id, human]));
+  const childrenByCustodian = indexMinorCustody(alive, humans, byId, genealogy);
+  const manorIds = new Set(residences.filter(isLeaderHouseResidence).map((home) => home.id));
+  const eligibleAdult = (human: Entity): boolean => isResidenceOccupantEntity(human)
+    && !isImprisoned(human) && human.age >= HUMAN_ADULT_MIN_AGE
+    && human.occupation !== LEADER_OCCUPATION
+    && (human.residenceBuildingId == null || !manorIds.has(human.residenceBuildingId));
+  const eligibleGuardian = (guardian: Entity): boolean => {
+    if (!eligibleAdult(guardian)) return false;
+    const partner = findLivingHuman(humans, guardian.partnerId, byId);
+    return !partner || eligibleAdult(partner);
   };
-  const dependentCount = (guardian: Entity): number => guardianHousehold(guardian)
-    .filter((member) => member.id !== guardian.id && member.id !== guardian.partnerId).length;
-  const rankedCouples = couples.map((candidate) => candidate.partnerA)
-    .sort((a, b) => dependentCount(a) - dependentCount(b) || a.id - b.id);
-  const rankedSingles = singles.sort((a, b) => dependentCount(a) - dependentCount(b) || a.id - b.id);
-  const guardian = [relative, existing].find((candidate): candidate is Entity =>
-    !!candidate && candidate.age >= HUMAN_ADULT_MIN_AGE && canHouse(candidate))
-    ?? rankedCouples.find((candidate) => canHouse(candidate, true))
-    ?? rankedCouples.find((candidate) => canHouse(candidate))
-    ?? rankedSingles.find((candidate) => canHouse(candidate, true))
-    ?? rankedSingles.find((candidate) => canHouse(candidate));
-  if (!guardian) {
-    const context = standaloneMoveContext(residents, residences, occupancy, traits, ledger);
-    const plan = planRelocation(siblings, 'custody', context);
-    if (plan.settled) return true;
-    if (!plan.move) return false;
-    return applyRelocation(siblings, plan, 'guardianship', context) !== undefined;
-  }
-  const partner = findLivingHuman(alive, guardian.partnerId);
-  const guardians = [guardian, partner].filter((human): human is Entity => !!human);
-  const household = adoptionHousehold(guardian);
+  const guardianPool = humans.filter((human) =>
+    human.residenceBuildingId == null || !manorIds.has(human.residenceBuildingId));
+  const relative = getChildCustodian(child, guardianPool, undefined, genealogy);
+  const existing = siblings.map((sibling) => livingAdoptiveCustodian(sibling, humans)).find(Boolean);
+  // A sibling with an existing living guardian keeps that custody and is included only through
+  // the actual custodian household. Do not move or rewrite them on a failed sibling placement.
+  const pending = siblings.filter((sibling) => !livingAdoptiveCustodian(sibling, humans));
   const context = standaloneMoveContext(residents, residences, occupancy, traits, ledger);
-  const plan = planRelocation(household, 'custody', context);
-  if (!plan.move && !plan.settled) return false;
-  const previous = siblings.map((sibling) => ({
+  const homesById = new Map(residences.map((home) => [home.id, home]));
+  const candidateCache = new Map<number, { guardian: Entity; guardians: Entity[]; household: Entity[]; dependents: number }>();
+  const candidateFor = (guardian: Entity) => {
+    const cached = candidateCache.get(guardian.id);
+    if (cached) return cached;
+    const partner = findLivingHuman(humans, guardian.partnerId, byId);
+    const guardians = partner ? [guardian, partner] : [guardian];
+    const dependents = [...new Map(guardians.flatMap((adult) =>
+      childrenByCustodian.get(adult.id) ?? []).map((member) => [member.id, member])).values()];
+    const household = [...new Map([...guardians, ...dependents, ...pending]
+      .map((member) => [member.id, member])).values()];
+    const candidate = { guardian, guardians, household, dependents: dependents.length };
+    candidateCache.set(guardian.id, candidate);
+    return candidate;
+  };
+  const rank = (guardians: Entity[]) => guardians.filter(eligibleGuardian).map(candidateFor)
+    .sort((a, b) => a.dependents - b.dependents || a.guardian.id - b.guardian.id);
+  const rankedCouples = rank(listVillageCouples(humans).map((couple) => couple.partnerA));
+  const rankedSingles = rank(listVillageSingleAdults(humans));
+  const priority = [relative, existing].filter((guardian): guardian is Entity =>
+    !!guardian && eligibleGuardian(guardian)).map(candidateFor);
+  const previous = pending.map((sibling) => ({
     sibling,
     motherId: sibling.adoptiveMotherId,
     fatherId: sibling.adoptiveFatherId,
     surname: sibling.surname,
   }));
-  const childrenBefore = guardians.map((adult) => ({ adult, ids: [...(adult.childrenIds ?? [])] }));
-  for (const sibling of siblings) {
-    if (livingAdoptiveCustodian(sibling, humans)) continue;
-    sibling.adoptiveMotherId = guardians.find((human) => human.gender === 'female')?.id;
-    sibling.adoptiveFatherId = guardians.find((human) => human.gender === 'male')?.id;
-    if (guardian.surname) sibling.surname = guardian.surname;
-    for (const adult of guardians) {
-      adult.childrenIds ??= [];
-      if (!adult.childrenIds.includes(sibling.id)) adult.childrenIds.push(sibling.id);
+  const tryCandidate = (candidate: ReturnType<typeof candidateFor>, currentOnly: boolean): boolean => {
+    const { guardian, guardians, household } = candidate;
+    const current = guardian.residenceBuildingId == null ? undefined : homesById.get(guardian.residenceBuildingId);
+    if (currentOnly && !current) return false;
+    // The existing planner, including the writer's custody and ledger guards, is the eligibility gate.
+    const plan = planRelocation(household, 'custody', context, currentOnly && current ? [current] : residences);
+    if (!plan.move && !plan.settled) return false;
+    const home = plan.settled ? current : plan.to == null ? undefined : homesById.get(plan.to);
+    // A settled shortage or a manor hold is not a suitable adoptive home.
+    if (!home || !isAssignableHome(home) || isLeaderHouseResidence(home)
+      || !familyFitsInResidence(household, home, residents, context.occupancy)
+      || (plan.settled && !household.every((member) => member.residenceBuildingId === home.id))) return false;
+    const childrenBefore = guardians.map((adult) => ({ adult, ids: adult.childrenIds?.slice() }));
+    for (const sibling of pending) {
+      sibling.adoptiveMotherId = guardians.find((human) => human.gender === 'female')?.id;
+      sibling.adoptiveFatherId = guardians.find((human) => human.gender === 'male')?.id;
+      if (guardian.surname) sibling.surname = guardian.surname;
+      for (const adult of guardians) {
+        adult.childrenIds ??= [];
+        if (!adult.childrenIds.includes(sibling.id)) adult.childrenIds.push(sibling.id);
+      }
     }
-  }
-  if (plan.settled || (plan.to !== undefined && household.every((member) => member.residenceBuildingId === plan.to))) return true;
-  if (applyRelocation(household, plan, 'guardianship', context)) return true;
-  for (const entry of previous) {
-    entry.sibling.adoptiveMotherId = entry.motherId;
-    entry.sibling.adoptiveFatherId = entry.fatherId;
-    entry.sibling.surname = entry.surname;
-  }
-  for (const entry of childrenBefore) entry.adult.childrenIds = entry.ids;
-  return false;
+    if (plan.settled || household.every((member) => member.residenceBuildingId === home.id)
+      || applyRelocation(household, plan, 'guardianship', context)) return true;
+    // Failed writes are transactional; the next ranked candidate gets the original genealogy.
+    for (const entry of previous) {
+      entry.sibling.adoptiveMotherId = entry.motherId;
+      entry.sibling.adoptiveFatherId = entry.fatherId;
+      entry.sibling.surname = entry.surname;
+    }
+    for (const entry of childrenBefore) entry.adult.childrenIds = entry.ids;
+    return false;
+  };
+  if (priority.some((candidate) => tryCandidate(candidate, false))
+    || rankedCouples.some((candidate) => tryCandidate(candidate, true))
+    || rankedCouples.some((candidate) => tryCandidate(candidate, false))
+    || rankedSingles.some((candidate) => tryCandidate(candidate, true))
+    || rankedSingles.some((candidate) => tryCandidate(candidate, false))) return true;
+
+  // No accepted guardian: still try to provide beds, without recording an unsupported adoption.
+  const plan = planRelocation(pending, 'custody', context);
+  if (plan.settled) return true;
+  if (!plan.move) return false;
+  return applyRelocation(pending, plan, 'guardianship', context) !== undefined;
 }
 
 export function tryMoveOutOfFamilyHome(
@@ -1824,20 +1843,30 @@ function pickResidenceFromChildCustodian(
   return custodian.residenceBuildingId;
 }
 
-export function buildHousingUnits(humans: Entity[]): Entity[][] {
-  const alive = humans.filter((h) => h.alive && isPlayerHuman(h));
-  const visited = new Set<number>();
-  const units: Entity[][] = [];
+/** Shared live dependent index for housing units and adoption; custody is not genealogy. */
+function indexMinorCustody(
+  dependents: Entity[],
+  humans: Entity[],
+  byId: ReadonlyMap<number, Entity> = new Map(humans.map((human) => [human.id, human])),
+  genealogy?: GenealogyRegistry,
+): Map<number, Entity[]> {
   const childrenByCustodian = new Map<number, Entity[]>();
-
-  for (const child of alive) {
+  for (const child of dependents) {
     if (child.age >= HUMAN_ADULT_MIN_AGE || child.partnerId != null) continue;
-    const custodian = getChildCustodian(child, humans);
+    const custodian = getChildCustodian(child, humans, byId, genealogy);
     if (!custodian) continue;
     const bucket = childrenByCustodian.get(custodian.id) ?? [];
     bucket.push(child);
     childrenByCustodian.set(custodian.id, bucket);
   }
+  return childrenByCustodian;
+}
+
+export function buildHousingUnits(humans: Entity[]): Entity[][] {
+  const alive = humans.filter((h) => h.alive && isPlayerHuman(h));
+  const visited = new Set<number>();
+  const units: Entity[][] = [];
+  const childrenByCustodian = indexMinorCustody(alive, humans);
 
   // A settler may appear in exactly one unit: a custodian can also be the partner or member of another
   // bucket, which would produce two units claiming one person. `unitByMember` enforces one home.
