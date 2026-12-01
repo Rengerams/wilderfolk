@@ -538,6 +538,7 @@ export class GameLoop {
     this.workerHost = null;
     this.workerEnabled = false;
     this.workerBooting = false;
+    this.workerImportInFlight = false;
     this.renderSoA = null;
     this.renderMetaBySlot = null;
     this.scentReader = null;
@@ -655,6 +656,7 @@ export class GameLoop {
     this.world = world;
     this.view = this.coverViewCamera(world, view);
     this.lastWorkerPresentation = null;
+    this.workerTickChanged = false;
     this.invalidateRenderSnapshot();
     this.lastNotifiedTick = world.tick;
     this.lastDailyBoundaryTick = Math.floor(world.tick / TICKS_PER_DAY) * TICKS_PER_DAY;
@@ -690,7 +692,20 @@ export class GameLoop {
       .then(async () => {
           await host.whenReady();
           if (sessionGen !== this.sessionGen || !this.running || this.workerHost !== host || !host.isReady()) return;
-          await host.whenIdle();
+          // The frame watchdog only sees outstanding ticks/commands and may not run in a
+          // hidden tab. Bound the pre-upload drain independently, using the existing export
+          // budget so an outstanding save export has time to settle normally.
+          let drainTimer: ReturnType<typeof setTimeout> | undefined;
+          try {
+            await Promise.race([
+              host.whenIdle(),
+              new Promise<never>((_, reject) => {
+                drainTimer = setTimeout(() => reject(new Error('Worker session drain timed out')), this.workerExportBudgetMs());
+              }),
+            ]);
+          } finally {
+            if (drainTimer !== undefined) clearTimeout(drainTimer);
+          }
           if (sessionGen !== this.sessionGen || !this.running || this.workerHost !== host || !host.isReady()) return;
 
           this.renderSoA = null;
@@ -707,7 +722,10 @@ export class GameLoop {
               this.fallbackFromWorker('Worker importSave failed');
             }
           } finally {
-            this.workerImportInFlight = false;
+            // A superseded upload must not clear the current session's import barrier.
+            if (sessionGen === this.sessionGen && this.workerHost === host) {
+              this.workerImportInFlight = false;
+            }
           }
 
           if (sessionGen !== this.sessionGen || this.workerHost !== host) return;

@@ -1281,6 +1281,58 @@ describe('gameLoop.sessionSwapWorker.test.ts', () => {
       }
     });
 
+    it('recovers from an unresolved idle wait even without a frame or in-flight tick', async () => {
+      vi.useFakeTimers();
+      const host = Object.assign(fakeHost(), {
+        whenIdle: vi.fn(() => new Promise<void>(() => {})),
+        hasTickInFlight: () => false,
+        hasCommandInFlight: () => false,
+      });
+      const loop = liveLoop(host);
+      const entering = makeWorldSessionSwap();
+      entering.paused = true;
+      entering.villageName = 'Entering colony';
+      try {
+        loop.setSession(entering, createInitialView(400, 300));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(host.whenIdle).toHaveBeenCalledOnce();
+        expect(host.dispose).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(15_000);
+        expect(host.dispose).toHaveBeenCalledOnce();
+        expect(host.importSave).not.toHaveBeenCalled();
+        expect(loop.getWorld()).toBe(entering);
+        expect((loop as unknown as { workerBooting: boolean }).workerBooting).toBe(false);
+      } finally {
+        loop.stop();
+        vi.useRealTimers();
+      }
+    });
+
+    it('allows a healthy drain to import and cancels its independent deadline', async () => {
+      vi.useFakeTimers();
+      let releaseIdle!: () => void;
+      const host = Object.assign(fakeHost(), {
+        whenIdle: vi.fn(() => new Promise<void>((resolve) => { releaseIdle = resolve; })),
+      });
+      const loop = liveLoop(host);
+      const entering = makeWorldSessionSwap();
+      try {
+        loop.setSession(entering, createInitialView(400, 300));
+        await vi.advanceTimersByTimeAsync(0);
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(host.importSave).not.toHaveBeenCalled();
+        releaseIdle();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(host.importSave).toHaveBeenCalledWith(entering);
+        expect((loop as unknown as { workerBooting: boolean }).workerBooting).toBe(false);
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect(host.dispose).not.toHaveBeenCalled();
+      } finally {
+        loop.stop();
+        vi.useRealTimers();
+      }
+    });
+
     it('does not publish a departing tick or command while an import drains the old host', () => {
       const departing = makeWorldSessionSwap();
       const entering = makeWorldSessionSwap();
