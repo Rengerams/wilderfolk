@@ -154,6 +154,8 @@ function migrateEntityPersistedFields(entity: Entity, saved: Partial<Entity>): v
     || !FACTION_WANDER_PHASES.includes(wander.phase)
     || (wander.poiLabel !== undefined && typeof wander.poiLabel !== 'string')
   )) delete entity.factionWander;
+  // Normalize the parked form without modifying the parsed save's nested snapshot.
+  if (entity.moonHowlerSaved) entity.moonHowlerSaved = { ...entity.moonHowlerSaved };
   for (const assignment of [entity, entity.moonHowlerSaved]) {
     if (!assignment) continue;
     const legacy = assignment as typeof assignment & { homeBuildingId?: unknown };
