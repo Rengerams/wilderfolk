@@ -33,4 +33,6 @@ Move the existing updateWeather owner to the midnight daily pass after completed
 Existing weather is retained; the legacy weatherTimer remains in save and worker formats but no longer controls scheduling. The next selection is at midnight. Seeded outcomes may differ from earlier builds due to intentional cadence changes.
 
 ## Verification result
+The first CI run passed 3,499 of 3,500 tests. The new cadence assertion incorrectly assumed `initGame` starts at tick zero; it starts at 08:00. Corrected the test to count actual absolute midnight crossings from the initial tick, retaining per-tick assertions, exactly two calls and the legacy timer check. Production scheduling is unchanged. CI must rerun on the corrected commit.
+
 Static trace confirmed the old calls. Cadence and renderer regression tests added in tests/weatherConsequences.test.ts. CI, gameplay visual review and before/after profile: NOT RUN.

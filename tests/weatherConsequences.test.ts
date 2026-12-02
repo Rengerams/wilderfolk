@@ -35,10 +35,15 @@ describe('daily weather cadence', () => {
     state.weatherTimer = 199;
     const update = vi.spyOn(worldEvents, 'updateWeather');
     try {
-      for (let tick = 1; tick <= 2 * TICKS_PER_DAY; tick++) {
+      // New colonies start at 08:00, not at absolute tick zero.
+      const startTick = state.tick;
+      const startDay = Math.floor(startTick / TICKS_PER_DAY);
+      for (let elapsed = 1; elapsed <= 2 * TICKS_PER_DAY; elapsed++) {
         state = gameTick(state);
-        expect(update).toHaveBeenCalledTimes(Math.floor(tick / TICKS_PER_DAY));
+        expect(state.tick).toBe(startTick + elapsed);
+        expect(update).toHaveBeenCalledTimes(Math.floor(state.tick / TICKS_PER_DAY) - startDay);
       }
+      expect(update).toHaveBeenCalledTimes(2);
       expect(state.weatherTimer).toBe(199);
     } finally {
       update.mockRestore();
