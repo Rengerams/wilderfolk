@@ -3,7 +3,6 @@ import { BuildingType, BUILDING_JOB_TYPES, JOB_LABELS, JobType, isJobType } from
 import { TICKS_PER_DAY } from './dayCycleClock';
 import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
 import { evaluateWorkerFit } from './careers/workerFit';
-import { vocationalDiagnosticSink } from './careers/vocationalDiagnostics';
 import { readSkill } from './skillRead';
 import { PROFILE_REVISION, bumpRevision } from './entityRevision';
 import { isPlayerHuman } from './playerHuman';
@@ -68,8 +67,6 @@ export function increaseEntitySkill(entity: Entity, job: JobType | null | undefi
   const aptitudeFactor = fixedAward ? null : evaluateWorkerFit(entity, job).aptitudeFactor;
   const credit = amount * (aptitudeFactor ?? 1);
   const after = Math.min(MAX_SKILL, before + credit);
-  vocationalDiagnosticSink?.({ kind: 'skill-credit', personId: entity.id, job, aptitudeFactor,
-    base: amount, before, after, fixedAward });
   if (after === before) return;
   ensureEntitySkills(entity)[job] = after;
   bumpRevision(entity, PROFILE_REVISION);
@@ -100,7 +97,6 @@ export function decayIdleSkills(entity: Entity, activeJob?: JobType, amount = SK
     const next = Math.max(0, current - amount);
     if (next === current) continue;
     entity.skills[job] = next;
-    vocationalDiagnosticSink?.({ kind: 'skill-decay', personId: entity.id, job, before: current, after: next });
     changed = true;
   }
   if (changed) bumpRevision(entity, PROFILE_REVISION);

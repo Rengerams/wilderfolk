@@ -30,7 +30,6 @@ import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
 import { Human, VirtualPlayer, SCHOOL_MIN_AGE, SCHOOL_CHILDREN_PER_TEACHER } from './gameConstants';
 import { isMeasuredFoodDeficit, isProjectedFoodShortfall } from './economyLedger';
 import { evaluateWorkerFit } from './careers/workerFit';
-import { vocationalDiagnosticSink, type VocationalCandidate } from './careers/vocationalDiagnostics';
 import { profileStart, profileEnd } from './performanceProfiler';
 import {
   DEFAULT_WORKFORCE_POLICY,
@@ -366,11 +365,6 @@ export function assignWorkerTransition(human: Entity, building: Building): boole
   human.occupation = keepOffice ? LEADER_OCCUPATION : getOccupationForBuilding(building.type);
   human.job = job;
   ensureEntitySkills(human)[job] = readSkill(human, job);
-  if (vocationalDiagnosticSink) {
-    const fit = evaluateWorkerFit(human, job);
-    vocationalDiagnosticSink({ kind: 'assignment', personId: human.id, buildingId: building.id,
-      job, aptitudeFactor: fit.aptitudeFactor, skill: fit.skill });
-  }
   return true;
 }
 
@@ -470,11 +464,6 @@ export function transferWorkerBetweenBuildings(
   worker.occupation = keepOffice ? LEADER_OCCUPATION : getOccupationForBuilding(toBuilding.type);
   worker.job = job;
   ensureEntitySkills(worker)[job] = readSkill(worker, job);
-  if (vocationalDiagnosticSink) {
-    const fit = evaluateWorkerFit(worker, job);
-    vocationalDiagnosticSink({ kind: 'transfer', personId: worker.id, fromBuildingId: fromBuilding.id,
-      buildingId: toBuilding.id, job, aptitudeFactor: fit.aptitudeFactor, skill: fit.skill });
-  }
 }
 
 export function rebalanceJobWorkers(
@@ -770,7 +759,6 @@ function pickIdleWorkerForBuilding(
   let bestBand = Infinity;
   let bestScore = -Infinity;
   let bestDays = -Infinity;
-  const observed: VocationalCandidate[] | undefined = vocationalDiagnosticSink ? [] : undefined;
   for (const candidate of humans) {
     if (!isIdleWorkforceCandidate(candidate, crewIds) || excludedWorkers?.has(candidate.id)) continue;
     const home = candidate.residenceBuildingId == null
@@ -798,7 +786,6 @@ function pickIdleWorkerForBuilding(
     const band = commuteQuarterHourBand(distance);
     if (worker && band > bestBand) continue;
     const fit = evaluateWorkerFit(candidate, job);
-    observed?.push({ id: candidate.id, ...fit, commuteBand: band, commuteHours: distance });
     if (worker && band === bestBand && (fit.selectionScore < bestScore
       || (fit.selectionScore === bestScore && (fit.creditedDays < bestDays
         || (fit.creditedDays === bestDays && distance >= bestDistance))))) continue;
@@ -808,8 +795,6 @@ function pickIdleWorkerForBuilding(
     bestScore = fit.selectionScore;
     bestDays = fit.creditedDays;
   }
-  if (worker && observed) vocationalDiagnosticSink?.({ kind: 'selection', mode: 'idle', buildingId: building.id,
-    job, selectedId: worker.id, winningBand: bestBand, candidates: observed.filter(candidate => candidate.commuteBand === bestBand) });
   return worker;
 }
 
@@ -867,12 +852,10 @@ function assignBuilderInPlace(
   // Only one candidate is needed. A strict improvement retains the first exact tie.
   let freeBuilder: Entity | undefined;
   let bestBuilderScore = -Infinity;
-  const observed: VocationalCandidate[] | undefined = vocationalDiagnosticSink ? [] : undefined;
   for (const h of humans) {
     if (!isIdleWorkforceCandidate(h, crewIds) || building.occupants.includes(h.id)) continue;
     const fit = evaluateWorkerFit(h, buildJob);
     const score = fit.selectionScore;
-    observed?.push({ id: h.id, ...fit });
     if (freeBuilder === undefined || score > bestBuilderScore) {
       freeBuilder = h;
       bestBuilderScore = score;
@@ -882,8 +865,6 @@ function assignBuilderInPlace(
   if (freeBuilder) {
     building.occupants.push(freeBuilder.id);
     crewIds.add(freeBuilder.id);
-    if (observed) vocationalDiagnosticSink?.({ kind: 'selection', mode: 'construction', buildingId: building.id,
-      job: buildJob, selectedId: freeBuilder.id, candidates: observed });
     return true;
   }
 
