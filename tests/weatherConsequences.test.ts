@@ -2,11 +2,15 @@
  * Weather is not info-only: drought cuts farm yields while rain boosts them. Storm damage and its
  * feedback exist but hostile weather is switched off, so the suite also pins that production gate.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { initGame } from '../src/game/worldGen';
 import { gameTick } from '../src/game/gameTick';
 import { TICKS_PER_DAY } from '../src/game/dayCycle';
 import { getWeatherFarmMultiplier } from '../src/game/worldEvents';
+import * as worldEvents from '../src/game/worldEvents';
+import type { RenderSnapshot } from '../src/game/renderSnapshot';
+import { resetRenderClock, tickRenderClock } from '../src/game/renderer/shared';
+import { setWeatherVisualEnabled, weatherVisualEnabled } from '../src/game/weatherVisualPreferences';
 import {
   applyDailyWeatherEffects,
   applyEarthquakeDamageToBuildings,
@@ -18,10 +22,34 @@ import type { Building, WorldState } from '../src/game/gameTypes';
 import { building } from '../src/test/factories';
 import {
   daylightTint,
+  drawWeather,
+  resetWeatherCaches,
   listWeather,
   weatherRegistry,
   type WeatherFrame,
 } from '../src/game/renderer/weather';
+
+describe('daily weather cadence', () => {
+  it('only invokes the weather owner at midnight, independent of legacy save timer', () => {
+    let state = initGame({ villageName: 'W', size: 'medium', seed: 20261202 });
+    state.weatherTimer = 199;
+    const update = vi.spyOn(worldEvents, 'updateWeather');
+    try {
+      // New colonies start at 08:00, not at absolute tick zero.
+      const startTick = state.tick;
+      const startDay = Math.floor(startTick / TICKS_PER_DAY);
+      for (let elapsed = 1; elapsed <= 2 * TICKS_PER_DAY; elapsed++) {
+        state = gameTick(state);
+        expect(state.tick).toBe(startTick + elapsed);
+        expect(update).toHaveBeenCalledTimes(Math.floor(state.tick / TICKS_PER_DAY) - startDay);
+      }
+      expect(update).toHaveBeenCalledTimes(2);
+      expect(state.weatherTimer).toBe(199);
+    } finally {
+      update.mockRestore();
+    }
+  });
+});
 
 describe('getWeatherFarmMultiplier', () => {
   it('returns the exact weather table', () => {
@@ -143,7 +171,12 @@ describe('farm yield responds to weather (integration)', () => {
     human.x = farm.x + farm.width / 2;
     human.y = farm.y + farm.height / 2;
     farm.occupants = [human.id];
-    for (let t = 1; t <= TICKS_PER_DAY * days; t++) w = gameTick(w);
+    const testWeather = world.weather;
+    for (let t = 1; t <= TICKS_PER_DAY * days; t++) {
+      w = gameTick(w);
+      // Keep weather controlled for this yield comparison across day boundaries.
+      if (w.tick % TICKS_PER_DAY === 0) w.weather = testWeather;
+    }
     const archived = (w.foodHistory ?? []).reduce((sum, day) => sum + (day.produced.farms ?? 0), 0);
     return archived + (w.economyLedger?.produced?.farms ?? 0);
   }
@@ -204,6 +237,44 @@ describe('Teraforge weather registry', () => {
         for (let i = 0; i < 3; i++) effect.update?.(frame.dt, frame);
         effect.draw?.(ctx, frame);
       }, `${weather}: a frame`).not.toThrow();
+    }
+  });
+
+  it('prepares static tint once, advances weather at 30 Hz and draws every frame', () => {
+    const tint = vi.fn(() => ({ color: '#ffffff', alpha: 0.1, op: 'source-over' as const }));
+    const update = vi.fn<(dt: number, frame: WeatherFrame) => void>();
+    const draw = vi.fn();
+    const create = vi.spyOn(weatherRegistry.get(WeatherType.Rain)!, 'create')
+      .mockReturnValue({ tint, update, draw });
+    const enabled = weatherVisualEnabled();
+    setWeatherVisualEnabled(true);
+    resetWeatherCaches();
+    resetRenderClock();
+    const ctx = stubCtx();
+    const snapshot = {
+      weather: WeatherType.Rain, hourOfDay: 12, camera: { x: 0, y: 0, zoom: 1 },
+    } as RenderSnapshot;
+    try {
+      for (let i = 0; i < 60; i++) {
+        tickRenderClock(1000 + i * 1000 / 60);
+        drawWeather(ctx, snapshot, 640, 480);
+      }
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(tint).toHaveBeenCalledTimes(1);
+      expect(draw).toHaveBeenCalledTimes(60);
+      const positiveUpdates = update.mock.calls.filter(([dt]) => dt > 0);
+      expect(positiveUpdates).toHaveLength(30);
+      expect(positiveUpdates.reduce((seconds, [dt]) => seconds + dt, 0)).toBeCloseTo(1);
+
+      resetWeatherCaches();
+      drawWeather(ctx, snapshot, 640, 480);
+      expect(create).toHaveBeenCalledTimes(2);
+      expect(tint).toHaveBeenCalledTimes(2);
+    } finally {
+      resetWeatherCaches();
+      resetRenderClock();
+      create.mockRestore();
+      setWeatherVisualEnabled(enabled);
     }
   });
 

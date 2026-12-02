@@ -74,6 +74,7 @@ export type DecisionKey =
   | 'humanMortality'
   | 'ecosystemMetrics'
   | 'yearlyWorldEvents'
+  | 'dailyWeather'
   | 'grassRegrowth'
   | 'foodLedger'
   | 'herdMemory'
@@ -526,6 +527,14 @@ export const SIMULATION_DECISIONS = {
     ],
     scheduledFrom: 'tickLayerDaily.tickYearBoundaryWorldEvents (00:00); dailyWorldEvents.tickDailyWorldEvents (18:00) → rollYearlyWorldEvent and tickFestivals; townHall.hostTownFestival via player command',
     testFile: 'tests/dailyEconomy.ledgerEcology.test.ts, tests/inventionFair.simulation.test.ts, tests/festival.behavior.test.ts, tests/dayCycle.tavern.test.ts',
+  },
+  dailyWeather: {
+    owner: 'worldEvents.ts — updateWeather',
+    cadence: 'daily',
+    cadenceNote: 'One seeded roll at 00:00 after completed-day weather effects and grass settlement; 36% reroll chance retains the former mean reroll interval. The legacy weatherTimer is not a scheduler.',
+    writes: ['weather', 'eventLog (through logEvent)'],
+    scheduledFrom: 'tickLayerDaily.ts — DAILY_PHASE_HOURS.fatigue',
+    testFile: 'tests/weatherConsequences.test.ts',
   },
   grassRegrowth: {
     owner: 'dailyGrassEcology.ts — tickGrassDaily; grassEcology.ts — GRASS_GROWTH_PER_DAY, getGrassGrowthMultiplier; ecosystemPressure.ts — getGrazingPressureReport (read-only estimate)',
