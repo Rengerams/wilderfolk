@@ -1,6 +1,7 @@
 # Bug report summary — one line per report
 
 **2026-12-02 — [Redundant weather cadence](../bug_report/2026-12-02-redundant-weather-cadence.md):** investigating; move weather to midnight, cache tints and limit particle updates; regression tests added, runtime profiling and CI pending.
+**2026-12-02 — [Housing placement audit gives incorrect reasons](../bug_report/2026-12-02-housing-placement-audit-reason.md):** investigating; report the trigger from the canonical placement predicate instead of the legacy homeless phase label; CI pending.
 
 **2026-12-02 — [Apprentices remain visible at work](../bug_report/2026-12-02-apprentice-workplace-visibility.md):** investigating; remove the apprentice-only exception to shared workplace entry; regression added, CI pending.
 

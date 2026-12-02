@@ -3,6 +3,7 @@
 ## 0.6.5.2 [Unreleased]
 
 - **Performance (2 Dec 2026):** Select weather once per colony day, preserve average reroll frequency, cache static weather and daylight tints, and cap weather particle updates at 30 Hz while drawing each frame.
+- **Fixed (2 Dec 2026):** Housing audits report the actual placement trigger from the canonical decision instead of labeling already housed settlers homeless. Residence policy and timing are unchanged.
 
 - **Fixed (2 Dec 2026):** Apprentices now use ordinary workplace entry and disappear from the map on arrival under the same rules as workers.
 - **Fixed (2 Dec 2026):** Remove vocational test instrumentation from the game engine; keep read-only career/genetics checkpoint diagnostics in the test directory and offline harness.
