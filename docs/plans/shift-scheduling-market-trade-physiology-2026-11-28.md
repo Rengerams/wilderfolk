@@ -1,7 +1,7 @@
 # Wilderfolk — Unified duty, Market trade and physiology-based productivity
 
 **Document type:** feature architecture and phased Codebot execution plan, based on [CODEBOT_FEATURE_TEMPLATE.md](CODEBOT_FEATURE_TEMPLATE.md).
-**Status:** ALL OWNER DESIGN DECISIONS D1–D8 CONFIRMED — NOT IMPLEMENTED. D8-A selected on 2026-12-02 under the owner's instruction to prevent lost worked hours; atomic PR packaging and strengthened transition/field-audit proofs included. Technical review incorporated on 2026-12-01; approval of this plan is not approval to merge implementation.
+**Status:** ALL OWNER DESIGN DECISIONS D1–D8 CONFIRMED. A1 IMPLEMENTED on branch `implement-pr268` at commit `447459a7`, pending transfer into PR #268; A2, B and C NOT STARTED. D8-A selected on 2026-12-02 under the owner's instruction to prevent lost worked hours; atomic PR packaging and strengthened transition/field-audit proofs included. Technical review incorporated on 2026-12-01; approval of this plan is not approval to merge implementation.
 **Evidence baseline:** main commit [427771660bc9130dd9ac1d03d7c5a4411d657f9d](https://github.com/Rengerams/wilderfolk/tree/427771660bc9130dd9ac1d03d7c5a4411d657f9d), inspected through GitHub on 2026-11-28. Re-read all affected files against the actual implementation branch before editing. Source line numbers are approximate navigation anchors, not stable contracts; identify symbols and verify current code.
 **Binding authority:** [AGENTS.md on current main](https://github.com/Rengerams/wilderfolk/blob/main/AGENTS.md) (read before any work and re-read on rebase; takes precedence over stale plan names or anchors), [command rules](../command.md), [ownership overview](../../OWNERSHIP_OVERVIEW.md), [decision registry](../../src/game/simulation/decisionRegistry.ts).
 
@@ -14,7 +14,7 @@
 | Origin / priority | Direct owner request, 2026-11-28: three separate implementations following the source audit. |
 | Target version | 0.6.5.2, verified in AGENTS.md; working package version stated there is 0.6.5.1. |
 | Authoritative design | Sections 0–9 including §6.1–6.3; current main AGENTS.md is mandatory; existing domain rules remain authoritative except for explicit changes. |
-| Current status | NOT IMPLEMENTED — existing shift owners, trade pipeline and fatigue/attendance owners are present, but not consolidated as requested. |
+| Current status | A1 IMPLEMENTED on branch `implement-pr268` at commit `447459a7` with recorded evidence; A2, B and C NOT STARTED. PR #268 still carries its draft scaffold pending rebase onto this updated base and transfer of the A1 commit. |
 | Main owners | A: workDuty.resolveShift and existing roster/schedule owners. B: tradeCaravans and existing economy/skill owners. C: humanPhysiology.getHumanNeedsWorkMultiplier and attendance owners. |
 | State affected | A: derived duty only, existing work/venue schedules unchanged. B: existing tradeRoutes, resources, caravan entities and logs only. C: remove Entity.scheduleFatigue; retain existing attendance, needs and career fields. |
 | Existing save compatibility | Preserve format 1 and audited unversioned releases 0.6.5.0–0.6.5.2 from saveSchema.ts. Retire only obsolete schedule fatigue data at canonical serialization/load boundary; no history backfill. |
@@ -535,7 +535,7 @@ The plan remains the sole specification subordinate to current main AGENTS.md; e
 
 | Phase | Execution status |
 | --- | --- |
-| A1 | NOT STARTED — no runtime implementation or proof |
+| A1 | IMPLEMENTED on branch `implement-pr268` at commit `447459a7` — canonical absolute duty windows, migrated duty consumers, phase-compliance gate and defect report. Evidence: full TypeScript types PASS; unit suite 484 files / 3657 tests PASS; A1 targeted tests 4 files / 87 tests PASS (workDuty.window, hospitalShifts, prisonShifts, workAbsence.reasons); source-guard, docs, duplicate-code, scripts-lint and scripts-types gates PASS; phase-compliance self-test 8/8 PASS. PR #268 still carries its draft scaffold: rebase it onto this updated base, transfer the A1 commit and record its own phase handover before it is ready. Large-colony duty hot-path timing NOT RUN. |
 | A2 | NOT STARTED — no runtime implementation or proof |
 | B | NOT STARTED — no runtime implementation or proof |
 | C | NOT STARTED — no runtime implementation or proof |
@@ -554,12 +554,12 @@ Update OWNERSHIP_OVERVIEW.md with every named new/moved/changed/removed function
 
 ## 8. End-of-PR handover
 
-**Planning handover (current state): NOT IMPLEMENTED — architectural plan only.**
+**Planning handover (current state): A1 IMPLEMENTED outside this documentation PR; A2, B and C NOT STARTED.**
 
-- Baseline: pinned main SHA above. Implementation PR A1/A2/B/C: tracked in §6.3; draft scaffolds carry no runtime implementation or proof.
+- Baseline: pinned main SHA above. A1 runtime implementation: branch `implement-pr268` at commit `447459a7` (evidence in §6.3), outside this documentation PR; A2/B/C remain draft scaffolds with no runtime implementation or proof.
 - Scope delivered: proposed design, verified source findings, migration and cutover matrix, acceptance tests. No gameplay, save, UI or registry code changed.
 - Save/worker: planned compatibility above; actual migration, parity and rollback checks NOT RUN.
-- Verification: GitHub source inspection and file existence check performed. Local shell/full implementation reconnaissance, TypeScript, lint, build, targeted tests, gameplay and performance: NOT RUN. No test results claimed.
+- Verification: this documentation PR changed only this plan, so no code gate was run for it. A1's recorded evidence (types, unit suite, targeted tests, source/duplicate/script gates, phase-compliance self-test) was produced on `implement-pr268` and is not re-run here; gameplay and performance measurement: NOT RUN.
 - Documentation: this plan only; implementation changelog, ownership registers, roadmap and bug reports remain to be updated at their respective implementation phases.
 - Risks: concurrent code changes; D1–D8 are approved; confirm implementation against them. The 30% commercial cap saturates at three merchants with mean skill 80. Unmeasured performance and existing attendance fallback must be checked.
 - Cleanup: no local checkout or scratch files created for the planning pass.
