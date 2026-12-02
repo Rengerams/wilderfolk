@@ -4,7 +4,7 @@ import { moveResident } from './housingPipeline';
  * Moon Howler form state — the snapshot, the restore and the predicates that keep a cursed settler
  * counted as a settler. Policy lives in `moonHowler.ts`; this module sits below it to avoid a cycle.
  */
-import { BUILDING_CONFIGS, BuildingType, EntityType, JobType, LEADER_OCCUPATION } from './gameTypes';
+import { BUILDING_CONFIGS, BuildingType, EntityType, LEADER_OCCUPATION } from './gameTypes';
 import { prisonPrisonerCapacity } from './prisonShifts';
 import type { Building, Entity } from './gameTypes';
 import { countWorkersAtBuilding, detachWorkplaceReference } from './workforce';
@@ -54,7 +54,7 @@ export function revertToHumanForm(were: Entity, opts?: RevertToHumanFormOptions)
   const staleLeaderOccupation =
     savedOccupation === LEADER_OCCUPATION
     && (holderId === null || (holderId != null && holderId !== were.id));
-  const restoredOccupation = staleLeaderOccupation ? 'settler' : (savedOccupation ?? 'settler');
+  const restoredOccupation = staleLeaderOccupation ? undefined : savedOccupation;
 
   were.type = EntityType.Human;
   // Dawn occurs at the current outdoor position, not at yesterday's indoor arrival.
@@ -92,8 +92,8 @@ export function revertToHumanForm(were: Entity, opts?: RevertToHumanFormOptions)
   were.moonHowlerSaved = undefined;
   were.flash = 8;
 
-  were.job = JobType.Settler;
-  were.occupation = restoredOccupation === LEADER_OCCUPATION ? LEADER_OCCUPATION : 'settler';
+  were.job = undefined;
+  were.occupation = restoredOccupation === LEADER_OCCUPATION ? LEADER_OCCUPATION : undefined;
   detachWorkplaceReference(were);
   moveResident(were, undefined, 'moon-form', { buildings });
   were.prisonBuildingId = undefined;
@@ -113,7 +113,7 @@ export function revertToHumanForm(were: Entity, opts?: RevertToHumanFormOptions)
       were.prisonSentenceCrime = saved.prisonSentenceCrime;
       return;
     }
-    were.job = saved.job ?? JobType.Settler;
+    were.job = saved.job;
     were.occupation = restoredOccupation;
     were.workerBuildingId = saved.workerBuildingId;
     // Without the building roster there is no bed-cap context; let the housing pass seat them
@@ -159,7 +159,7 @@ export function revertToHumanForm(were: Entity, opts?: RevertToHumanFormOptions)
       const workers = countWorkersAtBuilding(humans, jobSite.id);
       if (workers < maxOcc) {
         were.workerBuildingId = jobSite.id;
-        were.job = saved.job ?? JobType.Settler;
+        were.job = saved.job;
         were.occupation = restoredOccupation;
         if (!jobSite.occupants.includes(were.id)) jobSite.occupants.push(were.id);
       }

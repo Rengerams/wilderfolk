@@ -16,7 +16,7 @@ describe('older saves: schooling and adulthood begin/end at the correct ages', (
     const state = initGame({ seed: 4242, skipTerrain: true });
     const child = human(90009, 12);
     Object.assign(child, {
-      isJuvenile: false, job: JobType.Settler,
+      isJuvenile: false, job: undefined,
       scheduleWorkedTicksToday: 27,
       scheduleLastWorkedHours: 9,
       scheduleFatigue: 40,
@@ -39,7 +39,7 @@ describe('older saves: schooling and adulthood begin/end at the correct ages', (
       surname: 'Wilke', isJuvenile: false, schoolDays: 24, educated: true,
       schoolTicksToday: 12, skills: { [JobType.Farmer]: 9 },
       motherId: 80, fatherId: 81, friendships: { friend_50: 9 },
-      job: JobType.Settler,
+      job: undefined,
     });
     state.entities.push(child);
     repairJuvenileAssignmentsOnLoad(state);
@@ -58,7 +58,7 @@ describe('older saves: schooling and adulthood begin/end at the correct ages', (
   it('preserves normal school attendance for a child who has not prematurely graduated', () => {
     const state = initGame({ seed: 4242, skipTerrain: true });
     const child = human(90002, 10);
-    Object.assign(child, { isJuvenile: true, schoolDays: 12, educated: false, job: JobType.Settler });
+    Object.assign(child, { isJuvenile: true, schoolDays: 12, educated: false, job: undefined });
     state.entities.push(child);
     repairJuvenileAssignmentsOnLoad(state);
     expect(child.schoolDays).toBe(12);
@@ -70,7 +70,7 @@ describe('older saves: schooling and adulthood begin/end at the correct ages', (
     const master = human(90003, 40);
     Object.assign(master, { apprenticeId: 90004, job: JobType.Farmer });
     const child = human(90004, 10);
-    Object.assign(child, { apprenticeOfId: 90003, job: JobType.Settler, skills: { [JobType.Farmer]: 16 } });
+    Object.assign(child, { apprenticeOfId: 90003, job: undefined, skills: { [JobType.Farmer]: 16 } });
     state.entities.push(master, child);
     repairJuvenileAssignmentsOnLoad(state);
     expect(child.apprenticeOfId).toBeUndefined();

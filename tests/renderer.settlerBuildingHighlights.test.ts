@@ -3,7 +3,7 @@ import { BuildingType, EntityType, type WorldState } from '../src/game/gameTypes
 import { resolveSelectedSettlerBuildings, type RenderSnapshot } from '../src/game/renderSnapshot';
 import { drawSelectedSettlerBuildingHighlights } from '../src/game/renderer/overlay';
 import { building, human } from '../src/test/factories';
-import { findHumanWorkplace } from '../src/game/workforce';
+import { findHumanWorkplace } from '../src/game/workforceSummary';
 
 describe('selected settler building highlights', () => {
   const home = building(0, BuildingType.House);

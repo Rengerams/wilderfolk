@@ -136,3 +136,28 @@ describe('PR D compact old-save migration', () => {
     expect(restored.careerMilestones).toBeUndefined();
   });
 });
+
+
+it('migrates the former settler job and occupation without inventing employment or losing trade experience', () => {
+  const payload = oldPayload();
+  const before = (payload.entities as Record<string, unknown>[]).find(e => e.type === EntityType.Human)!;
+  before.job = 'settler';
+  before.occupation = 'settler';
+  before.workerBuildingId = undefined;
+  before.age = 10; // prevent automatic adult job allocation from hiding the migration
+  before.skills = { settler: 19, unemployed: 23, farmer: 90 };
+  before.careerHistory = { settler: { days: 2, lastDay: 3 }, farmer: { days: 7, lastDay: 9 } };
+  before.careerMilestones = { settler: { trainedAtDay: 1 }, farmer: { trainedAtDay: 2 } };
+  before.scheduleWorkedJobToday = 'settler';
+  before.scheduleLastWorkedJob = 'settler';
+  const world = load(payload);
+  const person = world.entities.find(e => e.id === before.id)!;
+  expect(person.skills).toEqual({ farmer: 90 });
+  expect(person.careerHistory).toEqual({ farmer: { days: 7, lastDay: 9 } });
+  expect(person.careerMilestones).toEqual({ farmer: { trainedAtDay: 2 } });
+  expect(person.job).not.toBe('settler');
+  expect(person.occupation).not.toBe('settler');
+  expect(person.scheduleWorkedJobToday).not.toBe('settler');
+  expect(person.scheduleLastWorkedJob).not.toBe('settler');
+  expect(before.skills).toEqual({ settler: 19, unemployed: 23, farmer: 90 });
+});

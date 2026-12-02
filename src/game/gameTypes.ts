@@ -119,7 +119,6 @@ export type ResearchType = (typeof ResearchType)[keyof typeof ResearchType];
 
 // Job / profession system
 export const JobType = {
-  Settler: 'settler',
   Farmer: 'farmer',
   Lumberjack: 'lumberjack',
   Miner: 'miner',
@@ -143,7 +142,6 @@ export const JobType = {
 export type JobType = (typeof JobType)[keyof typeof JobType];
 
 export const JOB_LABELS: Record<JobType, string> = {
-  [JobType.Settler]: 'Unemployed',
   [JobType.Farmer]: 'Farmer',
   [JobType.Lumberjack]: 'Lumberjack',
   [JobType.Miner]: 'Miner',
@@ -164,6 +162,11 @@ export const JOB_LABELS: Record<JobType, string> = {
   [JobType.Innkeeper]: 'Innkeeper',
   [JobType.Hotelier]: 'Hotelier',
 };
+
+/** Runtime boundary for untyped job values; absence is not a trade. */
+export function isJobType(value: unknown): value is JobType {
+  return typeof value === 'string' && Object.hasOwn(JOB_LABELS, value);
+}
 
 export const BUILDING_JOB_TYPES: Partial<Record<BuildingType, JobType>> = {
   [BuildingType.Farm]: JobType.Farmer,
@@ -908,6 +911,7 @@ export interface WorldState {
   challenges: Challenge[];
   autoSave: boolean;
   weather: WeatherType;
+  /** Legacy save/worker field; daily weather scheduling uses the calendar, not this counter. */
   weatherTimer: number;
   researchNodes: ResearchNode[];
   unlockedTechs: string[];

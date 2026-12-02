@@ -3,7 +3,7 @@ import { TICKS_PER_HOUR } from './dayCycleClock';
 import { STANDARD_WORK_DAY_HOURS } from './workSchedule';
 import { isPlayerHuman } from './playerHuman';
 import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
-import { JobType } from './gameTypes';
+import { JobType, isJobType } from './gameTypes';
 
 const MAX_SCHEDULE_FATIGUE = 100;
 /** The worst output a fully fatigued crew can fall to — the floor of the penalty, not a % of energy. */
@@ -152,7 +152,7 @@ export function getWorkdayAttendance(
 export function getPracticedJobForCompletedDay(entity: Entity): JobType | undefined {
   const job = entity.scheduleWorkedJobToday;
   const siteId = entity.scheduleWorkedSiteIdToday;
-  if (!job || job === JobType.Settler || siteId == null || siteId < 0
+  if (!isJobType(job) || siteId == null || siteId < 0
     || (entity.scheduleWorkedTicksToday ?? 0) <= 0) return undefined;
   const attendance = getWorkdayAttendance(entity, job === JobType.Hunter);
   return attendance.ticks > 0 && attendance.siteId === siteId ? job : undefined;

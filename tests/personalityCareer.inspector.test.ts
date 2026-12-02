@@ -10,6 +10,7 @@ import { resolve } from 'node:path';
 import PersonalityCareerDetails from '../src/components/PersonalityCareerDetails';
 import SelectedEntityPanel from '../src/components/SelectedEntityPanel';
 import { APTITUDE_DEFS, APTITUDE_IDS } from '../src/game/settlerTraits';
+import { evaluateWorkerFit } from '../src/game/careers/workerFit';
 import { CAREER_TIER_LABELS } from '../src/game/careers/careerProgression';
 import { EntityType, JOB_LABELS, JobType } from '../src/game/gameTypes';
 import { PREGNANCY_TICKS } from '../src/game/dayCycle';
@@ -60,7 +61,9 @@ describe('personality and career inspector', () => {
   it('shows the real activity result the simulation uses', () => {
     const markup = render(human(1, { genomeV2: ROUTINE_GENOME, job: JobType.Farmer }));
     expect(markup).toContain('Activity effect');
-    expect(markup).toContain('Routine production');
+    expect(markup).toContain('Farming and routine production');
+    const fit = evaluateWorkerFit({ genomeV2: ROUTINE_GENOME }, JobType.Farmer);
+    expect(markup).toContain(`aptitude ×${fit.aptitudeFactor.toFixed(2)}`);
   });
 
   it('labels aptitude as a potential job fit for the current trade only', () => {

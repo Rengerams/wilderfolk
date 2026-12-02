@@ -1,5 +1,18 @@
 # Bug report summary — one line per report
 
+**2026-12-02 — [Redundant weather cadence](../bug_report/2026-12-02-redundant-weather-cadence.md):** investigating; move weather to midnight, cache tints and limit particle updates; regression tests added, runtime profiling and CI pending.
+**2026-12-02 — [Housing placement audit gives incorrect reasons](../bug_report/2026-12-02-housing-placement-audit-reason.md):** investigating; report the trigger from the canonical placement predicate instead of the legacy homeless phase label; CI pending.
+
+**2026-12-02 — [Apprentices remain visible at work](../bug_report/2026-12-02-apprentice-workplace-visibility.md):** investigating; remove the apprentice-only exception to shared workplace entry; regression added, CI pending.
+
+**2026-12-01 — [Construction donor floor counts jailed reserved posts](../bug_report/2026-12-01-construction-donor-counts-reserved-prisoner-posts.md):** investigating; active staffing counts now protect the donor floor across multiple construction loans; regressions added; CI pending.
+
+**2026-12-01 — [Workforce repeats building indexes and staffing scans](../bug_report/2026-12-01-workforce-repeated-index-and-staffing-scans.md):** investigating; PR #259 shares the validated tick/pass index and ordered jobs, indexes worker/pupil counts and removes repeated donor sorting and crew scans; focused regressions added, final CI and large-colony timing pending.
+
+**2026-11-28 — [Repeated workforce donor scans stall the simulation worker](../bug_report/2026-11-28-workforce-donor-scan-worker-stall.md):** investigating; PR #265 reuses indexed donor rosters and rankings; fresh CI and large-save profile pending.
+
+**2026-11-28 — [Departing worker drain can freeze the entering session](../bug_report/2026-11-28-session-import-drain-stall.md):** investigating; PR #265 guards stale replies and bounds pre-upload idle waits independently of frames; fresh CI and live verification pending.
+
 **2026-11-28 — [Children follow working caregivers and stale off-screen routes](../bug_report/2026-11-28-child-follows-working-caregiver-and-stale-route.md):** investigating; PR #245 uses real caregiver duty and commute, cancels cached following before school/bedtime and off-screen movement, and adds focused regression fixtures; current CI and live-save validation pending.
 
 **2026-11-28 — [Settled ecology type import cycle](../bug_report/2026-11-28-ecology-type-import-cycle.md):** investigating; move the shared metrics interface to dependency-free ecologyTypes; strict architecture regression reported red; fresh CI pending.

@@ -44,7 +44,7 @@ describe('divorce custody and housing', () => {
     expect(getChildCustodian(child, people)?.id).toBe(otherParent.id);
     leader.occupation = LEADER_OCCUPATION;
     expect(getChildCustodian(child, people)?.id).toBe(leader.id);
-    leader.occupation = 'settler';
+    leader.occupation = undefined;
     expect(getChildCustodian(child, people)?.id).toBe(otherParent.id);
   });
 

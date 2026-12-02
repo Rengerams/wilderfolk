@@ -3,17 +3,7 @@
  * (`decideVirtualPlayerAction`) and the real status projection on the owner's numbers.
  */
 import { describe, expect, it } from 'vitest';
-import {
-  BuildingType,
-  BUILDING_CONFIGS,
-  EntityType,
-  JobType,
-  MapPreset,
-  MapSize,
-  ResearchType,
-  Season,
-  WeatherType,
-} from '../src/game/gameTypes';
+import { BuildingType, BUILDING_CONFIGS, EntityType, MapPreset, MapSize, ResearchType, Season, WeatherType } from '../src/game/gameTypes';
 import type {
   Building,
   Entity,
@@ -44,7 +34,7 @@ function human(id: number, overrides: Partial<Entity> = {}): Entity {
     needs: { nutrition: 80, rest: 85, stamina: 100 },
     age: 30, birthYear: 0, birthMonth: 0, birthDay: 0, alive: true, size: 10, speed: 2,
     vx: 0, vy: 0, flash: 0, animFrame: 0, spriteAngle: 0, childrenIds: [], generation: 0,
-    isJuvenile: false, job: JobType.Settler, name: `Settler${id}`, ...overrides,
+    isJuvenile: false, job: undefined, name: `Settler${id}`, ...overrides,
   } as Entity;
 }
 
@@ -607,7 +597,7 @@ describe('the health verdict at the owner numbers', () => {
     }, {
       mills: 5, farms: 2,
       // The Quarry stands complete with nobody assigned to it, and the Mills are the over-crewed
-      // donors the auto-staff owner rebalances out of (`findOverstaffedDonorBuilding`).
+      // donors the auto-staff owner rebalances out of (`rankOverstaffedDonorBuildings`).
       extraBuildings: [building(12, BuildingType.Quarry, { x: 700, y: 380 })],
     });
 

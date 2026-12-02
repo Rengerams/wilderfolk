@@ -3,7 +3,7 @@ import type { WorldState } from '../../game/gameEngine';
 import { getGrazingPressureReport } from '../../game/gameEngine';
 import { getEcosystemBreakdown } from '../../game/gameEngine';
 import { getEcosystemHealth } from '../../game/dailyEcology';
-import { resourceFillPercent } from '../../game/dashboardData';
+import { resourceFillPercent } from '../../game/resourceUtils';
 import { SEASON_LABELS, seasonTextClass, formatTemperatureC, computeDailyTemperatureC } from '../../game/temperature';
 import { EntityType, Season, WeatherType, WEATHER_CONFIGS } from '../../game/gameTypes';
 import { WILDLIFE_POPULATION_POLICY } from '../../game/wildlifePopulationPolicy';

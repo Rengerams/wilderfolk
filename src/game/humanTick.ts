@@ -7,6 +7,7 @@ import { getSimRng, seededRandomForRun, personDayRoll } from './simRng';
 import { faceVelocity, ROAD_SPEED_MULT } from './simulation/movementSteering';
 import { OFFSCREEN_HUMAN_THROTTLE, isInFocus } from './simFocus';
 import { getChurchStrength } from './workforce';
+import { getJobForBuilding } from './skills';
 import { resolveShift, resolveWorkPresence } from './workAbsence';
 import { isPrisonerInCell } from './prisonShifts';
 import { buildConstructionCrewIndex, resolveHumanWorkplace } from './workforceSummary';
@@ -701,9 +702,9 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
       // A construction crew has no regular workerBuildingId. Its resolved workplace supplies
       // the witnessed site and trade through the existing attendance recorders.
       const attendedJob = apprenticeSite
-        ? (BUILDING_JOB_TYPES[apprenticeSite.type] ?? JobType.Settler)
+        ? (BUILDING_JOB_TYPES[apprenticeSite.type] ?? null)
         : workplace && !workplace.completed
-          ? (BUILDING_JOB_TYPES[workplace.type] ?? JobType.Builder)
+          ? getJobForBuilding(workplace.type, 'construction')
           : (entity.job ?? null);
       recordScheduleWorkTick(entity, 1, workplace?.id, attendedJob);
       if (workPresence != null) {
@@ -1198,8 +1199,7 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
         if (commuteHumanToBuilding(entity, workplace, config.speed, WORK_COMMUTE_RUSH)) {
           // Hide stationary outdoor workers only during their shift.
           // Hunters and patrolling soldiers remain visible and mobile.
-          // Apprentices stay visible outside their mentor's workplace rather than vanishing into it.
-          if (!apprenticeSite) enterHumanBuilding(entity, workplace, onJobShift);
+          enterHumanBuilding(entity, workplace, onJobShift);
         }
         commuting = true;
         onSchedule = true;

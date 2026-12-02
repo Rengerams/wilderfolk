@@ -12,7 +12,7 @@ import ActiveEventBanner from '../src/components/ActiveEventBanner';
 import BigNewsBanner from '../src/components/BigNewsBanner';
 import BlacksmithForgePanel from '../src/components/BlacksmithForgePanel';
 import IntroScreen from '../src/game/IntroScreen';
-import StatisticsPanel from '../src/game/StatisticsPanel';
+import StatisticsPanel from '../src/components/StatisticsPanel';
 import { BuildingType, type Building, type GameState, type WorldState } from '../src/game/gameTypes';
 import { FORGE_ORDERS, createInitialForgeState } from '../src/game/forge';
 import { createEmptyLifetimeStats } from '../src/game/stats';

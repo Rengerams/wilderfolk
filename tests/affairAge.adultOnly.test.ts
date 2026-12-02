@@ -3,7 +3,7 @@
  * cheater and the paramour. Pure gate tests against the affair owner's own validator.
  */
 import { describe, expect, it } from 'vitest';
-import { EntityType, JobType } from '../src/game/gameTypes';
+import { EntityType } from '../src/game/gameTypes';
 import type { Entity } from '../src/game/gameTypes';
 import { isValidAffairTarget } from '../src/game/simulation/humanRelationships';
 import { Relationship } from '../src/game/gameConstants';
@@ -37,7 +37,7 @@ function human(id: number, age: number, overrides: Partial<Entity> = {}): Entity
     surname: 'Vale',
     generation: 1,
     isJuvenile: false,
-    job: JobType.Settler,
+    job: undefined,
     childrenIds: [],
     reproductionCooldown: 0,
     ...overrides,

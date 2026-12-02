@@ -193,7 +193,7 @@ describe('Read-only barracks occupancy', () => {
     it('counts only live, non-imprisoned soldiers and never rewrites the occupant list', () => {
       const soldier = human(1, { job: JobType.Soldier, workerBuildingId: 8 });
       const deadSoldier = human(2, { job: JobType.Soldier, alive: false, workerBuildingId: 8 });
-      const reassigned = human(3, { job: JobType.Settler, workerBuildingId: 8 });
+      const reassigned = human(3, { job: undefined, workerBuildingId: 8 });
       const barracks = finishedBuilding(8, BuildingType.Barracks, { occupants: [1, 2, 3] });
       const world = {
         entities: [soldier, deadSoldier, reassigned],

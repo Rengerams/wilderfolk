@@ -1,6 +1,6 @@
 /** Affair sites: either lover's own home or a genuine outdoor encounter. */
 import { describe, expect, it } from 'vitest';
-import { BuildingType, EntityType, JobType } from '../src/game/gameTypes';
+import { BuildingType, EntityType } from '../src/game/gameTypes';
 import type { Building, Entity } from '../src/game/gameTypes';
 import { initGame } from '../src/game/worldGen';
 import {
@@ -63,7 +63,7 @@ function settler(id: number, gender: 'male' | 'female', overrides: Partial<Entit
     childrenIds: [],
     generation: 1,
     isJuvenile: false,
-    job: JobType.Settler,
+    job: undefined,
     relationshipStatus: 'single',
     ...overrides,
   };

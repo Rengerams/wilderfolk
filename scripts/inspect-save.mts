@@ -404,8 +404,8 @@ function imprisonForWatch(world: WorldState, prison: Building, settler: Entity):
   });
   settler.workerBuildingId = undefined;
   settler.residenceBuildingId = undefined;
-  settler.job = JobType.Settler;
-  settler.occupation = 'settler';
+  settler.job = undefined;
+  settler.occupation = undefined;
   settler.prisonBuildingId = prison.id;
   settler.prisonSentenceCrime = 'scandal';
   settler.prisonerUntilTick = world.tick + ticksForDays(30);

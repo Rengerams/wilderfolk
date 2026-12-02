@@ -9,7 +9,11 @@ import { getChildCustodian } from '../src/game/housingModel';
 import { HUMAN_ADULT_MIN_AGE } from '../src/game/daycycleconstants';
 import type { Entity } from '../src/game/gameTypes';
 import { resetRelationshipDiagnostics, setRelationshipDiagnosticsEnabled } from '../src/game/relationshipDiagnostics';
-import { resetSimRng } from '../src/game/simRng';
+import { resetSimRng, snapshotSimRng } from '../src/game/simRng';
+import { syncBigNewsIdFromState } from '../src/game/simEffects';
+import { observeVocationalPopulation } from './helpers/vocationalDiagnostics';
+import { buildSaveData } from '../src/game/saveLoad';
+import { createInitialView } from '../src/game/viewState';
 import { shouldVirtualPlayerAct } from '../src/hooks/useVirtualPlayer';
 import { applyColonyBotAction, assessColonyStall, captureConsoleVolume, collectInvariantErrors, createColonyObserver, formatColonyStallVerdict, livingHumans, prepareColonyWorld, sampleDelta, type ColonyHealthReport } from '../scripts/colonyHealth';
 
@@ -31,7 +35,7 @@ interface ObservedRun {
   invariantErrors: string[];
 }
 
-function observeRun(world: WorldState, days: number): ObservedRun {
+function observeRun(world: WorldState, days: number, onCheckpoint?: (world: WorldState) => void): ObservedRun {
   setRelationshipDiagnosticsEnabled(true);
 
   const observer = createColonyObserver(world);
@@ -68,6 +72,7 @@ function observeRun(world: WorldState, days: number): ObservedRun {
     }
 
     if (!checkpoints.has(tick)) continue;
+    onCheckpoint?.(world);
 
     snapshots.push(
       observer.observe(
@@ -231,3 +236,35 @@ describe('90-day producer colony integration', () => {
   );
 
 });
+
+
+it('preserves identical persisted colony bytes and RNG streams with external vocational observation', () => {
+  const consoleCapture = captureConsoleVolume();
+  const results: { bytes: string; rng: ReturnType<typeof snapshotSimRng> }[] = [];
+  let observedCitizens = 0;
+  let observedWorkers = 0;
+  try {
+    for (const enabled of [false, true]) {
+      resetRelationshipDiagnostics();
+      resetSimRng();
+      syncBigNewsIdFromState({ bigNews: [], dismissedBigNewsIds: [] });
+      const { world } = prepareColonyWorld({ size: MapSize.Medium, seed: SEED, scenario: 'producers' });
+      const run = observeRun(world, CHECKPOINT_DAYS, enabled ? current => {
+        const census = observeVocationalPopulation(current);
+        observedCitizens += census.citizens.length;
+        observedWorkers += census.byJob.reduce((sum, job) => sum + job.assigned, 0);
+        JSON.stringify(census);
+      } : undefined);
+      expect(run.invariantErrors).toEqual([]);
+      const payload = buildSaveData(run.world, createInitialView(run.world.width, run.world.height)) as Record<string, unknown>;
+      delete payload._savedAt;
+      results.push({ bytes: JSON.stringify(payload), rng: snapshotSimRng() });
+    }
+  } finally {
+    consoleCapture.restore();
+  }
+  expect(observedCitizens).toBeGreaterThan(0);
+  expect(observedWorkers).toBeGreaterThan(0);
+  expect(results[1].rng).toEqual(results[0].rng);
+  expect(results[1].bytes).toBe(results[0].bytes);
+}, 600_000);
