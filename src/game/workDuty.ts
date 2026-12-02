@@ -1,49 +1,166 @@
 /** Canonical read-only shift and equipment duty; no inspector, movement or diplomacy dependencies. */
 import type { Building, Entity, WorldState } from './gameTypes';
 import { BuildingType, JobType } from './gameTypes';
-import { getHourOfDay } from './dayCycleClock';
-import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
+import { TICKS_PER_DAY, TICKS_PER_HOUR, getAbsoluteCalendarDay, getHourOfDay, isWorkDay } from './dayCycleClock';
+import { HUMAN_ADULT_MIN_AGE, MOON_HOWLER_NIGHT_START, NIGHT_END } from './daycycleconstants';
 import { isOnMoonHowlerNightShift } from './humanSchedule';
-import { getWorkSchedule, isOnWorkScheduleShift } from './workSchedule';
-import { getVenueSchedule, getVenueWorkerServiceWindow, isVenueServiceHour, isVenueWorkerServiceHour } from './venueSchedule';
-import { prisonDutyForGuard } from './prisonShifts';
+import { getWorkSchedule, isOnWorkScheduleShift, type WorkSchedule } from './workSchedule';
+import { getVenueSchedule, getVenueWorkerServiceWindow } from './venueSchedule';
+import { prisonDutyWindows } from './prisonShifts';
 import { prisonGuardIds } from './prisonGuardDuty';
 import { isBarracksGuard } from './defenseStructures';
-import { isHospitalDoctorOnShift } from './hospitalShifts';
+import { doctorHospitalDuty } from './hospitalShifts';
 import { resolveHumanWorkplace } from './workforceSummary';
 import { isImprisoned } from './housingModel';
 import { isPlayerHuman } from './playerHuman';
 
-/** Where the settler's next shift starts, and which of the three shift owners said so. */
-type NextShift = { hour: number; kind: 'day' | 'venue' | 'prison' | 'hospital'; endHour?: number };
+/** One absolute duty interval. `endTick` is exclusive, so a shift may span midnight. */
+export interface DutyWindow {
+  startTick: number;
+  endTick: number;
+  kind: 'day' | 'venue' | 'prison' | 'hospital';
+}
+
+/** The one workplace duty result shared by simulation, absence reasons and projections. */
+export interface ShiftDuty {
+  onShift: boolean;
+  /** The shift covering the current tick, or `null` when the settler has none. */
+  current: DutyWindow | null;
+  /** The next strictly future shift, present only when the caller opted into lookahead. */
+  upcoming?: DutyWindow | null;
+  prisonDuty?: ReturnType<typeof prisonDutyWindows>['current'];
+  moonPriestDuty?: boolean;
+  patrolAssignment?: boolean;
+}
 
 const VENUE_BY_BUILDING: Partial<Record<BuildingType, 'tavern' | 'hotel'>> = {
   [BuildingType.Tavern]: 'tavern',
   [BuildingType.Hotel]: 'hotel',
 };
 
+/** A whole-hour window on the calendar day containing `tick`. */
+function dayWindow(startHour: number, endHour: number, tick: number, kind: DutyWindow['kind']): DutyWindow {
+  const dayStart = getAbsoluteCalendarDay(tick) * TICKS_PER_DAY;
+  return {
+    startTick: dayStart + startHour * TICKS_PER_HOUR,
+    endTick: dayStart + endHour * TICKS_PER_HOUR,
+    kind,
+  };
+}
+
+/**
+ * Whole-hour duty boundaries preserve the existing clock-hour eligibility: the tick's floored hour
+ * must satisfy `startHour <= hour < endHour`, so fractional venue windows round up at both ends.
+ */
+function venueWindow(startHour: number, endHour: number, tick: number): DutyWindow {
+  return dayWindow(Math.ceil(startHour), Math.ceil(endHour), tick, 'venue');
+}
+
+/** The next workday's ordinary window strictly after `tick`, searching at most one week. */
+function upcomingDayWindow(schedule: WorkSchedule, tick: number): DutyWindow | null {
+  const dayStart = getAbsoluteCalendarDay(tick) * TICKS_PER_DAY;
+  const duration = Math.max(0, schedule.endHour - schedule.startHour);
+  for (let offset = 0; offset <= 8; offset++) {
+    const start = dayStart + offset * TICKS_PER_DAY + schedule.startHour * TICKS_PER_HOUR;
+    if (start > tick && isWorkDay(start)) {
+      return {
+        startTick: start,
+        endTick: start + duration * TICKS_PER_HOUR,
+        kind: 'day',
+      };
+    }
+  }
+  return null;
+}
+
+/** Moon Howler night duty spans 22:00 through 06:00, so the window may start the previous day. */
+function moonDutyWindow(tick: number): DutyWindow {
+  const dayStart = getAbsoluteCalendarDay(tick) * TICKS_PER_DAY;
+  if (getHourOfDay(tick) >= MOON_HOWLER_NIGHT_START) {
+    return {
+      startTick: dayStart + MOON_HOWLER_NIGHT_START * TICKS_PER_HOUR,
+      endTick: dayStart + (24 + NIGHT_END) * TICKS_PER_HOUR,
+      kind: 'day',
+    };
+  }
+  return {
+    startTick: dayStart - (24 - MOON_HOWLER_NIGHT_START) * TICKS_PER_HOUR,
+    endTick: dayStart + NIGHT_END * TICKS_PER_HOUR,
+    kind: 'day',
+  };
+}
+
 /**
  * Canonical workplace duty shared by simulation and projections, using the existing schedule owners.
+ * `state.tick` is the only time input. Lookahead is opt-in and absent by default, so a boolean duty
+ * check never searches a future calendar.
  */
 export function resolveShift(
   state: WorldState,
   entity: Entity,
   workplace: Building | undefined,
-  hour: number,
-): {
-  onShift: boolean;
-  next: NextShift;
-  prisonDuty?: ReturnType<typeof prisonDutyForGuard>;
-  moonPriestDuty?: boolean;
-  patrolAssignment?: boolean;
-} {
+  includeUpcoming = false,
+): ShiftDuty {
+  const tick = state.tick;
+  const hour = getHourOfDay(tick);
   const schedule = getWorkSchedule(state);
-  const goWorkTime = isOnWorkScheduleShift(state, hour);
+  const goWorkTime = isOnWorkScheduleShift(state);
   const completed = workplace?.completed === true;
   const isInnkeeper =
     entity.job === JobType.Innkeeper && workplace?.type === BuildingType.Tavern && completed;
   const isHotelier =
     entity.job === JobType.Hotelier && workplace?.type === BuildingType.Hotel && completed;
+
+  const venueIndex = workplace ? workplace.occupants.indexOf(entity.id) : -1;
+  const venueCount = workplace?.occupants.length ?? 0;
+  const venueKind = workplace ? VENUE_BY_BUILDING[workplace.type] : undefined;
+  const isVenueWorker = venueKind != null && (venueKind === 'tavern' ? isInnkeeper : isHotelier);
+  if (venueKind != null && isVenueWorker) {
+    const workerWindow = venueIndex >= 0
+      ? getVenueWorkerServiceWindow(state, venueKind, venueIndex, venueCount)
+      : getVenueSchedule(state, venueKind);
+    const current = venueWindow(workerWindow.startHour, workerWindow.endHour, tick);
+    const onShift = tick >= current.startTick && tick < current.endTick;
+    const upcoming = includeUpcoming
+      ? (tick < current.startTick
+        ? current
+        : venueWindow(workerWindow.startHour, workerWindow.endHour, tick + TICKS_PER_DAY))
+      : undefined;
+    return { onShift, current: onShift ? current : null, ...(includeUpcoming ? { upcoming } : {}) };
+  }
+
+  const isPrisonGuardAtPost =
+    entity.job === JobType.PrisonGuard && workplace?.type === BuildingType.Prison && completed;
+  if (entity.job === JobType.Doctor && workplace?.type === BuildingType.Hospital && completed) {
+    const duty = doctorHospitalDuty(workplace, tick, entity.id, includeUpcoming);
+    return {
+      onShift: duty.current != null,
+      current: duty.current ? { ...duty.current, kind: 'hospital' } : null,
+      ...(includeUpcoming
+        ? { upcoming: duty.upcoming ? { ...duty.upcoming, kind: 'hospital' } : null }
+        : {}),
+    };
+  }
+
+  if (isPrisonGuardAtPost) {
+    const windows = prisonDutyWindows(
+      entity.id,
+      prisonGuardIds(state, workplace?.occupants ?? []),
+      tick,
+      includeUpcoming,
+    );
+    const toWindow = (window: { startTick: number; endTick: number }): DutyWindow =>
+      ({ startTick: window.startTick, endTick: window.endTick, kind: 'prison' });
+    return {
+      onShift: windows.current != null,
+      current: windows.current ? toWindow(windows.current) : null,
+      ...(includeUpcoming
+        ? { upcoming: windows.upcoming ? toWindow(windows.upcoming) : null }
+        : {}),
+      ...(windows.current ?? windows.upcoming ? { prisonDuty: windows.current ?? windows.upcoming } : {}),
+    };
+  }
+
   const ordinaryWorkplace =
     workplace != null
     && (!completed || (workplace.type !== BuildingType.Church
@@ -51,60 +168,27 @@ export function resolveShift(
       && workplace.type !== BuildingType.Prison
       && workplace.type !== BuildingType.Hospital
       && workplace.type !== BuildingType.Hotel));
-
-  const venueIndex = workplace ? workplace.occupants.indexOf(entity.id) : -1;
-  const venueCount = workplace?.occupants.length ?? 0;
-  const venueKind = workplace ? VENUE_BY_BUILDING[workplace.type] : undefined;
-  const isVenueWorker = venueKind != null && (venueKind === 'tavern' ? isInnkeeper : isHotelier);
-  if (venueKind != null && isVenueWorker) {
-    const onVenueShift = venueIndex >= 0
-      ? isVenueWorkerServiceHour(state, venueKind, hour, venueIndex, venueCount)
-      : isVenueServiceHour(state, venueKind, hour);
-    const window = venueIndex >= 0
-      ? getVenueWorkerServiceWindow(state, venueKind, venueIndex, venueCount)
-      : getVenueSchedule(state, venueKind);
-    return { onShift: onVenueShift, next: { hour: window.startHour, endHour: window.endHour, kind: 'venue' } };
-  }
-
-  const isPrisonGuardAtPost =
-    entity.job === JobType.PrisonGuard && workplace?.type === BuildingType.Prison && completed;
-  if (entity.job === JobType.Doctor && workplace?.type === BuildingType.Hospital && completed) {
-    const onShift = isHospitalDoctorOnShift(workplace, state.tick, entity.id);
-    return { onShift, next: { hour: 0, kind: 'hospital' } };
-  }
-
-  if (isPrisonGuardAtPost) {
-    const prisonDuty = prisonDutyForGuard(
-      entity.id,
-      prisonGuardIds(state, workplace?.occupants ?? []),
-      state.tick,
-    );
-    if (prisonDuty) {
-      return {
-        onShift: prisonDuty.onShift,
-        prisonDuty,
-        next: { hour: prisonDuty.shift.startHour, kind: 'prison' },
-      };
-    }
-    return { onShift: false, next: { hour: schedule.startHour, kind: 'prison' } };
-  }
-
   const patrolAssignment = entity.job === JobType.Soldier && workplace?.type === BuildingType.Barracks
     && isBarracksGuard(entity.id, entity.workerBuildingId, state.buildings);
   const onDayJobShift =
-    (goWorkTime
-      && !isInnkeeper
-      && (ordinaryWorkplace || patrolAssignment))
+    (goWorkTime && !isInnkeeper && (ordinaryWorkplace || patrolAssignment))
     || (entity.job === JobType.Official
       && workplace?.type === BuildingType.TownHall
       && completed
       && goWorkTime);
   const isPriest = entity.job === JobType.Priest
     && workplace?.type === BuildingType.Church && completed;
-  const moonPriestDuty = isPriest && isOnMoonHowlerNightShift(state.tick, hour);
+  const moonPriestDuty = isPriest && isOnMoonHowlerNightShift(tick, hour);
+  const onShift = onDayJobShift || (isPriest && goWorkTime) || moonPriestDuty;
+  const current = onShift
+    ? (moonPriestDuty && !goWorkTime
+      ? moonDutyWindow(tick)
+      : dayWindow(schedule.startHour, schedule.endHour, tick, 'day'))
+    : null;
   return {
-    onShift: onDayJobShift || (isPriest && goWorkTime) || moonPriestDuty,
-    next: { hour: schedule.startHour, kind: 'day' },
+    onShift,
+    current,
+    ...(includeUpcoming ? { upcoming: upcomingDayWindow(schedule, tick) } : {}),
     ...(moonPriestDuty ? { moonPriestDuty } : {}),
     ...(patrolAssignment ? { patrolAssignment } : {}),
   };
@@ -129,10 +213,9 @@ export function resolveArmedDuty(state: WorldState, entity: Entity): ArmedDuty {
   if (entity.job !== JobType.Soldier && entity.job !== JobType.Hunter && entity.job !== JobType.PrisonGuard) return 'none';
   const { workplace } = resolveHumanWorkplace(entity, state.buildings, state.entities);
   if (!workplace?.completed || !workplace.occupants.includes(entity.id)) return 'none';
-  if (!resolveShift(state, entity, workplace, getHourOfDay(state.tick)).onShift) return 'none';
+  if (!resolveShift(state, entity, workplace).onShift) return 'none';
   if (entity.job === JobType.Hunter && workplace.type === BuildingType.HuntingSpot) return 'hunting';
   if ((entity.job === JobType.Soldier && isBarracksGuard(entity.id, entity.workerBuildingId, state.buildings))
     || (entity.job === JobType.PrisonGuard && workplace.type === BuildingType.Prison)) return 'military';
   return 'none';
 }
-

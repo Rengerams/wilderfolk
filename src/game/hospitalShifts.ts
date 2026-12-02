@@ -1,6 +1,6 @@
 /** Deterministic round-the-clock hospital shifts, rotated by day and posted doctor ID. */
 import type { Building } from './gameTypes';
-import { TICKS_PER_HOUR, getAbsoluteCalendarDay, getHourOfDay } from './dayCycleClock';
+import { TICKS_PER_DAY, TICKS_PER_HOUR, getAbsoluteCalendarDay } from './dayCycleClock';
 
 export const HOSPITAL_SHIFT_HOURS = 8;
 const HOSPITAL_SHIFTS_PER_DAY = 3;
@@ -16,6 +16,12 @@ export interface HospitalDoctorShift {
   doctorId: number;
   startHour: number;
   endHour: number;
+}
+
+/** An absolute hospital duty interval; `endTick` is exclusive. */
+export interface HospitalDutyWindow {
+  startTick: number;
+  endTick: number;
 }
 
 /** Return a deterministic daily roster; with fewer than 3 doctors some shifts stay empty. */
@@ -45,6 +51,7 @@ function hospitalDoctorSlotForDay(
   return slot < HOSPITAL_SHIFTS_PER_DAY ? slot : -1;
 }
 
+/** The single individual slot projection for one calendar day, derived from the roster rule. */
 export function doctorHospitalShift(
   hospital: Pick<Building, 'occupants'>,
   tick: number,
@@ -56,34 +63,45 @@ export function doctorHospitalShift(
   return { doctorId, startHour: window.startHour, endHour: window.endHour };
 }
 
-export function isHospitalDoctorOnShift(
+/**
+ * The doctor's actual absolute duty: the current shift (if the tick falls inside it) and, when
+ * requested, the next strictly future shift. Current-only lookup reads today's slot and nothing else;
+ * the opt-in lookahead searches the bounded roster cycle rather than assuming tomorrow is enough.
+ */
+export function doctorHospitalDuty(
   hospital: Pick<Building, 'occupants'>,
   tick: number,
   doctorId: number,
-): boolean {
-  const slot = hospitalDoctorSlotForDay(hospital, getAbsoluteCalendarDay(tick), doctorId);
-  return slot >= 0 && Math.floor(getHourOfDay(tick) / HOSPITAL_SHIFT_HOURS) === slot;
-}
+  includeUpcoming = false,
+): { current: HospitalDutyWindow | null; upcoming?: HospitalDutyWindow | null } {
+  const dayStart = getAbsoluteCalendarDay(tick) * TICKS_PER_DAY;
+  const today = doctorHospitalShift(hospital, dayStart, doctorId);
+  const todayWindow = today
+    ? {
+      startTick: dayStart + today.startHour * TICKS_PER_HOUR,
+      endTick: dayStart + today.endHour * TICKS_PER_HOUR,
+    }
+    : null;
+  const current = todayWindow != null && tick >= todayWindow.startTick && tick < todayWindow.endTick
+    ? todayWindow
+    : null;
+  if (!includeUpcoming) return { current };
 
-/** Include the next day's midnight shift in the existing commute-lead window. */
-export function isHospitalDoctorCommuteTime(
-  hospital: Pick<Building, 'occupants'>,
-  tick: number,
-  doctorId: number,
-  commuteLeadHours: number,
-): boolean {
-  if (isHospitalDoctorOnShift(hospital, tick, doctorId)) return true;
-  const hour = tick / TICKS_PER_HOUR;
-  const day = getAbsoluteCalendarDay(tick);
-  const lead = Math.max(0, commuteLeadHours);
-  for (let offset = 0; offset <= 1; offset++) {
-    const slot = hospitalDoctorSlotForDay(hospital, day + offset, doctorId);
-    if (slot < 0) continue;
-    const starts = (day + offset) * 24 + slot * HOSPITAL_SHIFT_HOURS;
-    const untilStart = starts - hour;
-    if (untilStart > 0 && untilStart <= lead) return true;
+  for (let offset = 0; offset <= 8; offset++) {
+    const shift = doctorHospitalShift(hospital, dayStart + offset * TICKS_PER_DAY, doctorId);
+    if (!shift) continue;
+    const startTick = dayStart + offset * TICKS_PER_DAY + shift.startHour * TICKS_PER_HOUR;
+    if (startTick > tick) {
+      return {
+        current,
+        upcoming: {
+          startTick,
+          endTick: startTick + (shift.endHour - shift.startHour) * TICKS_PER_HOUR,
+        },
+      };
+    }
   }
-  return false;
+  return { current, upcoming: null };
 }
 
 export function hospitalCoverageSummary(hospital: Pick<Building, 'occupants'>): string {

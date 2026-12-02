@@ -8,7 +8,8 @@ import { faceVelocity, ROAD_SPEED_MULT } from './simulation/movementSteering';
 import { OFFSCREEN_HUMAN_THROTTLE, isInFocus } from './simFocus';
 import { getChurchStrength } from './workforce';
 import { getJobForBuilding } from './skills';
-import { resolveShift, resolveWorkPresence } from './workAbsence';
+import { resolveWorkPresence } from './workAbsence';
+import { resolveShift } from './workDuty';
 import { isPrisonerInCell } from './prisonShifts';
 import { buildConstructionCrewIndex, resolveHumanWorkplace } from './workforceSummary';
 
@@ -94,7 +95,6 @@ import {
   isSettlerLodgingAtHotel,
   lodgingHotelFor,
 } from './hotelStay';
-import { doctorHospitalShift } from './hospitalShifts';
 
 import { getReadOnlyPathGrid, isOnWalkableRoadAt, nearestWalkableWorldPoint, setCurrentPathMap, steerWithPath } from './pathfinding';
 import { isCommutingToBuilding, crowdGatherPosition, enterHumanBuilding, applyHumanWalkStep, advanceHumanWalkAnim, clearHumanWalkTarget, commuteDistanceFromResidence, commuteDistanceToBuilding, commuteHumanToBuilding, commuteLeadHoursFor, nearestActiveMoonHowler, resumeHumanWalk, steerHumanToward } from './simulation/humanMovement';
@@ -151,7 +151,6 @@ import {
 } from './simulation/humanRelationships';
 import { flushRelationshipDiagnostics } from './relationshipDiagnostics';
 import { isMarriedOrExpecting } from './relationships';
-import { isHospitalDoctorCommuteTime } from './hospitalShifts';
 import { recordPresentWorkTick, recordScheduleWorkTick } from './scheduleFatigue';
 
 import { syncEntityGrids } from './simulation/simulationEntities';
@@ -553,22 +552,26 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
     const isInnkeeper =
       entity.job === JobType.Innkeeper && workplace?.type === BuildingType.Tavern && workplace.completed;
 
-    const shift = resolveShift(state, entity, workplace, hourOfDay);
+    const shift = resolveShift(state, entity, workplace, true);
     const isHospitalDoctor = entity.job === JobType.Doctor
       && workplace?.type === BuildingType.Hospital && workplace.completed;
     const onHospitalShift = isHospitalDoctor && shift.onShift;
-    const hospitalCommuteDue = !!(isHospitalDoctor && isHospitalDoctorCommuteTime(
-      workplace,
-      state.tick,
-      entity.id,
-      commuteLeadHoursFor(commuteDistanceToBuilding(entity, workplace), config.speed),
-    ));
+    // The doctor's own absolute next shift is the commute target; no separate calendar search.
+    const hospitalCommuteLeadHours = isHospitalDoctor
+      ? commuteLeadHoursFor(commuteDistanceToBuilding(entity, workplace), config.speed)
+      : 0;
+    const hospitalCommuteDue = isHospitalDoctor && (
+      shift.onShift
+      || (shift.upcoming != null
+        && shift.upcoming.startTick > state.tick
+        && shift.upcoming.startTick - state.tick <= hospitalCommuteLeadHours * TICKS_PER_HOUR)
+    );
     const schoolResidence = entity.residenceBuildingId == null
       ? undefined : buildingById.get(entity.residenceBuildingId);
     const { onShift: onSchoolShift, commuteDue: schoolCommuteDue } = resolveSchoolSchedule(
       entity, schoolTarget, schoolResidence, state.tick, hourOfDay, config.speed,
     );
-    const onDayJobShift = (goWorkTime && shift.next.kind === 'day' && shift.onShift) || onSchoolShift;
+    const onDayJobShift = (goWorkTime && shift.current?.kind === 'day' && shift.onShift) || onSchoolShift;
     const venueWorkerIndex = workplace ? workplace.occupants.indexOf(entity.id) : -1;
     const onTavernShift = isInnkeeper && shift.onShift;
     const isHotelier =
@@ -614,26 +617,14 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
     let nextShiftStartTick: number | null = null;
     const todayStartTick = getAbsoluteCalendarDay(state.tick) * TICKS_PER_DAY;
     if (isPrisonGuardAtPost) {
-      if (prisonDuty && !prisonDuty.onShift && prisonDuty.startTick > state.tick) {
-        nextShiftStartTick = prisonDuty.startTick;
-      }
-    } else if (isHospitalDoctor && workplace) {
+      if (!onPrisonShift && shift.upcoming) nextShiftStartTick = shift.upcoming.startTick;
+    } else if (isHospitalDoctor) {
       // A midnight doctor shift belongs to tomorrow's roster even tonight.
-      for (let dayOffset = 0; dayOffset < 2; dayOffset++) {
-        const dayStartTick = todayStartTick + dayOffset * TICKS_PER_DAY;
-        const shift = doctorHospitalShift(workplace, dayStartTick, entity.id);
-        const start = shift && dayStartTick + shift.startHour * TICKS_PER_HOUR;
-        if (start != null && start > state.tick) { nextShiftStartTick = start; break; }
-      }
+      if (shift.upcoming) nextShiftStartTick = shift.upcoming.startTick;
     } else if ((isInnkeeper || isHotelier) && workplace && venueWorkerIndex >= 0) {
-      const todayStart = todayStartTick + shift.next.hour * TICKS_PER_HOUR;
-      nextShiftStartTick = todayStart > state.tick ? todayStart : todayStart + TICKS_PER_DAY;
+      if (shift.upcoming) nextShiftStartTick = shift.upcoming.startTick;
     } else if (workplace?.completed && isPlayerHuman(entity)) {
-      for (let dayOffset = 0; dayOffset < 8; dayOffset++) {
-        const start = todayStartTick + dayOffset * TICKS_PER_DAY
-          + workSchedule.startHour * TICKS_PER_HOUR;
-        if (start > state.tick && isWorkDay(start)) { nextShiftStartTick = start; break; }
-      }
+      if (shift.upcoming) nextShiftStartTick = shift.upcoming.startTick;
     }
     const residenceForSleep = entity.residenceBuildingId == null
       ? undefined : buildingById.get(entity.residenceBuildingId);
@@ -1434,7 +1425,7 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
         || isAsleepAtHome(person, buildingById, hourOfDay)
         || isPregnancyHospitalPriority(person, staffedHospitals.length > 0)) return false;
       const { workplace: post } = resolveHumanWorkplace(person, updatedBuildings, allHumans, workplaceOpts);
-      return (!post || (!resolveShift(state, person, post, hourOfDay).onShift
+      return (!post || (!resolveShift(state, person, post).onShift
         && !isCommutingToBuilding(person, post)
         && !onWorkCommuteHours)) &&
         canPursueSecretAffair(person, hourOfDay, post ?? undefined, updatedBuildings, entityById, state.tick, workSchedule);

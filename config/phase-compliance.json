@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "phases": {
+    "A1": {
+      "branches": ["impl/266-a1-duty", "implement-pr268"],
+      "ids": {
+        "A1-duty-window": [
+          "tests/workDuty.window.test.ts",
+          "tests/workSchedule.test.ts",
+          "tests/workSchedule.bounds.test.ts",
+          "tests/venueSchedule.test.ts",
+          "tests/hospitalShifts.test.ts"
+        ],
+        "A1-duty-consumers": [
+          "tests/workAbsence.reasons.test.ts",
+          "tests/hospitalWalk.regression.test.ts",
+          "tests/pregnancyHospitalWork.test.ts",
+          "tests/prisonShifts.test.ts",
+          "tests/prisonFestivalWorkContinuity.test.ts",
+          "tests/prisonGuardOnDuty.postStay.test.ts",
+          "tests/humanStatus.projection.test.ts"
+        ],
+        "A1-duty-hotpath": [
+          "tests/workDuty.window.test.ts"
+        ]
+      }
+    }
+  }
+}

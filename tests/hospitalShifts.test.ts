@@ -7,8 +7,7 @@ import {
   HOSPITAL_SHIFT_WINDOWS,
   hospitalDoctorRoster,
   doctorHospitalShift,
-  isHospitalDoctorOnShift,
-  isHospitalDoctorCommuteTime,
+  doctorHospitalDuty,
   hospitalCoverageSummary,
 } from '../src/game/hospitalShifts';
 
@@ -29,7 +28,7 @@ describe('hospital 24-hour rota with five doctors', () => {
       );
       for (let hour = 0; hour < 24; hour++) {
         const active = ward.occupants.filter((id) =>
-          isHospitalDoctorOnShift(ward, day * TICKS_PER_DAY + hour * TICKS_PER_HOUR, id),
+          doctorHospitalDuty(ward, day * TICKS_PER_DAY + hour * TICKS_PER_HOUR, id).current != null,
         );
         expect(active).toEqual([roster[Math.floor(hour / 8)].doctorId]);
       }
@@ -57,9 +56,12 @@ describe('hospital 24-hour rota with five doctors', () => {
   it('starts the midnight shift commute before midnight', () => {
     const tomorrow = hospitalDoctorRoster(ward, 1)[0].doctorId;
     const prevNight = 23 * TICKS_PER_HOUR;
-    expect(isHospitalDoctorOnShift(ward, prevNight, tomorrow)).toBe(false);
-    expect(isHospitalDoctorCommuteTime(ward, prevNight, tomorrow, 1.5)).toBe(true);
-    expect(isHospitalDoctorOnShift(ward, TICKS_PER_DAY, tomorrow)).toBe(true);
+    const beforeMidnight = doctorHospitalDuty(ward, prevNight, tomorrow, true);
+    expect(beforeMidnight.current).toBeNull();
+    expect(beforeMidnight.upcoming?.startTick).toBe(TICKS_PER_DAY);
+    expect(beforeMidnight.upcoming != null
+      && beforeMidnight.upcoming.startTick - prevNight <= 1.5 * TICKS_PER_HOUR).toBe(true);
+    expect(doctorHospitalDuty(ward, TICKS_PER_DAY, tomorrow).current).not.toBeNull();
     expect(doctorHospitalShift(ward, TICKS_PER_DAY, tomorrow)?.startHour).toBe(0);
   });
 
