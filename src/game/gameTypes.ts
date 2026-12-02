@@ -911,6 +911,7 @@ export interface WorldState {
   challenges: Challenge[];
   autoSave: boolean;
   weather: WeatherType;
+  /** Legacy save/worker field; daily weather scheduling uses the calendar, not this counter. */
   weatherTimer: number;
   researchNodes: ResearchNode[];
   unlockedTechs: string[];

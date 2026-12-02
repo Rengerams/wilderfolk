@@ -64,7 +64,7 @@ import {
   clearHuntersTargetingPrey,
   isValidHuntPrey,
 } from './simulation/simulationEntities';
-import { updateWeather, updateDisasters } from './worldEvents';
+import { updateDisasters } from './worldEvents';
 import { updateResearch } from './research';
 import { tickTradeCaravans } from './tradeCaravans';
 import { createEntity } from './entityFactory';
@@ -180,7 +180,6 @@ function tickWolfRecruitment(state: WorldState, ctx: TickContext): void {
 }
 
 export function tickLayerSystems(state: WorldState, ctx: TickContext): void {
-  updateWeather(state);
   updateDisasters(state);
   updateResearch(state);
   tickTradeCaravans(state, ctx, LAYER_SYSTEMS_INTERVAL);

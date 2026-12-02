@@ -52,6 +52,7 @@ const REQUIRED_DECISIONS = [
   'humanMortality',
   'ecosystemMetrics',
   'yearlyWorldEvents',
+  'dailyWeather',
   'grassRegrowth',
   'foodLedger',
   'herdMemory',
