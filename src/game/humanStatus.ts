@@ -15,7 +15,8 @@ import { getAssignedSchool, isSchoolAge, isAttendingSchool, hasTeacherPresent,
 import { buildingAccessPoint, isAtBuildingReach } from './buildingAccess';
 import { isCommutingToBuilding } from './simulation/humanMovement';
 import { BUILDING_CONFIGS } from './gameTypes';
-import { resolveShift, WORK_ARRIVE_DISTANCE, getSettlerWorkReason, type SettlerWorkReason } from './workAbsence';
+import { WORK_ARRIVE_DISTANCE, getSettlerWorkReason, type SettlerWorkReason } from './workAbsence';
+import { resolveShift } from './workDuty';
 import { resolveHumanWorkplace, type WorkplaceResolution } from './workforceSummary';
 
 function labelFor(building: Building): string {
@@ -111,7 +112,7 @@ export function getHumanActivityStatus(
   const hourOfDay = getHourOfDay(state.tick);
   const festivalActive = state.festival?.active;
   const { workplace, trainingSite } = assignment;
-  const shift = resolveShift(state, entity, workplace, hourOfDay);
+  const shift = resolveShift(state, entity, workplace);
   const onWorkSchedule = !entity.isJuvenile && workplace != null && shift.onShift;
   // The verdict is the simulation owner's, so the label cannot drift from what the settler does.
   if (isFestivalGatherer(hourOfDay, festivalActive, onWorkSchedule || workReason.code === 'walking-to-work' || schoolSchedule.onShift || schoolSchedule.commuteDue, entity.job === JobType.Innkeeper)) {
@@ -235,7 +236,7 @@ export function getHumanActivityProjection(
   const school = getAssignedSchool(entity, state.buildings);
   const schoolSchedule = resolveSchoolSchedule(entity, school, homeBuilding ?? undefined, state.tick, hour);
   const activity = getHumanActivityStatus(state, entity, workReason, assignment, school, schoolSchedule);
-  const shift = resolveShift(state, entity, workplace, hour);
+  const shift = resolveShift(state, entity, workplace, true);
   const target: HumanActivityTarget | null = (() => {
     // A hospital-bound or admitted settler is not walking a workplace leg, so claim no post target.
     if (workReason.code === 'going-to-hospital' || workReason.code === 'in-hospital' || workReason.code === 'in-prison') return null;
@@ -309,6 +310,15 @@ export function getHumanActivityProjection(
   else if (entity.workerBuildingId != null && !assignedWorkplace && !isAssignedConstruction) blockedReason = 'Assigned workplace is unavailable';
   else if (workplace && !workplace.completed && !isAssignedConstruction) blockedReason = 'Construction site is unavailable';
 
+  // Show the actual duty interval the policy owner produced, never the ordinary window in its place.
+  const dutyWindow = shift.current ?? shift.upcoming ?? null;
+  const dutyStartHour = dutyWindow ? getHourOfDay(dutyWindow.startTick) : schedule.startHour;
+  const dutyEndHour = dutyWindow ? getHourOfDay(dutyWindow.endTick) : schedule.endHour;
+  const dutyLabel = dutyWindow?.kind === 'venue' ? 'Individual venue shift'
+    : dutyWindow?.kind === 'hospital' ? 'Hospital shift'
+      : dutyWindow?.kind === 'prison' ? 'Prison watch'
+        : getWorkScheduleLabel({ startHour: dutyStartHour, endHour: dutyEndHour });
+
   return {
     activity,
     schedule: isSchoolAge(entity) ? {
@@ -317,10 +327,9 @@ export function getHumanActivityProjection(
       endHour: SCHOOL_END_HOUR,
       onShift: isSchoolTime(state.tick, hour),
     } : {
-      label: entity.isJuvenile ? 'Child — no work schedule'
-        : shift.next.kind === 'venue' ? 'Individual venue shift' : getWorkScheduleLabel(schedule),
-      startHour: shift.next.kind === 'venue' ? shift.next.hour : schedule.startHour,
-      endHour: shift.next.endHour ?? schedule.endHour,
+      label: entity.isJuvenile ? 'Child — no work schedule' : dutyLabel,
+      startHour: dutyStartHour,
+      endHour: dutyEndHour,
       onShift: !entity.isJuvenile && shift.onShift,
     },
     home: homeBuilding ? { id: homeBuilding.id, label: labelFor(homeBuilding) } : null,

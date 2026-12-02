@@ -4,7 +4,7 @@
  */
 import type { Building, Entity, WorldState } from './gameTypes';
 import { BUILDING_CONFIGS, BuildingType, EntityType, JobType } from './gameTypes';
-import { getHourOfDay, isWorkDay } from './dayCycleClock';
+import { TICKS_PER_HOUR, getHourOfDay, isWorkDay } from './dayCycleClock';
 import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
 import {
   EVENING_START,
@@ -14,11 +14,9 @@ import {
 } from './humanSchedule';
 import { getWorkSchedule } from './workSchedule';
 import { resolveShift } from './workDuty';
-export { resolveShift } from './workDuty';
 import { isCeremonyAttendee } from './villageLeadership';
 import { isRestingHospitalPatient, medicalCareReason } from './hospitalCare';
 import { isPregnancyHospitalPriority, isStaffedHospital } from './humanHospitalBehavior';
-import { isHospitalDoctorOnShift, isHospitalDoctorCommuteTime } from './hospitalShifts';
 import { isSettlerLodgingAtHotel } from './hotelStay';
 import { commuteDistanceToBuilding, isCommutingToBuilding } from './simulation/humanMovement';
 import { buildingAccessPoint, isAtBuildingReach } from './buildingAccess';
@@ -139,17 +137,22 @@ export function getSettlerWorkReason(
   const buildings = state.buildings;
   const { workplace, trainingSite } = assignment;
   const commutingToWork = workplace != null && isCommutingToBuilding(entity, workplace);
+  const shift = resolveShift(state, entity, workplace, true);
   const isHospitalDoctor = entity.job === JobType.Doctor
     && workplace?.type === BuildingType.Hospital && workplace.completed;
-  const doctorCommuteDue = !!(isHospitalDoctor && isHospitalDoctorCommuteTime(
-    workplace,
-    state.tick,
-    entity.id,
-    commuteLeadHoursFor(
+  const doctorCommuteLeadHours = isHospitalDoctor
+    ? commuteLeadHoursFor(
       commuteDistanceToBuilding(entity, workplace),
       SPECIES_CONFIG[EntityType.Human].speed,
-    ),
-  ));
+    )
+    : 0;
+  // The duty owner already names the doctor's absolute next shift, including the hour before midnight.
+  const doctorCommuteDue = isHospitalDoctor && (
+    shift.onShift
+    || (shift.upcoming != null
+      && shift.upcoming.startTick > state.tick
+      && shift.upcoming.startTick - state.tick <= doctorCommuteLeadHours * TICKS_PER_HOUR)
+  );
   // Pregnancy travel outranks every ordinary activity once the lifecycle threshold and a ward hold.
   const hospitalPriority = isPregnancyHospitalPriority(entity, buildings.some(isStaffedHospital));
   const ward = entity.indoorBuildingId == null
@@ -160,7 +163,7 @@ export function getSettlerWorkReason(
     && ward != null
     && ward.id === workplace?.id
     && entity.job === JobType.Doctor
-    && isHospitalDoctorOnShift(ward, state.tick, entity.id);
+    && shift.onShift;
   if (ward && !servingOwnWard && isRestingHospitalPatient(entity, ward, state.tick, entity.indoorBuildingId)) {
     return { code: 'in-hospital', label: `In hospital — ${labelFor(ward)}` };
   }
@@ -174,8 +177,7 @@ export function getSettlerWorkReason(
     return { code: 'sleeping', label: 'Sleeping' };
   }
 
-  const shift = resolveShift(state, entity, workplace, hour);
-  const { onShift, next } = shift;
+  const { onShift } = shift;
   const presence = resolveWorkPresence(state, entity, workplace, shift);
   const atWork = presence != null;
 
@@ -231,12 +233,17 @@ export function getSettlerWorkReason(
   }
   if (isNearResidence(entity, buildings)) return { code: 'at-home', label: 'At home' };
 
-  if (next.kind === 'day' && !isWorkDay(state.tick)) {
+  const nextWindow = shift.upcoming ?? null;
+  const nextKind = nextWindow?.kind ?? shift.current?.kind;
+  if (nextKind === 'day' && !isWorkDay(state.tick)) {
     return { code: 'off-shift', label: 'Off shift — not a work day' };
   }
-  if (next.kind === 'prison') return { code: 'off-shift', label: 'Off duty today' };
-  if (next.kind === 'hospital') return { code: 'off-shift', label: 'Off duty — hospital roster' };
-  return { code: 'off-shift', label: `Off shift until ${clockLabel(next.hour)}` };
+  if (nextKind === 'prison') return { code: 'off-shift', label: 'Off duty today' };
+  if (nextKind === 'hospital') return { code: 'off-shift', label: 'Off duty — hospital roster' };
+  if (nextWindow) {
+    return { code: 'off-shift', label: `Off shift until ${clockLabel(getHourOfDay(nextWindow.startTick))}` };
+  }
+  return { code: 'off-shift', label: 'Off shift' };
 }
 
 /** One worker on a building's roster with the reason they are, or are not, at their post. */

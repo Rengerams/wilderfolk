@@ -18,9 +18,9 @@ import { explainHumanMovement } from '../src/game/movementExplanation';
 import { APPRENTICESHIP_BUILDING_TYPES } from '../src/game/apprenticeshipEligibility';
 import { countWorkingAndIdleSettlers } from '../src/game/workforceSummary';
 import { getBuildingConfig } from '../src/game/buildingConfig';
+import { resolveShift } from '../src/game/workDuty';
 import {
   getSettlerWorkReason,
-  resolveShift,
   resolveWorkPresence,
   getUnstaffedPostNote,
   getWorkplaceRosterReasons,
@@ -114,7 +114,7 @@ describe('the reason a settler is not at their post', () => {
     const barracks = building(10, BuildingType.Barracks, { occupants: [1] });
     const guard = settler(1, { job: JobType.Soldier, workerBuildingId: barracks.id, x: 300, y: 250 });
     const state = world(workdayTick(10), { entities: [guard], buildings: [barracks] });
-    const shift = resolveShift(state, guard, barracks, 10);
+    const shift = resolveShift(state, guard, barracks);
     expect(shift.patrolAssignment).toBe(true);
     expect(resolveWorkPresence(state, guard, barracks, shift)).toBe('patrol');
     expect(getSettlerWorkReason(state, guard)).toEqual({ code: 'working', label: 'Patrolling' });
@@ -128,7 +128,7 @@ describe('the reason a settler is not at their post', () => {
     expect(getSettlerWorkReason(state, guard).label).toBe('Patrol interrupted');
     state.entities.pop();
     state.tick = workdayTick(18);
-    expect(resolveWorkPresence(state, guard, barracks, resolveShift(state, guard, barracks, 18))).toBeUndefined();
+    expect(resolveWorkPresence(state, guard, barracks, resolveShift(state, guard, barracks))).toBeUndefined();
   });
 
 

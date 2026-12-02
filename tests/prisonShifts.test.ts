@@ -106,7 +106,10 @@ describe('the roster covers the day', () => {
     const sundayNight = prisonDutyForGuard(33, crew, lastSunday);
     const mondayNight = prisonDutyForGuard(33, crew, mondayMidnight);
     expect(sundayNight).toEqual({
-      shift: PRISON_SHIFTS[2], startTick: lastSundayNightStart, onShift: true,
+      shift: PRISON_SHIFTS[2],
+      startTick: lastSundayNightStart,
+      endTick: lastSundayNightStart + 9 * (TICKS_PER_DAY / 24),
+      onShift: true,
     });
     expect(mondayNight).toEqual(sundayNight);
 
@@ -114,7 +117,9 @@ describe('the roster covers the day', () => {
     const mondayMorning = prisonDutyForGuard(44, crew, lastSunday);
     expect(mondayMorning).toEqual({
       shift: PRISON_SHIFTS[0],
-      startTick: mondayMidnight + 7 * (TICKS_PER_DAY / 24), onShift: false,
+      startTick: mondayMidnight + 7 * (TICKS_PER_DAY / 24),
+      endTick: mondayMidnight + 16 * (TICKS_PER_DAY / 24),
+      onShift: false,
     });
     expect(prisonDutyForGuard(44, crew, mondayMidnight)?.startTick).toBe(mondayMorning?.startTick);
   });

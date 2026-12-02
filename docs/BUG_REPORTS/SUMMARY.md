@@ -1,5 +1,7 @@
 # Bug report summary — one line per report
 
+**2026-12-02 — [Inspector shows ordinary work hours for hospital and prison workers](../bug_report/2026-12-02-duty-inspector-ordinary-hours.md):** resolved; one absolute current/opt-in upcoming duty result now drives status, movement, sleep and absence reasons, and the duplicated hospital timing was removed; focused regressions pass, full CI pending.
+
 **2026-12-02 — [Redundant weather cadence](../bug_report/2026-12-02-redundant-weather-cadence.md):** investigating; move weather to midnight, cache tints and limit particle updates; regression tests added, runtime profiling and CI pending.
 **2026-12-02 — [Housing placement audit gives incorrect reasons](../bug_report/2026-12-02-housing-placement-audit-reason.md):** investigating; report the trigger from the canonical placement predicate instead of the legacy homeless phase label; CI pending.
 

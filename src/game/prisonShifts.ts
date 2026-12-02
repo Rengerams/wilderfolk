@@ -145,19 +145,30 @@ export function prisonRoster(guardIds: readonly number[], tick: number): PrisonR
   return roster;
 }
 
+/** One absolute prison watch interval; `endTick` is exclusive. */
+export interface PrisonDutyWindow {
+  shift: PrisonShift;
+  startTick: number;
+  endTick: number;
+  onShift: boolean;
+}
+
 /**
  * A shift belongs to the crew selected at its actual start tick. In particular, the
  * 23:00 night shift keeps yesterday's guard across midnight and a weekly rotation.
  * The next shift is also visible before it starts, including departures the day before
- * a 07:00 shift. This is a projection only: no second scheduler or saved state.
+ * a 07:00 shift. Current and upcoming are separate so a caller can ask for the active
+ * watch only; lookahead is opt-in. This is a projection only: no second scheduler or
+ * saved state.
  */
-export function prisonDutyForGuard(
+export function prisonDutyWindows(
   guardId: number,
   guardIds: readonly number[],
   tick: number,
-): { shift: PrisonShift; startTick: number; onShift: boolean } | null {
-  let active: { shift: PrisonShift; startTick: number; onShift: boolean } | null = null;
-  let upcoming: { shift: PrisonShift; startTick: number; onShift: boolean } | null = null;
+  includeUpcoming = true,
+): { current: PrisonDutyWindow | null; upcoming: PrisonDutyWindow | null } {
+  let current: PrisonDutyWindow | null = null;
+  let upcoming: PrisonDutyWindow | null = null;
   const dayStart = Math.floor(tick / TICKS_PER_DAY) * TICKS_PER_DAY;
   for (const shift of PRISON_SHIFTS) {
     const todayStart = dayStart + shift.startHour * TICKS_PER_HOUR;
@@ -172,13 +183,29 @@ export function prisonDutyForGuard(
     };
     if (tick >= lastStart && tick < lastStart + 9 * TICKS_PER_HOUR && holds(lastStart)) {
       // The earlier overlapping shift remains the guard's current duty until it ends.
-      if (!active || lastStart < active.startTick) active = { shift, startTick: lastStart, onShift: true };
+      if (!current || lastStart < current.startTick) {
+        current = {
+          shift, startTick: lastStart, endTick: lastStart + 9 * TICKS_PER_HOUR, onShift: true,
+        };
+      }
     }
-    if (holds(nextStart) && (!upcoming || nextStart < upcoming.startTick)) {
-      upcoming = { shift, startTick: nextStart, onShift: false };
+    if (includeUpcoming && holds(nextStart) && (!upcoming || nextStart < upcoming.startTick)) {
+      upcoming = {
+        shift, startTick: nextStart, endTick: nextStart + 9 * TICKS_PER_HOUR, onShift: false,
+      };
     }
   }
-  return active ?? upcoming;
+  return { current, upcoming };
+}
+
+/** The guard's watch: the active shift when there is one, otherwise the next upcoming watch. */
+export function prisonDutyForGuard(
+  guardId: number,
+  guardIds: readonly number[],
+  tick: number,
+): PrisonDutyWindow | null {
+  const { current, upcoming } = prisonDutyWindows(guardId, guardIds, tick, true);
+  return current ?? upcoming;
 }
 
 /** Every hour with no guard holding a shift that covers it. */
