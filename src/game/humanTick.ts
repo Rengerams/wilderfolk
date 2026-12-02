@@ -1199,8 +1199,7 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
         if (commuteHumanToBuilding(entity, workplace, config.speed, WORK_COMMUTE_RUSH)) {
           // Hide stationary outdoor workers only during their shift.
           // Hunters and patrolling soldiers remain visible and mobile.
-          // Apprentices stay visible outside their mentor's workplace rather than vanishing into it.
-          if (!apprenticeSite) enterHumanBuilding(entity, workplace, onJobShift);
+          enterHumanBuilding(entity, workplace, onJobShift);
         }
         commuting = true;
         onSchedule = true;
