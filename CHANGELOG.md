@@ -3,6 +3,8 @@
 ## 0.6.5.2 [Unreleased]
 
 - **Fixed (2 Dec 2026):** Apprentices now use ordinary workplace entry and disappear from the map on arrival under the same rules as workers.
+- **Fixed (2 Dec 2026):** Remove vocational test instrumentation from the game engine; keep read-only career/genetics checkpoint diagnostics in the test directory and offline harness.
+- **Changed (2 Dec 2026):** Explain vocational balance metrics, hiring trade-offs and follow-up checks in the default report; retain optional machine-readable JSONL.
 
 - **Fixed (1 Dec 2026):** Bound session-import idle waits even without animation frames; prevent superseded uploads from clearing the current import barrier.
 - **Performance (1 Dec 2026):** Filter ineligible workforce donors before ranking, rank only after successful transfers, and reuse workplace rosters and building lookups across rebalance phases without changing staffing policy or commute checks.
@@ -14,7 +16,7 @@
 
 - **Fixed (1 Dec 2026):** Reuse the workforce pass building index and job order, index worker and pupil counts, and select construction donors without repeated sorting or population scans.
 
-- **Added (1 Dec 2026):** Opt-in full-year vocational diagnostics log real hiring choices, skill credits/decay, training, production and monthly genetic/career census without changing the simulation schedule.
+- **Added (1 Dec 2026):** Opt-in full-year vocational diagnostics and monthly genetic/career census (engine-side event instrumentation removed on 2 Dec).
 
 - **Changed (1 Dec 2026):** Amplify vocational DNA differences threefold, capped at ±25%, without changing non-vocational activity factors or the skill ceiling.
 
