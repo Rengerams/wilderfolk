@@ -597,7 +597,7 @@ describe('the health verdict at the owner numbers', () => {
     }, {
       mills: 5, farms: 2,
       // The Quarry stands complete with nobody assigned to it, and the Mills are the over-crewed
-      // donors the auto-staff owner rebalances out of (`findOverstaffedDonorBuilding`).
+      // donors the auto-staff owner rebalances out of (`rankOverstaffedDonorBuildings`).
       extraBuildings: [building(12, BuildingType.Quarry, { x: 700, y: 380 })],
     });
 

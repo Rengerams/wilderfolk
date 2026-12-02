@@ -2,7 +2,9 @@
 
 ## 0.6.5.2 [Unreleased]
 
-- **Performance (1 Dec 2026):** Filter ineligible workforce donors during ranking and reuse workplace rosters and building lookups across rebalance phases without changing staffing policy or commute checks.
+- **Fixed (1 Dec 2026):** Bound session-import idle waits even without animation frames; prevent superseded uploads from clearing the current import barrier.
+- **Performance (1 Dec 2026):** Filter ineligible workforce donors before ranking, rank only after successful transfers, and reuse workplace rosters and building lookups across rebalance phases without changing staffing policy or commute checks.
+- **Fixed (28 Nov 2026):** Keep worker stall detection active during save/session swaps and pause; reject departing-session presentation so recovery preserves the entering colony.
 
 - **Fixed (1 Dec 2026):** Remove the fictitious Settler profession and default occupation; migrate old saves to absent jobs, retain genuine trade experience, reject unemployment skill and career credit.
 
