@@ -251,8 +251,14 @@ describe('doctor duty under the one pregnancy rule', () => {
       pregnancyProgress: progress,
       pregnancyDueProgress: due,
     });
+    const wardDoctors = [doctor, ...[2, 3, 4, 5].map((id) => entity(hx, hy, {
+      id,
+      job: JobType.Doctor,
+      workerBuildingId: ward.id,
+    }))];
     for (let tick = 1; tick <= 6 * TICKS_PER_DAY; tick++) {
-      const shift = doctorHospitalShift(ward, tick, doctor.id);
+      const shiftState = { tick, entities: wardDoctors, buildings: [ward] } as unknown as WorldState;
+      const shift = doctorHospitalShift(shiftState, ward, doctor);
       if (!shift) continue;
       const roundTick = shift.startHour * TICKS_PER_HOUR + (doctor.id % (HOSPITAL_SHIFT_HOURS * TICKS_PER_HOUR));
       if (getTickOfDay(tick) !== roundTick) continue;

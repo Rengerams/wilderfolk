@@ -9,6 +9,7 @@ import { assignMissingResidences, syncResidenceOccupants } from './housingPipeli
 import type { HousingReport } from './housingPipeline';
 import { logEvent } from './eventLog';
 import { assignMissingWorkers } from './workforce';
+import { reconcileHospitalDutyPlans } from './hospitalShifts';
 import { applyLeaderHousePhase, collectLeaderHousehold, findLeaderHouse } from './leaderHouse';
 import { profileStart, profileEnd } from './performanceProfiler';
 
@@ -147,4 +148,9 @@ export function tickLayerAssign(world: WorldState, ctx: TickContext): void {
   assignMissingWorkers(playerHumans, updatedBuildings, world, false, ctx.buildingById);
   profileEnd('assign.assignMissingWorkers', startedassignMissingWorkers);
   checkLeader('assignMissingWorkers');
+  // The pulse is the existing roster-change boundary: started hospital slots stay immutable while
+  // vacated not-yet-started slots are re-offered to rested staff (coverage target, never overtime).
+  const startedHospitalDuty = profileStart();
+  reconcileHospitalDutyPlans(world);
+  profileEnd('assign.reconcileHospitalDutyPlans', startedHospitalDuty);
 }

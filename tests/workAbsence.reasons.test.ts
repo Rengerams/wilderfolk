@@ -314,14 +314,15 @@ describe('the reason a settler is not at their post', () => {
     const hospital = building(10, BuildingType.Hospital, { occupants: [1, 2, 3, 4, 5] });
     const house = building(11, BuildingType.House, { x: 320, y: 320 });
     const nightDoctorId = hospitalDoctorRoster(hospital, 1)[0].doctorId;
-    const doctor = settler(nightDoctorId, {
+    const doctors = [1, 2, 3, 4, 5].map((id) => settler(id, {
       job: JobType.Doctor,
       workerBuildingId: hospital.id,
       residenceBuildingId: house.id,
       x: house.x + house.width / 2,
       y: house.y + house.height / 2,
-    });
-    const state = world(23 * TICKS_PER_HOUR, { buildings: [hospital, house], entities: [doctor] });
+    }));
+    const doctor = doctors.find((settlerEntity) => settlerEntity.id === nightDoctorId)!;
+    const state = world(23 * TICKS_PER_HOUR, { buildings: [hospital, house], entities: doctors });
     expect(getSettlerWorkReason(state, doctor)).toEqual({
       code: 'walking-to-work',
       label: 'Walking to work — Hospital',
@@ -337,14 +338,16 @@ describe('the reason a settler is not at their post', () => {
   it('still labels an off-duty doctor asleep at home during the same night', () => {
     const hospital = building(10, BuildingType.Hospital, { occupants: [1, 2, 3, 4, 5] });
     const house = building(11, BuildingType.House, { x: 320, y: 320 });
-    const doctor = settler(2, {
+    const doctors = [1, 2, 3, 4, 5].map((id) => settler(id, {
       job: JobType.Doctor,
       workerBuildingId: hospital.id,
       residenceBuildingId: house.id,
       x: house.x + house.width / 2,
       y: house.y + house.height / 2,
-    });
-    const state = world(23 * TICKS_PER_HOUR, { buildings: [hospital, house], entities: [doctor] });
+    }));
+    // Doctor 4 rotates into tomorrow's evening shift, so tonight they simply sleep.
+    const doctor = doctors.find((settlerEntity) => settlerEntity.id === 4)!;
+    const state = world(23 * TICKS_PER_HOUR, { buildings: [hospital, house], entities: doctors });
     expect(getSettlerWorkReason(state, doctor).code).toBe('sleeping');
   });
 
@@ -628,14 +631,15 @@ describe('24-hour hospital workplace reasons', () => {
     const hospital = building(7, BuildingType.Hospital, { occupants: [1, 2, 3, 4, 5] });
     const home = building(8, BuildingType.House, { x: 400, y: 400 });
     // On day 0 the first doctor covers 00:00–08:00.
-    const doctor = settler(1, {
+    const doctors = [1, 2, 3, 4, 5].map((id) => settler(id, {
       job: JobType.Doctor,
       workerBuildingId: hospital.id,
       residenceBuildingId: home.id,
       x: home.x + home.width / 2,
       y: home.y + home.height / 2,
-    });
-    const atFour = world(4 * TICKS_PER_HOUR, { entities: [doctor], buildings: [hospital, home] });
+    }));
+    const doctor = doctors[0];
+    const atFour = world(4 * TICKS_PER_HOUR, { entities: doctors, buildings: [hospital, home] });
     expect(getSettlerWorkReason(atFour, doctor).code).toBe('walking-to-work');
     const stand = humanBuildingTarget(hospital, doctor.id);
     doctor.x = stand.x;
@@ -645,8 +649,12 @@ describe('24-hour hospital workplace reasons', () => {
 
   it('keeps the two other doctors off duty during the midnight shift', () => {
     const hospital = building(7, BuildingType.Hospital, { occupants: [1, 2, 3, 4, 5] });
-    const doctor = settler(4, { job: JobType.Doctor, workerBuildingId: hospital.id });
-    const atFour = world(4 * TICKS_PER_HOUR, { entities: [doctor], buildings: [hospital] });
+    const doctors = [1, 2, 3, 4, 5].map((id) => settler(id, {
+      job: JobType.Doctor,
+      workerBuildingId: hospital.id,
+    }));
+    const doctor = doctors.find((settlerEntity) => settlerEntity.id === 4)!;
+    const atFour = world(4 * TICKS_PER_HOUR, { entities: doctors, buildings: [hospital] });
     expect(getSettlerWorkReason(atFour, doctor)).toEqual({
       code: 'off-shift',
       label: 'Off duty — hospital roster',

@@ -24,6 +24,28 @@
           "tests/workDuty.window.test.ts"
         ]
       }
+    },
+    "A2": {
+      "branches": ["impl/266-a2-hospital", "impl/a1-a2-duty-hospital"],
+      "ids": {
+        "A2-roster-rotation": [
+          "tests/hospitalShifts.test.ts"
+        ],
+        "A2-roster-transitions": [
+          "tests/hospitalShifts.test.ts",
+          "tests/hospitalWalk.regression.test.ts",
+          "tests/workDuty.window.test.ts",
+          "tests/workAbsence.reasons.test.ts"
+        ],
+        "A2-roster-persistence": [
+          "tests/hospitalShifts.test.ts",
+          "tests/saveLoad.valueIntegrity.test.ts",
+          "tests/workerMainThread.parity.test.ts"
+        ],
+        "ALL-ownership": [
+          "tests/simulation.decisionRegistry.test.ts"
+        ]
+      }
     }
   }
 }

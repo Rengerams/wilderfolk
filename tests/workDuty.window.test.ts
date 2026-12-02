@@ -139,9 +139,13 @@ describe('A1 canonical duty windows', () => {
   it('gives a doctor the actual hospital window and the next midnight shift, not ordinary hours', () => {
     const ward = building(42, BuildingType.Hospital, { occupants: [1, 2, 3, 4, 5] });
     const nightDoctorId = hospitalDoctorRoster(ward, 1)[0].doctorId;
-    const doctor = settler(nightDoctorId, { job: JobType.Doctor, workerBuildingId: ward.id });
+    const doctors = [1, 2, 3, 4, 5].map((id) => settler(id, {
+      job: JobType.Doctor,
+      workerBuildingId: ward.id,
+    }));
+    const doctor = doctors.find((settlerEntity) => settlerEntity.id === nightDoctorId)!;
 
-    const beforeMidnight = world(23 * TICKS_PER_HOUR, { entities: [doctor], buildings: [ward] });
+    const beforeMidnight = world(23 * TICKS_PER_HOUR, { entities: doctors, buildings: [ward] });
     const before = resolveShift(beforeMidnight, doctor, ward, true);
     expect(before.current).toBeNull();
     expect(before.upcoming).toEqual({
@@ -150,7 +154,7 @@ describe('A1 canonical duty windows', () => {
       kind: 'hospital',
     });
 
-    const midnight = world(TICKS_PER_DAY, { entities: [doctor], buildings: [ward] });
+    const midnight = world(TICKS_PER_DAY, { entities: doctors, buildings: [ward] });
     const active = resolveShift(midnight, doctor, ward);
     expect(active.current).toEqual({
       startTick: TICKS_PER_DAY,
@@ -183,15 +187,16 @@ describe('A1 canonical duty windows', () => {
     const house = building(43, BuildingType.House);
     const dayDoctorId = hospitalDoctorRoster(ward, 1)[1].doctorId;
     const access = buildingAccessPoint(ward);
-    const doctor = settler(dayDoctorId, {
+    const doctors = [1, 2, 3, 4, 5].map((id) => settler(id, {
       job: JobType.Doctor,
       workerBuildingId: ward.id,
       residenceBuildingId: house.id,
       indoorBuildingId: ward.id,
       x: access.x,
       y: access.y,
-    });
-    const state = world(TICKS_PER_DAY + 10 * TICKS_PER_HOUR, { entities: [doctor], buildings: [ward, house] });
+    }));
+    const doctor = doctors.find((settlerEntity) => settlerEntity.id === dayDoctorId)!;
+    const state = world(TICKS_PER_DAY + 10 * TICKS_PER_HOUR, { entities: doctors, buildings: [ward, house] });
 
     const projection = getHumanActivityProjection(state, doctor);
     expect(projection.schedule).toMatchObject({

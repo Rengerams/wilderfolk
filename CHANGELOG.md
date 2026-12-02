@@ -2,6 +2,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (2 Dec 2026):** Hospital doctors rotate one shift per day instead of freezing the same three-doctor rota; committed shifts keep their doctor, enforce eight hours of rest and stay uncovered rather than being backfilled unsafely.
+
 - **Fixed (2 Dec 2026):** Hospital and prison workers show their real shift window in the inspector; one canonical duty projection supplies absolute current and opt-in upcoming shifts to movement, sleep and status.
 
 - **Performance (2 Dec 2026):** Select weather once per colony day, preserve average reroll frequency, cache static weather and daylight tints, and cap weather particle updates at 30 Hz while drawing each frame.

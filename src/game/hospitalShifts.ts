@@ -1,9 +1,23 @@
-/** Deterministic round-the-clock hospital shifts, rotated by day and posted doctor ID. */
-import type { Building } from './gameTypes';
+/**
+ * Deterministic round-the-clock hospital shifts.
+ *
+ * One owner commits an identity-based rota per calendar day: the daily plan is written once at the
+ * day boundary (first duty query after midnight, or a cold start) and only its not-yet-started slots
+ * may be reconciled when the roster changes. Started slots stay committed, so a transfer, death or
+ * reordering can never move an already-started shift or schedule an unsafe replacement.
+ */
+import type { Building, Entity, WorldState } from './gameTypes';
+import { BuildingType, JobType } from './gameTypes';
 import { TICKS_PER_DAY, TICKS_PER_HOUR, getAbsoluteCalendarDay } from './dayCycleClock';
+import { ensureEntityByIdMap } from './entityIndex';
+import { isPlayerHuman } from './playerHuman';
+import { isImprisoned } from './housingModel';
 
 export const HOSPITAL_SHIFT_HOURS = 8;
 const HOSPITAL_SHIFTS_PER_DAY = 3;
+/** D1: at least eight hours between committed shifts, even across hospitals and day boundaries. */
+export const HOSPITAL_MIN_REST_HOURS = 8;
+const HOSPITAL_REST_TICKS = HOSPITAL_MIN_REST_HOURS * TICKS_PER_HOUR;
 
 /** One source for shift windows used by the roster and the inspector. */
 export const HOSPITAL_SHIFT_WINDOWS = Array.from({ length: HOSPITAL_SHIFTS_PER_DAY }, (_, slot) => ({
@@ -24,88 +38,296 @@ export interface HospitalDutyWindow {
   endTick: number;
 }
 
-/** Return a deterministic daily roster; with fewer than 3 doctors some shifts stay empty. */
-export function hospitalDoctorRoster(hospital: Pick<Building, 'occupants'>, day: number): HospitalDoctorShift[] {
-  const posted = hospital.occupants;
-  if (!posted.length) return [];
-  const used = Math.min(posted.length, HOSPITAL_SHIFTS_PER_DAY);
-  const out: HospitalDoctorShift[] = [];
-  for (let slot = 0; slot < used; slot++) {
-    const index = ((day * HOSPITAL_SHIFTS_PER_DAY + slot) % posted.length + posted.length) % posted.length;
-    const window = HOSPITAL_SHIFT_WINDOWS[slot];
-    out.push({ doctorId: posted[index], startHour: window.startHour, endHour: window.endHour });
+/** The stable roster without duplicate occupant ids, in roster order. */
+function uniqueRoster(occupants: readonly number[]): number[] {
+  const seen = new Set<number>();
+  const out: number[] = [];
+  for (const id of occupants) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
   }
   return out;
 }
 
-/** Compute a doctor's shift slot without allocating a roster. */
-function hospitalDoctorSlotForDay(
-  hospital: Pick<Building, 'occupants'>,
-  day: number,
-  doctorId: number,
-): number {
-  const posted = hospital.occupants;
-  const index = posted.indexOf(doctorId);
-  if (index < 0) return -1;
-  const slot = ((index - day * HOSPITAL_SHIFTS_PER_DAY) % posted.length + posted.length) % posted.length;
-  return slot < HOSPITAL_SHIFTS_PER_DAY ? slot : -1;
+/** The absolute window of one coverage slot on one absolute calendar day. */
+export function hospitalDutyWindow(day: number, slot: number): HospitalDutyWindow {
+  const window = HOSPITAL_SHIFT_WINDOWS[slot];
+  const dayStart = day * TICKS_PER_DAY;
+  return {
+    startTick: dayStart + window.startHour * TICKS_PER_HOUR,
+    endTick: dayStart + window.endHour * TICKS_PER_HOUR,
+  };
 }
 
-/** The single individual slot projection for one calendar day, derived from the roster rule. */
-export function doctorHospitalShift(
-  hospital: Pick<Building, 'occupants'>,
-  tick: number,
-  doctorId: number,
-): HospitalDoctorShift | undefined {
-  const slot = hospitalDoctorSlotForDay(hospital, getAbsoluteCalendarDay(tick), doctorId);
-  if (slot < 0) return undefined;
-  const window = HOSPITAL_SHIFT_WINDOWS[slot];
-  return { doctorId, startHour: window.startHour, endHour: window.endHour };
+/** A stored plan is authoritative only for the day it was committed for; anything else is stale. */
+function planFor(hospital: Pick<Building, 'hospitalDutyPlan'>, day: number) {
+  const plan = hospital.hospitalDutyPlan;
+  if (!plan || plan.day !== day || !Array.isArray(plan.slots)
+    || plan.slots.length !== HOSPITAL_SHIFTS_PER_DAY) return null;
+  for (const id of plan.slots) {
+    if (id !== null && !Number.isSafeInteger(id)) return null;
+  }
+  return plan;
+}
+
+/** The doctor's last committed shift, or `undefined` when absent/malformed (no proven commitment). */
+function commitmentOf(doctor: Entity) {
+  const commitment = doctor.hospitalDutyCommitment;
+  if (!commitment || !Number.isSafeInteger(commitment.day) || !Number.isSafeInteger(commitment.hospitalId)
+    || !Number.isFinite(commitment.startTick) || !Number.isFinite(commitment.endTick)
+    || commitment.endTick <= commitment.startTick) return undefined;
+  return commitment;
+}
+
+/** A living assigned player doctor of this hospital who is not jailed or deployed. */
+function isEligibleHospitalDoctor(hospital: Building, doctor: Entity | undefined): doctor is Entity {
+  return doctor != null
+    && doctor.alive
+    && doctor.job === JobType.Doctor
+    && isPlayerHuman(doctor)
+    && doctor.workerBuildingId === hospital.id
+    && !isImprisoned(doctor)
+    && doctor.raidDeploymentId == null
+    && hospital.occupants.includes(doctor.id);
+}
+
+/** D1: at most one committed shift per calendar day and at least eight hours between shifts. */
+function isRestedFor(doctor: Entity, day: number, startTick: number): boolean {
+  const last = commitmentOf(doctor);
+  if (!last) return true;
+  if (last.day === day) return false;
+  return last.endTick + HOSPITAL_REST_TICKS <= startTick;
 }
 
 /**
- * The doctor's actual absolute duty: the current shift (if the tick falls inside it) and, when
- * requested, the next strictly future shift. Current-only lookup reads today's slot and nothing else;
- * the opt-in lookahead searches the bounded roster cycle rather than assuming tomorrow is enough.
+ * The stable +1 preference for one slot, falling back through the roster to the next eligible rested
+ * doctor. Returns `undefined` when nobody is safe, leaving the slot genuinely uncovered.
  */
-export function doctorHospitalDuty(
-  hospital: Pick<Building, 'occupants'>,
-  tick: number,
-  doctorId: number,
-  includeUpcoming = false,
-): { current: HospitalDutyWindow | null; upcoming?: HospitalDutyWindow | null } {
-  const dayStart = getAbsoluteCalendarDay(tick) * TICKS_PER_DAY;
-  const today = doctorHospitalShift(hospital, dayStart, doctorId);
-  const todayWindow = today
-    ? {
-      startTick: dayStart + today.startHour * TICKS_PER_HOUR,
-      endTick: dayStart + today.endHour * TICKS_PER_HOUR,
-    }
-    : null;
-  const current = todayWindow != null && tick >= todayWindow.startTick && tick < todayWindow.endTick
-    ? todayWindow
-    : null;
-  if (!includeUpcoming) return { current };
-
-  for (let offset = 0; offset <= 8; offset++) {
-    const shift = doctorHospitalShift(hospital, dayStart + offset * TICKS_PER_DAY, doctorId);
-    if (!shift) continue;
-    const startTick = dayStart + offset * TICKS_PER_DAY + shift.startHour * TICKS_PER_HOUR;
-    if (startTick > tick) {
-      return {
-        current,
-        upcoming: {
-          startTick,
-          endTick: startTick + (shift.endHour - shift.startHour) * TICKS_PER_HOUR,
-        },
-      };
-    }
+function pickDoctorForSlot(
+  state: WorldState,
+  hospital: Building,
+  day: number,
+  slot: number,
+  slots: readonly (number | null)[],
+): Entity | undefined {
+  const roster = uniqueRoster(hospital.occupants);
+  const size = roster.length;
+  const capacity = Math.min(size, HOSPITAL_SHIFTS_PER_DAY);
+  if (!size || slot >= capacity) return undefined;
+  const startTick = hospitalDutyWindow(day, slot).startTick;
+  const entities = ensureEntityByIdMap(state);
+  const preferred = ((day + slot) % size + size) % size;
+  for (let step = 0; step < size; step++) {
+    const id = roster[(preferred + step) % size];
+    if (slots.includes(id)) continue;
+    const doctor = entities.get(id);
+    if (!isEligibleHospitalDoctor(hospital, doctor)) continue;
+    if (!isRestedFor(doctor, day, startTick)) continue;
+    return doctor;
   }
-  return { current, upcoming: null };
+  return undefined;
 }
 
-export function hospitalCoverageSummary(hospital: Pick<Building, 'occupants'>): string {
-  const staffed = Math.min(hospital.occupants.length, HOSPITAL_SHIFTS_PER_DAY);
+/** Commit the slot to the doctor so rest and one-shift-per-day survive roster changes. */
+function commitSlot(doctor: Entity, hospital: Building, day: number, slot: number): void {
+  const window = hospitalDutyWindow(day, slot);
+  doctor.hospitalDutyCommitment = {
+    day,
+    hospitalId: hospital.id,
+    startTick: window.startTick,
+    endTick: window.endTick,
+  };
+}
+
+/**
+ * The day boundary: the first duty query after midnight (or after a cold start) commits the day's
+ * rota. Past slots are not backfilled; the current and future slots are planned in clock order.
+ */
+function ensureHospitalDutyPlan(state: WorldState, hospital: Building) {
+  const day = getAbsoluteCalendarDay(state.tick);
+  const existing = planFor(hospital, day);
+  if (existing) return existing;
+  const slots: (number | null)[] = new Array<number | null>(HOSPITAL_SHIFTS_PER_DAY).fill(null);
+  for (let slot = 0; slot < HOSPITAL_SHIFTS_PER_DAY; slot++) {
+    if (hospitalDutyWindow(day, slot).endTick <= state.tick) continue;
+    const doctor = pickDoctorForSlot(state, hospital, day, slot, slots);
+    if (!doctor) continue;
+    slots[slot] = doctor.id;
+    commitSlot(doctor, hospital, day, slot);
+  }
+  const plan = { day, slots };
+  hospital.hospitalDutyPlan = plan;
+  return plan;
+}
+
+/**
+ * Roster-change reconciliation: only slots that have not started may change. A vacated future slot
+ * is freed and offered to the next eligible rested doctor; a started slot keeps its commitment and
+ * stays uncovered when that doctor became ineligible.
+ */
+export function reconcileHospitalDutyPlan(state: WorldState, hospital: Building): void {
+  const plan = ensureHospitalDutyPlan(state, hospital);
+  const day = plan.day;
+  const entities = ensureEntityByIdMap(state);
+  let changed = false;
+  const slots = [...plan.slots];
+  for (let slot = 0; slot < HOSPITAL_SHIFTS_PER_DAY; slot++) {
+    const window = hospitalDutyWindow(day, slot);
+    if (window.startTick <= state.tick) continue;
+    const committedId = slots[slot];
+    if (committedId != null) {
+      const doctor = entities.get(committedId);
+      const commitment = doctor ? commitmentOf(doctor) : undefined;
+      const ownsSlot = commitment != null && commitment.day === day
+        && commitment.hospitalId === hospital.id
+        && commitment.startTick === window.startTick
+        && commitment.endTick === window.endTick;
+      if (ownsSlot && isEligibleHospitalDoctor(hospital, doctor)) continue;
+      if (ownsSlot && doctor) delete doctor.hospitalDutyCommitment;
+      slots[slot] = null;
+      changed = true;
+    }
+    const replacement = pickDoctorForSlot(state, hospital, day, slot, slots);
+    if (!replacement) continue;
+    slots[slot] = replacement.id;
+    commitSlot(replacement, hospital, day, slot);
+    changed = true;
+  }
+  if (changed) hospital.hospitalDutyPlan = { day, slots };
+}
+
+/** Reconcile every staffed completed hospital at the existing assignment pulse. */
+export function reconcileHospitalDutyPlans(state: WorldState): void {
+  for (const hospital of state.buildings) {
+    if (hospital.type !== BuildingType.Hospital || !hospital.completed) continue;
+    if (hospital.occupants.length === 0 && !hospital.hospitalDutyPlan) continue;
+    reconcileHospitalDutyPlan(state, hospital);
+  }
+}
+
+/**
+ * The day's committed rota, or the stable projection when the day has no plan yet (the pure D1
+ * rule the duty owner commits from). Never writes.
+ */
+export function hospitalDoctorRoster(
+  hospital: Pick<Building, 'occupants' | 'hospitalDutyPlan'>,
+  day: number,
+): HospitalDoctorShift[] {
+  const plan = planFor(hospital, day);
+  if (plan) {
+    const committed: HospitalDoctorShift[] = [];
+    for (let slot = 0; slot < HOSPITAL_SHIFTS_PER_DAY; slot++) {
+      const doctorId = plan.slots[slot];
+      if (doctorId == null) continue;
+      const window = HOSPITAL_SHIFT_WINDOWS[slot];
+      committed.push({ doctorId, startHour: window.startHour, endHour: window.endHour });
+    }
+    return committed;
+  }
+  const posted = uniqueRoster(hospital.occupants);
+  if (!posted.length) return [];
+  const used = Math.min(posted.length, HOSPITAL_SHIFTS_PER_DAY);
+  const projected: HospitalDoctorShift[] = [];
+  for (let slot = 0; slot < used; slot++) {
+    const index = ((day + slot) % posted.length + posted.length) % posted.length;
+    const window = HOSPITAL_SHIFT_WINDOWS[slot];
+    projected.push({ doctorId: posted[index], startHour: window.startHour, endHour: window.endHour });
+  }
+  return projected;
+}
+
+/**
+ * The doctor's committed shift for the current day (the ward-round cadence), or `undefined` when
+ * they hold no started/current slot.
+ */
+export function doctorHospitalShift(
+  state: WorldState,
+  hospital: Building,
+  doctor: Entity,
+): HospitalDoctorShift | undefined {
+  const duty = doctorHospitalDuty(state, hospital, doctor);
+  if (!duty.current) return undefined;
+  const dayStart = getAbsoluteCalendarDay(state.tick) * TICKS_PER_DAY;
+  return {
+    doctorId: doctor.id,
+    startHour: (duty.current.startTick - dayStart) / TICKS_PER_HOUR,
+    endHour: (duty.current.endTick - dayStart) / TICKS_PER_HOUR,
+  };
+}
+
+/** The next strictly future projected shift for this doctor, skipping unsafe rest gaps. */
+function projectUpcomingShift(
+  hospital: Building,
+  doctor: Entity,
+  day: number,
+  tick: number,
+): HospitalDutyWindow | null {
+  const roster = uniqueRoster(hospital.occupants);
+  const index = roster.indexOf(doctor.id);
+  if (index < 0) return null;
+  const size = roster.length;
+  const capacity = Math.min(size, HOSPITAL_SHIFTS_PER_DAY);
+  const last = commitmentOf(doctor);
+  for (let offset = 1; offset <= 8; offset++) {
+    const futureDay = day + offset;
+    const slot = ((index - futureDay) % size + size) % size;
+    if (slot >= capacity) continue;
+    const window = hospitalDutyWindow(futureDay, slot);
+    if (window.startTick <= tick) continue;
+    if (last && last.endTick + HOSPITAL_REST_TICKS > window.startTick) continue;
+    return window;
+  }
+  return null;
+}
+
+/**
+ * The doctor's actual absolute duty: the committed current shift and, when requested, the next
+ * strictly future committed or projected shift. Current-only never searches a future calendar.
+ */
+export function doctorHospitalDuty(
+  state: WorldState,
+  hospital: Building,
+  doctor: Entity,
+  includeUpcoming = false,
+): { current: HospitalDutyWindow | null; upcoming?: HospitalDutyWindow | null } {
+  const tick = state.tick;
+  const day = getAbsoluteCalendarDay(tick);
+  const plan = ensureHospitalDutyPlan(state, hospital);
+  const slot = plan.slots.indexOf(doctor.id);
+  const window = slot >= 0 ? hospitalDutyWindow(day, slot) : null;
+  const current = window != null && isEligibleHospitalDoctor(hospital, doctor)
+    && tick >= window.startTick && tick < window.endTick
+    ? window
+    : null;
+  if (!includeUpcoming) return { current };
+  for (let candidate = 0; candidate < HOSPITAL_SHIFTS_PER_DAY; candidate++) {
+    if (plan.slots[candidate] !== doctor.id) continue;
+    const upcoming = hospitalDutyWindow(day, candidate);
+    if (upcoming.startTick > tick) return { current, upcoming };
+  }
+  return { current, upcoming: projectUpcomingShift(hospital, doctor, day, tick) };
+}
+
+/** Read-only: the doctor's committed current slot is active and they are still eligible. */
+export function isHospitalDoctorOnDuty(state: WorldState, hospital: Building, doctor: Entity): boolean {
+  const day = getAbsoluteCalendarDay(state.tick);
+  const plan = planFor(hospital, day);
+  if (!plan) return false;
+  const slot = plan.slots.indexOf(doctor.id);
+  if (slot < 0 || !isEligibleHospitalDoctor(hospital, doctor)) return false;
+  const window = hospitalDutyWindow(day, slot);
+  return state.tick >= window.startTick && state.tick < window.endTick;
+}
+
+/** The inspector's one coverage line: committed slots still held by an assigned doctor. */
+export function hospitalCoverageSummary(
+  hospital: Pick<Building, 'occupants' | 'hospitalDutyPlan'>,
+): string {
+  const plan = hospital.hospitalDutyPlan;
+  const staffed = plan
+    ? plan.slots.filter((id) => id != null && hospital.occupants.includes(id)).length
+    : Math.min(uniqueRoster(hospital.occupants).length, HOSPITAL_SHIFTS_PER_DAY);
   return staffed === HOSPITAL_SHIFTS_PER_DAY
     ? `24-hour coverage scheduled: ${HOSPITAL_SHIFTS_PER_DAY} × ${HOSPITAL_SHIFT_HOURS}-hour shifts, including weekends.`
     : `Coverage: ${staffed} of ${HOSPITAL_SHIFTS_PER_DAY} daily shifts. Assign at least ${HOSPITAL_SHIFTS_PER_DAY} doctors for 24-hour care.`;

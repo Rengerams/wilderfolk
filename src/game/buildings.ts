@@ -174,6 +174,14 @@ export interface Building {
   uncoveredPrisonHours?: number[];
   /** Mine only — extracts stone (default) or iron. */
   mineMode?: MineMode;
+  /** Hospital only — the day's committed doctor rota owned by `hospitalShifts`. */
+  hospitalDutyPlan?: HospitalDutyPlan;
+}
+
+/** One committed coverage slot per absolute calendar day; `null` means the slot is uncovered. */
+export interface HospitalDutyPlan {
+  day: number;
+  slots: (number | null)[];
 }
 
 /** Completion is the sole eligibility gate: all on-map buildings belong to the player. */

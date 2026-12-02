@@ -25,7 +25,7 @@ import { prisonGuardIds } from '../game/prisonGuardDuty';
 import { describeHotelRoster, getHotelRoster, isSettlerLodgingAtHotel } from '../game/hotelStay';
 
 import { describeHospitalReputation, describeHospitalRoster, getHospitalRoster } from '../game/hospitalCare';
-import { hospitalDoctorRoster, hospitalCoverageSummary, HOSPITAL_SHIFT_WINDOWS } from '../game/hospitalShifts';
+import { hospitalDoctorRoster, hospitalCoverageSummary, isHospitalDoctorOnDuty, HOSPITAL_SHIFT_WINDOWS } from '../game/hospitalShifts';
 import { getAbsoluteCalendarDay } from '../game/dayCycleClock';
 import { displayedConstructionProgress } from '../game/buildingProgressDisplay';
 import { HUNTING_SPOT_PREY_OPTIONS } from '../game/gameTypes';
@@ -498,7 +498,6 @@ export default function SelectedBuildingPanel({
         })()}
         {building.completed && building.type === BuildingType.Hospital && (() => {
           const roster = hospitalDoctorRoster(building, getAbsoluteCalendarDay(state.tick));
-          const now = getHourOfDay(state.tick);
           return (
             <div className="mt-2 space-y-1 rounded-lg border border-sky-700/40 bg-sky-950/30 p-2">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-sky-300">Hospital shifts — 24/7</p>
@@ -506,13 +505,13 @@ export default function SelectedBuildingPanel({
               {HOSPITAL_SHIFT_WINDOWS.map((shift) => {
                 const assigned = roster.find((row) => row.startHour === shift.startHour);
                 const doctor = assigned ? state.entities.find((person) => person.id === assigned.doctorId) : undefined;
-                const active = now >= shift.startHour && now < shift.endHour;
+                const onDuty = doctor ? isHospitalDoctorOnDuty(state, building, doctor) : false;
                 return (
                   <p key={shift.label} className="text-[11px] text-stone-300">
                     <span className="font-semibold text-stone-100">{shift.label}</span>
                     {' '}{String(shift.startHour).padStart(2, '0')}:00–{String(shift.endHour % 24).padStart(2, '0')}:00 ·{' '}
-                    <span className={doctor ? active ? 'text-emerald-300' : 'text-sky-300' : 'text-amber-300'}>
-                      {doctor ? citizenFullName(doctor) : 'Unstaffed'}{doctor && active ? ' · on shift' : ''}
+                    <span className={doctor ? onDuty ? 'text-emerald-300' : 'text-sky-300' : 'text-amber-300'}>
+                      {doctor ? citizenFullName(doctor) : 'Unstaffed'}{onDuty ? ' · on shift' : ''}
                     </span>
                   </p>
                 );

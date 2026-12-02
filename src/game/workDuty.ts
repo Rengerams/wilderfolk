@@ -132,7 +132,7 @@ export function resolveShift(
   const isPrisonGuardAtPost =
     entity.job === JobType.PrisonGuard && workplace?.type === BuildingType.Prison && completed;
   if (entity.job === JobType.Doctor && workplace?.type === BuildingType.Hospital && completed) {
-    const duty = doctorHospitalDuty(workplace, tick, entity.id, includeUpcoming);
+    const duty = doctorHospitalDuty(state, workplace, entity, includeUpcoming);
     return {
       onShift: duty.current != null,
       current: duty.current ? { ...duty.current, kind: 'hospital' } : null,

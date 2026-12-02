@@ -286,6 +286,14 @@ interface FactionWanderState {
   readonly poiLabel?: string;
 }
 
+/** The most recent hospital shift committed to a doctor; `endTick` is exclusive. */
+export interface HospitalDutyCommitment {
+  day: number;
+  hospitalId: number;
+  startTick: number;
+  endTick: number;
+}
+
 export interface Entity {
   id: number;
   type: EntityType;
@@ -372,6 +380,8 @@ export interface Entity {
   careerMilestones?: CareerMilestones;
   battleLeadershipMerit?: number;
   raidDeploymentId?: string;
+  /** Last committed hospital shift; bounds the doctor's rest and one-shift-per-day. */
+  hospitalDutyCommitment?: HospitalDutyCommitment;
   departedAlive?: boolean;
   battleLeadershipAwards?: Record<string, number>;
   promiseLeadershipMerit?: number;

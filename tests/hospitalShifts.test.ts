@@ -1,74 +1,394 @@
+/**
+ * A2 hospital rota: stable daily +1 rotation, identity-committed slots, safe roster transitions,
+ * minimum rest and the cold-start/save contract. The committed plan is the only duty source.
+ */
 import { describe, expect, it } from 'vitest';
-import type { Building } from '../src/game/gameTypes';
-import { BuildingType } from '../src/game/gameTypes';
-import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../src/game/dayCycleClock';
+import type { Building, Entity, WorldState } from '../src/game/gameTypes';
+import { BuildingType, EntityType, JobType } from '../src/game/gameTypes';
+import { TICKS_PER_DAY, TICKS_PER_HOUR, getAbsoluteCalendarDay } from '../src/game/dayCycleClock';
+import { invalidateEntityByIdMap } from '../src/game/entityIndex';
 import {
+  HOSPITAL_MIN_REST_HOURS,
   HOSPITAL_SHIFT_HOURS,
   HOSPITAL_SHIFT_WINDOWS,
-  hospitalDoctorRoster,
-  doctorHospitalShift,
   doctorHospitalDuty,
+  doctorHospitalShift,
   hospitalCoverageSummary,
+  hospitalDoctorRoster,
+  hospitalDutyWindow,
+  isHospitalDoctorOnDuty,
+  reconcileHospitalDutyPlan,
 } from '../src/game/hospitalShifts';
 
-const hospital = (ids: number[]): Building => ({
-  id: 42, type: BuildingType.Hospital, occupants: ids, completed: true,
-} as Building);
+const WARD_ID = 42;
 
-describe('hospital 24-hour rota with five doctors', () => {
-  const ward = hospital([1, 2, 3, 4, 5]);
+function hospital(ids: number[], id = WARD_ID): Building {
+  return {
+    id,
+    type: BuildingType.Hospital,
+    x: 100,
+    y: 100,
+    width: 40,
+    height: 40,
+    occupants: [...ids],
+    completed: true,
+    constructionProgress: 1,
+    health: 100,
+    maxHealth: 100,
+    level: 1,
+    spriteScale: 1,
+    buildAnimTimer: 0,
+  } as unknown as Building;
+}
 
-  it('covers every hour each day and weekends, with three on duty and two resting', () => {
-    for (let day = 0; day < 14; day++) {
-      const roster = hospitalDoctorRoster(ward, day);
-      expect(roster).toHaveLength(3);
-      expect(new Set(roster.map((s) => s.doctorId)).size).toBe(3);
-      expect(roster.map((s) => [s.startHour, s.endHour])).toEqual(
-        HOSPITAL_SHIFT_WINDOWS.map((s) => [s.startHour, s.endHour]),
+function doctor(id: number, hospitalId = WARD_ID): Entity {
+  return {
+    id,
+    type: EntityType.Human,
+    alive: true,
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    energy: 0,
+    maxEnergy: 0,
+    needs: { nutrition: 80, rest: 85, stamina: 100 },
+    age: 30,
+    isJuvenile: false,
+    job: JobType.Doctor,
+    workerBuildingId: hospitalId,
+  } as unknown as Entity;
+}
+
+/** A fresh state object per tick rebuilds the canonical entity index (no stale cached map). */
+function at(day: number, hour: number, ward: Building, doctors: Entity[]): WorldState {
+  return {
+    tick: day * TICKS_PER_DAY + hour * TICKS_PER_HOUR,
+    entities: doctors,
+    buildings: [ward],
+  } as unknown as WorldState;
+}
+
+/** The committed plan for a day, created by the first duty query at its midnight boundary. */
+function planForDay(ward: Building, doctors: Entity[], day: number) {
+  const state = at(day, 0, ward, doctors);
+  doctorHospitalDuty(state, ward, doctors[0]);
+  return ward.hospitalDutyPlan;
+}
+
+function stableRoster(size: number): { ward: Building; doctors: Entity[] } {
+  const ids = Array.from({ length: size }, (_, index) => index + 1);
+  return { ward: hospital(ids), doctors: ids.map((id) => doctor(id)) };
+}
+
+describe('A2 stable hospital rotation (D1/D2)', () => {
+  it.each([1, 2, 3, 4, 5])('commits exactly min(n,3) distinct slots for a stable roster of %i', (size) => {
+    const { ward, doctors } = stableRoster(size);
+    const capacity = Math.min(size, 3);
+    for (let day = 0; day < size * 2; day++) {
+      // The pure projection (no plan yet for this day) already applies the +1 rule.
+      expect(hospitalDoctorRoster(ward, day).map((shift) => shift.doctorId)).toEqual(
+        Array.from({ length: capacity }, (_, slot) => ward.occupants[(day + slot) % size]),
       );
-      for (let hour = 0; hour < 24; hour++) {
-        const active = ward.occupants.filter((id) =>
-          doctorHospitalDuty(ward, day * TICKS_PER_DAY + hour * TICKS_PER_HOUR, id).current != null,
-        );
-        expect(active).toEqual([roster[Math.floor(hour / 8)].doctorId]);
+      const plan = planForDay(ward, doctors, day);
+      expect(plan?.day).toBe(day);
+      expect(plan?.slots.filter((id) => id != null)).toHaveLength(capacity);
+      const committed = plan!.slots.filter((id): id is number => id != null);
+      expect(new Set(committed).size).toBe(capacity);
+      // D1: slot s of day d belongs to roster[(d + s) mod n]; no three-doctor deadlock.
+      for (let slot = 0; slot < capacity; slot++) {
+        expect(plan!.slots[slot]).toBe(ward.occupants[(day + slot) % size]);
       }
     }
-    expect(hospitalCoverageSummary(ward)).toContain('24-hour coverage scheduled');
   });
 
+  it('rotates every doctor through one night, one day and one evening shift over a full cycle', () => {
+    for (const size of [3, 4, 5]) {
+      const { ward, doctors } = stableRoster(size);
+      const shifts = new Map<number, { startTick: number; endTick: number }[]>();
+      for (let day = 0; day < size; day++) {
+        const plan = planForDay(ward, doctors, day);
+        plan!.slots.forEach((id, slot) => {
+          if (id == null) return;
+          const list = shifts.get(id) ?? [];
+          list.push(hospitalDutyWindow(day, slot));
+          shifts.set(id, list);
+        });
+      }
+      for (const id of ward.occupants) {
+        const windows = shifts.get(id) ?? [];
+        expect(windows, `doctor ${id} shifts`).toHaveLength(3);
+        expect(new Set(windows.map((window) => (window.startTick % TICKS_PER_DAY) / TICKS_PER_HOUR)))
+          .toEqual(new Set([0, 8, 16]));
+        // One shift per calendar day and at least eight hours of rest between committed shifts.
+        const sorted = [...windows].sort((a, b) => a.startTick - b.startTick);
+        for (let i = 1; i < sorted.length; i++) {
+          expect(getAbsoluteCalendarDay(sorted[i].startTick))
+            .not.toBe(getAbsoluteCalendarDay(sorted[i - 1].startTick));
+          expect((sorted[i].startTick - sorted[i - 1].endTick) / TICKS_PER_HOUR)
+            .toBeGreaterThanOrEqual(HOSPITAL_MIN_REST_HOURS);
+        }
+      }
+    }
+  });
+
+  it('keeps the uncovered clock slots for one and two posted doctors', () => {
+    const one = stableRoster(1);
+    expect(planForDay(one.ward, one.doctors, 0)?.slots).toEqual([1, null, null]);
+    const two = stableRoster(2);
+    expect(planForDay(two.ward, two.doctors, 0)?.slots).toEqual([1, 2, null]);
+    expect(hospitalDoctorRoster(hospital([]), 0)).toEqual([]);
+    expect(hospitalCoverageSummary(hospital([]))).toContain('0 of 3');
+  });
+
+  it('reports the committed coverage in the inspector, including real gaps', () => {
+    const { ward, doctors } = stableRoster(3);
+    expect(hospitalCoverageSummary(ward)).toContain('24-hour coverage scheduled');
+    planForDay(ward, doctors, 0);
+    ward.hospitalDutyPlan = { day: 0, slots: [1, null, 3] };
+    expect(hospitalCoverageSummary(ward)).toContain('2 of 3');
+  });
+});
+
+describe('A2 roster transition safety', () => {
+  function stableThree() {
+    const ward = hospital([1, 2, 3, 4]);
+    const doctors = [1, 2, 3, 4].map((id) => doctor(id));
+    planForDay(ward, doctors, 0);
+    return { ward, doctors };
+  }
+
+  it('keeps a started slot committed when its doctor transfers mid-shift and never backfills it', () => {
+    const { ward, doctors } = stableThree();
+    const [a, b, c, d] = doctors;
+    expect(ward.hospitalDutyPlan?.slots).toEqual([1, 2, 3]);
+    // Evening (16:00–24:00) has started; C is transferred to another hospital.
+    const state = at(0, 17, ward, doctors);
+    c.workerBuildingId = 99;
+    ward.occupants = [a.id, b.id, d.id];
+    invalidateEntityByIdMap(state);
+    reconcileHospitalDutyPlan(state, ward);
+    expect(ward.hospitalDutyPlan?.slots).toEqual([1, 2, 3]);
+    // C keeps the committed shift for rest accounting but is no longer on duty.
+    expect(c.hospitalDutyCommitment).toEqual({
+      day: 0, hospitalId: WARD_ID,
+      startTick: 16 * TICKS_PER_HOUR, endTick: 24 * TICKS_PER_HOUR,
+    });
+    expect(doctorHospitalDuty(state, ward, c).current).toBeNull();
+    expect(doctorHospitalDuty(state, ward, d).current).toBeNull();
+  });
+
+  it('re-offers a vacated future slot only to an eligible rested doctor', () => {
+    const { ward, doctors } = stableThree();
+    const [a, b, c, d] = doctors;
+    const state = at(0, 9, ward, doctors);
+    // Evening has not started; C leaves, D is the only rested replacement.
+    c.workerBuildingId = 99;
+    ward.occupants = [a.id, b.id, d.id];
+    invalidateEntityByIdMap(state);
+    reconcileHospitalDutyPlan(state, ward);
+    expect(ward.hospitalDutyPlan?.slots).toEqual([1, 2, 4]);
+    expect(c.hospitalDutyCommitment).toBeUndefined();
+    expect(d.hospitalDutyCommitment).toEqual({
+      day: 0, hospitalId: WARD_ID,
+      startTick: 16 * TICKS_PER_HOUR, endTick: 24 * TICKS_PER_HOUR,
+    });
+  });
+
+  it('leaves a future slot uncovered when every remaining doctor already worked today', () => {
+    const ward = hospital([1, 2, 3]);
+    const doctors = [1, 2, 3].map((id) => doctor(id));
+    planForDay(ward, doctors, 0);
+    const state = at(0, 9, ward, doctors);
+    const c = doctors[2];
+    c.workerBuildingId = 99;
+    ward.occupants = [1, 2];
+    invalidateEntityByIdMap(state);
+    reconcileHospitalDutyPlan(state, ward);
+    expect(ward.hospitalDutyPlan?.slots).toEqual([1, 2, null]);
+    expect(c.hospitalDutyCommitment).toBeUndefined();
+  });
+
+  it('ignores occupant reordering and restores a removed doctor without touching started slots', () => {
+    const { ward, doctors } = stableThree();
+    const [a, b, c] = doctors;
+    const state = at(0, 1, ward, doctors);
+    ward.occupants = [c.id, a.id, b.id];
+    reconcileHospitalDutyPlan(state, ward);
+    expect(ward.hospitalDutyPlan?.slots).toEqual([1, 2, 3]);
+
+    ward.occupants = [a.id, b.id];
+    reconcileHospitalDutyPlan(state, ward);
+    expect(ward.hospitalDutyPlan?.slots).toEqual([1, 2, null]);
+    expect(c.hospitalDutyCommitment).toBeUndefined();
+
+    ward.occupants = [a.id, b.id, c.id];
+    reconcileHospitalDutyPlan(state, ward);
+    expect(ward.hospitalDutyPlan?.slots).toEqual([1, 2, 3]);
+  });
+
+  it('treats a dead doctor as ineligible but keeps the committed shift', () => {
+    const { ward, doctors } = stableThree();
+    const [a, b, c] = doctors;
+    const state = at(0, 9, ward, doctors);
+    b.alive = false;
+    ward.occupants = [a.id, c.id];
+    invalidateEntityByIdMap(state);
+    reconcileHospitalDutyPlan(state, ward);
+    // The day slot (08:00–16:00) already started: immutable, and not backfilled by A or C.
+    expect(ward.hospitalDutyPlan?.slots).toEqual([1, 2, 3]);
+    expect(doctorHospitalDuty(state, ward, b).current).toBeNull();
+    expect(b.hospitalDutyCommitment?.day).toBe(0);
+  });
+
+  it('never gives a transferred doctor a second shift or less than eight hours of rest', () => {
+    const first = hospital([1]);
+    const second = hospital([1], 43);
+    const [x] = [doctor(1)];
+    const dayZero = at(0, 0, first, [x]);
+    doctorHospitalDuty(dayZero, first, x);
+    expect(first.hospitalDutyPlan?.slots).toEqual([1, null, null]);
+
+    // Transfer to the second hospital mid-day: the same calendar day is already committed.
+    x.workerBuildingId = 43;
+    second.occupants = [1];
+    first.occupants = [];
+    invalidateEntityByIdMap(dayZero);
+    reconcileHospitalDutyPlan(dayZero, second);
+    expect(second.hospitalDutyPlan?.slots).toEqual([null, null, null]);
+    expect(doctorHospitalDuty(dayZero, second, x).current).toBeNull();
+
+    // The next day the doctor is rested and rotates into the second hospital's night shift.
+    const dayOne = at(1, 0, second, [x]);
+    expect(doctorHospitalDuty(dayOne, second, x).current).toEqual({
+      startTick: TICKS_PER_DAY, endTick: TICKS_PER_DAY + 8 * TICKS_PER_HOUR,
+    });
+    expect(x.hospitalDutyCommitment?.hospitalId).toBe(43);
+  });
+
+  it('rotates safely across the cycle wrap with eight hours between day-6 and day-7 shifts', () => {
+    const { ward, doctors } = stableRoster(3);
+    expect(planForDay(ward, doctors, 6)?.slots).toEqual([1, 2, 3]);
+    expect(planForDay(ward, doctors, 7)?.slots).toEqual([2, 3, 1]);
+    for (const [slot, id] of planForDay(ward, doctors, 8)!.slots.entries()) {
+      if (id == null) continue;
+      const commitment = doctors[id - 1].hospitalDutyCommitment;
+      const window = hospitalDutyWindow(8, slot);
+      expect(commitment).toEqual({
+        day: 8, hospitalId: WARD_ID, startTick: window.startTick, endTick: window.endTick,
+      });
+    }
+  });
+});
+
+describe('A2 persistence and cold start', () => {
+  it('round-trips the committed plan and doctor commitment through a save-shaped clone', () => {
+    const { ward, doctors } = stableRoster(3);
+    planForDay(ward, doctors, 0);
+    const saved = JSON.parse(JSON.stringify({ ward, doctors }));
+    expect(saved.ward.hospitalDutyPlan).toEqual(ward.hospitalDutyPlan);
+    expect(saved.doctors[0].hospitalDutyCommitment).toEqual(doctors[0].hospitalDutyCommitment);
+
+    const restoredWard = saved.ward as Building;
+    const restoredDoctors = saved.doctors as Entity[];
+    const state = at(0, 10, restoredWard, restoredDoctors);
+    expect(doctorHospitalDuty(state, restoredWard, restoredDoctors[0]).current).toBeNull();
+    expect(doctorHospitalDuty(state, restoredWard, restoredDoctors[1]).current).toEqual({
+      startTick: 8 * TICKS_PER_HOUR, endTick: 16 * TICKS_PER_HOUR,
+    });
+  });
+
+  it('plans a safe cold-start day for a legacy hospital without a stored plan', () => {
+    const { ward, doctors } = stableRoster(3);
+    expect(ward.hospitalDutyPlan).toBeUndefined();
+    // Loading mid-day keeps the current slot staffed instead of leaving the ward empty.
+    const state = at(0, 10, ward, doctors);
+    expect(doctorHospitalDuty(state, ward, doctors[1]).current).toEqual({
+      startTick: 8 * TICKS_PER_HOUR, endTick: 16 * TICKS_PER_HOUR,
+    });
+    expect(ward.hospitalDutyPlan?.slots).toEqual([null, 2, 3]);
+  });
+
+  it('discards a malformed stored plan or commitment instead of trusting it', () => {
+    const { ward, doctors } = stableRoster(3);
+    (ward as unknown as Record<string, unknown>).hospitalDutyPlan = { day: 0, slots: 'broken' };
+    (doctors[0] as unknown as Record<string, unknown>).hospitalDutyCommitment = { day: NaN };
+    const state = at(0, 0, ward, doctors);
+    expect(doctorHospitalDuty(state, ward, doctors[0]).current).not.toBeNull();
+    expect(ward.hospitalDutyPlan?.slots).toEqual([1, 2, 3]);
+  });
+
+  it('reports only the committed, still-assigned doctor as on duty to the inspector', () => {
+    const { ward, doctors } = stableRoster(3);
+    const state = at(0, 9, ward, doctors);
+    doctorHospitalDuty(state, ward, doctors[0]);
+    expect(isHospitalDoctorOnDuty(state, ward, doctors[1])).toBe(true);
+    expect(isHospitalDoctorOnDuty(state, ward, doctors[0])).toBe(false);
+    doctors[1].workerBuildingId = 99;
+    expect(isHospitalDoctorOnDuty(state, ward, doctors[1])).toBe(false);
+  });
+
+  it('keeps the ward-round projection on the committed slot', () => {
+    const { ward, doctors } = stableRoster(3);
+    const state = at(0, 9, ward, doctors);
+    expect(doctorHospitalShift(state, ward, doctors[1])).toEqual({
+      doctorId: 2, startHour: 8, endHour: 16,
+    });
+    expect(doctorHospitalShift(state, ward, doctors[2])).toBeUndefined();
+  });
+});
+
+describe('A2 upcoming duty', () => {
+  it('offers the committed later slot today before the stable projection', () => {
+    const { ward, doctors } = stableRoster(3);
+    const state = at(0, 10, ward, doctors);
+    const upcoming = doctorHospitalDuty(state, ward, doctors[2], true).upcoming;
+    expect(upcoming).toEqual({
+      startTick: 16 * TICKS_PER_HOUR, endTick: 24 * TICKS_PER_HOUR,
+    });
+  });
+
+  it('reaches the next midnight shift from the previous evening', () => {
+    const { ward, doctors } = stableRoster(3);
+    const nightDoctor = doctors[1];
+    const state = at(0, 23, ward, doctors);
+    const before = doctorHospitalDuty(state, ward, nightDoctor, true);
+    expect(before.current).toBeNull();
+    expect(before.upcoming).toEqual({
+      startTick: TICKS_PER_DAY, endTick: TICKS_PER_DAY + 8 * TICKS_PER_HOUR,
+    });
+  });
+
+  it('skips an unsafe projected shift instead of promising less than eight hours of rest', () => {
+    const { ward, doctors } = stableRoster(3);
+    const [, b] = doctors;
+    b.hospitalDutyCommitment = {
+      day: 0, hospitalId: WARD_ID,
+      startTick: 16 * TICKS_PER_HOUR, endTick: 24 * TICKS_PER_HOUR,
+    };
+    const state = at(0, 20, ward, doctors);
+    const upcoming = doctorHospitalDuty(state, ward, b, true).upcoming;
+    // The stable projection would put index 1 on tomorrow's night shift (00:00), which is 0h rest.
+    expect(upcoming).toEqual({
+      startTick: 2 * TICKS_PER_DAY + 16 * TICKS_PER_HOUR,
+      endTick: 2 * TICKS_PER_DAY + 24 * TICKS_PER_HOUR,
+    });
+  });
+
+  it('does not search a future calendar unless lookahead is requested', () => {
+    const { ward, doctors } = stableRoster(3);
+    const state = at(0, 23, ward, doctors);
+    const currentOnly = doctorHospitalDuty(state, ward, doctors[1]);
+    expect(currentOnly.upcoming).toBeUndefined();
+    expect(currentOnly.current).toBeNull();
+  });
+});
+
+describe('hospital shift display windows', () => {
   it('provides complete display windows from the same shift owner', () => {
     expect(HOSPITAL_SHIFT_WINDOWS.map((shift) => shift.label)).toEqual(['Night', 'Day', 'Evening']);
     expect(HOSPITAL_SHIFT_WINDOWS.map((shift) => [shift.startHour, shift.endHour]))
       .toEqual([[0, 8], [8, 16], [16, 24]]);
-  });
-
-  it('rotates work and days off fairly across five doctors', () => {
-    const counts = new Map<number, number>();
-    for (let day = 0; day < 5; day++) {
-      for (const shift of hospitalDoctorRoster(ward, day)) {
-        counts.set(shift.doctorId, (counts.get(shift.doctorId) ?? 0) + 1);
-      }
-    }
-    for (const id of ward.occupants) expect(counts.get(id)).toBe(3);
     expect(HOSPITAL_SHIFT_HOURS).toBe(8);
-  });
-
-  it('starts the midnight shift commute before midnight', () => {
-    const tomorrow = hospitalDoctorRoster(ward, 1)[0].doctorId;
-    const prevNight = 23 * TICKS_PER_HOUR;
-    const beforeMidnight = doctorHospitalDuty(ward, prevNight, tomorrow, true);
-    expect(beforeMidnight.current).toBeNull();
-    expect(beforeMidnight.upcoming?.startTick).toBe(TICKS_PER_DAY);
-    expect(beforeMidnight.upcoming != null
-      && beforeMidnight.upcoming.startTick - prevNight <= 1.5 * TICKS_PER_HOUR).toBe(true);
-    expect(doctorHospitalDuty(ward, TICKS_PER_DAY, tomorrow).current).not.toBeNull();
-    expect(doctorHospitalShift(ward, TICKS_PER_DAY, tomorrow)?.startHour).toBe(0);
-  });
-
-  it('never invents extra staff coverage when only one or two doctors are assigned', () => {
-    expect(hospitalDoctorRoster(hospital([]), 0)).toEqual([]);
-    expect(hospitalDoctorRoster(hospital([1]), 0)).toHaveLength(1);
-    expect(hospitalDoctorRoster(hospital([1, 2]), 0)).toHaveLength(2);
-    expect(hospitalCoverageSummary(hospital([1, 2]))).toContain('2 of 3');
   });
 });

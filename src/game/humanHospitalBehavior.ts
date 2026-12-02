@@ -75,7 +75,7 @@ export function tickHumanDoctorHospitalService({
   // At the pregnancy threshold a doctor with a ward to go to is a patient, not a carer.
   if (isPregnancyHospitalPriority(entity, staffedHospitals.length > 0)) return;
   const ward = isDoctorAtHospital(entity, updatedBuildings);
-  const shift = ward ? doctorHospitalShift(ward, state.tick, entity.id) : undefined;
+  const shift = ward ? doctorHospitalShift(state, ward, entity) : undefined;
   if (!ward || !shift) return;
   // Exactly one ward round in this doctor's own 8h shift, even on weekends and
   // overnight. The old day-only stagger fell outside many rotating shifts.
