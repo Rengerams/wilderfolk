@@ -2,6 +2,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (2 Dec 2026):** Evaluate actual off-duty affair contact hourly instead of once daily; keep one establishment owner, day-keyed gossip and witnessed divorce rules.
+
 - **Fixed (2 Dec 2026):** Apprentices now use ordinary workplace entry and disappear from the map on arrival under the same rules as workers.
 - **Fixed (2 Dec 2026):** Remove vocational test instrumentation from the game engine; keep read-only career/genetics checkpoint diagnostics in the test directory and offline harness.
 - **Changed (2 Dec 2026):** Explain vocational balance metrics, hiring trade-offs and follow-up checks in the default report; retain optional machine-readable JSONL.

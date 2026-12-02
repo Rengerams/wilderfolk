@@ -1,5 +1,7 @@
 # Bug report summary — one line per report
 
+**2026-12-02 — [Affair contact starved by daily sampling](../bug_report/2026-12-02-affair-contact-daily-bottleneck.md):** investigating; use one staggered hourly contact opportunity with shared eligibility; tests and live colony balance pending.
+
 **2026-12-02 — [Apprentices remain visible at work](../bug_report/2026-12-02-apprentice-workplace-visibility.md):** investigating; remove the apprentice-only exception to shared workplace entry; regression added, CI pending.
 
 **2026-12-01 — [Construction donor floor counts jailed reserved posts](../bug_report/2026-12-01-construction-donor-counts-reserved-prisoner-posts.md):** investigating; active staffing counts now protect the donor floor across multiple construction loans; regressions added; CI pending.

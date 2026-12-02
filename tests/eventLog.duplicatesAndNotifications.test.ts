@@ -2,7 +2,7 @@
  * The event log announces each settled outcome once: an affair, a hotel stay and the auto-staff
  * result each produce one entry per occurrence, not one per checking tick.
  */
-import { personDayRoll } from '../src/game/simRng';
+import { seededRandomForRun, setSimSeed } from '../src/game/simRng';
 import { describe, expect, it } from 'vitest';
 import { BuildingType, EntityType } from '../src/game/gameTypes';
 import { HOTEL_GUEST_CAPACITY } from '../src/game/hotelStay';
@@ -11,7 +11,7 @@ import { createBuilding, initGame } from '../src/game/worldGen';
 import { createEntity } from '../src/game/entityFactory';
 import {
   AFFAIR_ESTABLISHED_LOG_PHRASE,
-  tryDailyAffairEncounter,
+  tryHourlyAffairEncounter,
 } from '../src/game/simulation/humanRelationships';
 
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../src/game/dayCycleClock';
@@ -41,7 +41,7 @@ function affairFixture(tick: number) {
   const entry = { progress: 100, lastEncounterDay: Math.floor(tick / TICKS_PER_DAY) };
   wife.affairCandidates = { [paramour.id]: entry };
   paramour.affairCandidates = { [wife.id]: entry };
-  const state = initGame({ skipTerrain: true });
+  const state = initGame({ skipTerrain: true, seed: 42 });
   state.entities = [wife, husband, paramour];
   state.tick = tick;
   const entityById = new Map([[1, wife], [2, husband], [3, paramour]]);
@@ -52,10 +52,11 @@ function encounterTick(day: number, subTick = 0): number {
   return day * TICKS_PER_DAY + ENCOUNTER_HOUR * TICKS_PER_HOUR + subTick;
 }
 
-/** The first colony day on which settler 1's encounter roll passes (the roll is keyed on the day). */
+/** The first colony day on which settler 1's ID-staggered encounter roll passes. */
 function firstPassingDay(fromDay: number): number {
+  setSimSeed(42);
   for (let day = fromDay; day < fromDay + 2000; day++) {
-    if (personDayRoll(1, encounterTick(day), 610) < 0.01) return day;
+    if (seededRandomForRun(`affair-encounter:1:${encounterTick(day, TICKS_PER_HOUR - 1)}`) < 0.01) return day;
   }
   throw new Error('no passing affair day found');
 }
@@ -67,13 +68,13 @@ function affairLines(state: WorldState): GameEventLog[] {
 }
 
 describe('affair establishment is announced once per affair', () => {
-  it('three ticks of the encounter hour produce exactly one line', () => {
+  it('all ticks of the encounter hour produce exactly one line', () => {
     const day = firstPassingDay(1);
     const { state, wife, paramour, others, entityById } = affairFixture(encounterTick(day));
 
     for (let subTick = 0; subTick < TICKS_PER_HOUR; subTick++) {
       state.tick = encounterTick(day, subTick);
-      tryDailyAffairEncounter(
+      tryHourlyAffairEncounter(
         state, wife, entityById, state.buildings, new Map(), 0, ENCOUNTER_HOUR, undefined, others,
         state.width, state.height,
       );
@@ -90,9 +91,9 @@ describe('affair establishment is announced once per affair', () => {
     const laterDay = firstPassingDay(day + 1);
     const { state, wife, others, entityById } = affairFixture(encounterTick(day));
 
-    for (const tick of [encounterTick(day), encounterTick(laterDay)]) {
+    for (const tick of [encounterTick(day, TICKS_PER_HOUR - 1), encounterTick(laterDay, TICKS_PER_HOUR - 1)]) {
       state.tick = tick;
-      tryDailyAffairEncounter(
+      tryHourlyAffairEncounter(
         state, wife, entityById, state.buildings, new Map(), 0, ENCOUNTER_HOUR, undefined, others,
         state.width, state.height,
       );
