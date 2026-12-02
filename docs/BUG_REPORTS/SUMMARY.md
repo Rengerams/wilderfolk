@@ -1,5 +1,9 @@
 # Bug report summary — one line per report
 
+**2026-12-02 — [Affair progression starved by one daily slot](../bug_report/2026-12-02-affair-hourly-contact-starvation.md):** investigating; staggered hourly real-contact progression and candidate continuity, regression added, live-colony validation pending.
+
+**2026-12-02 — [Affair discovery and spouse routing](../bug_report/2026-12-02-affair-discovery-and-spouse-routing.md):** investigating; observe established contact before spouse avoidance, retry day-stable gossip in free time, correct spouse routing and exposure counts; regression added, CI pending.
+
 **2026-12-02 — [Redundant weather cadence](../bug_report/2026-12-02-redundant-weather-cadence.md):** investigating; move weather to midnight, cache tints and limit particle updates; regression tests added, runtime profiling and CI pending.
 **2026-12-02 — [Housing placement audit gives incorrect reasons](../bug_report/2026-12-02-housing-placement-audit-reason.md):** investigating; report the trigger from the canonical placement predicate instead of the legacy homeless phase label; CI pending.
 
