@@ -3,7 +3,7 @@
 **Document type:** feature architecture and phased Codebot execution plan, based on [CODEBOT_FEATURE_TEMPLATE.md](CODEBOT_FEATURE_TEMPLATE.md).
 **Status:** ALL OWNER DESIGN DECISIONS D1–D8 CONFIRMED — NOT IMPLEMENTED. D8-A selected on 2026-12-02 under the owner's instruction to prevent lost worked hours; atomic PR packaging and strengthened transition/field-audit proofs included. Technical review incorporated on 2026-12-01; approval of this plan is not approval to merge implementation.
 **Evidence baseline:** main commit [427771660bc9130dd9ac1d03d7c5a4411d657f9d](https://github.com/Rengerams/wilderfolk/tree/427771660bc9130dd9ac1d03d7c5a4411d657f9d), inspected through GitHub on 2026-11-28. Re-read all affected files against the actual implementation branch before editing. Source line numbers are approximate navigation anchors, not stable contracts; identify symbols and verify current code.
-**Authority:** [AGENTS.md](../../AGENTS.md), [command rules](../command.md), [ownership overview](../../OWNERSHIP_OVERVIEW.md), [decision registry](../../src/game/simulation/decisionRegistry.ts).
+**Binding authority:** [AGENTS.md on current main](https://github.com/Rengerams/wilderfolk/blob/main/AGENTS.md) (read before any work and re-read on rebase; takes precedence over stale plan names or anchors), [command rules](../command.md), [ownership overview](../../OWNERSHIP_OVERVIEW.md), [decision registry](../../src/game/simulation/decisionRegistry.ts).
 
 ## 0. Feature contract
 
@@ -13,7 +13,7 @@
 | User-visible result | Settlers follow their real workplace shifts, the Market contains trade management, and visible stamina, sleep/rest and nutrition explain needs-related production penalties. |
 | Origin / priority | Direct owner request, 2026-11-28: three separate implementations following the source audit. |
 | Target version | 0.6.5.2, verified in AGENTS.md; working package version stated there is 0.6.5.1. |
-| Authoritative design | Sections 1–4 of this plan; existing domain rules remain authoritative except for explicit changes. |
+| Authoritative design | Sections 0–9 including §6.1–6.3; current main AGENTS.md is mandatory; existing domain rules remain authoritative except for explicit changes. |
 | Current status | NOT IMPLEMENTED — existing shift owners, trade pipeline and fatigue/attendance owners are present, but not consolidated as requested. |
 | Main owners | A: workDuty.resolveShift and existing roster/schedule owners. B: tradeCaravans and existing economy/skill owners. C: humanPhysiology.getHumanNeedsWorkMultiplier and attendance owners. |
 | State affected | A: derived duty only, existing work/venue schedules unchanged. B: existing tradeRoutes, resources, caravan entities and logs only. C: remove Entity.scheduleFatigue; retain existing attendance, needs and career fields. |
@@ -479,6 +479,22 @@ All filenames in this table exist on the inspected baseline. Extend meaningful c
 
 Verified package scripts: npm run test:types, npm run lint, npm run build, npm run check:source, npm run audit:deps:cycles, npm run graph:calls, npm run audit:knip. Discover the current targeted Vitest invocation via npm test -- help; do not guess flags. Use existing scripts/autoplay_playwright_probe.py and src/game/virtualPlayer.ts for actual UI/game interaction; use existing seeded harness for gameplay. Report exact commands and PASS/FAIL/BLOCKED/NOT RUN. Do not retry failing checks blindly or weaken behavior assertions.
 
+### 6.0 Final responsibility audit against main (static, pre-implementation)
+
+Re-read main AGENTS.md, OWNERSHIP_OVERVIEW.md and decisionRegistry.ts, and inspected the current workDuty, hospitalShifts, tradeCaravans, scheduleFatigue/dailyScheduleFatigue, entityIndex, workforceSummary, dayCycleClock, renderSnapshot, test.mjs and source-guard owner modules. Search for the candidate symbols doctorHospitalDuty, settleDailyWorkAttendance, settleDailyVillageWorkAttendance, isEligibleHubMerchant, TradeRoutesPanel and DutyWindow returned no active source matches in the repository search. This is not a semantic duplicate test or proof of a future implementation. The actual existing responsibilities, not candidate names, determine the following binding replacements:
+
+| Responsibility | Existing authority to improve/reuse | Prohibited parallel version |
+| --- | --- | --- |
+| Duty projection | workDuty.resolveShift and existing workSchedule/venueSchedule/prisonShifts policies; keep workAbsence.resolveWorkPresence as the sole physical-presence owner; workforceSummary.resolveHumanWorkplace already resolves effective workplace | New workplace resolver, second attendance/presence detector, separate scheduler, old workAbsence resolveShift re-export |
+| Individual hospital lookup | Prefer improving/renaming the existing doctorHospitalShift / hospitalDoctorSlotForDay boundary within hospitalShifts; if replaced by doctorHospitalDuty, remove superseded on-shift/commute logic and migrate all consumers atomically; hospitalDoctorRoster and coverage projection derive from the same commitments | Second roster formula or compatibility wrapper; no generic rota manager, no new workDuty-owned state |
+| Market bonus and hub | tradeCaravans.tradeMultiplier and getTradeHubCenter; improve hub projection to include identity; existing ensureEntityByIdMap and workforce assignment owner; reuse existing isPlayerHuman, isImprisoned, readSkill | Separate merchant multiplier/reward owner, copied renderer hub-selection logic, another entity index, new roster repair or generic eligibility helper; keep merchant-only predicate inline unless distinct reusable responsibility is proven. huntingSpot.findLiveAssignedWorker selects a single worker, not a commerce crew; do not broaden or duplicate it gratuitously |
+| Trade UI | Move/extract existing Progress trade presentation, only after inspecting actual component owner; same existing command path | Second route list/decision logic in Market panel |
+| Attendance | Move/rename existing scheduleFatigue recorders, getWorkdayAttendance, getPracticedJobForCompletedDay and getWorkplacePresenceShare; physical work detection stays with workAbsence.resolveWorkPresence; replace existing resolveDailyScheduleFatigue and resolveDailyVillageScheduleFatigue in place | Additional daily settlement, current-day verdict, duplicated present detector or new career writer; old paths removed in same C PR |
+| Calendar and career | gameTick/tickLayerDaily/dayCycleClock already orchestrate; modify existing phase, use existing recordCareerWork and advanceCareerProgression; retain one call of tickDailyBuildingEconomy | Second timer or payout path; no parallel day-close scheduler; no duplicated day calculations |
+| Verification | scripts/test.mjs STEP and modes; scripts/check-source-guards.mjs GUARDS/SOURCE_ROWS and overlay machinery; existing semantic overlap, ownership and calendar CI | New independent runner, second guard framework or duplicated manifest/commands; separate required job calls existing owner |
+
+Before editing each stacked phase, search by behavior and symbol again on actual base/head, check both registers, actual declarations, imports, callers and lifecycle writers. Compare proposed helper to all related functions; reuse → improve → generalize → create only for genuinely distinct responsibility. Record exact retained/replaced/removed names and evidence in the phase PR, including private helpers and test infrastructure. Run real existing overlap, duplicate, import-cycle, ownership, Knip and source self-tests on the implementation diff; do not suppress a failure or claim these checks ran during planning. The four draft PRs must link directly to main AGENTS.md and follow it even if this document becomes stale.
+
 ### 6.1 Stable acceptance IDs and named automated proof (binding)
 
 A phase cannot pass on a test count, a proposed filename or a green generic build alone. The following IDs remain stable across refactors; verify current file names and bind each ID to actual executable test cases and/or source rule IDs in the one CI manifest. Planned proofs are NOT RUN. Every ID is required for its phase; update the mapping and both architecture registers in the same code PR. Source rules prove structural invariants only; actual behavior requires executable tests with concrete assertions.
@@ -515,7 +531,7 @@ The repository maintainer must configure branch protection/rulesets to require t
 
 ### 6.3 Implementation stack execution record
 
-The plan remains the sole specification; each draft branch changes its own execution record before runtime work starts. A draft is a scaffold, not evidence of implementation. The stack begins on PR #266; use separate head branches and previous phase head as base. Keep the four PR boundaries in §4.
+The plan remains the sole specification subordinate to current main AGENTS.md; each draft branch changes its own execution record before runtime work starts. A draft is a scaffold, not evidence of implementation. The stack begins on PR #266; use separate head branches and previous phase head as base. Keep the four PR boundaries in §4.
 
 | Phase | Execution status |
 | --- | --- |
