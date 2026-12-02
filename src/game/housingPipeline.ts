@@ -11,6 +11,8 @@ import { SPECIES_CONFIG } from './speciesConfig';
 import { TICKS_PER_DAY } from './dayCycleClock';
 import { recordHousingRelocation } from './housingRelocationMonitor';
 import { getCurrentPathGrid } from './pathfinding';
+import { isMutualMarriage } from './relationships';
+import { randomInt, seededStreamForRun } from './simRng';
 
 export type ResidenceMoveReason = 'assignment' | 'family' | 'guardian' | 'commute' | 'leader'
   | 'departure' | 'birth' | 'death' | 'demolition' | 'load' | 'moon-form' | 'divorce' | 'prison' | 'player';
@@ -1450,7 +1452,7 @@ function listVillageCouples(humans: Entity[]): Array<{ mother?: Entity; father?:
   for (const human of alive.sort((a, b) => a.id - b.id)) {
     if (seen.has(human.id)) continue;
     const partner = findLivingHuman(alive, human.partnerId, byId);
-    if (!partner) continue;
+    if (!isMutualMarriage(human, partner)) continue;
     seen.add(human.id);
     seen.add(partner.id);
 
@@ -1558,7 +1560,7 @@ export function ensureOrphanAdoption(
   const pending = siblings.filter((sibling) => !livingAdoptiveCustodian(sibling, humans));
   const context = standaloneMoveContext(residents, residences, occupancy, traits, ledger);
   const homesById = new Map(residences.map((home) => [home.id, home]));
-  const candidateCache = new Map<number, { guardian: Entity; guardians: Entity[]; household: Entity[]; dependents: number }>();
+  const candidateCache = new Map<number, { guardian: Entity; guardians: Entity[]; household: Entity[] }>();
   const candidateFor = (guardian: Entity) => {
     const cached = candidateCache.get(guardian.id);
     if (cached) return cached;
@@ -1568,14 +1570,22 @@ export function ensureOrphanAdoption(
       childrenByCustodian.get(adult.id) ?? []).map((member) => [member.id, member])).values()];
     const household = [...new Map([...guardians, ...dependents, ...pending]
       .map((member) => [member.id, member])).values()];
-    const candidate = { guardian, guardians, household, dependents: dependents.length };
+    const candidate = { guardian, guardians, household };
     candidateCache.set(guardian.id, candidate);
     return candidate;
   };
-  const rank = (guardians: Entity[]) => guardians.filter(eligibleGuardian).map(candidateFor)
-    .sort((a, b) => a.dependents - b.dependents || a.guardian.id - b.guardian.id);
-  const rankedCouples = rank(listVillageCouples(humans).map((couple) => couple.partnerA));
-  const rankedSingles = rank(listVillageSingleAdults(humans));
+  // Stable input order is for replay only; draw each eligible household once without replacement.
+  const rng = seededStreamForRun(`housing-adoption:${pending.map((member) => member.id).join(',')}`);
+  const randomizeCandidates = (guardians: Entity[]) => {
+    const candidates = guardians.filter(eligibleGuardian).sort((a, b) => a.id - b.id).map(candidateFor);
+    for (let i = candidates.length - 1; i > 0; i--) {
+      const j = randomInt(rng, 0, i);
+      [candidates[i], candidates[j]] = [candidates[j]!, candidates[i]!];
+    }
+    return candidates;
+  };
+  const couples = randomizeCandidates(listVillageCouples(humans).map((couple) => couple.partnerA));
+  const singles = randomizeCandidates(listVillageSingleAdults(humans));
   const priority = [relative, existing].filter((guardian): guardian is Entity =>
     !!guardian && eligibleGuardian(guardian)).map(candidateFor);
   const previous = pending.map((sibling) => ({
@@ -1608,7 +1618,7 @@ export function ensureOrphanAdoption(
     }
     if (plan.settled || household.every((member) => member.residenceBuildingId === home.id)
       || applyRelocation(household, plan, 'guardianship', context)) return true;
-    // Failed writes are transactional; the next ranked candidate gets the original genealogy.
+    // Failed writes are transactional; the next candidate gets the original genealogy.
     for (const entry of previous) {
       entry.sibling.adoptiveMotherId = entry.motherId;
       entry.sibling.adoptiveFatherId = entry.fatherId;
@@ -1618,10 +1628,10 @@ export function ensureOrphanAdoption(
     return false;
   };
   if (priority.some((candidate) => tryCandidate(candidate, false))
-    || rankedCouples.some((candidate) => tryCandidate(candidate, true))
-    || rankedCouples.some((candidate) => tryCandidate(candidate, false))
-    || rankedSingles.some((candidate) => tryCandidate(candidate, true))
-    || rankedSingles.some((candidate) => tryCandidate(candidate, false))) return true;
+    || couples.some((candidate) => tryCandidate(candidate, true))
+    || couples.some((candidate) => tryCandidate(candidate, false))
+    || singles.some((candidate) => tryCandidate(candidate, true))
+    || singles.some((candidate) => tryCandidate(candidate, false))) return true;
 
   // No accepted guardian: still try to provide beds, without recording an unsupported adoption.
   const plan = planRelocation(pending, 'custody', context);

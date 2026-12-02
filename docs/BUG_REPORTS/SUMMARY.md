@@ -1,5 +1,7 @@
 # Bug report summary — one line per report
 
+**2026-12-02 — [Repeated orphan adoption ID bias](../bug_report/2026-12-02-repeated-orphan-adoption-id-bias.md):** investigating; follow-up to PR #261 replaces dependent/ID ranking with seeded random eligible married households; regression and CI pending.
+
 **2026-12-02 — [Vocational test instrumentation in game engine](../bug_report/2026-12-02-vocational-test-instrumentation-in-engine.md):** investigating; remove engine hooks, keep external test census and direct behavioral assertions; source review performed, CI pending.
 
 **2026-12-01 — [Construction donor floor counts jailed reserved posts](../bug_report/2026-12-01-construction-donor-counts-reserved-prisoner-posts.md):** investigating; active staffing counts now protect the donor floor across multiple construction loans; regressions added; CI pending.

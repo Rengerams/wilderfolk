@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { createHousingLedger, ensureOrphanAdoption } from '../src/game/housingPipeline';
 import { getChildCustodian, getResidenceCapacity } from '../src/game/housingModel';
 import { syncLeaderHouseResidency } from '../src/game/leaderHouse';
+import { setSimSeed, resetSimRng } from '../src/game/simRng';
 
 import { BuildingType, EntityType, LEADER_OCCUPATION } from '../src/game/gameTypes';
 import type { Building, Entity, WorldState } from '../src/game/gameTypes';
@@ -219,31 +220,43 @@ describe("orphans are not adopted into the Leader's House", () => {
 });
 
 describe('repeated orphan adoption', () => {
-  it('distributes unrelated orphans between equally eligible couples', () => {
-    const a = human(10, { partnerId: 11, residenceBuildingId: 30 });
-    const b = human(11, { gender: 'female', partnerId: 10, residenceBuildingId: 30 });
-    const c = human(20, { partnerId: 21, residenceBuildingId: 31 });
-    const d = human(21, { gender: 'female', partnerId: 20, residenceBuildingId: 31 });
-    const first = human(40, { age: 6, motherId: 900, fatherId: 901 });
-    const second = human(41, { age: 7, motherId: 902, fatherId: 903 });
-    const people = [a, b, c, d, first, second];
-    const homes = [residence(30, BuildingType.House), residence(31, BuildingType.House)];
-    expect(ensureOrphanAdoption(first, people, homes)).toBe(true);
-    expect(ensureOrphanAdoption(second, people, homes)).toBe(true);
-    expect(first.adoptiveFatherId).toBe(a.id);
-    expect(second.adoptiveFatherId).toBe(c.id);
+  it('draws from all eligible married couples without preferring lower IDs or childless households', () => {
+    const selected = new Set<number>();
+    try {
+      for (let seed = 1; seed <= 64; seed++) {
+        setSimSeed(seed);
+        const a = human(10, { relationshipStatus: 'married', partnerId: 11, residenceBuildingId: 30 });
+        const b = human(11, { relationshipStatus: 'married', gender: 'female', partnerId: 10, residenceBuildingId: 30 });
+        const c = human(20, { relationshipStatus: 'married', partnerId: 21, residenceBuildingId: 31 });
+        const d = human(21, { relationshipStatus: 'married', gender: 'female', partnerId: 20, residenceBuildingId: 31 });
+        const dependent = human(50, { age: 6, fatherId: 10, motherId: 11, residenceBuildingId: 30 });
+        const grown = human(51, { age: HUMAN_ADULT_MIN_AGE, adoptiveFatherId: 10, residenceBuildingId: 32 });
+        const orphan = human(40, { age: 7, motherId: 900, fatherId: 901 });
+        const people = [a, b, c, d, dependent, grown, orphan];
+        const homes = [30, 31, 32].map((id) => residence(id, BuildingType.Mansion));
+        expect(ensureOrphanAdoption(orphan, people, homes)).toBe(true);
+        expect([10, 20]).toContain(orphan.adoptiveFatherId);
+        selected.add(orphan.adoptiveFatherId!);
+        expect(dependent.residenceBuildingId).toBe(30);
+        expect(grown.adoptiveFatherId).toBe(10);
+        expect(grown.residenceBuildingId).toBe(32);
+      }
+      expect([...selected].sort((a, b) => a - b)).toEqual([10, 20]);
+    } finally {
+      resetSimRng();
+    }
   });
 
-  it('does not count grown adoptive children as active dependents', () => {
-    const a = human(10, { residenceBuildingId: 30, childrenIds: [50] });
-    const b = human(20, { residenceBuildingId: 31 });
-    const grown = human(50, { age: HUMAN_ADULT_MIN_AGE, adoptiveFatherId: 10, residenceBuildingId: 32 });
-    const orphan = human(40, { age: 6, motherId: 900, fatherId: 901 });
-    const homes = [30, 31, 32].map((id) => residence(id, BuildingType.House));
-    expect(ensureOrphanAdoption(orphan, [a, b, grown, orphan], homes)).toBe(true);
-    expect(orphan.adoptiveFatherId).toBe(a.id);
-    expect(grown.adoptiveFatherId).toBe(a.id);
-    expect(grown.residenceBuildingId).toBe(32);
+  it('excludes nonmarried linked pairs when a married couple is available', () => {
+    const a = human(10, { partnerId: 11, residenceBuildingId: 30 });
+    const b = human(11, { gender: 'female', partnerId: 10, residenceBuildingId: 30 });
+    const c = human(20, { relationshipStatus: 'married', partnerId: 21, residenceBuildingId: 31 });
+    const d = human(21, { relationshipStatus: 'married', gender: 'female', partnerId: 20, residenceBuildingId: 31 });
+    const orphan = human(40, { age: 7 });
+    expect(ensureOrphanAdoption(orphan, [a, b, c, d, orphan],
+      [30, 31].map((id) => residence(id, BuildingType.House)))).toBe(true);
+    expect(orphan.adoptiveFatherId).toBe(20);
+    expect(orphan.adoptiveMotherId).toBe(21);
   });
 });
 
@@ -257,7 +270,7 @@ describe('adoption custody and accepted placement', () => {
     const homes = [30, 31].map((id) => residence(id, BuildingType.House));
     expect(getChildCustodian(child, people)?.id).toBe(b.id);
     expect(ensureOrphanAdoption(orphan, people, homes)).toBe(true);
-    expect(orphan.adoptiveFatherId).toBe(a.id);
+    expect(orphan.adoptiveFatherId === a.id || orphan.adoptiveMotherId === b.id).toBe(true);
     expect(child.residenceBuildingId).toBe(31);
   });
 
@@ -268,7 +281,9 @@ describe('adoption custody and accepted placement', () => {
     const orphan = human(40, { age: 7, motherId: 900, fatherId: 901 });
     expect(ensureOrphanAdoption(orphan, [a, b, child, orphan],
       [30, 31].map((id) => residence(id, BuildingType.House)))).toBe(true);
-    expect(orphan.adoptiveFatherId).toBe(b.id);
+    expect([a.id, b.id]).toContain(orphan.adoptiveFatherId);
+    expect(child.adoptiveFatherId).toBe(a.id);
+    expect(child.residenceBuildingId).toBe(30);
   });
 
   it('tries another candidate when the first home is refused by the ledger', () => {
@@ -331,15 +346,23 @@ describe('adoption custody and accepted placement', () => {
     expect(b.residenceBuildingId).toBe(30);
   });
 
-  it('keeps deterministic load balancing in a colony of 1000 adults', () => {
-    const adults = Array.from({ length: 1000 }, (_, i) =>
-      human(100 + i, { residenceBuildingId: i < 2 ? 30 + i : undefined }));
-    const a = human(40, { age: 6, motherId: 9000, fatherId: 9001 });
-    const b = human(41, { age: 7, motherId: 9002, fatherId: 9003 });
-    const people = [...adults].reverse().concat(a, b);
-    const homes = [30, 31].map((id) => residence(id, BuildingType.House));
-    expect(ensureOrphanAdoption(a, people, homes)).toBe(true);
-    expect(ensureOrphanAdoption(b, people, homes)).toBe(true);
-    expect([a.adoptiveFatherId, b.adoptiveFatherId]).toEqual([100, 101]);
+  it('replays the same eligible selection with reversed population order in a colony of 1000 adults', () => {
+    try {
+      const selections: number[] = [];
+      for (const reverse of [false, true]) {
+        setSimSeed(42);
+        const adults = Array.from({ length: 1000 }, (_, i) =>
+          human(100 + i, { residenceBuildingId: i < 2 ? 30 + i : undefined }));
+        const orphan = human(40, { age: 6, motherId: 9000, fatherId: 9001 });
+        const people = [...adults, orphan];
+        const homes = [30, 31].map((id) => residence(id, BuildingType.House));
+        expect(ensureOrphanAdoption(orphan, reverse ? people.reverse() : people, homes)).toBe(true);
+        expect([100, 101]).toContain(orphan.adoptiveFatherId);
+        selections.push(orphan.adoptiveFatherId!);
+      }
+      expect(selections[0]).toBe(selections[1]);
+    } finally {
+      resetSimRng();
+    }
   });
 });
