@@ -8,11 +8,13 @@ import type { Building, Entity } from '../src/game/gameTypes';
 import { createBuilding } from '../src/game/worldGen';
 import { createEntity } from '../src/game/entityFactory';
 import {
+  applyRelocation,
   buildHousingUnits,
   pickResidenceForFamily,
   planRelocation,
   standaloneMoveContext,
 } from '../src/game/housingPipeline';
+import { getHousingRelocationSnapshot, setHousingRelocationMonitorEnabled } from '../src/game/housingRelocationMonitor';
 
 /** A completed House through the production factory — no hand-built Building literal. */
 function residence(id: number): Building {
@@ -50,7 +52,8 @@ describe('a couple never shares its house with another couple', () => {
     const unit = unitOf(humans, subject.id);
 
     expect(unit.map((m) => m.id).sort((a, b) => a - b)).toEqual([12, 13]);
-    expect(planRelocation(unit, 'homeless', standaloneMoveContext(humans, residences)).move).toBe(true);
+    const plan = planRelocation(unit, 'homeless', standaloneMoveContext(humans, residences));
+    expect(plan).toMatchObject({ move: true, auditReason: 'family-reunion' });
     expect(pickResidenceForFamily(unit, humans, residences)).toBe(familyHome.id);
   });
 
@@ -105,7 +108,20 @@ describe('singles keep to a singles house', () => {
     const residences = [coupleHome, singlesHome];
 
     expect(unit.map((m) => m.id)).toEqual([12]);
-    expect(planRelocation(unit, 'homeless', standaloneMoveContext(humans, residences)).move).toBe(true);
+    const context = standaloneMoveContext(humans, residences);
+    const plan = planRelocation(unit, 'homeless', context);
+    expect(plan).toMatchObject({ move: true, auditReason: 'singles-separation' });
     expect(pickResidenceForFamily(unit, humans, residences)).toBe(singlesHome.id);
+    setHousingRelocationMonitorEnabled(true);
+    try {
+      expect(applyRelocation(unit, plan, 'homeless', context)).toMatchObject({
+        phase: 'placement', reason: 'singles-separation', from: coupleHome.id, to: singlesHome.id, members: [lone.id],
+      });
+      expect(getHousingRelocationSnapshot().recent).toContainEqual(expect.objectContaining({
+        phase: 'placement', reason: 'singles-separation', from: coupleHome.id, to: singlesHome.id, members: [lone.id],
+      }));
+    } finally {
+      setHousingRelocationMonitorEnabled(false);
+    }
   });
 });
