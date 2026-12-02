@@ -1,5 +1,6 @@
 # Bug report summary — one line per report
 
+**2026-12-02 — [Headless colony dialogue session isolation](../bug_report/2026-12-02-headless-colony-dialogue-session-isolation.md):** investigating; the vocational observation parity gate found identical RNG positions but divergent persisted courtship chat history. Fresh headless colonies now adopt the existing dialogue-session world boundary; CI verification pending.
 **2026-12-02 — [Affair progression starved by one daily slot](../bug_report/2026-12-02-affair-hourly-contact-starvation.md):** investigating; staggered hourly real-contact progression and candidate continuity, regression added, live-colony validation pending.
 
 **2026-12-02 — [Affair discovery and spouse routing](../bug_report/2026-12-02-affair-discovery-and-spouse-routing.md):** investigating; observe established contact before spouse avoidance, retry day-stable gossip in free time, correct spouse routing and exposure counts; regression added, CI pending.
