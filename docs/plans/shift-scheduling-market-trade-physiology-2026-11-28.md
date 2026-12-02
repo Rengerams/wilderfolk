@@ -537,7 +537,7 @@ The plan remains the sole specification subordinate to current main AGENTS.md; e
 | --- | --- |
 | A1 | DRAFT SCAFFOLD — `impl/266-a1-duty`; runtime implementation and proof NOT STARTED |
 | A2 | DRAFT SCAFFOLD — `impl/266-a2-hospital`; runtime implementation and proof NOT STARTED |
-| B | NOT STARTED — no runtime implementation or proof |
+| B | DRAFT SCAFFOLD — `impl/266-b-trade`; runtime implementation and proof NOT STARTED |
 | C | NOT STARTED — no runtime implementation or proof |
 
 ## 7. Documentation and bug tracking
