@@ -2,6 +2,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (2 Dec 2026):** Apprentices now use ordinary workplace entry and disappear from the map on arrival under the same rules as workers.
+
 - **Fixed (1 Dec 2026):** Bound session-import idle waits even without animation frames; prevent superseded uploads from clearing the current import barrier.
 - **Performance (1 Dec 2026):** Filter ineligible workforce donors before ranking, rank only after successful transfers, and reuse workplace rosters and building lookups across rebalance phases without changing staffing policy or commute checks.
 - **Fixed (28 Nov 2026):** Keep worker stall detection active during save/session swaps and pause; reject departing-session presentation so recovery preserves the entering colony.
