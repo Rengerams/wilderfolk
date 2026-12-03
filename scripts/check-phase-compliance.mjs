@@ -27,6 +27,12 @@ function validateManifest(manifest, fileExists = (file) => existsSync(path.join(
     errors.push('manifest.phases is required');
     return errors;
   }
+  for (const phase of KNOWN_PHASES) {
+    if (!Object.hasOwn(phases, phase)) {
+      const later = [...KNOWN_PHASES].slice([...KNOWN_PHASES].indexOf(phase) + 1);
+      if (later.some((next) => Object.hasOwn(phases, next))) errors.push(`missing prerequisite phase "${phase}"`);
+    }
+  }
   for (const [phase, entry] of Object.entries(phases)) {
     if (!KNOWN_PHASES.has(phase)) errors.push(`unknown phase id "${phase}"`);
     if (!entry || typeof entry !== 'object') {
@@ -65,6 +71,16 @@ function resolvePhase(manifest, branch) {
     if (Array.isArray(entry.branches) && entry.branches.includes(branch)) return phase;
   }
   return null;
+}
+
+/** Cumulative, deduplicated proof files in the binding phase order. */
+function proofFilesForPhase(manifest, phase) {
+  const files = new Set();
+  for (const predecessor of KNOWN_PHASES) {
+    for (const file of Object.values(manifest.phases[predecessor].ids).flat()) files.add(file);
+    if (predecessor === phase) break;
+  }
+  return [...files];
 }
 
 function runSelfTest() {
@@ -110,6 +126,24 @@ function runSelfTest() {
   const resolutionOk = resolved === 'A1' && unknown === null;
   if (!resolutionOk) failed++;
   console.log(`${resolutionOk ? 'PASS' : 'FAIL'} branch resolution is explicit and unknown branches fail closed`);
+  const cumulative = {
+    version: 1,
+    phases: {
+      ...valid.phases,
+      A2: {
+        branches: ['plan/scheduling-market-physiology'],
+        ids: { 'A2-roster-rotation': ['tests/workDuty.window.test.ts', 'tests/hospitalShifts.test.ts'] },
+      },
+    },
+  };
+  const expectedA1 = ['tests/workDuty.window.test.ts'];
+  const expectedA2 = [...expectedA1, 'tests/hospitalShifts.test.ts'];
+  const proofOk =
+    JSON.stringify(proofFilesForPhase(cumulative, 'A1')) === JSON.stringify(expectedA1) &&
+    JSON.stringify(proofFilesForPhase(cumulative, 'A2')) === JSON.stringify(expectedA2) &&
+    validateManifest({ version: 1, phases: { A2: cumulative.phases.A2 } }, () => true).length > 0;
+  if (!proofOk) failed++;
+  console.log(`${proofOk ? 'PASS' : 'FAIL'} downstream proof includes prerequisites once and missing prerequisites fail closed`);
   if (failed > 0) {
     console.error(`phase-compliance self-test: FAILED (${failed} case(s))`);
     process.exit(1);
@@ -148,7 +182,7 @@ if (!phase) {
   process.exit(1);
 }
 
-const files = [...new Set(Object.values(manifest.phases[phase].ids).flat())];
+const files = proofFilesForPhase(manifest, phase);
 console.log(`phase-compliance: ${phase} on ${branch} — ${files.length} proof file(s)`);
 const bin = path.join(ROOT, 'node_modules', '.bin', 'vitest');
 const result = spawnSync(bin, ['run', ...files], {

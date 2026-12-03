@@ -2,6 +2,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (4 Dec 2026):** Phase compliance runs all prerequisite acceptance tests once on downstream branches, and rejects manifests missing earlier phases.
+
 - **Fixed (2 Dec 2026):** Hospital doctors rotate one shift per day instead of freezing the same three-doctor rota; committed shifts keep their doctor, enforce eight hours of rest and stay uncovered rather than being backfilled unsafely.
 
 - **Fixed (2 Dec 2026):** Hospital and prison workers show their real shift window in the inspector; one canonical duty projection supplies absolute current and opt-in upcoming shifts to movement, sleep and status.
