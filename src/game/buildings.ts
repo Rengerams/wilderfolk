@@ -179,7 +179,7 @@ export interface Building {
 }
 
 /** One committed coverage slot per absolute calendar day; `null` means the slot is uncovered. */
-export interface HospitalDutyPlan {
+interface HospitalDutyPlan {
   day: number;
   slots: (number | null)[];
 }

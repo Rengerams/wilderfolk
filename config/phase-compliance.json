@@ -26,7 +26,7 @@
       }
     },
     "A2": {
-      "branches": ["impl/266-a2-hospital", "impl/a1-a2-duty-hospital"],
+      "branches": ["impl/266-a2-hospital", "impl/a1-a2-duty-hospital", "plan/scheduling-market-physiology"],
       "ids": {
         "A2-roster-rotation": [
           "tests/hospitalShifts.test.ts"

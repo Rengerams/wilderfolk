@@ -15,7 +15,7 @@ import { isImprisoned } from './housingModel';
 import { isPlayerHuman } from './playerHuman';
 
 /** One absolute duty interval. `endTick` is exclusive, so a shift may span midnight. */
-export interface DutyWindow {
+interface DutyWindow {
   startTick: number;
   endTick: number;
   kind: 'day' | 'venue' | 'prison' | 'hospital';

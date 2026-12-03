@@ -287,7 +287,7 @@ interface FactionWanderState {
 }
 
 /** The most recent hospital shift committed to a doctor; `endTick` is exclusive. */
-export interface HospitalDutyCommitment {
+interface HospitalDutyCommitment {
   day: number;
   hospitalId: number;
   startTick: number;
