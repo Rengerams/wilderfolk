@@ -68,19 +68,18 @@ function killEntityInDisaster(
   createDeathParticles(state, entity.x, entity.y, color, 5, 'smoke');
 }
 
-/**
- * Systems pulses between weather rolls.
- * Re-rolls about every ~2.5–3 colony days.
- */
-const WEATHER_ROLL_SYSTEMS_PULSES = systemsPulsesFromLegacy(50 / 3);
+// Daily reroll chance preserves the former mean reroll interval of about 2.8 colony days.
+const DAILY_WEATHER_REROLL_CHANCE = 0.36;
 
+/** Called once at midnight by the daily layer; no independent weather timer. */
 export function updateWeather(state: WorldState): void {
-  state.weatherTimer++;
-  if (state.weatherTimer % Math.max(1, WEATHER_ROLL_SYSTEMS_PULSES) !== 0) return;
+  const dailyRoll = getSimRng('worldEvents')();
+  if (dailyRoll >= DAILY_WEATHER_REROLL_CHANCE) return;
 
   const previous = state.weather;
   const season = state.season;
-  const roll = getSimRng('worldEvents')();
+  // Conditional on rerolling, retain the original uniform seasonal roll.
+  const roll = dailyRoll / DAILY_WEATHER_REROLL_CHANCE;
 
   // Bias to leave "event" weather after a spell
   if (state.weather !== WeatherType.Clear && roll < 0.35) {

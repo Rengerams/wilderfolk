@@ -76,7 +76,7 @@ that is already acceptable, and they are the ones that can be withheld (§3).
 | 2 | `integrity` | mandatory | Does every recorded home still exist as a player residence? |
 | 3 | `guardianship` | mandatory | Does every minor without a parent have a custodian, and a bed with them? |
 | 4 | `capacity` | mandatory | Is any home holding more settlers than it has beds? |
-| 5 | `homeless` | mandatory | Does every settler the colony has a bed for have one? |
+| 5 | `homeless` (audit: `placement`) | mandatory | Seat unhoused settlers and resolve unsuitable household sharing or separation. |
 | 6 | `adult-child` | optional | Should an adult child still living at home take a genuinely empty home? |
 | 7 | `commute` | optional | Would this whole household be meaningfully better off in a vacant home? |
 
@@ -255,7 +255,7 @@ member is housed and `shortage: true` when the stable-shortage guard suppresses 
 is the only way a plan becomes a write for the planned needs; homeless, custody, custodian, capacity,
 surplus, leave-home, commute and couple plan today. Manor seating stays event-driven (start or a new
 election), because it is an entitlement handover, not a housing-phase choice.
-The homeless phase plans first and applies; a household with no whole-family destination falls back to
+The legacy homeless phase reports as `placement`. `unitMoveReason` supplies the exact trigger to the planner and relocation audit (for example `homeless-placement`, `singles-separation`, `family-reunion`, `private-home-available`); it plans first and applies; a household with no whole-family destination falls back to
 the custodian split, and the final repair pass attempts every partially housed unit directly. A plan never names a destination the writer refuses —
 a home the run already visited, the manor under an ordinary reason, a home that does not fit, or a
 minor's custodian left behind — and planning writes nothing, counts nothing and settles nothing.

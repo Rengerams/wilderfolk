@@ -42,7 +42,7 @@ describe('the relocation plan contract', () => {
     expect(plan.move).toBe(true);
     expect(plan.to).toBe(10);
     const applied = applyRelocation(unit, plan, 'homeless', context);
-    expect(applied).toBeDefined();
+    expect(applied).toMatchObject({ phase: 'placement', reason: 'homeless-placement' });
     expect(unit.map((member) => member.residenceBuildingId)).toEqual([10, 10, 10]);
     expect(homes[0].occupants).toEqual([1, 2, 3]);
     expect(context.ledger.report.relocations).toHaveLength(1);
@@ -109,7 +109,7 @@ describe('the relocation plan contract', () => {
     expect(plan.move).toBe(true);
     expect(plan.to).toBe(11);
     const applied = applyRelocation(unit, plan, 'homeless', context);
-    expect(applied).toMatchObject({ phase: 'homeless', to: 11, members: [1, 2, 3] });
+    expect(applied).toMatchObject({ phase: 'placement', reason: 'homeless-placement', to: 11, members: [1, 2, 3] });
     expect(applied?.from).toBeUndefined();
     expect(unit.every((member) => member.residenceBuildingId === 11)).toBe(true);
   });
@@ -129,7 +129,7 @@ describe('the relocation plan contract', () => {
     expect(plan.move).toBe(true);
     expect(plan.to).toBe(10);
     const applied = applyRelocation(unit, plan, 'homeless', context);
-    expect(applied).toMatchObject({ phase: 'homeless', to: 10, members: [1, 2, 3] });
+    expect(applied).toMatchObject({ phase: 'placement', reason: 'household-reunion', to: 10, members: [1, 2, 3] });
     expect(applied?.from).toBe(11);
   });
 
