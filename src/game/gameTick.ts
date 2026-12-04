@@ -44,6 +44,7 @@ import { tickLayerRealtime, rebuildPredators } from './tickLayerRealtime';
 import { tickLayerSystems, LAYER_SYSTEMS_INTERVAL } from './tickLayerSystems';
 import { tickLayerAssign, LAYER_ASSIGN_INTERVAL, LAYER_ASSIGN_PHASE_TICK } from './tickLayerAssign';
 import { tickLayerDaily } from './tickLayerDaily';
+import { reconcileHospitalDutyPlan } from './hospitalShifts';
 import { isSettlementDestroyed, tickRaidRecovery } from './raidAftermath';
 import { tickPendingRaidEvents, tickPendingOutgoingRaidEvents } from './frontierCombat';
 import { getTickOfDay, WORKDAY_CLOSE_TICK, isStartOfClockHour } from './dayCycleClock';
@@ -173,7 +174,10 @@ export function gameTick(state: WorldState, focus?: SimulationFocus): WorldState
     // Roads + bridges grant the walk-speed bonus
     if (b.type === BuildingType.Road || b.type === BuildingType.Bridge) roadBuildings.push(b);
     else if (b.type === BuildingType.Well) hasWell = true;
-    else if (b.type === BuildingType.Hospital) hasHospital = true;
+    else if (b.type === BuildingType.Hospital) {
+      hasHospital = true;
+      if (b.occupants.length > 0 || b.hospitalDutyPlan) reconcileHospitalDutyPlan(state, b);
+    }
   }
 
   // Predators — one roster owner shared with the Moon Howler form change.

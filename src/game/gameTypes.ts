@@ -292,6 +292,8 @@ interface HospitalDutyCommitment {
   hospitalId: number;
   startTick: number;
   endTick: number;
+  /** Prior started interval retained while a future reservation may still be cancelled. */
+  previous?: Omit<HospitalDutyCommitment, 'previous'>;
 }
 
 export interface WorkAttendanceSegment {

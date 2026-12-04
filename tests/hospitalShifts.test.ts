@@ -69,10 +69,10 @@ function at(day: number, hour: number, ward: Building, doctors: Entity[]): World
   } as unknown as WorldState;
 }
 
-/** The committed plan for a day, created by the first duty query at its midnight boundary. */
+/** The committed plan for a day, committed by the simulation owner at its midnight boundary. */
 function planForDay(ward: Building, doctors: Entity[], day: number) {
   const state = at(day, 0, ward, doctors);
-  doctorHospitalDuty(state, ward, doctors[0]);
+  reconcileHospitalDutyPlan(state, ward);
   return ward.hospitalDutyPlan;
 }
 
@@ -246,7 +246,7 @@ describe('A2 roster transition safety', () => {
     const second = hospital([1], 43);
     const [x] = [doctor(1)];
     const dayZero = at(0, 0, first, [x]);
-    doctorHospitalDuty(dayZero, first, x);
+    reconcileHospitalDutyPlan(dayZero, first);
     expect(first.hospitalDutyPlan?.slots).toEqual([1, null, null]);
 
     // Transfer to the second hospital mid-day: the same calendar day is already committed.
@@ -260,6 +260,7 @@ describe('A2 roster transition safety', () => {
 
     // The next day the doctor is rested and rotates into the second hospital's night shift.
     const dayOne = at(1, 0, second, [x]);
+    reconcileHospitalDutyPlan(dayOne, second);
     expect(doctorHospitalDuty(dayOne, second, x).current).toEqual({
       startTick: TICKS_PER_DAY, endTick: TICKS_PER_DAY + 8 * TICKS_PER_HOUR,
     });
@@ -274,7 +275,7 @@ describe('A2 roster transition safety', () => {
       if (id == null) continue;
       const commitment = doctors[id - 1].hospitalDutyCommitment;
       const window = hospitalDutyWindow(8, slot);
-      expect(commitment).toEqual({
+      expect(commitment).toMatchObject({
         day: 8, hospitalId: WARD_ID, startTick: window.startTick, endTick: window.endTick,
       });
     }
@@ -303,9 +304,12 @@ describe('A2 persistence and cold start', () => {
     expect(ward.hospitalDutyPlan).toBeUndefined();
     // Loading mid-day keeps the current slot staffed instead of leaving the ward empty.
     const state = at(0, 10, ward, doctors);
+    const before = structuredClone({ ward, doctors });
     expect(doctorHospitalDuty(state, ward, doctors[1]).current).toEqual({
       startTick: 8 * TICKS_PER_HOUR, endTick: 16 * TICKS_PER_HOUR,
     });
+    expect({ ward, doctors }).toEqual(before);
+    reconcileHospitalDutyPlan(state, ward);
     expect(ward.hospitalDutyPlan?.slots).toEqual([null, 2, 3]);
   });
 
@@ -315,13 +319,14 @@ describe('A2 persistence and cold start', () => {
     (doctors[0] as unknown as Record<string, unknown>).hospitalDutyCommitment = { day: NaN };
     const state = at(0, 0, ward, doctors);
     expect(doctorHospitalDuty(state, ward, doctors[0]).current).not.toBeNull();
+    reconcileHospitalDutyPlan(state, ward);
     expect(ward.hospitalDutyPlan?.slots).toEqual([1, 2, 3]);
   });
 
   it('reports only the committed, still-assigned doctor as on duty to the inspector', () => {
     const { ward, doctors } = stableRoster(3);
     const state = at(0, 9, ward, doctors);
-    doctorHospitalDuty(state, ward, doctors[0]);
+    reconcileHospitalDutyPlan(state, ward);
     expect(isHospitalDoctorOnDuty(state, ward, doctors[1])).toBe(true);
     expect(isHospitalDoctorOnDuty(state, ward, doctors[0])).toBe(false);
     doctors[1].workerBuildingId = 99;

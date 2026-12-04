@@ -79,6 +79,13 @@ function settler(id: number, overrides: Partial<Entity> = {}): Entity {
 }
 
 describe('A1 canonical duty windows', () => {
+  it('does not invent a future shift for an unassigned worker', () => {
+    const worker = settler(1, { job: JobType.Farmer });
+    const state = world(6 * TICKS_PER_HOUR, { entities: [worker] });
+    expect(resolveShift(state, worker, undefined)).toEqual({ onShift: false, current: null });
+    expect(resolveShift(state, worker, undefined, true)).toEqual({ onShift: false, current: null, upcoming: null });
+  });
+
   it('returns the exact ordinary current window and no lookahead unless requested', () => {
     const farm = building(1, BuildingType.Farm, { occupants: [1] });
     const worker = settler(1, { job: JobType.Farmer, workerBuildingId: farm.id });

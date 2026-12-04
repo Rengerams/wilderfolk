@@ -101,6 +101,7 @@ export function resolveShift(
   workplace: Building | undefined,
   includeUpcoming = false,
 ): ShiftDuty {
+  if (!workplace) return { onShift: false, current: null, ...(includeUpcoming ? { upcoming: null } : {}) };
   const tick = state.tick;
   const hour = getHourOfDay(tick);
   const schedule = getWorkSchedule(state);
@@ -188,7 +189,7 @@ export function resolveShift(
   return {
     onShift,
     current,
-    ...(includeUpcoming ? { upcoming: upcomingDayWindow(schedule, tick) } : {}),
+    ...(includeUpcoming ? { upcoming: ordinaryWorkplace || patrolAssignment || isPriest || (entity.job === JobType.Official && workplace.type === BuildingType.TownHall && completed) ? upcomingDayWindow(schedule, tick) : null } : {}),
     ...(moonPriestDuty ? { moonPriestDuty } : {}),
     ...(patrolAssignment ? { patrolAssignment } : {}),
   };

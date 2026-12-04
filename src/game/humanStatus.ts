@@ -68,8 +68,8 @@ export type HumanActivityProjection = {
   activity: string;
   schedule: {
     label: string;
-    startHour: number;
-    endHour: number;
+    startHour: number | null;
+    endHour: number | null;
     onShift: boolean;
   };
   home: { id: number; label: string } | null;
@@ -226,7 +226,6 @@ export function getHumanActivityProjection(
   previousActivity?: string,
 ): HumanActivityProjection {
   const hour = getHourOfDay(state.tick);
-  const schedule = getWorkSchedule(state);
   const assignment = resolveHumanWorkplace(entity, state.buildings, state.entities);
   const workplace = entity.isJuvenile ? undefined : assignment.workplace;
   const homeBuilding = entity.residenceBuildingId == null
@@ -312,12 +311,12 @@ export function getHumanActivityProjection(
 
   // Show the actual duty interval the policy owner produced, never the ordinary window in its place.
   const dutyWindow = shift.current ?? shift.upcoming ?? null;
-  const dutyStartHour = dutyWindow ? getHourOfDay(dutyWindow.startTick) : schedule.startHour;
-  const dutyEndHour = dutyWindow ? getHourOfDay(dutyWindow.endTick) : schedule.endHour;
-  const dutyLabel = dutyWindow?.kind === 'venue' ? 'Individual venue shift'
+  const dutyStartHour = dutyWindow ? getHourOfDay(dutyWindow.startTick) : null;
+  const dutyEndHour = dutyWindow ? getHourOfDay(dutyWindow.endTick) : null;
+  const dutyLabel = !dutyWindow ? 'No assigned duty' : dutyWindow.kind === 'venue' ? 'Individual venue shift'
     : dutyWindow?.kind === 'hospital' ? 'Hospital shift'
       : dutyWindow?.kind === 'prison' ? 'Prison watch'
-        : getWorkScheduleLabel({ startHour: dutyStartHour, endHour: dutyEndHour });
+        : getWorkScheduleLabel({ startHour: getHourOfDay(dutyWindow.startTick), endHour: getHourOfDay(dutyWindow.endTick) });
 
   return {
     activity,
