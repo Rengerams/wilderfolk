@@ -30,7 +30,7 @@ import { rebuildEntityByIdMap } from '../src/game/entityIndex';
 import { invalidateCachedEntityByType } from '../src/game/entityTypeCache';
 import { resetSimRng, setSimSeed } from '../src/game/simRng';
 import { jobBuildingPriorityForPolicy } from '../src/game/workforcePolicy';
-import { getWorkdayAttendance } from '../src/game/scheduleFatigue';
+import { getWorkdayAttendance } from '../src/game/workAttendance';
 import { getValleyFarmYieldMultiplier, getValleyHuntYieldMultiplier } from '../src/game/ecologyStage';
 import { getWorkScheduleHours, getWorkSchedule } from '../src/game/workSchedule';
 import { ensureEntitySkills } from '../src/game/skills';
@@ -198,13 +198,18 @@ describe('production pays only witnessed attendance (W-136)', () => {
   it.each([
     { case: 'a scheduled crew that never reached the post', worker: { scheduleWorkedTicksToday: 108 }, mobile: false, ticks: 0 },
     { case: 'a scheduled crew witnessed for five ticks', worker: { scheduleWorkedTicksToday: 108, schedulePresentTicksToday: 5 }, mobile: false, ticks: 5 },
-    { case: 'a resolved day with no shift', worker: { scheduleWorkedTicksToday: 0, schedulePresentTicksToday: 0, scheduleLastWorkedHours: 9 }, mobile: false, ticks: 108 },
+    { case: 'a resolved day with no shift', worker: { scheduleWorkedTicksToday: 0, schedulePresentTicksToday: 0, scheduleLastWorkedHours: 9 }, mobile: false, ticks: 0 },
     { case: 'a mobile hunter whose shift is the field', worker: { scheduleWorkedTicksToday: 108, schedulePresentTicksToday: 0 }, mobile: true, ticks: 108 },
-    { case: 'a legacy save with only settled hours', worker: { scheduleLastWorkedHours: 6 }, mobile: false, ticks: 72 },
+    { case: 'a legacy save with only settled hours', worker: { scheduleLastWorkedHours: 6 }, mobile: false, ticks: 0 },
     { case: 'a deployed leader with stale settled hours', worker: { raidDeploymentId: 'outgoing_test', scheduleLastWorkedHours: 9, scheduleLastWorkedSiteId: 9101 }, mobile: false, ticks: 0 },
     { case: 'a deployed hunter with stale mobile rota', worker: { raidDeploymentId: 'outgoing_test', scheduleWorkedTicksToday: 108, scheduleLastWorkedHours: 9 }, mobile: true, ticks: 0 },
   ])('pays $case', ({ worker, mobile, ticks }) => {
-    expect(getWorkdayAttendance(worker, mobile).ticks).toBe(ticks);
+    const site = completedBuilding(mobile ? BuildingType.HuntingSpot : BuildingType.Farm, 100, 100, 9101);
+    const settler = createEntity(EntityType.Human, 100, 100, 9001, 100, false, { name: 'Worker' });
+    Object.assign(settler, { age: 30, alive: true, isJuvenile: false,
+      scheduleWorkedSiteIdToday: site.id, schedulePresentSiteIdToday: site.id,
+      scheduleWorkedJobToday: mobile ? JobType.Hunter : JobType.Farmer, ...worker });
+    expect(getWorkdayAttendance(settler, new Map([[site.id, site]])).ticks).toBe(ticks);
   });
 
   /** One farm, one assigned farmer and their starting position; the day runs 07:00 → 18:00 production. */
@@ -243,7 +248,7 @@ describe('production pays only witnessed attendance (W-136)', () => {
     }
     deployed.worker.raidDeploymentId = 'outgoing_raid_test';
     const skillBefore = readSkill(deployed.worker, JobType.Farmer);
-    expect(getWorkdayAttendance(deployed.worker)).toEqual({ ticks: 0, siteId: undefined });
+    expect(getWorkdayAttendance(deployed.worker, new Map([[deployed.farm.id, deployed.farm]]))).toMatchObject({ ticks: 0, siteId: undefined });
     setSimSeed(TEST_SEED);
     gameTick(deployed.state, ON_SCREEN);
     setSimSeed(TEST_SEED);

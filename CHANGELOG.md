@@ -1,5 +1,7 @@
 # Changelog
 
+- Phase C: settle verified work at the final daily tick before resetting attendance; retain site/job provenance and use native nutrition, rest and stamina instead of a separate schedule penalty. Save and worker state carry the closing markers and current attendance ledger.
+
 ## 0.6.5.2 [Unreleased]
 
 - **Changed (4 Dec 2026):** Market merchants and research determine caravan rewards; the Market opens the shared trade panel, route lines follow the actual hub door, and Town Hall staffing no longer multiplies unrelated production or trade.

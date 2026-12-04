@@ -767,11 +767,11 @@ const SOURCE_ROWS = [
     ],
   },
   {
-    id: 'work-schedule-reads-fatigue-owner',
+    id: 'work-schedule-no-independent-fatigue',
     checks: [
-      { file: 'src/components/WorkSchedulePanel.tsx', contains: 'readVillageFatigue(state)' },
+      { file: 'src/components/WorkSchedulePanel.tsx', notContains: 'readVillageFatigue(state)', example: 'readVillageFatigue(state)' },
       { file: 'src/components/WorkSchedulePanel.tsx', notMatches: /averageFatigue >= \d/, example: 'const tired = averageFatigue >= 60;' },
-      { file: 'src/game/dailyScheduleFatigue.ts', contains: 'const FATIGUE_BANDS' },
+      { file: 'src/game/workAttendance.ts', contains: 'getWorkdayAttendance' },
     ],
   },
   {
@@ -1544,7 +1544,7 @@ const SOURCE_ROWS = [
   {
     id: "trade-route-reward-copy-owner",
     checks: [
-      { file: "src/components/tabPanels/ProgressTabPanel.tsx", contains: "formatResourceAmounts(route.resourcesReceived)", notMatches: /resourcesReceived\.gold > 0 \?/, example: "resourcesReceived.gold > 0 ? gold : stone" },
+      { file: "src/components/TradeRoutesPanel.tsx", contains: "formatResourceAmounts(", notMatches: /resourcesReceived\.gold > 0 \?/, example: "resourcesReceived.gold > 0 ? gold : stone" },
     ],
   },
   {
@@ -1556,7 +1556,7 @@ const SOURCE_ROWS = [
   {
     id: "trade-route-block-summary-owner",
     checks: [
-      { file: "src/components/tabPanels/ProgressTabPanel.tsx", contains: ["summarizeTradeRouteBlocks(state)", "tradeBlocks.blocked.map"] },
+      { file: "src/components/TradeRoutesPanel.tsx", contains: ["summarizeTradeRouteBlocks(state)", "tradeBlocks.blocked.map"] },
     ],
   },
   {

@@ -12,8 +12,6 @@ import { tickAtDailyPhase } from '../src/game/dayCycleClock';
 
 /** `furniture` (baseGold 10) rather than the default `wooden_goods` (4), so the floors are not blunt. */
 const RECIPE = 'furniture';
-/** `getScheduleProductivityMultiplier` floors at 0.65, reached at fatigue 100. */
-const MAX_FATIGUE = 100;
 
 const FIXTURE_SEED = 20_260_917;
 const SHOP_ID = 10;
@@ -29,6 +27,8 @@ function world(): { state: WorldState; shop: Building; worker: Entity } {
   worker.workerBuildingId = SHOP_ID;
   // A worker completed the actual scheduled shift; assignment alone earns no output.
   worker.scheduleLastWorkedHours = 9;
+  worker.schedulePresentTicksToday = 9 * 12;
+  worker.schedulePresentSiteIdToday = SHOP_ID;
   const shop: Building = {
     id: SHOP_ID, type: BuildingType.Workshop, x: 80, y: 80, width: 40, height: 40,
     occupants: [WORKER_ID], level: 1, constructionProgress: 100, completed: true, health: 100,
@@ -44,21 +44,21 @@ function world(): { state: WorldState; shop: Building; worker: Entity } {
  * track production's own assembly: workers, level, terrain, adjacency, festival, skill, fatigue and window.
  */
 describe('the workshop gold estimate tracks production (L6)', () => {
-  it('falls with schedule fatigue, and with a short work window', () => {
+  it('falls with low stamina, and with a short work window', () => {
     const { state, shop, worker } = world();
-    worker.scheduleFatigue = 0;
+    worker.needs = { ...worker.needs!, nutrition: 100, rest: 100, stamina: 100 };
     const rested = estimateWorkshopGold(state, shop);
     expect(rested, 'the fixture must produce a positive baseline estimate').toBeGreaterThan(0);
 
-    worker.scheduleFatigue = MAX_FATIGUE;
+    worker.needs!.stamina = 10;
     const tired = estimateWorkshopGold(state, shop);
-    // Schedule fatigue must lower the estimate, as it lowers production.
+    // Low stamina must lower the estimate, as it lowers production.
     expect(tired).toBeLessThan(rested);
     expect(tired / rested).toBeGreaterThan(0.5); // the owner's floor is 0.65; floors round it down
     expect(tired / rested).toBeLessThan(0.8);
 
     // A 5-hour work day against the standard 9 → the owner's multiplier is 5/9 ≈ 0.56.
-    worker.scheduleFatigue = 0;
+    worker.needs = { ...worker.needs!, nutrition: 100, rest: 100, stamina: 100 };
     state.workSchedule = { startHour: 7, endHour: 12 };
     const shortDay = estimateWorkshopGold(state, shop);
     expect(shortDay).toBeLessThan(rested);
@@ -78,6 +78,7 @@ describe('the workshop gold estimate tracks production (L6)', () => {
     // Listed as an occupant but not assigned: production reads `workers === 0` and says "Needs
     // worker", so the estimate must not predict output for it.
     worker.workerBuildingId = undefined;
+    worker.schedulePresentTicksToday = 0;
 
     expect(estimateWorkshopGold(state, shop)).toBe(0);
     expect(estimateWorkshopGold(state, shop, { previewUnstaffed: true })).toBeGreaterThan(0);
@@ -100,6 +101,8 @@ function workshopWorld(gold: number): WorldState {
   worker.workerBuildingId = SHOP_ID;
   // A worker completed the actual scheduled shift; assignment alone earns no output.
   worker.scheduleLastWorkedHours = 9;
+  worker.schedulePresentTicksToday = 9 * 12;
+  worker.schedulePresentSiteIdToday = SHOP_ID;
   const shop: Building = {
     id: SHOP_ID,
     type: BuildingType.Workshop,

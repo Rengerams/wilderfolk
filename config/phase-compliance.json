@@ -2,7 +2,10 @@
   "version": 1,
   "phases": {
     "A1": {
-      "branches": ["impl/266-a1-duty", "implement-pr268"],
+      "branches": [
+        "impl/266-a1-duty",
+        "implement-pr268"
+      ],
       "ids": {
         "A1-duty-window": [
           "tests/workDuty.window.test.ts",
@@ -26,7 +29,10 @@
       }
     },
     "A2": {
-      "branches": ["impl/266-a2-hospital", "impl/a1-a2-duty-hospital", "plan/scheduling-market-physiology"],
+      "branches": [
+        "impl/266-a2-hospital",
+        "impl/a1-a2-duty-hospital"
+      ],
       "ids": {
         "A2-roster-rotation": [
           "tests/hospitalShifts.test.ts"
@@ -39,6 +45,54 @@
         ],
         "A2-roster-persistence": [
           "tests/hospitalShifts.test.ts",
+          "tests/saveLoad.valueIntegrity.test.ts",
+          "tests/workerMainThread.parity.test.ts"
+        ],
+        "ALL-ownership": [
+          "tests/simulation.decisionRegistry.test.ts"
+        ]
+      }
+    },
+    "B": {
+      "branches": [
+        "impl/266-b-market"
+      ],
+      "ids": {
+        "B-market-bonus": [
+          "tests/tradeImports.iron.test.ts"
+        ],
+        "B-shared-hub": [
+          "tests/tradeImports.iron.test.ts"
+        ],
+        "B-civic-neutral": [
+          "tests/workshopEconomy.test.ts"
+        ],
+        "B-trade-lifecycle": [
+          "tests/tradeImports.iron.test.ts"
+        ]
+      }
+    },
+    "C": {
+      "branches": [
+        "plan/scheduling-market-physiology"
+      ],
+      "ids": {
+        "C-attendance-facts": [
+          "tests/scheduleFatigue.test.ts",
+          "tests/skills.attendanceOwner.test.ts"
+        ],
+        "C-day-close": [
+          "tests/production.attendancePacing.test.ts",
+          "tests/dayCycle.cadence.test.ts"
+        ],
+        "C-career-credit": [
+          "tests/careers.history.test.ts",
+          "tests/dailyScheduleFatigue.test.ts"
+        ],
+        "C-fatigue-retired": [
+          "tests/workshopEconomy.test.ts"
+        ],
+        "C-save-worker": [
           "tests/saveLoad.valueIntegrity.test.ts",
           "tests/workerMainThread.parity.test.ts"
         ],
