@@ -1,7 +1,7 @@
 # Population benchmark misses career credits at final-tick settlement
 
 - Bug: The hourly career audit can miss credits awarded at 23:55 when a resident is removed at the following midnight.
-- Status: investigating
+- Status: resolved
 - Severity: medium
 - Date discovered: 2026-12-04
 - Version/build: 0.6.5.2, PR head b14e827f
@@ -12,6 +12,8 @@
 
 ## Status history
 - 2026-12-04 — investigating: observed mismatch and corrected observation cadence; fresh large-tier CI pending.
+
+- 2026-12-04 — resolved: strict large-tier audit passes on fd28a48.
 
 ## Observed behavior
 The three-day, 1,800-resident PR benchmark exits with entity history delta 4,074 versus 4,073 recorded career events.
@@ -37,4 +39,4 @@ Sample immediately after the final daily tick as well as on existing hourly boun
 None; observer only.
 
 ## Verification result
-Original large-tier workflow: FAIL (4,074 versus 4,073). New benchmark: pending. No local execution claimed.
+Original large-tier workflow: FAIL (4,074 versus 4,073). New benchmark: PASS on fd28a48, 4,074 credited days and zero invariant errors. https://github.com/Rengerams/wilderfolk/actions/runs/47320648520. No local execution claimed.

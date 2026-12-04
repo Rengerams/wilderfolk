@@ -14,6 +14,8 @@
 - 2026-12-02 — open: static source trace showed the roster index advancing by `HOSPITAL_SHIFTS_PER_DAY` per calendar day, which is a no-op for a three-doctor roster, and no committed identity behind an in-progress shift.
 - 2026-12-02 — resolved: daily `+1` rotation, identity-committed daily slots, minimum rest and immutable started shifts are implemented and covered by `tests/hospitalShifts.test.ts`.
 
+- 2026-12-04 — resolved: a future reservation retains the prior started interval, and cancellation restores it even with destination-first reconciliation.
+
 ## Observed behavior
 `hospitalDoctorRoster` selected `posted[(day * 3 + slot) % posted.length]`. For `n = 3` the day term is a multiple of the roster size, so slot 0 was always the first occupant, slot 1 always the second and slot 2 always the third. No doctor ever rotated into another shift, and no doctor ever received a rest day. Because duty was derived only from the current occupant array, `syncJobBuildingOccupants` rebuilding that array from human order could also move an already-started shift to another doctor after a transfer, death or reorder.
 
@@ -32,10 +34,12 @@ D1/D2: advance the roster offset by one crew index per absolute calendar day. Fo
 The roster index formula multiplied the day by the number of shifts per day instead of rotating by one roster position, so a three-doctor roster was a fixed point. Duty was also stateless: the occupant array was both the membership and the schedule, so membership changes silently rewrote the day's assignments.
 
 ## Fix / proposed fix
-`hospitalShifts.ts` now commits one identity-based daily plan (`Building.hospitalDutyPlan`) at the day boundary and reconciles only not-yet-started slots at the existing assignment pulse. Each committed doctor carries `Entity.hospitalDutyCommitment`, the last committed shift that bounds rest and one-shift-per-day across hospitals. Started slots are never changed or backfilled. The pure `+1` projection remains the roster/upcoming view before a plan exists and the cold-start baseline.
+`hospitalShifts.ts` now commits one identity-based daily plan (`Building.hospitalDutyPlan`) at the day boundary and reconciles only not-yet-started slots before realtime in the existing simulation building pass. Each committed doctor carries `Entity.hospitalDutyCommitment`, the last committed shift that bounds rest and one-shift-per-day across hospitals. Started slots are never changed or backfilled. The pure `+1` projection remains the roster/upcoming view before a plan exists and the cold-start baseline.
+
+Follow-up 92c829c / 75c16cf preserves a bounded optional prior commitment on a cancellable future reservation, and read-only coverage/forecast use the same allocator. A destination-first transfer cannot bypass yesterday's rest interval.
 
 ## Save/migration impact
-Two optional fields only: `Building.hospitalDutyPlan` and `Entity.hospitalDutyCommitment`. Both round-trip through the existing whole-entity save; older saves without them load and commit a safe cold-start day on the first duty query. No format bump and no backfill of historical shifts.
+Two optional fields only: `Building.hospitalDutyPlan` and `Entity.hospitalDutyCommitment`. Both round-trip through the existing whole-entity save; older saves without them load and commit a safe cold-start day in the simulation building pass; read queries do not commit. No format bump and no backfill of historical shifts.
 
 ## Verification result
-PASS: `tests/hospitalShifts.test.ts` (24 cases), `tests/hospitalWalk.regression.test.ts`, `tests/workDuty.window.test.ts`, `tests/workAbsence.reasons.test.ts`, the hospital/prison/save/worker/simDelta regression batch (25 files, 339 tests), the full unit suite (486 files, 3679 tests) and the A2 phase gate (7 files, 168 tests). TypeScript projects, lint, source guards, owners, duplicate-code and import-cycle gates pass. Full standard CI and the phase-compliance workflow are NOT RUN in this pass.
+PASS: `tests/hospitalShifts.test.ts` (24 cases), `tests/hospitalWalk.regression.test.ts`, `tests/workDuty.window.test.ts`, `tests/workAbsence.reasons.test.ts`, the hospital/prison/save/worker/simDelta regression batch (25 files, 339 tests), the full unit suite (486 files, 3679 tests) and the A2 phase gate (7 files, 168 tests). TypeScript projects, lint, source guards, owners, duplicate-code and import-cycle gates pass. Original verification above is retained. Standard CI and cumulative phase gate passed on fd28a48; exhaustive affected save/rollback transition evidence remains open.

@@ -1,7 +1,7 @@
 # Phase compliance omits prerequisite proof
 
 - Bug: Downstream phases run only their own manifest entries instead of cumulative acceptance proof.
-- Status: investigating
+- Status: resolved
 - Severity: medium
 - Date discovered: 2026-12-04
 - Version/build: 0.6.5.2, commit 45ffafb30
@@ -12,6 +12,8 @@
 
 ## Status history
 - 2026-12-04 — investigating: confirmed the A2-only proof selection; fix and self-test prepared, fresh CI pending.
+
+- 2026-12-04 — resolved: cumulative proof execution and self-test pass on fd28a48.
 
 ## Observed behavior
 The phase-compliance job on commit 45ffafb30 reports seven proof files for A2 on the combined A1/A2 branch. A1-only proof files are omitted by the phase gate.
@@ -37,4 +39,4 @@ Select the deduplicated union in the existing phase order and reject missing pre
 None.
 
 ## Verification result
-Previous run: PASS (seven A2 proof files, incomplete scope). New self-test and cumulative CI: NOT RUN locally; pending fresh CI.
+Previous run: PASS (seven A2 proof files, incomplete scope). New self-test and cumulative CI: PASS on fd28a48 (28 files / 365 tests), https://github.com/Rengerams/wilderfolk/actions/runs/47320648035. Complete criterion-to-proof audit remains open; no local execution claimed.

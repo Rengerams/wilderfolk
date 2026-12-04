@@ -3,7 +3,7 @@
 **Document type:** feature architecture and phased Codebot execution plan, based on [CODEBOT_FEATURE_TEMPLATE.md](CODEBOT_FEATURE_TEMPLATE.md).
 **Owner packaging override (2026-12-04):** Implement A1, A2, B and C in PR #266. Preserve the existing phase cutover and verification contracts; separate PR packaging below is superseded.
 
-**Status:** ALL OWNER DESIGN DECISIONS D1–D8 CONFIRMED. A1 IMPLEMENTED at commit `447459a7` and A2 IMPLEMENTED at commit `6b7a4988`, both on `plan/scheduling-market-physiology`; one consolidated implementation PR on `impl/a1-a2-duty-hospital` replaces the plan/scaffold PRs #266, #268 and #269; B runtime changes staged in PR #266; B verification pending; C NOT STARTED. D8-A selected on 2026-12-02 under the owner's instruction to prevent lost worked hours; atomic PR packaging and strengthened transition/field-audit proofs included. Technical review incorporated on 2026-12-01; approval of this plan is not approval to merge implementation.
+**Status:** D1–D8 confirmed. A1, A2, B and C runtime cutovers are implemented in PR #266; all nine workflows passed on code head `fd28a48`. Final acceptance remains partial (see §9); no merge or roadmap completion claimed.
 **Evidence baseline:** main commit [427771660bc9130dd9ac1d03d7c5a4411d657f9d](https://github.com/Rengerams/wilderfolk/tree/427771660bc9130dd9ac1d03d7c5a4411d657f9d), inspected through GitHub on 2026-11-28. Re-read all affected files against the actual implementation branch before editing. Source line numbers are approximate navigation anchors, not stable contracts; identify symbols and verify current code.
 **Binding authority:** [AGENTS.md on current main](https://github.com/Rengerams/wilderfolk/blob/main/AGENTS.md) (read before any work and re-read on rebase; takes precedence over stale plan names or anchors), [command rules](../command.md), [ownership overview](../../OWNERSHIP_OVERVIEW.md), [decision registry](../../src/game/simulation/decisionRegistry.ts).
 
@@ -16,12 +16,12 @@
 | Origin / priority | Direct owner request, 2026-11-28: three separate implementations following the source audit. |
 | Target version | 0.6.5.2, verified in AGENTS.md; working package version stated there is 0.6.5.1. |
 | Authoritative design | Sections 0–9 including §6.1–6.3; current main AGENTS.md is mandatory; existing domain rules remain authoritative except for explicit changes. |
-| Current status | A1 IMPLEMENTED at commit `447459a7` and A2 IMPLEMENTED at commit `6b7a4988` on `plan/scheduling-market-physiology` with recorded evidence; B runtime changes staged in PR #266; B verification pending; C NOT STARTED. One consolidated implementation PR replaces the plan/scaffold PRs #266, #268 and #269. |
+| Current status | A1/A2/B/C implementation in PR #266; code head `fd28a48` passed all nine workflows. Final independent acceptance remains open (§9). |
 | Main owners | A: workDuty.resolveShift and existing roster/schedule owners. B: tradeCaravans and existing economy/skill owners. C: humanPhysiology.getHumanNeedsWorkMultiplier and attendance owners. |
-| State affected | A: derived duty only, existing work/venue schedules unchanged. B: existing tradeRoutes, resources, caravan entities and logs only. C: remove Entity.scheduleFatigue; retain existing attendance, needs and career fields. |
+| State affected | A: derived duty plus bounded hospital daily plan, commitment and prior rest interval; existing work/venue schedules unchanged. B: existing tradeRoutes, resources, caravan entities and logs only. C: remove Entity.scheduleFatigue; retain existing attendance, needs and career fields. |
 | Existing save compatibility | Preserve format 1 and audited unversioned releases 0.6.5.0–0.6.5.2 from saveSchema.ts. Retire only obsolete schedule fatigue data at canonical serialization/load boundary; no history backfill. |
 | Scope excluded | General directory reorganization, village anchor/perimeter redesign, new diplomacy rules, new needs bars, new fatigue system, new trade route types, new jobs, general balance overhaul. |
-| Delivery approach | Four reviewable implementation PRs: A1 duty contract → A2 hospital rotation → B trade → C physiology and attendance. Each cuts over its own complete pipeline; no simultaneous old/new execution. |
+| Delivery approach | Owner-approved consolidated PR #266; A1 → A2 → B → C cutovers retain the original acceptance contracts. |
 
 **Problem:** duty scheduling is partially centralized but hospital next-shift and commute calculations leak into humanTick and status projections; trade rewards and village-wide production depend on civic officials and the renderer independently chooses a trade hub; fatigue duplicates physical needs and stores a hidden overtime penalty.
 
@@ -539,8 +539,8 @@ The plan remains the sole specification subordinate to current main AGENTS.md; e
 | --- | --- |
 | A1 | IMPLEMENTED on branch `implement-pr268` at commit `447459a7` — canonical absolute duty windows, migrated duty consumers, phase-compliance gate and defect report. Evidence: full TypeScript types PASS; unit suite 484 files / 3657 tests PASS; A1 targeted tests 4 files / 87 tests PASS (workDuty.window, hospitalShifts, prisonShifts, workAbsence.reasons); source-guard, docs, duplicate-code, scripts-lint and scripts-types gates PASS; phase-compliance self-test 8/8 PASS. Merged into `plan/scheduling-market-physiology`; PR #268's scaffold is superseded by the consolidated implementation PR. Large-colony duty hot-path timing NOT RUN. |
 | A2 | IMPLEMENTED on `plan/scheduling-market-physiology` at commit `6b7a4988` — daily +1 rotation, identity-committed daily plan with immutable started slots, per-doctor rest/one-shift-per-day commitment, assignment-pulse reconciliation, committed roster/coverage and cold-start save contract. Evidence: `tests/hospitalShifts.test.ts` 24 cases PASS (stable cycles n=1–5, one night/day/evening per doctor, ≥8h rest, one shift/day, transfer before/mid-shift, reorder, removal/re-addition, death, cross-hospital transfer, insufficient rested staff gap, save round-trip, cold start, malformed state, upcoming projection); hospital/prison/save/worker/simDelta regression batch 25 files / 339 tests PASS; A2 phase gate 7 files / 168 tests PASS; full unit suite 486 files / 3679 tests PASS; TypeScript, lint, source guards, owners, duplicate-code and import-cycle gates PASS. Full standard CI and large-colony measurement NOT RUN. |
-| B | NOT STARTED — no runtime implementation or proof |
-| C | NOT STARTED — no runtime implementation or proof |
+| B | Runtime cutover committed in #266 (`a42d92c`); cumulative phase and standard CI pass on `fd28a48`; independent browser and full source audit pending. |
+| C | Runtime cutover committed in #266 (`1bb5d9a`), Moon Howler follow-up `fd28a48`; cumulative phase, standard CI and population tests pass; exhaustive save/rollback and consumer audit pending. |
 
 ## 7. Documentation and bug tracking
 
@@ -556,35 +556,38 @@ Update OWNERSHIP_OVERVIEW.md with every named new/moved/changed/removed function
 
 ## 8. End-of-PR handover
 
-**Planning handover (current state): A1 and A2 IMPLEMENTED on `plan/scheduling-market-physiology`; B runtime changes staged in PR #266; B verification pending; C NOT STARTED.**
+**Implementation handover:** [PR #266](https://github.com/Rengerams/wilderfolk/pull/266) on `plan/scheduling-market-physiology`; all four runtime phases are present. The approved D1–D8 contract and earlier evidence remain unchanged.
 
-- Baseline: pinned main SHA above. A1 runtime implementation at commit `447459a7` and A2 runtime implementation at commit `6b7a4988`, both on `plan/scheduling-market-physiology` (evidence in §6.3). One consolidated implementation PR replaces the plan/scaffold PRs #266, #268 and #269; B/C remain draft scaffolds with no runtime implementation or proof.
-- Scope delivered: proposed design, verified source findings, migration and cutover matrix, acceptance tests. No gameplay, save, UI or registry code changed.
-- Save/worker: planned compatibility above; actual migration, parity and rollback checks NOT RUN.
-- Verification: this documentation PR changed only this plan, so no code gate was run for it. A1's recorded evidence (types, unit suite, targeted tests, source/duplicate/script gates, phase-compliance self-test) was produced on `implement-pr268` and is not re-run here; gameplay and performance measurement: NOT RUN.
-- Documentation: this plan only; implementation changelog, ownership registers, roadmap and bug reports remain to be updated at their respective implementation phases.
-- Risks: concurrent code changes; D1–D8 are approved; confirm implementation against them. The 30% commercial cap saturates at three merchants with mean skill 80. Unmeasured performance and existing attendance fallback must be checked.
-- Cleanup: no local checkout or scratch files created for the planning pass.
-- Next smallest PR: A1, beginning with revalidation of the current scheduling contracts.
-
-Each implementation PR must replace its own handover with actual PR/commit URL, observable delivered scope, changed owner functions and registry writes, save/worker results, exact commands and outcomes, documentation/bug links, measured performance or NOT RUN, open risks and next step. Do not mark later phases complete.
+- A1/A2: workDuty.resolveShift, hospitalShifts.doctorHospitalDuty and hospitalShifts.reconcileHospitalDutyPlan own absolute duty and committed/rest-safe rotation; coverage and inspector read without committing gameplay state.
+- B: tradeCaravans.tradeMultiplier, getTradeHubCenter and projectTradeRoutes own commercial rewards, hub geometry and route projection; permanent civic multipliers removed.
+- C: tickLayerDaily orchestrates one final daily close; workAttendance.getWorkdayAttendance, dailyWorkAttendance.settleDailyVillageWorkAttendance, dailyBuildingEconomy, skills and humanPhysiology retain distinct responsibilities. Existing career owner receives witnessed hours; temporary human shift ownership survives form change.
+- Save/worker: bounded rota/commitment and attendance settlement fields use existing persistence/transport owners; standard and worker tests pass, exhaustive transition/rollback evidence remains open.
+- Documentation: both architecture registers, changelog, active plan and six new bug reports/index entries updated. Roadmap completion not marked.
+- Verification, limitations and next acceptance steps: §9.
 
 ## 9. Final review gate
 
-- [ ] Re-read current branch and all mandatory engineering/command rules; verify execution environment.
-- [ ] Honor recorded owner decisions D1–D8; reconcile AS-IS with any newly merged PRs.
-- [ ] All changed functions mapped to a single final owner, direct callers, actual types and permitted writes.
-- [ ] A1: one absolute duty interface, default no lookahead, no duplicate timing or re-exports; A2: approved rotation, explicit rest allocation, committed shift safety across all roster mutations in same roster owner.
-- [ ] B: one trade lifecycle, one commercial multiplier, one hub rule and one trade presentation; no permanent civic productivity multiplier or stale perk.
-- [ ] C: no live schedule fatigue property, formula, events, gauge or compatibility aliases; attendance, needs and career owners intact.
-- [ ] Every phase has a coherent cutover, no dual execution and no new timer or unbounded state.
-- [ ] Save/worker/rollback compatibility and determinism verified where affected.
-- [ ] Ownership overview and decision registry updated with implemented functions in every code PR.
-- [ ] Changelog, active plan, bug reports and bug index accurate; exact PR-body New / Updated existing counts; roadmap completion only after merge.
-- [ ] Targeted regression, typecheck, lint, build, source/ownership/dependency checks recorded honestly.
-- [ ] Real gameplay/visible behavior verified through existing harness, performance measured where needed.
-- [ ] No weakened tests, unrelated cleanup, historical rewrites or unsupported completion claims.
+**Evidence snapshot (2026-12-04):** code head [fd28a48](https://github.com/Rengerams/wilderfolk/commit/fd28a48e7d7bdc2c0519f851024bd463873ba8aa), actual PR base and main `d18b0c52`. All nine workflows passed on that code head; this documentation-only follow-up does not claim that a later head has already passed. Three review threads were answered and resolved. PR is not merged.
 
-**Review provenance:** The supplied Codex review refers to older plan commit 36fee6e, not this revised head; no current-head Codex approval is claimed. Static source verification only. Line anchors are not stable; symbol-based evidence takes precedence. Request a fresh review after the final documentation commit if needed.
+- [Node.js CI](https://github.com/Rengerams/wilderfolk/actions/runs/47320648033): PASS, 10/10 steps, 484 files / 3,681 tests. Command: `npm run test:ci -- --changed "$PR_BASE_SHA"`; includes four TypeScript projects, type-aware lint, Vite build, source guards (224 rules; 804 negative mutations), owner/call graph verification, overlap, semantic duplicates, strict import cycles and duplicate-code checks. The changed-suite command excludes the full-year and long-run integration suites; it is not evidence that those ran.
+- [Phase compliance](https://github.com/Rengerams/wilderfolk/actions/runs/47320648035): PASS, 28 files / 365 tests, including the new Moon Howler output/XP/career/idempotence regression and phase self-test. [Calendar](https://github.com/Rengerams/wilderfolk/actions/runs/47320648045), [Knip](https://github.com/Rengerams/wilderfolk/actions/runs/47320648057), [worker transport](https://github.com/Rengerams/wilderfolk/actions/runs/47320648100) and [90-day housing regression](https://github.com/Rengerams/wilderfolk/actions/runs/47320648053) PASS.
+- Existing VirtualPlayer population harness: [250](https://github.com/Rengerams/wilderfolk/actions/runs/47320648026), [750](https://github.com/Rengerams/wilderfolk/actions/runs/47320648096), [1,800](https://github.com/Rengerams/wilderfolk/actions/runs/47320648520) PASS; zero invariant errors on all tiers. Baseline → PR p95 tick: 265.11 → 272.54 ms (+2.8%); 724.90 → 718.02 ms (-0.9%); 432.69 → 428.32 ms (-1.0%). Average tick: 51.80 → 51.61 ms; 187.45 → 191.26 ms; 113.91 → 112.30 ms. Large-tier strict career audit passes with 4,074 credited days. These are aggregate benchmark comparisons, not isolated duty-call allocation measurements.
+- Environment: authenticated GitHub API and GitHub Actions; no local checkout, PowerShell session, local test command or browser probe used. Current main and PR base match; branch/main engineering and command rule blobs match. Required branch-protection configuration could not be verified with available API access. Browser/Playwright UI inspection, separate full-year/long-run suites, exhaustive final-head save/rollback transition audit and fresh independent review remain unverified. No local scratch files or processes were created.
 
-**Stop rule:** This is a plan, not an implementation. No implementation PR is ready for merge without the required ownership, migration, bug-report and reproducible acceptance evidence.
+- [x] Re-read current branch and all mandatory engineering/command rules; verify execution environment. **PASS for this review:** branch/main rules and execution boundary checked; no local shell used.
+- [ ] Honor recorded owner decisions D1–D8; reconcile AS-IS with any newly merged PRs. **PARTIAL:** current main equals PR base, D1–D8 remain binding, implementation and cumulative tests recorded; exhaustive decision-by-decision acceptance trace still required.
+- [ ] All changed functions mapped to a single final owner, direct callers, actual types and permitted writes. **PARTIAL:** both registers updated and automated owner/call graph checks passed; a complete independent per-function/type/write audit of the whole combined diff is not established.
+- [ ] A1: one absolute duty interface, default no lookahead, no duplicate timing or re-exports; A2: approved rotation, explicit rest allocation, committed shift safety across all roster mutations in same roster owner. **PARTIAL:** canonical duty windows, read-only inspector allocation, simulation-owned commitments and prior-shift rest preservation implemented; targeted tests passed. Exhaustive lifecycle/commitment persistence and UI observations remain to be independently verified.
+- [ ] B: one trade lifecycle, one commercial multiplier, one hub rule and one trade presentation; no permanent civic productivity multiplier or stale perk. **PARTIAL:** runtime cutover and cumulative trade, hub, renderer and workshop tests passed; end-to-end browser route panel and exhaustive source/presentation audit remain open.
+- [ ] C: no live schedule fatigue property, formula, events, gauge or compatibility aliases; attendance, needs and career owners intact. **PARTIAL:** final-tick attendance cutover and native needs pricing implemented; Moon Howler regression passes for earned farm output, XP, career and reset. Complete active-source/legacy migration and all attendance-consumer audit still require independent confirmation.
+- [ ] Every phase has a coherent cutover, no dual execution and no new timer or unbounded state. **PARTIAL:** one final daily close and bounded hospital commitments implemented; calendar and source checks pass, but whole-diff semantic ownership/cutover proof remains open.
+- [ ] Save/worker/rollback compatibility and determinism verified where affected. **PARTIAL:** standard suite and worker transport passed; exact pre/post-close save/handoff and cancelled-reservation rollback proof is not independently established for every affected path.
+- [x] Ownership overview and decision registry updated with implemented functions in every code PR. **PASS for recorded updates:** both registers changed in #266; automated ownership verification passed. Completeness of the function-by-function mapping remains open above.
+- [x] Changelog, active plan, bug reports and bug index accurate; exact PR-body New / Updated existing counts; roadmap completion only after merge. **PASS for this documentation handover:** six reports new relative to actual base, zero updated pre-existing reports; the five reports already introduced within this PR remain new relative to base. Roadmap completion is not claimed.
+- [x] Targeted regression, typecheck, lint, build, source/ownership/dependency checks recorded honestly. **PASS on code head fd28a48:** exact CI results and scope above. Recheck new head after this documentation commit.
+- [ ] Real gameplay/visible behavior verified through existing harness, performance measured where needed. **PARTIAL:** all three real seeded population comparisons and the real gameTick regressions pass; actual browser/Playwright inspection and isolated duty hot-path allocation evidence not run.
+- [ ] No weakened tests, unrelated cleanup, historical rewrites or unsupported completion claims. **PARTIAL:** no such changes are introduced by this documentation update; independent full-diff test-strength/scope audit still needed. Historical design decisions and prior verification snapshots are retained.
+
+**Review provenance:** Three inline Codex findings from b14e827f were addressed by 92c829c, 75c16cf and fd28a48 and their threads are resolved. This is not a new independent Codex approval.
+
+**Stop rule:** Do not equate green CI or resolved review threads with complete architecture acceptance. Unchecked criteria, branch-protection verification and any required latest-head verification must be closed before declaring this implementation ready for merge.

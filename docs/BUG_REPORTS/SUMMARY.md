@@ -1,14 +1,16 @@
 # Bug report summary — one line per report
 
-**2026-12-04 — [Career audit misses final-tick credit](../bug_report/2026-12-04-career-audit-misses-final-tick.md):** investigating; large-tier run reports 4,074 history credits versus 4,073 events; audit observes 23:55 settlement before midnight removal; fresh CI pending.
+**2026-12-04 — [Moon Howler earned work lost at close](../bug_report/2026-12-04-moon-howler-earned-work-lost-at-close.md):** resolved; witnessed farm output, skill, career and reset match human control after transformation; 365 phase tests and all nine workflows pass on fd28a48.
 
-**2026-12-04 — [Trade overlay hub divergence](../bug_report/2026-12-04-trade-overlay-hub-divergence.md):** investigating; project canonical caravan hub geometry to renderer; CI pending.
+**2026-12-04 — [Career audit misses final-tick credit](../bug_report/2026-12-04-career-audit-misses-final-tick.md):** resolved; strict large-tier audit passes with 4,074 credits on fd28a48.
 
-**2026-12-04 — [Phase compliance omits prerequisite proof](../bug_report/2026-12-04-phase-compliance-misses-prerequisite-proof.md):** investigating; A2 ran only seven A2 proof files; cumulative selection and missing-prerequisite self-test added, CI pending.
+**2026-12-04 — [Trade overlay hub divergence](../bug_report/2026-12-04-trade-overlay-hub-divergence.md):** resolved in automated geometry regression; cumulative CI passes on fd28a48; browser inspection not run.
 
-**2026-12-02 — [Hospital rota never rotates with three doctors](../bug_report/2026-12-02-hospital-rota-three-doctor-no-rotation.md):** resolved; the rota advances one roster position per day, commits identity-based daily slots, keeps started shifts immutable and enforces eight hours of rest; focused regressions pass, full CI pending.
+**2026-12-04 — [Phase compliance omits prerequisite proof](../bug_report/2026-12-04-phase-compliance-misses-prerequisite-proof.md):** resolved for cumulative proof selection; 28 files / 365 tests and self-test pass on fd28a48; complete criterion audit remains open.
 
-**2026-12-02 — [Inspector shows ordinary work hours for hospital and prison workers](../bug_report/2026-12-02-duty-inspector-ordinary-hours.md):** resolved; one absolute current/opt-in upcoming duty result now drives status, movement, sleep and absence reasons, and the duplicated hospital timing was removed; focused regressions pass, full CI pending.
+**2026-12-02 — [Hospital rota never rotates with three doctors](../bug_report/2026-12-02-hospital-rota-three-doctor-no-rotation.md):** resolved; committed rotation and previous-rest preservation across cancelled reservations; CI passes on fd28a48.
+
+**2026-12-02 — [Inspector shows ordinary work hours for hospital and prison workers](../bug_report/2026-12-02-duty-inspector-ordinary-hours.md):** resolved; canonical duty projection is read-only, simulation commits the rota; CI passes on fd28a48.
 
 **2026-12-04 — [Affair regression helpers missing ownership registrations](../bug_report/2026-12-04-affair-test-helper-ownership.md):** investigating; exact test function owners registered, CI pending.
 

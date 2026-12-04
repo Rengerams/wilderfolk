@@ -14,6 +14,8 @@
 - 2026-11-28 — open: static source trace showed the projection reading the ordinary schedule for every non-venue workplace.
 - 2026-12-02 — resolved: one absolute current/opt-in upcoming duty result now drives status, movement, sleep and absence reasons; regression added.
 
+- 2026-12-04 — resolved: follow-up makes the duty projection read-only even on cold start; the simulation owns commitment.
+
 ## Observed behavior
 The inspector's schedule row was built from `getWorkScheduleLabel(getWorkSchedule(state))` for every workplace that was not a venue. A doctor on the 08:00–16:00 or 00:00–08:00 hospital rota, and a prison guard on a 23:00–08:00 watch, therefore displayed the ordinary 07:00–16:00 window even while their `onShift` flag was correct.
 
@@ -36,8 +38,10 @@ The projection did not consume the duty owner's actual window; it substituted th
 ## Fix / proposed fix
 `workDuty.resolveShift` now returns one `ShiftDuty` with an absolute `DutyWindow` (`startTick`, exclusive `endTick`, kind) and an opt-in upcoming window. `hospitalShifts.doctorHospitalDuty` and `prisonShifts.prisonDutyWindows` expose the hospital and prison absolute intervals from their existing owners. The duplicated hospital on-shift/commute predicates and the `workAbsence` re-export were removed, and every consumer was migrated to the duty result.
 
+Follow-up in 92c829c / 75c16cf removes plan initialization from query paths. Cold-start duty can be projected without persisted writes; the existing simulation pass reconciles the plan before realtime.
+
 ## Save/migration impact
 None. All duty state is derived; no persisted field changed.
 
 ## Verification result
-PASS: `tests/workDuty.window.test.ts`, `tests/hospitalShifts.test.ts`, `tests/prisonShifts.test.ts`, `tests/workAbsence.reasons.test.ts`, `tests/hospitalWalk.regression.test.ts`, `tests/pregnancyHospitalWork.test.ts`, `tests/prisonFestivalWorkContinuity.test.ts`, `tests/prisonGuardOnDuty.postStay.test.ts`, `tests/humanStatus.projection.test.ts`. TypeScript app and vitest projects typecheck. Full standard CI and the phase-compliance workflow are NOT RUN in this pass.
+PASS: `tests/workDuty.window.test.ts`, `tests/hospitalShifts.test.ts`, `tests/prisonShifts.test.ts`, `tests/workAbsence.reasons.test.ts`, `tests/hospitalWalk.regression.test.ts`, `tests/pregnancyHospitalWork.test.ts`, `tests/prisonFestivalWorkContinuity.test.ts`, `tests/prisonGuardOnDuty.postStay.test.ts`, `tests/humanStatus.projection.test.ts`. TypeScript app and vitest projects typecheck. Original verification above is retained. On fd28a48 standard CI and cumulative phase gate passed; browser inspection not run.
