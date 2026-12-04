@@ -397,7 +397,10 @@ describe('production pays only witnessed attendance (W-136)', () => {
         expect(apprentice.scheduleLastWorkedHours).toBe(9);
         expect(apprentice.scheduleLastWorkedSiteId).toBe(farm.id);
         expect(farm.occupants).toEqual([worker.id]);
-        expect(readSkill(apprentice, JobType.Farmer)).toBe(10);
+        // The daily lesson follows the production XP pass. The mentor's own lesson credit is 0.05.
+        const masterSkillAtLesson = readSkill(worker, JobType.Farmer) - 0.05 * evaluateWorkerFit(worker, JobType.Farmer).aptitudeFactor;
+        const lesson = (0.4 + masterSkillAtLesson / 100 * 0.5) * evaluateWorkerFit(apprentice, JobType.Farmer).aptitudeFactor;
+        expect(readSkill(apprentice, JobType.Farmer)).toBeCloseTo(10 + lesson, 10);
       }
       return state.economyLedger?.produced.farms ?? 0;
     };
