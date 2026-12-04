@@ -4,6 +4,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (4 Dec 2026):** The township hint describes the Town Hall’s civic roles after caravan rewards moved to the Market.
+
 - **Fixed (4 Dec 2026):** Construction crews and active prison watches skip unused future-duty searches while retaining their current shift and witnessed attendance.
 
 - **Fixed (4 Dec 2026):** Legacy saves clear already-accounted work at midnight and restore hospital rosters safely. Work witnessed before custody or deployment still counts, and doctor departure uses one shared decision.
