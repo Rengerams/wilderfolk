@@ -66,6 +66,13 @@ describe('the workshop gold estimate tracks production (L6)', () => {
     expect(shortDay / rested).toBeLessThan(0.7);
   });
 
+  it('does not multiply unrelated workshop forecasts when officials are posted', () => {
+    const { state, shop } = world();
+    const baseline = estimateWorkshopGold(state, shop);
+    state.buildings.push({ ...shop, id: 901, type: BuildingType.TownHall, occupants: [99, 98, 97], x: 500, y: 500 });
+    expect(estimateWorkshopGold(state, shop)).toBe(baseline);
+  });
+
   it('reports nothing for a workshop nobody is assigned to', () => {
     const { state, shop, worker } = world();
     // Listed as an occupant but not assigned: production reads `workers === 0` and says "Needs

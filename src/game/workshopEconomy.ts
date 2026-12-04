@@ -17,7 +17,6 @@ import {
   getWorkSchedule,
   getWorkScheduleHours,
 } from './workSchedule';
-import { getTownHallGovernanceEfficiency } from './townHall';
 
 const WORKSHOP_ECONOMY_CONFIG = {
   FESTIVAL_OUTPUT_MULTIPLIER: 1.5,
@@ -79,8 +78,7 @@ export function estimateWorkshopGold(
     : 1.0;
   const goldMultiplier = getMultiplier(state, 'gold_production');
   const globalEfficiencyMultiplier = getMultiplier(state, 'global_efficiency');
-  // The three terms production applies every cycle that the estimate must also apply: schedule
-  // fatigue, attendance share, and the Town Hall's governance efficiency.
+  // Match production's needs, fatigue and actual attendance terms.
   const fatigueMultiplier = actualWorkers > 0
     ? attendingWorkers.reduce((sum, entry) => sum + Math.min(
         getScheduleProductivityMultiplier(entry.worker), getHumanNeedsWorkMultiplier(entry.worker)), 0) / actualWorkers
@@ -98,7 +96,6 @@ export function estimateWorkshopGold(
     options.previewUnstaffed === true || actualWorkers > 0,
   );
   const workHourMultiplier = getWorkHourProductionMultiplier(getWorkScheduleHours(schedule));
-  const governanceMultiplier = getTownHallGovernanceEfficiency(state, state.buildings);
 
   const laborScale =
     WORKSHOP_ECONOMY_CONFIG.BASE_WORKER_OUTPUT_FACTOR +
@@ -115,8 +112,7 @@ export function estimateWorkshopGold(
     globalEfficiencyMultiplier *
     fatigueMultiplier *
     workHourMultiplier *
-    presenceMultiplier *
-    governanceMultiplier;
+    presenceMultiplier;
 
   return Math.max(1, Math.floor(recipe.baseGold * combinedMultiplier));
 }

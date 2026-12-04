@@ -8,7 +8,6 @@ import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
 import { isWorkScheduleHour } from './workSchedule';
 import { getWorkSchedule } from './workSchedule';
 import { rewardProductionSkills, gainSkill } from './skills';
-import { readSkill } from './skillRead';
 import { addReputation } from './simHelpers';
 import { spendFood } from './economyLedger';
 import { addFloatingText, addNotification } from './simEffects';
@@ -34,42 +33,9 @@ export function isTownHallStaffed(buildings: Building[]): boolean {
   return !!hall && hall.occupants.length > 0;
 }
 
-function getTownHallOfficialSkillAvg(state: WorldState, hall: Building): number {
-  if (hall.occupants.length === 0) return 0;
-  let total = 0;
-  let count = 0;
-  for (const id of hall.occupants) {
-    const official = state.entities.find((e) => e.id === id && e.alive);
-    if (!official) continue;
-    total += readSkill(official, JobType.Official);
-    count++;
-  }
-  return count > 0 ? total / count : 0;
-}
-
-/** Active trade routes yield more when civic clerks keep ledgers. */
-export function getTownHallTradeMultiplier(state: WorldState, buildings: Building[]): number {
-  const hall = findCompletedBuilding(buildings, BuildingType.TownHall);
-  if (!hall || hall.occupants.length === 0) return 1;
-  const skill = getTownHallOfficialSkillAvg(state, hall);
-  return 1 + Math.min(0.3, hall.occupants.length * 0.06 + skill * 0.0015);
-}
-
 /** Immigration rolls are more likely with an open town hall. */
 export function getTownHallImmigrationMultiplier(buildings: Building[]): number {
   return isTownHallStaffed(buildings) ? 1.35 : 1;
-}
-
-/** Village-wide production efficiency when officials govern. */
-export function getTownHallGovernanceEfficiency(state: WorldState, buildings: Building[]): number {
-  const hall = findCompletedBuilding(buildings, BuildingType.TownHall);
-  if (!hall || hall.occupants.length === 0) return 1;
-  let mult = 1.05 + hall.occupants.length * 0.02;
-  const leader = getVillageLeader(state);
-  if (leader && hall.occupants.includes(leader.id)) {
-    mult += 0.05;
-  }
-  return Math.min(1.18, mult);
 }
 
 /** Scandals hurt less when the village has functioning civic leadership. */
@@ -144,9 +110,9 @@ export function hostTownFestival(originalState: WorldState, buildingId: number):
 
 export function describeTownHallPerks(building: Building): string {
   if (building.occupants.length === 0) {
-    return 'Assign officials (Official job) to support trade, immigration, and festivals. Settlers petition the hall for aid & audiences.';
+    return 'Assign officials (Official job) to support immigration, civic services, and festivals. Settlers petition the hall for aid & audiences.';
   }
-  return 'Every 3 days: +rep · trade · immigration · efficiency · softer scandals · petitions & leader audiences · host festivals below';
+  return 'Every 3 days: +rep · immigration · softer scandals · petitions & leader audiences · host festivals below';
 }
 
 export function isOfficialAtHall(

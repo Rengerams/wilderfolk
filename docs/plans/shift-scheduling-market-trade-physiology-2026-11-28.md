@@ -1,7 +1,9 @@
 # Wilderfolk — Unified duty, Market trade and physiology-based productivity
 
 **Document type:** feature architecture and phased Codebot execution plan, based on [CODEBOT_FEATURE_TEMPLATE.md](CODEBOT_FEATURE_TEMPLATE.md).
-**Status:** ALL OWNER DESIGN DECISIONS D1–D8 CONFIRMED. A1 IMPLEMENTED at commit `447459a7` and A2 IMPLEMENTED at commit `6b7a4988`, both on `plan/scheduling-market-physiology`; one consolidated implementation PR on `impl/a1-a2-duty-hospital` replaces the plan/scaffold PRs #266, #268 and #269; B and C NOT STARTED. D8-A selected on 2026-12-02 under the owner's instruction to prevent lost worked hours; atomic PR packaging and strengthened transition/field-audit proofs included. Technical review incorporated on 2026-12-01; approval of this plan is not approval to merge implementation.
+**Owner packaging override (2026-12-04):** Implement A1, A2, B and C in PR #266. Preserve the existing phase cutover and verification contracts; separate PR packaging below is superseded.
+
+**Status:** ALL OWNER DESIGN DECISIONS D1–D8 CONFIRMED. A1 IMPLEMENTED at commit `447459a7` and A2 IMPLEMENTED at commit `6b7a4988`, both on `plan/scheduling-market-physiology`; one consolidated implementation PR on `impl/a1-a2-duty-hospital` replaces the plan/scaffold PRs #266, #268 and #269; B runtime changes staged in PR #266; B verification pending; C NOT STARTED. D8-A selected on 2026-12-02 under the owner's instruction to prevent lost worked hours; atomic PR packaging and strengthened transition/field-audit proofs included. Technical review incorporated on 2026-12-01; approval of this plan is not approval to merge implementation.
 **Evidence baseline:** main commit [427771660bc9130dd9ac1d03d7c5a4411d657f9d](https://github.com/Rengerams/wilderfolk/tree/427771660bc9130dd9ac1d03d7c5a4411d657f9d), inspected through GitHub on 2026-11-28. Re-read all affected files against the actual implementation branch before editing. Source line numbers are approximate navigation anchors, not stable contracts; identify symbols and verify current code.
 **Binding authority:** [AGENTS.md on current main](https://github.com/Rengerams/wilderfolk/blob/main/AGENTS.md) (read before any work and re-read on rebase; takes precedence over stale plan names or anchors), [command rules](../command.md), [ownership overview](../../OWNERSHIP_OVERVIEW.md), [decision registry](../../src/game/simulation/decisionRegistry.ts).
 
@@ -14,7 +16,7 @@
 | Origin / priority | Direct owner request, 2026-11-28: three separate implementations following the source audit. |
 | Target version | 0.6.5.2, verified in AGENTS.md; working package version stated there is 0.6.5.1. |
 | Authoritative design | Sections 0–9 including §6.1–6.3; current main AGENTS.md is mandatory; existing domain rules remain authoritative except for explicit changes. |
-| Current status | A1 IMPLEMENTED at commit `447459a7` and A2 IMPLEMENTED at commit `6b7a4988` on `plan/scheduling-market-physiology` with recorded evidence; B and C NOT STARTED. One consolidated implementation PR replaces the plan/scaffold PRs #266, #268 and #269. |
+| Current status | A1 IMPLEMENTED at commit `447459a7` and A2 IMPLEMENTED at commit `6b7a4988` on `plan/scheduling-market-physiology` with recorded evidence; B runtime changes staged in PR #266; B verification pending; C NOT STARTED. One consolidated implementation PR replaces the plan/scaffold PRs #266, #268 and #269. |
 | Main owners | A: workDuty.resolveShift and existing roster/schedule owners. B: tradeCaravans and existing economy/skill owners. C: humanPhysiology.getHumanNeedsWorkMultiplier and attendance owners. |
 | State affected | A: derived duty only, existing work/venue schedules unchanged. B: existing tradeRoutes, resources, caravan entities and logs only. C: remove Entity.scheduleFatigue; retain existing attendance, needs and career fields. |
 | Existing save compatibility | Preserve format 1 and audited unversioned releases 0.6.5.0–0.6.5.2 from saveSchema.ts. Retire only obsolete schedule fatigue data at canonical serialization/load boundary; no history backfill. |
@@ -554,7 +556,7 @@ Update OWNERSHIP_OVERVIEW.md with every named new/moved/changed/removed function
 
 ## 8. End-of-PR handover
 
-**Planning handover (current state): A1 and A2 IMPLEMENTED on `plan/scheduling-market-physiology`; B and C NOT STARTED.**
+**Planning handover (current state): A1 and A2 IMPLEMENTED on `plan/scheduling-market-physiology`; B runtime changes staged in PR #266; B verification pending; C NOT STARTED.**
 
 - Baseline: pinned main SHA above. A1 runtime implementation at commit `447459a7` and A2 runtime implementation at commit `6b7a4988`, both on `plan/scheduling-market-physiology` (evidence in §6.3). One consolidated implementation PR replaces the plan/scaffold PRs #266, #268 and #269; B/C remain draft scaffolds with no runtime implementation or proof.
 - Scope delivered: proposed design, verified source findings, migration and cutover matrix, acceptance tests. No gameplay, save, UI or registry code changed.

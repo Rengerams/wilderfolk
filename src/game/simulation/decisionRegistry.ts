@@ -193,7 +193,7 @@ export const SIMULATION_DECISIONS = {
     cadence: 'on-demand',
     cadenceNote: 'Pure read-only lookup of the first completed building of the requested type. All on-map buildings belong to the player; the lookup validates completion and type only. No world state, ticks, or RNG are mutated.',
     writes: [],
-    scheduledFrom: 'townHall.isTownHallStaffed / getTownHallTradeMultiplier / getTownHallGovernanceEfficiency, villageLeadership election site, tickLayerRealtime election notification, virtualPlayer.decideFestival',
+    scheduledFrom: 'townHall.isTownHallStaffed, villageLeadership election site, tickLayerRealtime election notification, virtualPlayer.decideFestival',
     testFile: 'tests/buildings.lookup.test.ts',
   },
   inputGuards: {
@@ -359,9 +359,9 @@ export const SIMULATION_DECISIONS = {
     testFile: 'tests/commands.validation.test.ts, tests/demolish.roundtrip.test.ts, tests/personality.workIntegration.test.ts, tests/production.attendancePacing.test.ts',
   },
   tradeCaravans: {
-    owner: 'tradeCaravans.ts — canEstablishTradeRoute, isMaterialPurchaseRoute, establishTradeRoute, spawnCaravan, tickTradeCaravans, countDownCaravanWait, tryAdvanceCaravanLeg, canStoreImports, applyImports, refundExports, settlePendingReturns, abandonCaravan',
+    owner: 'tradeCaravans.ts — canEstablishTradeRoute, isMaterialPurchaseRoute, establishTradeRoute, spawnCaravan, tickTradeCaravans, countDownCaravanWait, tryAdvanceCaravanLeg, getTradeHubCenter, tradeMultiplier, getTradeRouteReward, projectTradeRoutes, canStoreImports, applyImports, refundExports, settlePendingReturns, abandonCaravan',
     cadence: 'systems',
-    cadenceNote: 'The systems layer schedules one caravan departure/deadline and advances partner/home cooldowns; humanTick.tickHumans drives the same owner\'s arrival transitions after moving the carrier. Export cargo is reserved at departure. Incoming cargo is admitted only with actual storage headroom on the return leg; a full store delays unloading until headroom or the bounded trip deadline. Aborted exports are held as pendingRefund on the route and drained through resourceUtils without exceeding caps, including after save/load and route deactivation. Outstanding returns block a new departure; food ledgers count accepted quantities only. Establishment uses the same route-eligibility rule from UI/commands.',
+    cadenceNote: 'The systems layer schedules one caravan departure/deadline and advances partner/home cooldowns; humanTick.tickHumans drives the same owner\'s arrival transitions after moving the carrier. Export cargo is reserved at departure. Incoming cargo is admitted only with actual storage headroom on the return leg; a full store delays unloading until headroom or the bounded trip deadline. Aborted exports are held as pendingRefund on the route and drained through resourceUtils without exceeding caps, including after save/load and route deactivation. Outstanding returns block a new departure; food ledgers count accepted quantities only. Establishment uses the same route-eligibility rule from UI/commands. Current eligible home Market merchants and research determine rounded reward quantities at cargo checks and delivery; renderer and movement read one hub owner. Civic staffing does not multiply production or trade.',
     writes: ['tradeRoutes.caravanCarrierId', 'tradeRoutes.caravanLeg', 'tradeRoutes.caravanWaitTicks', 'tradeRoutes.nextDepartureTick', 'tradeRoutes.pendingRefund', 'tradeRoutes.caravansCompleted', 'entities (via simulationEntities)', 'resources (via resourceUtils and spendFood)', 'economyLedger.produced (via recordFoodProduced)', 'lifetimeStats', 'eventLog (via logEvent)', 'notifications (via simEffects)'],
     scheduledFrom: 'tickLayerSystems.ts → tickTradeCaravans; humanTick.tickHumans → tryAdvanceCaravanLeg; trade establishment command → establishTradeRoute',
     testFile: 'tests/tradeCaravan.carrierRetention.test.ts, tests/tradeImports.iron.test.ts, tests/tradeRoutes.eligibility.test.ts',

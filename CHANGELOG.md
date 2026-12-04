@@ -2,6 +2,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Changed (4 Dec 2026):** Market merchants and research determine caravan rewards; the Market opens the shared trade panel, route lines follow the actual hub door, and Town Hall staffing no longer multiplies unrelated production or trade.
+
 - **Fixed (4 Dec 2026):** Phase compliance runs all prerequisite acceptance tests once on downstream branches, and rejects manifests missing earlier phases.
 
 - **Fixed (2 Dec 2026):** Hospital doctors rotate one shift per day instead of freezing the same three-doctor rota; committed shifts keep their doctor, enforce eight hours of rest and stay uncovered rather than being backfilled unsafely.

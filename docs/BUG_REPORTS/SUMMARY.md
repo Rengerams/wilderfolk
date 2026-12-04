@@ -1,5 +1,7 @@
 # Bug report summary — one line per report
 
+**2026-12-04 — [Trade overlay hub divergence](../bug_report/2026-12-04-trade-overlay-hub-divergence.md):** investigating; project canonical caravan hub geometry to renderer; CI pending.
+
 **2026-12-04 — [Phase compliance omits prerequisite proof](../bug_report/2026-12-04-phase-compliance-misses-prerequisite-proof.md):** investigating; A2 ran only seven A2 proof files; cumulative selection and missing-prerequisite self-test added, CI pending.
 
 **2026-12-02 — [Hospital rota never rotates with three doctors](../bug_report/2026-12-02-hospital-rota-three-doctor-no-rotation.md):** resolved; the rota advances one roster position per day, commits identity-based daily slots, keeps started shifts immutable and enforces eight hours of rest; focused regressions pass, full CI pending.

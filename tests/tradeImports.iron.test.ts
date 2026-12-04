@@ -5,10 +5,11 @@
 import { describe, expect, it } from 'vitest';
 import { initGame } from '../src/game/worldGen';
 import { createEntity } from '../src/game/entityFactory';
-import { EntityType } from '../src/game/gameTypes';
+import { BuildingType, EntityType, JobType } from '../src/game/gameTypes';
 import { ensureFullTradeRoutes, initTradeRoutes } from '../src/game/economy';
-import { enrichTradeRoute, getCaravanMoveTarget, tryAdvanceCaravanLeg } from '../src/game/tradeCaravans';
-import type { Entity, TradeRoute, WorldState } from '../src/game/gameTypes';
+import { enrichTradeRoute, getCaravanMoveTarget, getTradeHubCenter, projectTradeRoutes, tryAdvanceCaravanLeg } from '../src/game/tradeCaravans';
+import { buildingAccessPoint } from '../src/game/buildingAccess';
+import type { Building, Entity, TradeRoute, WorldState } from '../src/game/gameTypes';
 
 const FIXTURE_SEED = 20_260_917;
 
@@ -116,5 +117,52 @@ describe('a trade round trip credits everything the route advertises', () => {
 
     expect(route(state, 'trade_3').caravanLeg).toBe('at_partner');
     expect(state.resources.iron).toBe(100);
+  });
+});
+
+
+describe('Market-owned trade rewards and hub', () => {
+  it('uses the first Market door and only unique eligible merchants on its roster', () => {
+    const state = freshWorld();
+    const makeSite = (id: number, type: BuildingType, x: number): Building => ({
+      id, type, x, y: 120, width: 40, height: 40, completed: true, occupants: [],
+      level: 1, constructionProgress: 100, health: 100, maxHealth: 100, spriteScale: 1, buildAnimTimer: 0,
+    });
+    const store = makeSite(901, BuildingType.Store, 100);
+    const home = makeSite(902, BuildingType.Market, 200);
+    const other = makeSite(903, BuildingType.Market, 300);
+    const hall = makeSite(904, BuildingType.TownHall, 400);
+    state.buildings = [store, hall, home, other];
+    const hire = (site: Building, job: JobType, skill: number): Entity => {
+      const worker = createEntity(EntityType.Human, 200, 200, state.nextEntityId++, 100, false, { name: 'Worker' });
+      Object.assign(worker, { age: 30, alive: true, isJuvenile: false, job, workerBuildingId: site.id, skills: { [job]: skill } });
+      state.entities.push(worker);
+      site.occupants.push(worker.id);
+      return worker;
+    };
+    hire(hall, JobType.Official, 100);
+    hire(other, JobType.Merchant, 100);
+    hire(store, JobType.Merchant, 100);
+    const carrier = caravanOn(state, 'trade_3', 'inbound');
+    const eligible = hire(home, JobType.Merchant, 100);
+    home.occupants.push(eligible.id);
+    hire(home, JobType.Official, 100);
+    hire(home, JobType.Merchant, 100).raidDeploymentId = 999;
+    const hub = getTradeHubCenter(state);
+    expect(hub.building?.id).toBe(home.id);
+    expect({ x: hub.x, y: hub.y }).toEqual(buildingAccessPoint(home));
+    const reward = projectTradeRoutes(state).find(entry => entry.route.id === 'trade_3')!.reward;
+    expect(reward.gold).toBe(36);
+    expect(reward.iron).toBe(18);
+    carrier.x = hub.x;
+    carrier.y = hub.y;
+    state.resources.gold = 0;
+    state.resources.iron = 0;
+    state.storageMax.gold = 500;
+    state.storageMax.iron = 500;
+    eligible.workerBuildingId = other.id;
+    tryAdvanceCaravanLeg(state, carrier);
+    expect(state.resources.gold).toBe(30);
+    expect(state.resources.iron).toBe(15);
   });
 });

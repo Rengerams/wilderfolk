@@ -96,7 +96,6 @@ import {
 } from './ecologyStage';
 import { tickElectionGossip } from './villageLeadership';
 import {
-  getTownHallGovernanceEfficiency,
   tickTownHallCivic,
 } from './townHall';
 import { addHuntVisual } from './huntvisuals';
@@ -396,9 +395,7 @@ function tickBuildingProduction(
     (b) => b.type === BuildingType.Mill && isCompletedPlayerBuilding(b),
   );
   const millBonus = hasMill ? MILL_FOOD_PRODUCTION_MULT : 1.0;
-  const globalEff =
-    getMultiplier(state, 'global_efficiency') *
-    getTownHallGovernanceEfficiency(state, operationalBuildings);
+  const globalEff = getMultiplier(state, 'global_efficiency');
   const festivalMult = state.festival?.active ? 1.5 : 1.0;
 
   const playerWorkers = allAlive.filter(isPlayerHuman);
