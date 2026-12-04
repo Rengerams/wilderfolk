@@ -17,6 +17,7 @@ function bucketedEntityCount(byType: EntityByType): number {
 /**
  * The cached buckets for this world, or freshly built ones, validated against the caller's entity
  * count: an entity added between ticks would otherwise be missing from the republished buckets.
+ * gameTick additionally verifies stationary references against its authoritative live roster.
  */
 export function getCachedEntityByType(state: WorldState, aliveEntities: readonly Entity[]): EntityByType {
   const cached = stableByTypeByWorld.get(state);

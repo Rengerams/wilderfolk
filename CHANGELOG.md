@@ -2,6 +2,28 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Developer (4 Dec 2026):** The existing population benchmark captures optional retained navigation ticket, queue, stage and pending-age observations, with baseline compatibility.
+
+- **Developer (4 Dec 2026):** Retained route jobs share their tick tickets with parent-link reconstruction, immutable quote preparation and bounded cache eviction/publication.
+
+- **Developer (4 Dec 2026):** Blocked walking destinations use sparse stand bands and retained endpoint searches in the opt-in navigation queue; farther bands are tried only after definitive exhaustion.
+
+- **Developer (4 Dec 2026):** Added an opt-in world-scoped exact-route queue with bounded admission, resumable search quanta, shared results and geometry/rollback invalidation; default navigation is unchanged.
+
+- **Developer (4 Dec 2026):** The existing A* search uses a retained frontier with deterministic sliced heap advancement and unchanged synchronous routing, preparing the aggregate navigation scheduler.
+
+- **Fixed (4 Dec 2026):** Pending navigation no longer discards a settler's commanded walk or facade when a route budget is exhausted. Cache-only quotes do not create or promote results.
+
+- **Developer (4 Dec 2026):** Two-day population CI benchmarks record real tick navigation demand and observed workplace arrivals; the small tier also captures identical base/head isolated navigation stress workloads.
+
+- **Optimized (4 Dec 2026):** Stationary tree and grass grids skip redundant full reconciliation when the existing live-roster pass proves current membership, refreshing stale references and changed cells when needed.
+
+- **Fixed (4 Dec 2026):** Grass retirement immediately removes the spatial bucket entry; daily regrowth no longer reindexes unchanged grass or repeats ineffective death synchronization.
+
+- **Fixed (4 Dec 2026):** Spatial buckets use constant-time slot transfers and replacement, remove invalid coordinates, and validate reverse indexes without changing query order or static-grid reconciliation.
+
+- **Added (4 Dec 2026):** Opt-in dense spatial-bucket and long-detour navigation stress measurements, with cold/warm quote verdicts and existing search counters.
+
 - **Fixed (4 Dec 2026):** Affair pursuit continues until actual close contact, even near the same home; a spouse can discover established overnight trysts without either lover being awake or eligible to pursue.
 
 - **Fixed (2 Dec 2026):** Isolate active dialogue sessions between independently seeded headless colony runs so replay and observational parity checks do not inherit another colony's conversations.

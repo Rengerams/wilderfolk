@@ -402,7 +402,9 @@ describe('one authoritative movement walkability verdict', () => {
         expect(getRouteObstruction(map, [], walker, { x: goalX, y: goalY })).toBe('pending');
         const key = goalBlocked ? 'blocked-long-detour' : 'open-long-detour';
         let result = steerWithPath(walker, goalX, goalY, 2, key);
-        expect(result).toBe('blocked');
+        expect(result).toBe('pending');
+        expect(walker.vx).toBe(0);
+        expect(walker.vy).toBe(0);
         for (let pulse = 0; pulse < 16 && result !== 'path'; pulse++) {
           result = steerWithPath(walker, goalX, goalY, 2, key);
         }

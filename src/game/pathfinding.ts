@@ -2,7 +2,8 @@
  * Grid pathfinding over the terrain map — bounded A* over the cached walkability grid, with
  * routes cached per walker; no route means stop rather than walk through a barrier.
  */
-import type { Building, Entity, WorldMap } from './gameTypes';
+import type { Building, Entity, WorldMap, WorldState } from './gameTypes';
+import { envFlagOn } from './envFlags';
 import { BUILDING_CONFIGS, BuildingType, PATH_CELL } from './gameTypes';
 import {
   Walkability,
@@ -313,45 +314,103 @@ export function getReadOnlyPathGrid(map: WorldMap, buildings?: Building[]): Path
  * keep looking while a future ring can still contain a *closer* centre than the best so far.
  * This shared owner also lets A* recover from a blocked endpoint more than three tiles deep.
  */
+/** Resumable nearest-tile ring scan. The synchronous recovery API consumes the same cursor. */
+class NearestWalkableSearch {
+  private readonly grid: PathGrid;
+  private readonly startX: number;
+  private readonly startY: number;
+  private readonly worldX: number;
+  private readonly worldY: number;
+  private readonly additionalBlocked?: (tx: number, ty: number) => boolean;
+  private readonly maxRadius: number;
+  private readonly worldInsideStart: boolean;
+  private radius = 1;
+  private ringStarted = false;
+  private minX = 0;
+  private maxX = 0;
+  private minY = 0;
+  private maxY = 0;
+  private tx = 0;
+  private ty = 0;
+  private best: { x: number; y: number } | null = null;
+  private bestDistanceSq = Infinity;
+  private done = false;
+  private steps = 0;
+
+  constructor(grid: PathGrid, startX: number, startY: number, worldX: number, worldY: number,
+    additionalBlocked?: (tx: number, ty: number) => boolean) {
+    this.grid = grid;
+    this.startX = startX;
+    this.startY = startY;
+    this.worldX = worldX;
+    this.worldY = worldY;
+    this.additionalBlocked = additionalBlocked;
+    this.maxRadius = Math.max(grid.cols, grid.rows);
+    this.worldInsideStart = worldX >= startX * PATH_CELL && worldX < (startX + 1) * PATH_CELL
+      && worldY >= startY * PATH_CELL && worldY < (startY + 1) * PATH_CELL;
+  }
+
+  get work(): number { return this.steps; }
+
+  get result(): { x: number; y: number } | null { return this.done ? this.best : null; }
+
+  advance(allowance: number): boolean {
+    const { cols, rows, blocked } = this.grid;
+    while (!this.done && allowance > 0) {
+      allowance--;
+      this.steps++;
+      if (!this.ringStarted) {
+        if (this.radius > this.maxRadius) {
+          this.done = true;
+          break;
+        }
+        this.minX = Math.max(0, this.startX - this.radius);
+        this.maxX = Math.min(cols - 1, this.startX + this.radius);
+        this.minY = Math.max(0, this.startY - this.radius);
+        this.maxY = Math.min(rows - 1, this.startY + this.radius);
+        this.tx = this.minX;
+        this.ty = this.minY;
+        this.ringStarted = true;
+        continue;
+      }
+      if (this.ty > this.maxY) {
+        if (this.best && this.worldInsideStart
+          && this.bestDistanceSq <= ((this.radius + 0.5) * PATH_CELL) ** 2) {
+          this.done = true;
+          break;
+        }
+        this.radius++;
+        this.ringStarted = false;
+        continue;
+      }
+      if (this.tx > this.maxX) {
+        this.ty++;
+        this.tx = this.minX;
+        continue;
+      }
+      const tx = this.tx;
+      const ty = this.ty;
+      const onEdgeRow = ty === this.minY || ty === this.maxY;
+      this.tx += onEdgeRow ? 1 : Math.max(1, this.maxX - this.minX);
+      if (blocked[ty * cols + tx] !== 0 || this.additionalBlocked?.(tx, ty)) continue;
+      const dx = (tx + 0.5) * PATH_CELL - this.worldX;
+      const dy = (ty + 0.5) * PATH_CELL - this.worldY;
+      const distanceSq = dx * dx + dy * dy;
+      if (distanceSq >= this.bestDistanceSq) continue;
+      this.bestDistanceSq = distanceSq;
+      this.best = { x: tx, y: ty };
+    }
+    return this.done;
+  }
+}
+
 function nearestWalkableTile(
-  grid: PathGrid,
-  startX: number,
-  startY: number,
-  worldX: number,
-  worldY: number,
+  grid: PathGrid, startX: number, startY: number, worldX: number, worldY: number,
   additionalBlocked?: (tx: number, ty: number) => boolean,
 ): { x: number; y: number } | null {
-  const { cols, rows, blocked } = grid;
-  let best: { x: number; y: number } | null = null;
-  let bestDistanceSq = Infinity;
-  const maxRadius = Math.max(cols, rows);
-  const worldInsideStart = worldX >= startX * PATH_CELL && worldX < (startX + 1) * PATH_CELL
-    && worldY >= startY * PATH_CELL && worldY < (startY + 1) * PATH_CELL;
-  for (let radius = 1; radius <= maxRadius; radius++) {
-    const minX = Math.max(0, startX - radius);
-    const maxX = Math.min(cols - 1, startX + radius);
-    const minY = Math.max(0, startY - radius);
-    const maxY = Math.min(rows - 1, startY + radius);
-    for (let ty = minY; ty <= maxY; ty++) {
-      const onEdgeRow = ty === minY || ty === maxY;
-      // Interior rows only contribute their two endpoints. Jump over their interior
-      // rather than visiting every cell of the square to discard it.
-      const stride = onEdgeRow ? 1 : Math.max(1, maxX - minX);
-      for (let tx = minX; tx <= maxX; tx += stride) {
-        if (blocked[ty * cols + tx] !== 0 || additionalBlocked?.(tx, ty)) continue;
-        const dx = (tx + 0.5) * PATH_CELL - worldX;
-        const dy = (ty + 0.5) * PATH_CELL - worldY;
-        const distanceSq = dx * dx + dy * dy;
-        if (distanceSq >= bestDistanceSq) continue;
-        bestDistanceSq = distanceSq;
-        best = { x: tx, y: ty };
-      }
-    }
-    // Any as-yet-unvisited ring is at least (radius + 0.5) tile widths away.
-    // Outside-map recovery scans all rings; its origin need not be in the start cell.
-    if (best && worldInsideStart && bestDistanceSq <= ((radius + 0.5) * PATH_CELL) ** 2) break;
-  }
-  return best;
+  const scan = new NearestWalkableSearch(grid, startX, startY, worldX, worldY, additionalBlocked);
+  scan.advance(Infinity);
+  return scan.result;
 }
 
 /** Rings scanned around a blocked destination for a stand point the walker can actually reach. */
@@ -399,6 +458,12 @@ function standTilesForWalker(
   return [...bands.entries()].sort(([a], [b]) => a - b).map(([, tiles]) => tiles);
 }
 
+/** Sparse stand targets retain the existing nearest-band order and avoid raster-sized masks. */
+function standTargetBands(grid: PathGrid, goalX: number, goalY: number, sx: number, sy: number): Set<number>[] {
+  return standTilesForWalker(grid, goalX, goalY, sx, sy)
+    .map(band => new Set(band.map(tile => tile.y * grid.cols + tile.x)));
+}
+
 /**
  * Route to a destination the walker cannot stand on. Stand tiles are searched nearest the walker
  * first, so the walk ends at the closest reachable one instead of a far ring around the obstacle; a
@@ -413,15 +478,20 @@ function routeToBlockedGoal(
   goalBlocked: boolean,
   collectMetrics = true,
   maxNodes?: number,
-): RouteSearchResult {
+  demand?: NavigationDemand,
+): RouteSearchResult<readonly Readonly<{ x: number; y: number }>[]> {
   const budget = maxNodes ?? searchNodeBudget(sx, sy, goalX, goalY);
+  if (collectMetrics && isScheduledNavigationGrid(grid)) {
+    const quote = getNavigationQuote(grid, { x: sx, y: sy }, { x: goalX, y: goalY },
+      { maxNodes: budget, demand, endpointPolicy: 'walker' });
+    return { path: quote.status === 'priced' ? quote.tiles : null,
+      cost: quote.status === 'priced' ? quote.costTiles : null,
+      hitNodeCap: quote.status === 'pending' };
+  }
   if (!goalBlocked) {
     return walkRoute(grid, sx, sy, goalX, goalY, budget, collectMetrics);
   }
-  const targets = new Uint8Array(grid.cols * grid.rows);
-  for (const band of standTilesForWalker(grid, goalX, goalY, sx, sy)) {
-    targets.fill(0);
-    for (const tile of band) targets[tile.y * grid.cols + tile.x] = 1;
+  for (const targets of standTargetBands(grid, goalX, goalY, sx, sy)) {
     const result = walkRoute(grid, sx, sy, goalX, goalY, budget, collectMetrics, targets);
     // A spent node budget proves nothing about the farther bands: report it as pending.
     if (result.path || result.hitNodeCap) return result;
@@ -463,6 +533,8 @@ export function resetPathGridCaches(): void {
   searchWorkspace = undefined;
   searchOpenSet = undefined;
   sharedRouteCaches = new WeakMap<PathGrid, SharedNavigationCache>();
+  navigationByWorld = new WeakMap();
+  activeNavigation = undefined;
   wildlifePathGrids = new WeakMap<PathGrid, PathGrid>();
   pathCache.clear();
   currentGrid = null;
@@ -480,22 +552,30 @@ let searchWorkspace: PathSearchWorkspace | undefined;
 /** Searches are synchronous, so one open set serves every route on this realm. */
 let searchOpenSet: OpenSetMinHeap | undefined;
 
-/** Searches are synchronous; one bounded workspace serves the active grid in each realm. */
+function allocatePathSearchWorkspace(cellCount: number): PathSearchWorkspace {
+  return {
+    scores: new Float64Array(cellCount),
+    parents: new Int32Array(cellCount),
+    stamps: new Uint32Array(cellCount),
+    generation: 0,
+  };
+}
+
+/** Synchronous callers reuse storage; retained frontiers own their allocation. */
 function beginPathSearch(cellCount: number): PathSearchWorkspace {
   if (!searchWorkspace || searchWorkspace.scores.length !== cellCount) {
-    searchWorkspace = {
-      scores: new Float64Array(cellCount),
-      parents: new Int32Array(cellCount),
-      stamps: new Uint32Array(cellCount),
-      generation: 0,
-    };
+    searchWorkspace = allocatePathSearchWorkspace(cellCount);
   }
-  searchWorkspace.generation = (searchWorkspace.generation + 1) >>> 0;
-  if (searchWorkspace.generation === 0) {
-    searchWorkspace.stamps.fill(0);
-    searchWorkspace.generation = 1;
+  return nextPathSearchGeneration(searchWorkspace);
+}
+
+function nextPathSearchGeneration(workspace: PathSearchWorkspace): PathSearchWorkspace {
+  workspace.generation = (workspace.generation + 1) >>> 0;
+  if (workspace.generation === 0) {
+    workspace.stamps.fill(0);
+    workspace.generation = 1;
   }
-  return searchWorkspace;
+  return workspace;
 }
 
 const DIR_COUNT = 8;
@@ -510,8 +590,10 @@ class OpenSetMinHeap {
   private count = 0;
   private poppedNode = -1;
   private poppedCost = 0;
+  private readonly maxCapacity: number;
 
-  constructor(capacity = 1024) {
+  constructor(capacity = 1024, maxCapacity = Infinity) {
+    this.maxCapacity = maxCapacity;
     this.nodes = new Int32Array(capacity);
     this.costs = new Float64Array(capacity);
     this.priorities = new Float64Array(capacity);
@@ -537,7 +619,8 @@ class OpenSetMinHeap {
     this.poppedCost = 0;
   }
 
-  push(node: number, g: number, priority: number): void {
+  push(node: number, g: number, priority: number): boolean {
+    if (this.count >= this.maxCapacity) return false;
     if (this.count === this.nodes.length) this.grow();
     let index = this.count++;
     this.nodes[index] = node;
@@ -549,6 +632,7 @@ class OpenSetMinHeap {
       this.swap(index, parent);
       index = parent;
     }
+    return true;
   }
 
   pop(): void {
@@ -596,7 +680,7 @@ class OpenSetMinHeap {
   }
 
   private grow(): void {
-    const capacity = this.nodes.length * 2;
+    const capacity = Math.min(this.nodes.length * 2, this.maxCapacity);
     const nodes = new Int32Array(capacity);
     nodes.set(this.nodes);
     this.nodes = nodes;
@@ -623,8 +707,8 @@ function hasLineOfSight(grid: PathGrid, x0: number, y0: number, x1: number, y1: 
 }
 
 /** A route search's verdict; `hitNodeCap` separates a spent node budget from a finished no-route search. */
-interface RouteSearchResult {
-  path: { x: number; y: number }[] | null;
+interface RouteSearchResult<Path extends readonly Readonly<{ x: number; y: number }>[] = { x: number; y: number }[]> {
+  path: Path | null;
   cost: number | null;
   hitNodeCap: boolean;
 }
@@ -632,6 +716,255 @@ interface RouteSearchResult {
 /** The road mask that actually grants tile-centre A* discounts. */
 function pricedRoadMask(grid: PathGrid): Uint8Array | undefined {
   return grid.roadCost ?? (grid.roadSurfaces ? undefined : grid.road);
+}
+
+/** A retained, single-owner frontier. A slice limits heap pops (including stale entries)
+ * and may stop before expanding a popped non-goal. That entry remains held, not lost.
+ * Each admitted frontier owns its storage; synchronous callers lend their reusable workspace.
+ * Endpoint resolution, allocation, reconstruction and heap growth are not yet ledger-metered.
+ */
+export class RouteSearchFrontier {
+  private readonly workspace: PathSearchWorkspace;
+  private readonly open: OpenSetMinHeap;
+  private readonly start: number;
+  private readonly pricedRoad: Uint8Array | undefined;
+  private readonly cheapestStep: number;
+  private readonly anchorSlack: number;
+  private heldNode = -1;
+  private goalNode = -1;
+  private exhausted = false;
+  private complexityLimited = false;
+  private expanded = 0;
+  private popped = 0;
+  private neighbors = 0;
+  private relaxed = 0;
+  private reconstruction?: { path: { x: number; y: number }[]; cursor: number; left: number;
+    phase: 'collect' | 'reverse' | 'ready' };
+  private reconstructionSteps = 0;
+
+  private readonly grid: PathGrid;
+  private readonly actualSx: number;
+  private readonly actualSy: number;
+  private readonly actualTx: number;
+  private readonly actualTy: number;
+  private readonly targets?: ReadonlySet<number>;
+
+  constructor(
+    grid: PathGrid,
+    actualSx: number,
+    actualSy: number,
+    actualTx: number,
+    actualTy: number,
+    scaleHeuristicForRoadCost = true,
+    targets?: ReadonlySet<number>,
+    workspace?: PathSearchWorkspace,
+    open?: OpenSetMinHeap,
+  ) {
+    this.grid = grid;
+    this.actualSx = actualSx;
+    this.actualSy = actualSy;
+    this.actualTx = actualTx;
+    this.actualTy = actualTy;
+    this.targets = targets;
+    this.workspace = workspace ?? allocatePathSearchWorkspace(grid.cols * grid.rows);
+    if (!workspace) this.workspace.generation = 1;
+    this.open = open ?? new OpenSetMinHeap();
+    this.open.reset();
+    this.start = actualSy * grid.cols + actualSx;
+    this.pricedRoad = pricedRoadMask(grid);
+    this.cheapestStep = scaleHeuristicForRoadCost && this.pricedRoad ? ROAD_STEP_COST : 1;
+    this.anchorSlack = targets ? GOAL_STAND_RINGS : 0;
+    this.workspace.scores[this.start] = 0;
+    this.workspace.stamps[this.start] = this.workspace.generation;
+    this.open.push(this.start, 0, this.heuristic(actualSx, actualSy));
+  }
+
+  private isTarget(index: number): boolean {
+    return this.targets ? this.targets.has(index) : index === this.actualTy * this.grid.cols + this.actualTx;
+  }
+
+  private heuristic(x: number, y: number): number {
+    const adx = Math.abs(x - this.actualTx);
+    const ady = Math.abs(y - this.actualTy);
+    return Math.max(0, Math.max(adx, ady) + 0.4142 * Math.min(adx, ady) - this.anchorSlack) * this.cheapestStep;
+  }
+
+  get work(): Readonly<{ pops: number; nodes: number; neighbors: number; relaxations: number; reconstruction: number }> {
+    return { pops: this.popped, nodes: this.expanded, neighbors: this.neighbors,
+      relaxations: this.relaxed, reconstruction: this.reconstructionSteps };
+  }
+
+  get hitComplexityLimit(): boolean {
+    return this.complexityLimited;
+  }
+
+  get hitExpansionLimit(): boolean {
+    return this.heldNode >= 0;
+  }
+
+  /** maxPops is the additional pop allowance; maxNodes is the historical cumulative expansion cap.
+   * Each pop can execute at most eight neighbor probes. A held non-goal is charged to the slice
+   * that expands it, even though its actual pop happened in an earlier slice.
+   */
+  advance(maxPops: number, maxNodes: number): 'found' | 'pending' | 'unreachable' {
+    if (this.goalNode >= 0) return 'found';
+    if (this.exhausted) return 'unreachable';
+    if (maxPops <= 0 || this.complexityLimited) return 'pending';
+    const grid = this.grid;
+    const { cols, rows, blocked, elevation } = grid;
+    const { scores, parents, stamps, generation } = this.workspace;
+    const pricedRoad = this.pricedRoad;
+    const open = this.open;
+    let remaining = maxPops;
+    while ((this.heldNode >= 0 || open.length > 0) && remaining > 0) {
+      let cur = this.heldNode;
+      if (cur >= 0) {
+        this.heldNode = -1;
+      } else {
+        open.pop();
+        this.popped++;
+        cur = open.lastNode;
+        if (cur < 0) break;
+        if (open.lastCost !== scores[cur]) {
+          remaining--;
+          continue;
+        }
+      }
+      remaining--;
+      if (!this.isTarget(cur) && this.expanded >= maxNodes) {
+        this.heldNode = cur;
+        return 'pending';
+      }
+      this.expanded++;
+      if (this.isTarget(cur)) {
+        this.goalNode = cur;
+        return 'found';
+      }
+      const cx = cur % cols;
+      const cy = (cur / cols) | 0;
+      const curElev = elevation ? elevation[cur] : 0;
+
+      for (let dir = 0; dir < DIR_COUNT; dir++) {
+        this.neighbors++;
+        const dx = DIR_DX[dir]!;
+        const dy = DIR_DY[dir]!;
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+        const nIdx = ny * cols + nx;
+        if (blocked[nIdx]) continue;
+        let step = dx !== 0 && dy !== 0 ? 1.4142 : 1;
+        // A built road is cheaper than open ground, so the route follows the player's own paths.
+        if (pricedRoad?.[nIdx]) step *= ROAD_STEP_COST;
+        if (elevation) {
+          const nextElev = elevation[nIdx];
+          const delta = nextElev - curElev;
+          // An impassable cliff: a single-tile elevation jump too steep to climb.
+          if (Math.abs(delta) > CLIFF_STEP && !grid.bridge?.[cur] && !grid.bridge?.[nIdx]) continue;
+          step += delta > 0 ? delta * SLOPE_UP_COST : -delta * SLOPE_DOWN_COST;
+        }
+
+        const ng = scores[cur] + step;
+        if (ng < (stamps[nIdx] === generation ? scores[nIdx] : Infinity)) {
+          // Only a cost-improving edge can change the route. Keep the same exact
+          // diagonal corner, cliff and body-clearance verdict before relaxing it.
+          if (dx !== 0 && dy !== 0 && segmentCrossesBlocked(grid,
+            (cx + 0.5) * PATH_CELL, (cy + 0.5) * PATH_CELL,
+            (nx + 0.5) * PATH_CELL, (ny + 0.5) * PATH_CELL, false, true)) continue;
+          if (!open.push(nIdx, ng, ng + this.heuristic(nx, ny))) {
+            this.complexityLimited = true;
+            return 'pending';
+          }
+          scores[nIdx] = ng;
+          parents[nIdx] = cur;
+          stamps[nIdx] = generation;
+          this.relaxed++;
+        }
+      }
+    }
+    if (this.heldNode >= 0 || open.length > 0) return 'pending';
+    this.exhausted = true;
+    return 'unreachable';
+  }
+
+  /** Collect parent links and reverse their order incrementally. A slice cannot expose a partial path. */
+  advanceReconstruction(allowance: number, maxTiles = Infinity): 'ready' | 'pending' | 'complexity-cap' {
+    if (this.goalNode < 0) return 'pending';
+    const state = this.reconstruction ??= {
+      path: [], cursor: this.goalNode, left: 0, phase: 'collect',
+    };
+    const cols = this.grid.cols;
+    while (allowance > 0 && state.phase !== 'ready') {
+      allowance--;
+      this.reconstructionSteps++;
+      if (state.phase === 'collect') {
+        if (state.path.length >= maxTiles) return 'complexity-cap';
+        const c = state.cursor;
+        if (c === this.start || c < 0) {
+          state.path.push({ x: this.actualSx, y: this.actualSy });
+          state.phase = 'reverse';
+        } else {
+          state.path.push({ x: c % cols, y: (c / cols) | 0 });
+          state.cursor = this.workspace.parents[c];
+        }
+      } else {
+        const right = state.path.length - 1 - state.left;
+        if (state.left >= right) {
+          state.phase = 'ready';
+        } else {
+          const point = state.path[state.left];
+          state.path[state.left++] = state.path[right];
+          state.path[right] = point;
+        }
+      }
+    }
+    return state.phase === 'ready' ? 'ready' : 'pending';
+  }
+
+  /** Reconstruct the existing exact tile geometry; legacy unweighted callers may smooth. */
+  finish(keepFullPath = false): RouteSearchResult {
+    if (this.goalNode < 0) return { path: null, cost: null, hitNodeCap: !this.exhausted };
+    this.advanceReconstruction(Infinity);
+    const path = this.reconstruction!.path;
+    const grid = this.grid;
+    const { elevation } = grid;
+    const pricedRoad = this.pricedRoad;
+
+    // Preserve road tiles: line-of-sight smoothing can erase the faster road detour.
+    // Slope-weighted A* costs must not be invalidated by geometrical LOS smoothing.
+    if (pricedRoad || keepFullPath || elevation) {
+      return { path, cost: this.workspace.scores[this.goalNode], hitNodeCap: false };
+    }
+    const simplified: { x: number; y: number }[] = [path[0]];
+    for (let i = 1; i < path.length - 1; i++) {
+      const last = simplified[simplified.length - 1];
+      if (!hasLineOfSight(grid, last.x, last.y, path[i + 1].x, path[i + 1].y)) {
+        simplified.push(path[i]);
+      }
+    }
+    simplified.push(path[path.length - 1]);
+    return { path: simplified, cost: this.workspace.scores[this.goalNode], hitNodeCap: false };
+  }
+}
+
+/** Special case shared by snapped movement and the synchronous search. */
+function snappedEndpointOutcome(grid: PathGrid, sx: number, sy: number,
+  actualSx: number, actualSy: number, actualTx: number, actualTy: number,
+  targets?: ReadonlySet<number>): RouteSearchResult | undefined {
+  const start = actualSy * grid.cols + actualSx;
+  if (!(targets ? targets.has(start) : start === actualTy * grid.cols + actualTx)) return undefined;
+  const escaped = (sx !== actualSx || sy !== actualSy)
+    && !segmentCrossesBlocked(grid,
+      (sx + 0.5) * PATH_CELL, (sy + 0.5) * PATH_CELL,
+      (actualSx + 0.5) * PATH_CELL, (actualSy + 0.5) * PATH_CELL, true);
+  if (!escaped) {
+    if (targets && sx === actualSx && sy === actualSy) {
+      return { path: [{ x: actualSx, y: actualSy }], cost: 0, hitNodeCap: false };
+    }
+    return { path: null, cost: null, hitNodeCap: false };
+  }
+  return { path: [{ x: sx, y: sy }, { x: actualSx, y: actualSy }],
+    cost: Math.hypot(actualSx - sx, actualSy - sy), hitNodeCap: false };
 }
 
 /** The A* core: the cheapest route's tile path (start..goal inclusive) and its cost, or null. */
@@ -645,14 +978,11 @@ function searchRoute(
   scaleHeuristicForRoadCost: boolean,
   keepFullPath = false,
   collectMetrics = true,
-  targets?: Uint8Array,
+  targets?: ReadonlySet<number>,
 ): RouteSearchResult {
   const pathProfileStart = collectMetrics ? profileStart() : 0;
   try {
-  const { cols, rows, blocked, elevation } = grid;
-  // Generated grids distinguish partial footprint coverage from tile-centre speed
-  // eligibility. Older test grids without surface geometry retain their road mask.
-  const pricedRoad = pricedRoadMask(grid);
+  const { cols, rows } = grid;
   if (collectMetrics) recordFindPathCall();
   const rejected: RouteSearchResult = { path: null, cost: null, hitNodeCap: false };
   if (![sx, sy, tx, ty].every(Number.isInteger) || !Number.isFinite(maxNodes) || maxNodes < 0
@@ -679,137 +1009,25 @@ function searchRoute(
   const actualSy = startPt.y;
   const actualTx = goalPt ? goalPt.x : tx;
   const actualTy = goalPt ? goalPt.y : ty;
-  const start = actualSy * cols + actualSx;
-  const isTarget = targets
-    ? (index: number) => targets[index] === 1
-    : (index: number) => index === actualTy * cols + actualTx;
-
-  if (isTarget(start)) {
-    // A restored walker inside a blocked tile must be able to escape to the
-    // neighbouring snapped endpoint, rather than receiving a false no-route.
-    const escaped = (sx !== actualSx || sy !== actualSy)
-      && !segmentCrossesBlocked(grid,
-        (sx + 0.5) * PATH_CELL, (sy + 0.5) * PATH_CELL,
-        (actualSx + 0.5) * PATH_CELL, (actualSy + 0.5) * PATH_CELL, true);
-    if (!escaped) {
-      // Already standing on a stand point of the target set: nothing left to walk.
-      if (targets && sx === actualSx && sy === actualSy) {
-        return { path: [{ x: actualSx, y: actualSy }], cost: 0, hitNodeCap: false };
-      }
-      if (collectMetrics) recordPathEarlyReject();
-      return rejected;
-    }
-    return { path: [{ x: sx, y: sy }, { x: actualSx, y: actualSy }],
-      cost: Math.hypot(actualSx - sx, actualSy - sy), hitNodeCap: false };
+  const sameEndpoint = snappedEndpointOutcome(grid, sx, sy, actualSx, actualSy, actualTx, actualTy, targets);
+  if (sameEndpoint) {
+    if (!sameEndpoint.path && collectMetrics) recordPathEarlyReject();
+    return sameEndpoint;
   }
 
-  const { scores, parents, stamps, generation } = beginPathSearch(cols * rows);
-
-  // Cost searches need the discounted road heuristic for optimality. Bounded movement searches
-  // use the stronger unscaled heuristic to avoid exhausting their node budget on remote roads.
-  const cheapestStep = scaleHeuristicForRoadCost && pricedRoad ? ROAD_STEP_COST : 1;
-  // A target set lies within GOAL_STAND_RINGS of the blocked goal; subtracting that radius keeps the
-  // heuristic admissible for every candidate while still steering the search toward the goal.
-  const anchorSlack = targets ? GOAL_STAND_RINGS : 0;
-  const h = (x: number, y: number) => {
-    const adx = Math.abs(x - actualTx);
-    const ady = Math.abs(y - actualTy);
-    return Math.max(0, Math.max(adx, ady) + 0.4142 * Math.min(adx, ady) - anchorSlack) * cheapestStep;
-  };
-
-  const open = searchOpenSet ??= new OpenSetMinHeap();
-  open.reset();
-  scores[start] = 0;
-  stamps[start] = generation;
-  open.push(start, 0, h(actualSx, actualSy));
-  let nodes = 0;
-  let hitNodeCap = false;
-
-  while (open.length > 0) {
-    open.pop();
-    const cur = open.lastNode;
-    if (cur < 0) break;
-    if (open.lastCost !== scores[cur]) continue;
-    // A popped goal needs no further expansion even at the node budget.
-    if (!isTarget(cur) && nodes >= maxNodes) {
-      hitNodeCap = true;
-      break;
-    }
-    nodes++;
-
-    if (isTarget(cur)) {
-      const path: { x: number; y: number }[] = [];
-      let c = cur;
-      while (c !== start && c >= 0) {
-        path.push({ x: c % cols, y: (c / cols) | 0 });
-        c = parents[c];
-      }
-      path.push({ x: actualSx, y: actualSy });
-      path.reverse();
-
-      // Preserve road tiles: line-of-sight smoothing can erase the faster road detour.
-      // Slope-weighted A* costs must not be invalidated by geometrical LOS smoothing.
-      if (pricedRoad || keepFullPath || elevation) {
-        if (collectMetrics) recordPathNodes(nodes);
-        if (collectMetrics) recordPathFound();
-        return { path, cost: scores[cur], hitNodeCap: false };
-      }
-      const simplified: { x: number; y: number }[] = [path[0]];
-      for (let i = 1; i < path.length - 1; i++) {
-        const last = simplified[simplified.length - 1];
-        if (!hasLineOfSight(grid, last.x, last.y, path[i + 1].x, path[i + 1].y)) {
-          simplified.push(path[i]);
-        }
-      }
-      simplified.push(path[path.length - 1]);
-
-      if (collectMetrics) recordPathNodes(nodes);
-      if (collectMetrics) recordPathFound();
-      return { path: simplified, cost: scores[cur], hitNodeCap: false };
-    }
-
-    const cx = cur % cols;
-    const cy = (cur / cols) | 0;
-    const curElev = elevation ? elevation[cur] : 0;
-
-    for (let dir = 0; dir < DIR_COUNT; dir++) {
-      const dx = DIR_DX[dir]!;
-      const dy = DIR_DY[dir]!;
-      const nx = cx + dx;
-      const ny = cy + dy;
-      if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
-      const nIdx = ny * cols + nx;
-      if (blocked[nIdx]) continue;
-      let step = dx !== 0 && dy !== 0 ? 1.4142 : 1;
-      // A built road is cheaper than open ground, so the route follows the player's own paths.
-      if (pricedRoad?.[nIdx]) step *= ROAD_STEP_COST;
-      if (elevation) {
-        const nextElev = elevation[nIdx];
-        const delta = nextElev - curElev;
-        // An impassable cliff: a single-tile elevation jump too steep to climb.
-        if (Math.abs(delta) > CLIFF_STEP && !grid.bridge?.[cur] && !grid.bridge?.[nIdx]) continue;
-        step += delta > 0 ? delta * SLOPE_UP_COST : -delta * SLOPE_DOWN_COST;
-      }
-
-      const ng = scores[cur] + step;
-      if (ng < (stamps[nIdx] === generation ? scores[nIdx] : Infinity)) {
-        // Only a cost-improving edge can change the route. Keep the same exact
-        // diagonal corner, cliff and body-clearance verdict before relaxing it.
-        if (dx !== 0 && dy !== 0 && segmentCrossesBlocked(grid,
-          (cx + 0.5) * PATH_CELL, (cy + 0.5) * PATH_CELL,
-          (nx + 0.5) * PATH_CELL, (ny + 0.5) * PATH_CELL, false, true)) continue;
-        scores[nIdx] = ng;
-        parents[nIdx] = cur;
-        stamps[nIdx] = generation;
-        open.push(nIdx, ng, ng + h(nx, ny));
-      }
+  const frontier = new RouteSearchFrontier(grid, actualSx, actualSy, actualTx, actualTy,
+    scaleHeuristicForRoadCost, targets, beginPathSearch(cols * rows), searchOpenSet ??= new OpenSetMinHeap());
+  const verdict = frontier.advance(Infinity, maxNodes);
+  const result = frontier.finish(keepFullPath);
+  if (collectMetrics) {
+    recordPathNodes(frontier.work.nodes);
+    if (verdict === 'found') recordPathFound();
+    else {
+      recordPathFailed();
+      if (verdict === 'pending') recordPathMaxNodesExceeded();
     }
   }
-
-  if (collectMetrics) recordPathNodes(nodes);
-  if (collectMetrics) recordPathFailed();
-  if (hitNodeCap) if (collectMetrics) recordPathMaxNodesExceeded();
-  return { path: null, cost: null, hitNodeCap };
+  return result;
   } finally {
     if (collectMetrics) profileEnd('pathfinding.findPath', pathProfileStart);
   }
@@ -824,7 +1042,7 @@ function walkRoute(
   ty: number,
   maxNodes: number,
   collectMetrics = true,
-  targets?: Uint8Array,
+  targets?: ReadonlySet<number>,
 ): RouteSearchResult {
   const optimal = searchRoute(grid, sx, sy, tx, ty, maxNodes, true, false, collectMetrics, targets);
   if (optimal.path || !optimal.hitNodeCap || !pricedRoadMask(grid)) return optimal;
@@ -859,68 +1077,512 @@ const SHARED_ROUTE_TILE_LIMIT = 131072;
 const SHARED_ROUTE_NODE_LIMIT = 131072;
 let sharedRouteCaches = new WeakMap<PathGrid, SharedNavigationCache>();
 
+type CompletedNavigationQuote = Extract<NavigationQuote, { status: 'priced' | 'unreachable' }>;
+
+/** Freeze the owned exact route incrementally. Array freeze is atomic but earns one ticket
+ * per slot first, and scheduled routes have a hard length cap. No second path copy.
+ */
+class NavigationQuotePublication {
+  private readonly found: RouteSearchResult;
+  private index = 0;
+  private arrayCredit = 0;
+  private completed?: CompletedNavigationQuote;
+
+  constructor(found: RouteSearchResult) {
+    this.found = found;
+  }
+
+  get value(): CompletedNavigationQuote | undefined { return this.completed; }
+
+  advance(allowance: number): number {
+    if (this.completed || allowance <= 0) return 0;
+    let consumed = 0;
+    const { path, cost } = this.found;
+    if (!path || cost === null) {
+      this.completed = Object.freeze({ status: 'unreachable' as const });
+      return 1;
+    }
+    while (allowance > 0 && this.index < path.length) {
+      Object.freeze(path[this.index++]);
+      consumed++;
+      allowance--;
+    }
+    if (this.index < path.length) return consumed;
+    const credit = Math.min(allowance, path.length + 1 - this.arrayCredit);
+    this.arrayCredit += credit;
+    consumed += credit;
+    if (this.arrayCredit === path.length + 1) {
+      this.completed = Object.freeze({ status: 'priced' as const, costTiles: cost, tiles: Object.freeze(path) });
+    }
+    return consumed;
+  }
+}
+
+function completeNavigationQuote(found: RouteSearchResult): CompletedNavigationQuote {
+  const publication = new NavigationQuotePublication(found);
+  publication.advance(Infinity);
+  return publication.value!;
+}
+
+/** Cache eviction and insertion share the same operation owner for synchronous and scheduled routes. */
+function publishNavigationQuote(cache: SharedNavigationCache, key: string, quote: CompletedNavigationQuote,
+  allowance = Infinity): { done: boolean; operations: number } {
+  const tiles = quote.status === 'priced' ? quote.tiles.length : 0;
+  let operations = 0;
+  if (tiles > SHARED_ROUTE_TILE_LIMIT) return { done: true, operations };
+  if (cache.entries.has(key)) return { done: true, operations: 1 };
+  while (cache.entries.size >= SHARED_ROUTE_CACHE_LIMIT || cache.tileCount + tiles > SHARED_ROUTE_TILE_LIMIT) {
+    if (operations >= allowance) return { done: false, operations };
+    const oldest = cache.entries.keys().next().value;
+    if (oldest === undefined) break;
+    const removed = cache.entries.get(oldest)!;
+    cache.tileCount -= removed.status === 'priced' ? removed.tiles.length : 0;
+    cache.entries.delete(oldest);
+    operations++;
+  }
+  if (operations >= allowance) return { done: false, operations };
+  cache.entries.set(key, quote);
+  cache.tileCount += tiles;
+  return { done: true, operations: operations + 1 };
+}
+
+/** Experimental retained exact-route queue. Limits are provisional and only bound the frontier
+ * slice, admissions and retained storage. The full navigation-work ledger is not enabled yet.
+ */
+const SLICED_NAVIGATION = envFlagOn('SLICED_NAVIGATION',
+  typeof import.meta !== 'undefined' ? import.meta.env?.VITE_SLICED_NAVIGATION : undefined);
+const NAVIGATION_SLICE_TICKETS = 1024;
+const NAVIGATION_QUANTUM_TICKETS = 64;
+const NAVIGATION_MAX_JOBS = 128;
+const NAVIGATION_MAX_SUBSCRIBERS = 512;
+const NAVIGATION_MAX_CELLS = 1_000_000;
+const NAVIGATION_MAX_RESULT_TILES = 4096;
+const NAVIGATION_HEAP_ENTRIES = 65_536;
+const NAVIGATION_SUBSCRIBER_TTL = 576;
+
+type NavigationLane = 'movement' | 'policy';
+type NavigationDemand = { lane: 'movement'; entityId: number } | { lane: 'policy'; subscriber: string };
+type RoutePoint = Readonly<{ x: number; y: number }>;
+interface QueuedNavigationRoute {
+  key: string;
+  cacheKey: string;
+  grid: PathGrid;
+  start: RoutePoint;
+  goal: RoutePoint;
+  lane: NavigationLane;
+  subscribers: Set<string>;
+  createdTick: number;
+  endpointPolicy: 'exact' | 'walker';
+  actualStart?: RoutePoint;
+  startSearch?: NearestWalkableSearch;
+  bands?: (ReadonlySet<number> | undefined)[];
+  bandIndex: number;
+  nodesInPriorBands: number;
+  workspace?: PathSearchWorkspace;
+  heap?: OpenSetMinHeap;
+  frontier?: RouteSearchFrontier;
+  reconstructing?: boolean;
+  publication?: NavigationQuotePublication;
+  complexityLimited: boolean;
+}
+interface NavigationSubscription {
+  jobKey: string;
+  seenTick: number;
+  entityId?: number;
+}
+interface NavigationSliceReport {
+  tick: number;
+  chargedTickets: number;
+  actualPops: number;
+  expandedNodes: number;
+  neighborChecks: number;
+  relaxations: number;
+  endpointSteps: number;
+  reconstructionSteps: number;
+  publicationSteps: number;
+  standBands: number;
+  admitted: number;
+  completed: number;
+  backpressure: number;
+  complexityLimited: number;
+  maxPendingAge: number;
+  queued: number;
+  active: number;
+}
+
+class WorldNavigationQueue {
+  readonly world: WorldState;
+  private grid: PathGrid | null = null;
+  private readonly jobs = new Map<string, QueuedNavigationRoute>();
+  private readonly subscriptions = new Map<string, NavigationSubscription>();
+  private readonly active: Partial<Record<NavigationLane, QueuedNavigationRoute>> = {};
+  caches = new WeakMap<PathGrid, SharedNavigationCache>();
+  readonly waypoints = new Map<string, CachedPath>();
+  private nextLane: NavigationLane = 'movement';
+  private tick = 0;
+  private report: NavigationSliceReport = {
+    tick: 0, chargedTickets: 0, actualPops: 0, expandedNodes: 0, neighborChecks: 0,
+    relaxations: 0, endpointSteps: 0, reconstructionSteps: 0, publicationSteps: 0, standBands: 0, admitted: 0, completed: 0, backpressure: 0, complexityLimited: 0,
+    maxPendingAge: 0, queued: 0, active: 0,
+  };
+
+  constructor(world: WorldState) {
+    this.world = world;
+  }
+
+  selectGrid(grid: PathGrid | null): void {
+    if (this.grid === grid) return;
+    this.grid = grid;
+    this.jobs.clear();
+    this.subscriptions.clear();
+    delete this.active.movement;
+    delete this.active.policy;
+    this.caches = new WeakMap();
+    this.waypoints.clear();
+  }
+
+  owns(grid: PathGrid): boolean {
+    return this.grid !== null && (grid === this.grid || wildlifePathGrids.get(this.grid) === grid);
+  }
+
+  begin(tick: number): void {
+    this.tick = tick;
+    this.report = {
+      tick, chargedTickets: 0, actualPops: 0, expandedNodes: 0, neighborChecks: 0,
+      relaxations: 0, endpointSteps: 0, reconstructionSteps: 0, publicationSteps: 0, standBands: 0, admitted: 0, completed: 0, backpressure: 0, complexityLimited: 0,
+      maxPendingAge: 0, queued: 0, active: 0,
+    };
+  }
+
+  private removeJob(job: QueuedNavigationRoute): void {
+    for (const subscriber of job.subscribers) this.subscriptions.delete(subscriber);
+    if (this.active[job.lane] === job) delete this.active[job.lane];
+    this.jobs.delete(job.key);
+  }
+
+  private removeSubscription(subscriber: string): void {
+    const subscription = this.subscriptions.get(subscriber);
+    if (!subscription) return;
+    this.subscriptions.delete(subscriber);
+    const job = this.jobs.get(subscription.jobKey);
+    if (!job) return;
+    job.subscribers.delete(subscriber);
+    if (job.subscribers.size === 0) this.removeJob(job);
+  }
+
+  cancelWalker(entityId: number): void {
+    this.removeSubscription('walker:' + entityId);
+  }
+
+  request(grid: PathGrid, cacheKey: string, start: RoutePoint, goal: RoutePoint,
+    demand?: NavigationDemand, endpointPolicy: 'exact' | 'walker' = 'exact'): NavigationQuote {
+    const key = (grid === this.grid ? 'human:' : 'wildlife:') + cacheKey;
+    const subscriber = demand?.lane === 'movement' ? 'walker:' + demand.entityId
+      : 'policy:' + (demand?.subscriber ?? key);
+    const previous = this.subscriptions.get(subscriber);
+    if (previous && previous.jobKey !== key) this.removeSubscription(subscriber);
+    if (grid.cols * grid.rows > NAVIGATION_MAX_CELLS) {
+      this.report.complexityLimited++;
+      return { status: 'pending', reason: 'complexity-cap' };
+    }
+    let job = this.jobs.get(key);
+    if ((!job && this.jobs.size >= NAVIGATION_MAX_JOBS)
+      || (!this.subscriptions.has(subscriber) && this.subscriptions.size >= NAVIGATION_MAX_SUBSCRIBERS)) {
+      this.report.backpressure++;
+      return { status: 'pending', reason: 'search-budget' };
+    }
+    if (!job) {
+      job = { key, cacheKey, grid, start: { ...start }, goal: { ...goal },
+        lane: demand?.lane ?? 'policy', subscribers: new Set(), createdTick: this.tick,
+        endpointPolicy, bandIndex: 0, nodesInPriorBands: 0, complexityLimited: false };
+      this.jobs.set(key, job);
+    }
+    job.subscribers.add(subscriber);
+    this.subscriptions.set(subscriber, { jobKey: key, seenTick: this.tick,
+      entityId: demand?.lane === 'movement' ? demand.entityId : undefined });
+    return { status: 'pending', reason: job.complexityLimited ? 'complexity-cap' : 'search-budget' };
+  }
+
+  /** One active frontier per lane. FIFO admission; queued requests retain only endpoint data. */
+  private take(lane: NavigationLane): QueuedNavigationRoute | undefined {
+    if (this.active[lane]) return this.active[lane];
+    if (this.report.admitted >= 2) return undefined;
+    for (const job of this.jobs.values()) {
+      if (job.lane !== lane || job.complexityLimited || !this.owns(job.grid)) continue;
+      this.active[lane] = job;
+      this.report.admitted++;
+      recordFindPathCall();
+      return job;
+    }
+    return undefined;
+  }
+
+  private stageJobResult(job: QueuedNavigationRoute, result: RouteSearchResult): void {
+    if (result.path && result.path.length > NAVIGATION_MAX_RESULT_TILES) {
+      this.limitJob(job);
+      return;
+    }
+    job.publication = new NavigationQuotePublication(result);
+    job.frontier = undefined;
+    job.workspace = undefined;
+    job.heap = undefined;
+    job.startSearch = undefined;
+    job.reconstructing = false;
+  }
+
+  private publishJob(job: QueuedNavigationRoute, allowance: number): void {
+    const publication = job.publication!;
+    if (!publication.value) {
+      this.report.publicationSteps += publication.advance(allowance);
+      return;
+    }
+    const cache = this.caches.get(job.grid);
+    if (!cache || !this.owns(job.grid)) {
+      this.removeJob(job);
+      return;
+    }
+    const quote = publication.value;
+    const outcome = publishNavigationQuote(cache, job.cacheKey, quote, allowance);
+    this.report.publicationSteps += outcome.operations;
+    if (!outcome.done) return;
+    if (quote.status === 'priced') recordPathFound();
+    else recordPathFailed();
+    this.report.completed++;
+    this.removeJob(job);
+  }
+
+  private limitJob(job: QueuedNavigationRoute): void {
+    job.complexityLimited = true;
+    job.frontier = undefined;
+    job.workspace = undefined;
+    job.heap = undefined;
+    job.startSearch = undefined;
+    job.publication = undefined;
+    job.reconstructing = false;
+    delete this.active[job.lane];
+    this.report.complexityLimited++;
+    recordPathMaxNodesExceeded();
+  }
+
+  private advanceJob(job: QueuedNavigationRoute, allowance: number): void {
+    if (job.publication) {
+      this.publishJob(job, allowance);
+      return;
+    }
+    if (job.reconstructing && job.frontier) {
+      const frontier = job.frontier;
+      const before = frontier.work.reconstruction;
+      const status = frontier.advanceReconstruction(allowance, NAVIGATION_MAX_RESULT_TILES);
+      this.report.reconstructionSteps += frontier.work.reconstruction - before;
+      if (status === 'complexity-cap') this.limitJob(job);
+      else if (status === 'ready') this.stageJobResult(job, frontier.finish(true));
+      return;
+    }
+    const grid = job.grid;
+    if (!job.actualStart) {
+      if (tileBlockedForWalker(grid, job.start.x, job.start.y)) {
+        const scan = job.startSearch ??= new NearestWalkableSearch(grid, job.start.x, job.start.y,
+          (job.start.x + 0.5) * PATH_CELL, (job.start.y + 0.5) * PATH_CELL);
+        const before = scan.work;
+        const done = scan.advance(allowance);
+        this.report.endpointSteps += scan.work - before;
+        if (!done) return;
+        if (!scan.result) {
+          this.stageJobResult(job, { path: null, cost: null, hitNodeCap: false });
+          return;
+        }
+        job.actualStart = scan.result;
+        job.startSearch = undefined;
+        return;
+      }
+      job.actualStart = job.start;
+    }
+    if (!job.bands) {
+      const blockedGoal = job.endpointPolicy === 'walker' && tileBlockedForWalker(grid, job.goal.x, job.goal.y);
+      job.bands = blockedGoal
+        ? standTargetBands(grid, job.goal.x, job.goal.y, job.start.x, job.start.y)
+        : [undefined];
+      this.report.standBands += blockedGoal ? job.bands.length : 0;
+      // Stand-band collection is bounded by four rings, but its precise work is not yet metered.
+      if (blockedGoal && job.bands.length > 0) return;
+    }
+    if (job.bandIndex >= job.bands.length) {
+      this.stageJobResult(job, { path: null, cost: null, hitNodeCap: false });
+      return;
+    }
+    const targets = job.bands[job.bandIndex];
+    if (!job.frontier) {
+      const same = snappedEndpointOutcome(grid, job.start.x, job.start.y,
+        job.actualStart.x, job.actualStart.y, job.goal.x, job.goal.y, targets);
+      if (same) {
+        if (same.path || job.bandIndex + 1 >= job.bands.length) this.stageJobResult(job, same);
+        else job.bandIndex++;
+        return;
+      }
+      const workspace = job.workspace ??= allocatePathSearchWorkspace(grid.cols * grid.rows);
+      const heap = job.heap ??= new OpenSetMinHeap(NAVIGATION_HEAP_ENTRIES, NAVIGATION_HEAP_ENTRIES);
+      job.frontier = new RouteSearchFrontier(grid, job.actualStart.x, job.actualStart.y,
+        job.goal.x, job.goal.y, true, targets, nextPathSearchGeneration(workspace), heap);
+    }
+    const frontier = job.frontier;
+    const before = frontier.work;
+    const status = frontier.advance(allowance, SHARED_ROUTE_NODE_LIMIT - job.nodesInPriorBands);
+    const after = frontier.work;
+    this.report.actualPops += after.pops - before.pops;
+    this.report.expandedNodes += after.nodes - before.nodes;
+    this.report.neighborChecks += after.neighbors - before.neighbors;
+    this.report.relaxations += after.relaxations - before.relaxations;
+    recordPathNodes(after.nodes - before.nodes);
+    if (status === 'pending') {
+      if (frontier.hitComplexityLimit || frontier.hitExpansionLimit) this.limitJob(job);
+      return;
+    }
+    if (status === 'unreachable' && job.bandIndex + 1 < job.bands.length) {
+      // Only a proved exhausted band permits trying the next closest legal stand.
+      job.nodesInPriorBands += after.nodes;
+      job.bandIndex++;
+      job.frontier = undefined;
+      if (job.nodesInPriorBands >= SHARED_ROUTE_NODE_LIMIT) this.limitJob(job);
+      return;
+    }
+    if (status === 'found') job.reconstructing = true;
+    else this.stageJobResult(job, frontier.finish(true));
+  }
+
+  service(): void {
+    for (const [subscriber, subscription] of this.subscriptions) {
+      const dead = subscription.entityId !== undefined
+        && this.world.entityById !== undefined && !this.world.entityById.get(subscription.entityId)?.alive;
+      if (dead || this.tick - subscription.seenTick > NAVIGATION_SUBSCRIBER_TTL) this.removeSubscription(subscriber);
+    }
+    while (this.report.chargedTickets < NAVIGATION_SLICE_TICKETS) {
+      const lane = this.nextLane;
+      this.nextLane = lane === 'movement' ? 'policy' : 'movement';
+      const job = this.take(lane) ?? this.take(this.nextLane);
+      if (!job) break;
+      const allowance = Math.min(NAVIGATION_QUANTUM_TICKETS, NAVIGATION_SLICE_TICKETS - this.report.chargedTickets);
+      this.report.chargedTickets += allowance;
+      this.advanceJob(job, allowance);
+    }
+    this.report.queued = this.jobs.size;
+    this.report.active = Number(this.active.movement !== undefined) + Number(this.active.policy !== undefined);
+    for (const job of this.jobs.values()) {
+      this.report.maxPendingAge = Math.max(this.report.maxPendingAge, this.tick - job.createdTick);
+    }
+  }
+
+  snapshot(): Readonly<NavigationSliceReport> {
+    return { ...this.report };
+  }
+}
+
+let navigationByWorld = new WeakMap<WorldState, WorldNavigationQueue>();
+let activeNavigation: WorldNavigationQueue | undefined;
+
+/** The gameTick owner opens one world-scoped experimental queue before any route consumer. */
+export function beginNavigationTick(world: WorldState, enabled = SLICED_NAVIGATION): void {
+  if (!enabled) return;
+  if (activeNavigation) throw new Error('Navigation tick already active');
+  let context = navigationByWorld.get(world);
+  if (!context) {
+    context = new WorldNavigationQueue(world);
+    navigationByWorld.set(world, context);
+  }
+  activeNavigation = context;
+  context.begin(world.tick + 1);
+  setCurrentPathMap(world.worldMap ?? null, world.buildings);
+  context.selectGrid(currentGrid);
+}
+
+/** Fixed service point after demand collection. Refresh geometry before publishing exact results. */
+export function serviceNavigationTick(world: WorldState): void {
+  if (activeNavigation?.world !== world) return;
+  setCurrentPathMap(world.worldMap ?? null, world.buildings);
+  activeNavigation.selectGrid(currentGrid);
+  activeNavigation.service();
+}
+
+export function endNavigationTick(world: WorldState): void {
+  if (activeNavigation?.world === world) activeNavigation = undefined;
+}
+
+export function resetWorldNavigationContext(world: WorldState): void {
+  const context = navigationByWorld.get(world);
+  if (currentGrid && context?.owns(currentGrid)) {
+    context.waypoints.clear();
+    pathCache.clear();
+    currentGrid = null;
+  }
+  if (activeNavigation === context) activeNavigation = undefined;
+  navigationByWorld.delete(world);
+}
+
+export function isScheduledNavigationGrid(grid: PathGrid): boolean {
+  return activeNavigation?.owns(grid) === true;
+}
+
+export function getNavigationSliceReport(world: WorldState): Readonly<NavigationSliceReport> | undefined {
+  return navigationByWorld.get(world)?.snapshot();
+}
+
 /** One directed, immutable and generation-scoped route quote from the existing A*. */
 export function getNavigationQuote(
   grid: PathGrid | null,
   start: Readonly<{ x: number; y: number }>,
   goal: Readonly<{ x: number; y: number }>,
-  limits: Readonly<{ maxNodes: number }>,
+  limits: Readonly<{ maxNodes: number; demand?: NavigationDemand; endpointPolicy?: 'exact' | 'walker' }>,
 ): NavigationQuote {
   if (!grid) return { status: 'pending', reason: 'no-grid' };
+  const scheduler = activeNavigation?.owns(grid) ? activeNavigation : undefined;
+  const walker = scheduler !== undefined && limits.endpointPolicy === 'walker';
   const { cols, rows, blocked } = grid;
   if (![start.x, start.y, goal.x, goal.y].every(Number.isInteger)
     || start.x < 0 || start.y < 0 || goal.x < 0 || goal.y < 0
     || start.x >= cols || goal.x >= cols || start.y >= rows || goal.y >= rows
-    || blocked[start.y * cols + start.x] !== 0
-    || blocked[goal.y * cols + goal.x] !== 0) {
+    || (!walker && (blocked[start.y * cols + start.x] !== 0
+      || blocked[goal.y * cols + goal.x] !== 0))) {
     return { status: 'unreachable' };
   }
-  let cache = sharedRouteCaches.get(grid);
+  const cacheStore = scheduler?.caches ?? sharedRouteCaches;
+  let cache = cacheStore.get(grid);
+  if (!cache && (!Number.isFinite(limits.maxNodes) || Math.floor(limits.maxNodes) <= 0)) {
+    return { status: 'pending', reason: 'search-budget' };
+  }
   if (!cache) {
     cache = { entries: new Map(), tileCount: 0 };
-    sharedRouteCaches.set(grid, cache);
+    cacheStore.set(grid, cache);
   }
-  const key = `${start.x},${start.y}>${goal.x},${goal.y}`;
+  const key = (walker ? 'walker:' : '') + `${start.x},${start.y}>${goal.x},${goal.y}`;
   const existing = cache.entries.get(key);
+  const cacheOnly = !Number.isFinite(limits.maxNodes) || Math.floor(limits.maxNodes) <= 0;
   if (existing) {
-    cache.entries.delete(key);
-    cache.entries.set(key, existing);
+    if (!cacheOnly) {
+      if (limits.demand?.lane === 'movement') scheduler?.cancelWalker(limits.demand.entityId);
+      cache.entries.delete(key);
+      cache.entries.set(key, existing);
+    }
     return existing;
   }
-  if ((start.x !== goal.x || start.y !== goal.y)
-    && (!Number.isFinite(limits.maxNodes) || Math.floor(limits.maxNodes) <= 0)) {
+  if (cacheOnly) {
     return { status: 'pending', reason: 'search-budget' };
   }
 
   let quote: Extract<NavigationQuote, { status: 'priced' | 'unreachable' }>;
-  if (start.x === goal.x && start.y === goal.y) {
+  if (!walker && start.x === goal.x && start.y === goal.y) {
+    if (limits.demand?.lane === 'movement') scheduler?.cancelWalker(limits.demand.entityId);
     quote = Object.freeze({ status: 'priced' as const, costTiles: 0,
       tiles: Object.freeze([Object.freeze({ x: start.x, y: start.y })]) });
   } else {
+    if (scheduler) return scheduler.request(grid, key, start, goal, limits.demand, walker ? 'walker' : 'exact');
     const maxNodes = Math.min(SHARED_ROUTE_NODE_LIMIT, Math.floor(limits.maxNodes));
     const found = searchRoute(grid, start.x, start.y, goal.x, goal.y, maxNodes, true, true);
     if (found.hitNodeCap) {
       return { status: 'pending',
         reason: maxNodes === SHARED_ROUTE_NODE_LIMIT ? 'complexity-cap' : 'node-budget' };
     }
-    quote = found.path && found.cost !== null
-      ? Object.freeze({ status: 'priced' as const, costTiles: found.cost,
-          tiles: Object.freeze(found.path.map((p) => Object.freeze(p))) })
-      : Object.freeze({ status: 'unreachable' as const });
+    quote = completeNavigationQuote(found);
   }
-  const tiles = quote.status === 'priced' ? quote.tiles.length : 0;
-  if (tiles <= SHARED_ROUTE_TILE_LIMIT) {
-    while (cache.entries.size >= SHARED_ROUTE_CACHE_LIMIT
-      || cache.tileCount + tiles > SHARED_ROUTE_TILE_LIMIT) {
-      const oldest = cache.entries.keys().next().value;
-      if (oldest === undefined) break;
-      const removed = cache.entries.get(oldest)!;
-      cache.tileCount -= removed.status === 'priced' ? removed.tiles.length : 0;
-      cache.entries.delete(oldest);
-    }
-    cache.entries.set(key, quote);
-    cache.tileCount += tiles;
-  }
+  publishNavigationQuote(cache, key, quote);
   return quote;
 }
 
@@ -950,15 +1612,14 @@ export function findRouteCostOutcome(
     && sx >= 0 && sy >= 0 && tx >= 0 && ty >= 0
     && sx < grid.cols && tx < grid.cols && sy < grid.rows && ty < grid.rows
     && grid.blocked[sy * grid.cols + sx] === 0 && grid.blocked[ty * grid.cols + tx] === 0;
-  if (valid || (sx === tx && sy === ty)) {
-    // Identical blocked endpoints cannot be priced by snapping both coordinates to a nearby
-    // tile: that would fabricate a positive-cost trip to the same inaccessible location.
+  // No search or cache publication is needed to price a valid zero-distance leg.
+  // An identical blocked endpoint is not a walkable position.
+  if (sx === tx && sy === ty) return { cost: valid ? 0 : null, budgetExhausted: false };
+  if (valid) {
     const quote = getNavigationQuote(grid, { x: sx, y: sy }, { x: tx, y: ty }, { maxNodes: budget });
     return { cost: quote.status === 'priced' ? quote.costTiles : null,
       budgetExhausted: quote.status === 'pending' };
   }
-  // A blocked single-tile route has no walkable position to price; endpoint recovery would invent a leg.
-  if (sx === tx && sy === ty) return { cost: null, budgetExhausted: false };
   const result = searchRoute(grid, sx, sy, tx, ty, budget, true);
   return { cost: result.cost, budgetExhausted: result.hitNodeCap };
 }
@@ -1176,11 +1837,18 @@ interface CachedPath {
 
 const pathCache = new Map<string, CachedPath>();
 
+/** The active world's walker-local cursor is independent of the synchronous/read-only realm. */
+function currentWalkerPaths(): Map<string, CachedPath> {
+  return activeNavigation?.waypoints ?? pathCache;
+}
+
 /** Discard every route for a stuck walker, including leisure and social destinations. */
 export function invalidateCommutePathsForWalker(entityId: number): void {
-  for (const [key, route] of pathCache) {
-    if (route.walkerId === entityId) pathCache.delete(key);
+  const paths = currentWalkerPaths();
+  for (const [key, route] of paths) {
+    if (route.walkerId === entityId) paths.delete(key);
   }
+  activeNavigation?.cancelWalker(entityId);
 }
 
 
@@ -1189,6 +1857,7 @@ export function setCurrentPathMap(map: WorldMap | null, buildings?: Building[]):
   if (next !== currentGrid) {
     currentGrid = next;
     pathCache.clear();
+    activeNavigation?.selectGrid(next);
   }
 }
 
@@ -1235,7 +1904,7 @@ export function getRouteObstruction(
 
 /** Read the movement owner's definitive failure without launching a second search. */
 export function hasUnreachableWalkTarget(entity: Entity, x: number, y: number, cacheKey: string, grid = currentGrid): boolean {
-  const cached = pathCache.get(cacheKey);
+  const cached = currentWalkerPaths().get(cacheKey);
   return !!cached && cached.grid === grid && cached.walkerId === entity.id
     && cached.targetX === x && cached.targetY === y
     && cached.startTileX === Math.floor(entity.x / PATH_CELL)
@@ -1255,25 +1924,31 @@ export function steerWithPath(
   speed: number,
   cacheKey: string,
   grid = currentGrid,
-): 'arrived' | 'path' | 'direct' | 'blocked' {
+): 'arrived' | 'path' | 'direct' | 'pending' | 'blocked' {
+  const paths = currentWalkerPaths();
   const dx = targetX - entity.x;
   const dy = targetY - entity.y;
   const dist = Math.hypot(dx, dy) || 1;
   if (![entity.x, entity.y, targetX, targetY, speed].every(Number.isFinite) || speed < 0) {
     entity.vx = 0;
     entity.vy = 0;
-    pathCache.delete(cacheKey);
+    paths.delete(cacheKey);
+    activeNavigation?.cancelWalker(entity.id);
     return 'blocked';
   }
   if (dist <= PATH_ARRIVAL_DISTANCE_PX) {
-    pathCache.delete(cacheKey);
+    paths.delete(cacheKey);
+    activeNavigation?.cancelWalker(entity.id);
     entity.vx = 0;
     entity.vy = 0;
     return 'arrived';
   }
-  if (!grid) return 'direct';
+  if (!grid) {
+    activeNavigation?.cancelWalker(entity.id);
+    return 'direct';
+  }
 
-  const acceptedRoute = pathCache.get(cacheKey);
+  const acceptedRoute = paths.get(cacheKey);
   const continueAcceptedRoute = !!acceptedRoute?.waypoints && acceptedRoute.waypoints.length > 1
     && acceptedRoute.grid === grid && acceptedRoute.walkerId === entity.id
     && acceptedRoute.targetX === targetX && acceptedRoute.targetY === targetY;
@@ -1334,10 +2009,12 @@ export function steerWithPath(
       const searchBudget = Math.min(PATH_MAX_WALK_RETRY_NODES,
         Math.max(searchNodeBudget(startTx, startTy, goalTx, goalTy), pendingRetryBudget ?? 0));
       const shared = startBlocked || goalBlocked ? null : getNavigationQuote(grid,
-        { x: startTx, y: startTy }, { x: goalTx, y: goalTy }, { maxNodes: searchBudget });
+        { x: startTx, y: startTy }, { x: goalTx, y: goalTy },
+        { maxNodes: searchBudget, demand: { lane: 'movement', entityId: entity.id } });
       const fallback = startBlocked || goalBlocked
-        ? routeToBlockedGoal(grid, startTx, startTy, goalTx, goalTy, goalBlocked, true, searchBudget)
-        : shared?.status === 'pending' && hasPricedRoad
+        ? routeToBlockedGoal(grid, startTx, startTy, goalTx, goalTy, goalBlocked, true, searchBudget,
+          { lane: 'movement', entityId: entity.id })
+        : shared?.status === 'pending' && hasPricedRoad && !isScheduledNavigationGrid(grid)
           ? searchRoute(grid, startTx, startTy, goalTx, goalTy, searchBudget, false, true)
           : null;
       const routeCost = shared?.status === 'priced' ? shared.costTiles : fallback?.cost ?? null;
@@ -1375,26 +2052,31 @@ export function steerWithPath(
         targetX, targetY, startTileX: startTx, startTileY: startTy,
         directDetourRejected: !directBlocked && !savesTime,
         retryAfter: routePending && !waypoints
-          ? (searchBudget >= PATH_MAX_WALK_RETRY_NODES
+          ? (isScheduledNavigationGrid(grid) ? 1 : searchBudget >= PATH_MAX_WALK_RETRY_NODES
             ? PATH_PENDING_CAP_RETRY_DECISIONS : PATH_PENDING_RETRY_DECISIONS)
           : undefined,
-        nextSearchBudget: routePending && !waypoints
+        nextSearchBudget: routePending && !waypoints && !isScheduledNavigationGrid(grid)
           ? Math.min(PATH_MAX_WALK_RETRY_NODES, searchBudget * 2) : undefined,
       };
-      pathCache.delete(cacheKey);
-      if (pathCache.size >= PATH_CACHE_LIMIT) {
-        const oldestKey = pathCache.keys().next().value;
-        if (oldestKey !== undefined) pathCache.delete(oldestKey);
+      paths.delete(cacheKey);
+      if (paths.size >= PATH_CACHE_LIMIT) {
+        const oldestKey = paths.keys().next().value;
+        if (oldestKey !== undefined) paths.delete(oldestKey);
       }
-      pathCache.set(cacheKey, cached);
+      paths.set(cacheKey, cached);
     } else {
-      pathCache.delete(cacheKey);
-      pathCache.set(cacheKey, cached);
+      paths.delete(cacheKey);
+      paths.set(cacheKey, cached);
       // A pending null route deliberately throttles retries; it is not a saved waypoint hit.
       if (cached.waypoints !== null || cached.directDetourRejected) recordPathCacheHit();
     }
 
     const wp = cached.waypoints;
+    if (directBlocked && cached.retryAfter !== undefined && !wp) {
+      entity.vx = 0;
+      entity.vy = 0;
+      return 'pending';
+    }
     if (wp && wp.length > 1) {
       const next = wp[cached.nextIndex];
       const ndx = next.x - entity.x;
@@ -1425,10 +2107,12 @@ export function steerWithPath(
     }
   }
   if (directBlocked) {
+    activeNavigation?.cancelWalker(entity.id);
     entity.vx = 0;
     entity.vy = 0;
     return 'blocked';
   }
+  if (!considerRoadDetour) activeNavigation?.cancelWalker(entity.id);
   return 'direct';
 }
 

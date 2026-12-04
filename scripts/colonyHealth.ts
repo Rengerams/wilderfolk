@@ -901,6 +901,7 @@ function countChanged(previous: Map<number, string>, next: Map<number, string>):
 
 export interface ColonyObserver {
   sampleMovement(): void;
+  snapshotMovement(): ColonyHealthReport['movement'];
   /** Snapshot the eight domains for `day`, plus the transitions since the previous call. */
   observe(day: number, deltas: DeltaSample, invariantErrors: readonly string[]): ColonyHealthReport;
   /** Exact cumulative event totals since the observer was created. */
@@ -965,6 +966,11 @@ export function createColonyObserver(world: WorldState): ColonyObserver {
       if (!livingIds.has(id)) previousPositions.delete(id);
     }
   };
+  const snapshotMovement = (): ColonyHealthReport['movement'] => ({
+    dayStart: movementDayStart,
+    secondsPerDayAt1x: TICKS_PER_DAY / BASE_TICKS_PER_SECOND,
+    settlers: [...movement.values()].map((sample) => ({ ...sample })),
+  });
   let previousKeys: TransitionKeys | null = null;
   let previousDiagnostics = 0;
   let previousLeaderId = world.villageLeaderId;
@@ -1031,8 +1037,7 @@ export function createColonyObserver(world: WorldState): ColonyObserver {
     const wildlifeTotal = Object.values(wildlife).reduce((total, value) => total + value, 0);
 
     return {
-      movement: { dayStart: movementDayStart, secondsPerDayAt1x: TICKS_PER_DAY / BASE_TICKS_PER_SECOND,
-        settlers: [...movement.values()].map((sample) => ({ ...sample })) },
+      movement: snapshotMovement(),
       day,
       tick: world.tick,
       year: world.year,
@@ -1136,6 +1141,7 @@ export function createColonyObserver(world: WorldState): ColonyObserver {
 
   return {
     sampleMovement,
+    snapshotMovement,
     observe,
     events(): ColonyEventTotals {
       return counter.observe(world);

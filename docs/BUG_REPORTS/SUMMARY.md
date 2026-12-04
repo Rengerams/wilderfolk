@@ -1,5 +1,13 @@
 # Bug report summary — one line per report
 
+**2026-12-04 — [Pending route discards commanded walk](../bug_report/2026-12-04-pending-walk-command-retention.md):** investigating; explicit pending steering verdict and retention of zero-velocity commands added, CI pending.
+
+**2026-12-04 — [Same-count stationary entity replacement leaves stale type references](../bug_report/2026-12-04-static-entity-same-count-replacement.md):** investigating; exact stationary roster validation and cell/slot membership proof added, integration regression and CI pending.
+
+**2026-12-04 — [Grass retirement retains stale spatial membership](../bug_report/2026-12-04-grass-retirement-stale-spatial-membership.md):** investigating; canonical retirement removes the bucket immediately, age/grazing callers no longer issue ineffective duplicate sync; tests added, CI pending.
+
+**2026-12-04 — [Spatial grid invalid coordinate membership](../bug_report/2026-12-04-spatial-grid-invalid-coordinate-membership.md):** investigating; slot-index cutover removes stale non-finite membership and guards queries; regression tests added, execution pending.
+
 **2026-12-04 — [Affair regression helpers missing ownership registrations](../bug_report/2026-12-04-affair-test-helper-ownership.md):** investigating; exact test function owners registered, CI pending.
 
 **2026-12-02 — [Headless colony dialogue session isolation](../bug_report/2026-12-02-headless-colony-dialogue-session-isolation.md):** investigating; the vocational observation parity gate found identical RNG positions but divergent persisted courtship chat history. Fresh headless colonies now adopt the existing dialogue-session world boundary; CI verification pending.

@@ -1,6 +1,6 @@
 /**
  * Tick cost vs player-human count: city fixture tiers, or a real save via `PERF_SAVE`. Env: PERF_TICKS,
- * PERF_POPS, PERF_PROFILE, PERF_ROUNDTRIP, PERF_SEED, PERF_RELOCATION, SIM_FULL_SIM. Run: `npx tsx scripts/perf-at-pop.ts`.
+ * PERF_POPS, PERF_PROFILE, PERF_ROUNDTRIP, PERF_SEED, PERF_RELOCATION, PERF_NAVIGATION, SIM_FULL_SIM. Run: `npx tsx scripts/perf-at-pop.ts`.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -16,7 +16,9 @@ import { createCompletedBuilding } from './colonyHealth';
 import { moveResident, relocateHouseholdsForCommute } from '../src/game/housingPipeline';
 import { buildHousingUnits, buildResidenceTraits, listPlayerResidences, pickCommuteRelocation } from '../src/game/housingPipeline';
 import { buildResidenceOccupancy } from '../src/game/housingModel';
-import { setCurrentPathMap, resetPathGridCaches } from '../src/game/pathfinding';
+import { getNavigationQuote, setCurrentPathMap, resetPathGridCaches, type PathGrid } from '../src/game/pathfinding';
+import { EntitySpatialGrid, MOBILE_CELL_SIZE, type SpatialGridEntity } from '../src/game/spatialGrid';
+import { flushPathfinderTickToSession, getPathfinderReport, resetPathfinderSession, setPathfindingMetricsEnabled } from '../src/game/pathfindingMetrics';
 import { BUILDING_CONFIGS, BuildingType, PATH_CELL } from '../src/game/gameTypes';
 import { testWorldMap } from '../src/test/worldMapFixtures';
 import { EntityType, MapSize } from '../src/game/gameTypes';
@@ -262,7 +264,134 @@ function benchmarkRelocation(population: number, spareHomes: number): void {
     assignmentHash: createHash('sha256').update(JSON.stringify(humans.map((human) => [human.id, human.residenceBuildingId]))).digest('hex') }));
 }
 
+
+const NAVIGATION_BENCH_REPETITIONS = 3;
+const DENSE_BUCKET_POPULATION = 1000;
+const DENSE_BUCKET_BATCHES = 100;
+const DETOUR_SIDE = 300;
+const DETOUR_REQUESTS = 32;
+
+function benchmarkDenseBucket() {
+  const grid = new EntitySpatialGrid<SpatialGridEntity>(240, 160, MOBILE_CELL_SIZE);
+  const entities: SpatialGridEntity[] = Array.from({ length: DENSE_BUCKET_POPULATION }, (_, index) => ({
+    id: index + 1, type: EntityType.Human, alive: true, x: 20, y: 20, vx: 0, vy: 0,
+  }));
+  grid.rebuild(entities);
+  const transferMs: number[] = [];
+  const replacementMs: number[] = [];
+  const removalMs: number[] = [];
+  for (let batch = 0; batch < DENSE_BUCKET_BATCHES; batch++) {
+    const x = batch % 2 === 0 ? 100 : 20;
+    let started = performance.now();
+    for (const entity of entities) {
+      entity.x = x;
+      grid.update(entity);
+    }
+    transferMs.push(performance.now() - started);
+    started = performance.now();
+    for (let index = 0; index < entities.length; index++) {
+      const replacement = { ...entities[index] };
+      entities[index] = replacement;
+      grid.update(replacement);
+    }
+    replacementMs.push(performance.now() - started);
+    started = performance.now();
+    for (const entity of entities) grid.remove(entity);
+    removalMs.push(performance.now() - started);
+    grid.rebuild(entities);
+  }
+  const visited = new Map<number, SpatialGridEntity>();
+  grid.forEachInRadius(20, 20, 1, (entity) => { visited.set(entity.id, entity); });
+  const errors = grid.validateInvariant(entities, () => true);
+  if (errors.length || visited.size !== entities.length ||
+      entities.some((entity) => visited.get(entity.id) !== entity)) {
+    throw new Error('Dense bucket benchmark membership mismatch: ' + errors.join('; '));
+  }
+  return {
+    population: entities.length, batches: DENSE_BUCKET_BATCHES,
+    operationsPerKind: entities.length * DENSE_BUCKET_BATCHES,
+    transferMs, replacementMs, removalMs,
+    transferP95Ms: percentile(transferMs, 0.95),
+    replacementP95Ms: percentile(replacementMs, 0.95),
+    removalP95Ms: percentile(removalMs, 0.95),
+  };
+}
+
+function benchmarkDetourBurst(grid: PathGrid, maxNodes: number) {
+  resetPathfinderSession();
+  setPathfindingMetricsEnabled(true);
+  try {
+    const memoryBefore = process.memoryUsage();
+    const samples: number[] = [];
+    const verdicts = { priced: 0, pending: 0, unreachable: 0 };
+    const costs: Array<number | null> = [];
+    const started = performance.now();
+    for (let index = 0; index < DETOUR_REQUESTS; index++) {
+      const start = { x: 20, y: 20 + index };
+      const goal = { x: 280, y: 20 + index };
+      const before = performance.now();
+      const quote = getNavigationQuote(grid, start, goal, { maxNodes });
+      samples.push(performance.now() - before);
+      verdicts[quote.status]++;
+      costs.push(quote.status === 'priced' ? quote.costTiles : null);
+      if (quote.status === 'priced' && (quote.tiles[0]?.x !== start.x || quote.tiles[0]?.y !== start.y ||
+          quote.tiles.at(-1)?.x !== goal.x || quote.tiles.at(-1)?.y !== goal.y ||
+          quote.tiles.some((tile) => grid.blocked[tile.y * grid.cols + tile.x] !== 0))) {
+        throw new Error('Detour quote returned an invalid endpoint or blocked tile');
+      }
+    }
+    const totalMs = performance.now() - started;
+    flushPathfinderTickToSession();
+    return {
+      maxNodes, requests: DETOUR_REQUESTS, verdicts, costs, totalMs, samples,
+      p50Ms: percentile(samples, 0.5), p95Ms: percentile(samples, 0.95),
+      p99Ms: percentile(samples, 0.99), maxMs: Math.max(...samples),
+      pathfinder: getPathfinderReport(), memoryBefore, memoryAfter: process.memoryUsage(),
+    };
+  } finally {
+    setPathfindingMetricsEnabled(false);
+  }
+}
+
+function benchmarkNavigationStress(): void {
+  const reports = [];
+  for (let repetition = 1; repetition <= NAVIGATION_BENCH_REPETITIONS; repetition++) {
+    const dense = benchmarkDenseBucket();
+    const grid: PathGrid = {
+      cols: DETOUR_SIDE, rows: DETOUR_SIDE,
+      blocked: new Uint8Array(DETOUR_SIDE * DETOUR_SIDE),
+      road: new Uint8Array(DETOUR_SIDE * DETOUR_SIDE),
+    };
+    grid.road![0] = 1;
+    for (let y = 0; y < 200; y++) grid.blocked[y * DETOUR_SIDE + 150] = 1;
+    resetPathGridCaches();
+    const coldLimited = benchmarkDetourBurst(grid, 12_000);
+    resetPathGridCaches();
+    const coldExact = benchmarkDetourBurst(grid, 131_072);
+    const warmExact = benchmarkDetourBurst(grid, 131_072);
+    if (JSON.stringify(coldExact.costs) !== JSON.stringify(warmExact.costs) ||
+        JSON.stringify(coldExact.verdicts) !== JSON.stringify(warmExact.verdicts)) {
+      throw new Error('Cold and warm detour quotes disagree');
+    }
+    reports.push({ repetition, dense, coldLimited, coldExact, warmExact });
+    console.log('NAVIGATION_STRESS_RESULT ' + JSON.stringify({
+      repetition, transferP95Ms: dense.transferP95Ms, replacementP95Ms: dense.replacementP95Ms,
+      removalP95Ms: dense.removalP95Ms, coldLimitedMs: coldLimited.totalMs,
+      coldExactMs: coldExact.totalMs, warmExactMs: warmExact.totalMs,
+      coldLimitedVerdicts: coldLimited.verdicts, coldExactVerdicts: coldExact.verdicts,
+    }));
+  }
+  resetPathGridCaches();
+  const report = { version: 1, scenario: 'navigation-owner-stress', node: process.version,
+    platform: process.platform, arch: process.arch, gridSide: DETOUR_SIDE, reports };
+  if (REPORT) writeFileSync(REPORT, JSON.stringify(report, null, 2) + '\n');
+}
+
 async function main() {
+  if (process.env.PERF_NAVIGATION === '1') {
+    benchmarkNavigationStress();
+    return;
+  }
   enableSeededGlobalRandom();
   await preloadDialogueBank();
   // The game loads the census name pool at boot. A bench that skips it pays for it inside the first

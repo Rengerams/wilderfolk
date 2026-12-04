@@ -26,6 +26,7 @@ jobs:
       PERF_DAYS: ${{ inputs.days }}
       PERF_WARMUP: '12'
       SIM_FULL_SIM: '0'
+      PERF_NAVIGATION_METRICS: ${{ inputs.days == 2 && '1' || '0' }}
 
     steps:
       - uses: actions/checkout@v7.0.1
@@ -67,6 +68,11 @@ jobs:
           npm ci --prefer-offline --no-audit --no-fund
           PERF_EXPECT_CAREER=0 PERF_REPORT="$REPORT_DIR/baseline.json" /usr/bin/time -f 'peak_rss_kib=%M\nelapsed_seconds=%e' -o "$REPORT_DIR/baseline.resources" \
             node --import tsx scripts/perf-population-colony.mts 2>&1 | tee "$REPORT_DIR/baseline.log"
+          if [[ '${{ inputs.tier }}' == 'small' && '${{ inputs.days }}' == '2' ]]; then
+            git show "$HEAD_SHA:scripts/perf-at-pop.ts" > scripts/perf-at-pop.ts
+            PERF_NAVIGATION=1 PERF_REPORT="$REPORT_DIR/navigation-stress-baseline.json" \
+              node --import tsx scripts/perf-at-pop.ts | tee "$REPORT_DIR/navigation-stress-baseline.log"
+          fi
 
       - name: Benchmark PR with real simulation and VirtualPlayer
         shell: bash
@@ -78,10 +84,19 @@ jobs:
             git clean -f -- scripts/perf-population-colony.mts
           fi
           git restore -- scripts/colonyHealth.ts
+          if git ls-files --error-unmatch scripts/perf-at-pop.ts >/dev/null 2>&1; then
+            git restore -- scripts/perf-at-pop.ts
+          else
+            git clean -f -- scripts/perf-at-pop.ts
+          fi
           git checkout --detach "$HEAD_SHA"
           npm ci --prefer-offline --no-audit --no-fund
           PERF_EXPECT_CAREER=1 PERF_REPORT="$REPORT_DIR/pr.json" /usr/bin/time -f 'peak_rss_kib=%M\nelapsed_seconds=%e' -o "$REPORT_DIR/pr.resources" \
             node --import tsx scripts/perf-population-colony.mts 2>&1 | tee "$REPORT_DIR/pr.log"
+          if [[ '${{ inputs.tier }}' == 'small' && '${{ inputs.days }}' == '2' ]]; then
+            PERF_NAVIGATION=1 PERF_REPORT="$REPORT_DIR/navigation-stress-pr.json" \
+              node --import tsx scripts/perf-at-pop.ts | tee "$REPORT_DIR/navigation-stress-pr.log"
+          fi
 
       - name: Validate simulation and publish timing comparison
         shell: bash

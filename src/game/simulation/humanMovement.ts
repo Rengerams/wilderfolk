@@ -35,6 +35,8 @@ interface HumanWalkTarget {
   cacheKey: string;
   /** Pixels per tick the step actually used: the tick's own damping is already folded in. */
   pace: number;
+  /** A stopped, commanded leg awaiting route evidence rather than a new activity. */
+  pending?: boolean;
 }
 
 const humanWalkTargets = new WeakMap<Entity, HumanWalkTarget>();
@@ -60,8 +62,9 @@ export function rememberHumanWalkTarget(
   y: number,
   pace: number,
   cacheKey: string,
+  pending = false,
 ): void {
-  humanWalkTargets.set(entity, { x, y, cacheKey, pace });
+  humanWalkTargets.set(entity, { x, y, cacheKey, pace, pending });
 }
 
 /**
@@ -71,7 +74,7 @@ export function rememberHumanWalkTarget(
 export function resumeHumanWalk(entity: Entity): void {
   const walk = humanWalkTargets.get(entity);
   if (!walk) return;
-  if (Math.hypot(entity.vx, entity.vy) <= WALKING_MIN_SPEED_PX) return;
+  if (!walk.pending && Math.hypot(entity.vx, entity.vy) <= WALKING_MIN_SPEED_PX) return;
   const remaining = Math.hypot(walk.x - entity.x, walk.y - entity.y);
   if (remaining <= WALKING_MIN_SPEED_PX) {
     entity.vx = 0;
@@ -81,6 +84,11 @@ export function resumeHumanWalk(entity: Entity): void {
   // The route owner advances the same cached waypoints; a clear line is steered at the walk's own
   // pace, clamped to the ground still to cover so a resumed walk lands instead of overshooting.
   const route = steerWithPath(entity, walk.x, walk.y, walk.pace, walk.cacheKey);
+  walk.pending = route === 'pending';
+  if (route === 'blocked' || route === 'arrived') {
+    clearHumanWalkTarget(entity);
+    return;
+  }
   if (route !== 'direct') return;
   steerEntityToward(entity, walk.x, walk.y, Math.min(walk.pace, remaining));
 }
@@ -108,8 +116,8 @@ export function steerHumanToward(
 ): void {
   const walkSpeed = speed * approachFactor;
   // Recorded before steering: the integrator replaces the pace with the one it actually applied.
-  rememberHumanWalkTarget(entity, targetX, targetY, walkSpeed, cacheKey);
   const route = steerWithPath(entity, targetX, targetY, walkSpeed, cacheKey);
+  rememberHumanWalkTarget(entity, targetX, targetY, walkSpeed, cacheKey, route === 'pending');
   if (route === 'direct') {
     steerEntityToward(entity, targetX, targetY, speed, approachFactor);
   }
@@ -503,36 +511,15 @@ export function commuteHumanToBuilding(
     entity.id,
   );
   // This facade is the walk's destination: an off-screen tick resumes exactly this leg.
-  humanWalkTargets.set(entity, {
-    x: target.x,
-    y: target.y,
-    cacheKey,
-    pace: moveSpeed * COMMUTE_CONFIG.PATH_STEER_SPEED_RATIO,
-  });
-  const handled = steerWithPath(
-    entity,
-    target.x,
-    target.y,
-    moveSpeed * COMMUTE_CONFIG.PATH_STEER_SPEED_RATIO,
-    cacheKey,
-  );
+  const pace = moveSpeed * COMMUTE_CONFIG.PATH_STEER_SPEED_RATIO;
+  const handled = steerWithPath(entity, target.x, target.y, pace, cacheKey);
+  rememberHumanWalkTarget(entity, target.x, target.y, pace, cacheKey, handled === 'pending');
 
-  // 'path' only sets the velocity along the route; the human loop's movement apply at the end of
-  // the tick is the single integration (the stepper must not move the entity as well).
-  if (handled === 'path') return false;
+  // The integrator owns movement. A pending leg stays stopped but retains its command and facade.
+  if (handled === 'path' || handled === 'pending') return false;
   if (handled === 'blocked') {
-    // A bounded route search can still be pending. Keep the chosen facade and
-    // cache key so the path owner can escalate its budget instead of restarting
-    // whenever the movement decision runs. A new grid invalidates the facade.
-    // A definitive unreachable quote may be cached by the shared path owner;
-    // a pending quote must not dislodge the active facade.
-    if (grid && isGroundWalkableAt(entity.x, entity.y, grid)) {
-      const quote = getNavigationQuote(grid,
-        { x: Math.floor(entity.x / PATH_CELL), y: Math.floor(entity.y / PATH_CELL) },
-        { x: Math.floor(target.x / PATH_CELL), y: Math.floor(target.y / PATH_CELL) },
-        { maxNodes: 0 });
-      if (quote.status === 'unreachable') walkerBuildingAccess.delete(entity);
-    }
+    // Definitive failure releases the facade so another entrance can be considered.
+    walkerBuildingAccess.delete(entity);
     clearHumanWalkTarget(entity);
     entity.vx = 0;
     entity.vy = 0;

@@ -683,7 +683,6 @@ export function tickWildlife(state: WorldState, ctx: TickContext): void {
             entity.energy = Math.min(entity.maxEnergy, entity.energy + config.energyGain['grass']);
             if (closestGrass.energy <= 0) {
               markGrassDead(ctx, closestGrass);
-              syncEntityGrids(ctx, closestGrass);
             }
           }
         }

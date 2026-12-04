@@ -13,6 +13,7 @@ import { getWorkSchedule } from '../workSchedule';
 import { getVenueSchedule } from '../venueSchedule';
 import { getWorkforcePolicy, getWorkforceFocus } from '../workforcePolicy';
 import { rebuildWorldRuntimeCaches } from '../worldRuntimeCaches';
+import { resetWorldNavigationContext } from '../pathfinding';
 import { ScentGrid, isScentGridRuntime } from '../scentGrid';
 import { restoreSimRng, snapshotSimRng } from '../simRng';
 
@@ -445,6 +446,7 @@ export function applySimPrep(world: WorldState, prep: SimPrepPayload): void {
   // carries it across the runtime-cache slot. Order matters: restore first, rebuild second.
   restoreScentGridSnapshot(world, prep.scentGrid);
   rebuildWorldRuntimeCaches(world);
+  resetWorldNavigationContext(world);
 }
 
 /**

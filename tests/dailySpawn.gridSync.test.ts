@@ -3,17 +3,18 @@ import { tickAtDailyPhase } from '../src/game/dayCycleClock';
  * Daily-layer spawns must route through `pushNewEntity`, or they stay invisible to the spatial grids
  * for the tick; the yearly world-event case remains red until its lane migrates.
  */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EntityType, MapSize, TerrainType } from '../src/game/gameTypes';
 import type { Entity, WorldState } from '../src/game/gameTypes';
 import type { TickContext } from '../src/game/simulation/simulationTypes';
-import { EntitySpatialGrid } from '../src/game/spatialGrid';
+import { EntitySpatialGrid, GRASS_CELL_SIZE, isGrassGridEntity, isTreeGridEntity } from '../src/game/spatialGrid';
+import { createEntity } from '../src/game/entityFactory';
 import { gameTick, initGame } from '../src/game/gameEngine';
 import { replenishDepletedWildlife } from '../src/game/worldGen';
 import { HERD_BASE_SIZE, migrationArrivalDay, tickMigration } from '../src/game/migration';
 import { DAYS_PER_YEAR, TICKS_PER_DAY } from '../src/game/dayCycle';
 import { resetSimRng, setSimSeed } from '../src/game/simRng';
-import { pushNewEntity } from '../src/game/simulation/simulationEntities';
+import { markGrassDead, pushNewEntity } from '../src/game/simulation/simulationEntities';
 import { rebakeTerrainGrids, setTileOverride } from '../src/game/terrain/terrainGrid';
 
 const WIDTH = 1200;
@@ -105,6 +106,53 @@ function tickWithYearlyWorldEvent(seed: number): { world: WorldState; before: Se
 }
 
 describe('daily spawns and the spatial grids (S-1/S-2)', () => {
+  it('skips proven stationary reconciliation and refreshes a same-count replacement and moved tree', () => {
+    const world = initGame({ size: MapSize.Medium, seed: 33 });
+    world.paused = false;
+    gameTick(world);
+    const treeGrid = world.treeGrid!;
+    expect(treeGrid).toBeInstanceOf(EntitySpatialGrid);
+    const trees = world.entities.filter(isTreeGridEntity);
+    expect(trees.length).toBeGreaterThan(1);
+    const original = trees[0];
+    const moved = trees[1];
+    const reconcile = vi.spyOn(treeGrid, 'reconcile');
+    gameTick(world);
+    expect(world.treeGrid).toBe(treeGrid);
+    expect(reconcile).not.toHaveBeenCalled();
+    const replacement = { ...original };
+    world.entities = world.entities.map(entity => entity.id === original.id ? replacement : entity);
+    moved.x = moved.x < world.width / 2 ? world.width - 1 : 1;
+    gameTick(world);
+    expect(world.treeGrid).toBe(treeGrid);
+    expect(reconcile).toHaveBeenCalledTimes(1);
+    expect(treeGrid.hasCurrentMember(replacement)).toBe(true);
+    expect(treeGrid.hasCurrentMember(original)).toBe(false);
+    expect(world.entityById?.get(original.id)).toBe(replacement);
+    expect(world.entityByType?.[EntityType.Tree]).toContain(replacement);
+    expect(treeGrid.hasCurrentMember(moved)).toBe(true);
+    expect(treeGrid.validateInvariant(world.entities, isTreeGridEntity)).toEqual([]);
+    reconcile.mockRestore();
+  });
+
+  it('retires grass from the live index and its bucket immediately, without reconciliation', () => {
+    const { state, ctx } = herdFixture();
+    const grid = new EntitySpatialGrid<Entity>(WIDTH, HEIGHT, GRASS_CELL_SIZE);
+    ctx.grassGrid = grid;
+    const grass = createEntity(EntityType.Grass, 20, 20, state.nextEntityId++);
+    const survivor = createEntity(EntityType.Grass, 22, 20, state.nextEntityId++);
+    pushNewEntity(state, ctx, grass);
+    pushNewEntity(state, ctx, survivor);
+    expect(grid.validateInvariant([grass, survivor], isGrassGridEntity)).toEqual([]);
+    markGrassDead(ctx, grass);
+    markGrassDead(ctx, grass);
+    expect(grass.alive).toBe(false);
+    expect(ctx.entityById.has(grass.id)).toBe(false);
+    expect(grid.validateInvariant([survivor], isGrassGridEntity)).toEqual([]);
+    expect(gridContains(grid, survivor)).toBe(true);
+    expect(gridContains(grid, grass)).toBe(false);
+  });
+
   it('S-1b: every autumn-herd deer reaches mobileGrid and ctx.newEntities in its arrival tick', () => {
     const { state, ctx, allAlive, mobileGrid } = herdFixture();
 

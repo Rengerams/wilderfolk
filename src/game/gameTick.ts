@@ -13,7 +13,7 @@ import {
 import { recordHumanDeath, recordYearlyStats, tallyTickDeaths, updateLifetimeStats } from './stats';
 import { logEvent } from './eventLog';
 import { bumpHistoryRevision } from './historyRevisions';
-import { ensureEntityByIdMap } from './entityIndex';
+import { ensureEntityByIdMap, rebuildEntityByIdMap } from './entityIndex';
 import { getGrassGrowthMultiplier, getWinterEnergyPenalty } from './grassEcology';
 import {
   getCalendarDay,
@@ -51,6 +51,7 @@ import { tickPrisonPresence } from './prisonGuardDuty';
 import { tickWinterHeating } from './dailyBuildingEconomy';
 import {
   USE_SPATIAL_GRID,
+  EntitySpatialGrid,
   buildRoadAvoidanceIndex,
   computeRoadLayoutStamp,
   assertSpatialGridInvariants,
@@ -74,6 +75,7 @@ import { assertSimInvariants } from './simulation/simInvariants';
 import { assertSimulationInvariants } from './simulation/simulationInvariants';
 import { profileEnd, profileSimulationTick, profileStart } from './performanceProfiler';
 import { stampHousingRelocationClock } from './housingRelocationMonitor';
+import { beginNavigationTick, serviceNavigationTick, endNavigationTick } from './pathfinding';
 
 export function gameTick(state: WorldState, focus?: SimulationFocus): WorldState {
   if (state.paused || isSettlementDestroyed(state)) return state;
@@ -85,6 +87,8 @@ export function gameTick(state: WorldState, focus?: SimulationFocus): WorldState
   }
   if (isPathfindingMetricsEnabled()) resetPathfinderTickMetrics();
 
+  try {
+  beginNavigationTick(state);
   // --- Calendar ---
   state.tick++;
   profileSimulationTick(state.tick, state.humanPopulation, state.weather);
@@ -146,13 +150,36 @@ export function gameTick(state: WorldState, focus?: SimulationFocus): WorldState
   }
   const aliveEntities = state.entities.filter((e) => e.alive && !e.departedAlive);
 
+  let byType = getCachedEntityByType(state, aliveEntities);
+  const grassGrid = state.grassGrid instanceof EntitySpatialGrid ? state.grassGrid : undefined;
+  const treeGrid = state.treeGrid instanceof EntitySpatialGrid ? state.treeGrid : undefined;
+  let grassMembershipVerified = USE_SPATIAL_GRID && grassGrid !== undefined;
+  let treeMembershipVerified = USE_SPATIAL_GRID && treeGrid !== undefined;
+  let grassCount = 0;
+  let treeCount = 0;
+  let staticRosterMatches = true;
   for (const entity of aliveEntities) {
+    if (entity.type === EntityType.Grass) {
+      if (byType[EntityType.Grass][grassCount++] !== entity) staticRosterMatches = false;
+      if (grassMembershipVerified && !grassGrid!.hasCurrentMember(entity)) grassMembershipVerified = false;
+    } else if (entity.type === EntityType.Tree) {
+      if (byType[EntityType.Tree][treeCount++] !== entity) staticRosterMatches = false;
+      if (treeMembershipVerified && !treeGrid!.hasCurrentMember(entity)) treeMembershipVerified = false;
+    }
     if (entity.moonHowlerCursed && entity.type === EntityType.Human) {
       syncHumanAgeFromCalendar(entity, state);
     }
   }
-
-  const byType = getCachedEntityByType(state, aliveEntities);
+  if (!staticRosterMatches || grassCount !== byType[EntityType.Grass].length
+      || treeCount !== byType[EntityType.Tree].length) {
+    invalidateCachedEntityByType(state);
+    rebuildEntityByIdMap(state, aliveEntities);
+    byType = getCachedEntityByType(state, aliveEntities);
+  }
+  const staticGridMembership = {
+    grass: grassMembershipVerified && grassGrid?.memberCount === grassCount,
+    tree: treeMembershipVerified && treeGrid?.memberCount === treeCount,
+  };
   const hourOfDay = getHourOfDay(state.tick);
   const updatedBuildings = state.buildings;
   const playerHumans = byType[EntityType.Human].filter(isPlayerHuman);
@@ -209,6 +236,7 @@ export function gameTick(state: WorldState, focus?: SimulationFocus): WorldState
     entityById,
     buildingById,
     predators,
+    staticGridMembership,
     grassGrid: undefined,
     mobileGrid: undefined,
     treeGrid: undefined,
@@ -372,6 +400,7 @@ export function gameTick(state: WorldState, focus?: SimulationFocus): WorldState
   const residencesStart = profileStart();
   syncResidenceOccupants(allAlive, updatedBuildings);
   profileEnd('sim.residences', residencesStart);
+  serviceNavigationTick(state);
   if (isSpatialQueryMetricsEnabled()) flushSpatialQueryTickToSession();
   if (isPathfindingMetricsEnabled()) flushPathfinderTickToSession();
 
@@ -389,4 +418,7 @@ export function gameTick(state: WorldState, focus?: SimulationFocus): WorldState
 
   profileEnd('sim.totalTick', tickProfileStart);
   return state;
+  } finally {
+    endNavigationTick(state);
+  }
 }

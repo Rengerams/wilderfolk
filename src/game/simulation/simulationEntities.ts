@@ -62,6 +62,7 @@ export function mergeNewEntitiesIntoAlive(allAlive: Entity[], newEntities: reado
 export function markGrassDead(ctx: TickContext, grass: Entity): void {
   if (grass.type !== EntityType.Grass || !grass.alive) return;
   grass.alive = false;
+  ctx.grassGrid?.remove(grass);
   ctx.entityById.delete(grass.id);
   if (ctx.grassPopulation) recordGrassDeath(ctx.grassPopulation);
 }

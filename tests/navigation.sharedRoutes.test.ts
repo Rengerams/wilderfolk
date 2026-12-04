@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { BuildingType, PATH_CELL } from '../src/game/gameTypes';
-import { building } from '../src/test/factories';
+import { BuildingType, PATH_CELL, TerrainType, type WorldState } from '../src/game/gameTypes';
+import { testWorldMap } from '../src/test/worldMapFixtures';
+import { building, human } from '../src/test/factories';
 import { buildingAccessPoints } from '../src/game/buildingAccess';
 import { quoteBuildingCommute, quoteCommute } from '../src/game/commuteReach';
-import { findRouteCostOutcome, getNavigationQuote, resetPathGridCaches, type PathGrid } from '../src/game/pathfinding';
+import { findRouteCostOutcome, getNavigationQuote, resetPathGridCaches, RouteSearchFrontier, beginNavigationTick, serviceNavigationTick, endNavigationTick, getNavigationSliceReport, getCurrentPathGrid, resetWorldNavigationContext, steerWithPath, lineCrossesBlocked, type PathGrid } from '../src/game/pathfinding';
 import {
   flushPathfinderTickToSession, getPathfinderReport, resetPathfinderSession,
   resetPathfinderTickMetrics, setPathfindingMetricsEnabled,
@@ -14,6 +15,173 @@ function grid(cols = 12, rows = 12): PathGrid {
 }
 
 describe('shared navigation route authority — checkpoint A', () => {
+  it('queues exact live demand once, shares the result, services both lanes and isolates worlds', () => {
+    const map = testWorldMap({ tilesX: 36, tilesY: 36, seed: 952 });
+    const first = { tick: 0, worldMap: map, buildings: [] } as unknown as WorldState;
+    const second = { tick: 0, worldMap: map, buildings: [] } as unknown as WorldState;
+    const start = { x: 2, y: 2 };
+    const goal = { x: 32, y: 32 };
+    beginNavigationTick(first, true);
+    try {
+      const liveGrid = getCurrentPathGrid()!;
+      expect(getNavigationQuote(liveGrid, start, goal, { maxNodes: 0 }).status).toBe('pending');
+      expect(getNavigationQuote(liveGrid, start, goal,
+        { maxNodes: 1, demand: { lane: 'movement', entityId: 7 } }).status).toBe('pending');
+      expect(getNavigationQuote(liveGrid, start, goal,
+        { maxNodes: 1, demand: { lane: 'movement', entityId: 8 } }).status).toBe('pending');
+      expect(getNavigationQuote(liveGrid, goal, start, { maxNodes: 1 }).status).toBe('pending');
+      serviceNavigationTick(first);
+      const report = getNavigationSliceReport(first)!;
+      expect(report.admitted).toBe(2);
+      expect(report.completed).toBe(2);
+      expect(report.chargedTickets).toBeLessThanOrEqual(1024);
+      expect(report.actualPops).toBeLessThanOrEqual(report.chargedTickets);
+      expect(report.neighborChecks).toBeLessThanOrEqual(report.chargedTickets * 8);
+      expect(getNavigationQuote(liveGrid, start, goal, { maxNodes: 0 }).status).toBe('priced');
+      expect(getNavigationQuote(liveGrid, goal, start, { maxNodes: 0 }).status).toBe('priced');
+    } finally { endNavigationTick(first); }
+    beginNavigationTick(second, true);
+    try {
+      expect(getNavigationQuote(getCurrentPathGrid(), start, goal, { maxNodes: 0 }).status).toBe('pending');
+      serviceNavigationTick(second);
+      expect(getNavigationSliceReport(second)?.admitted).toBe(0);
+    } finally { endNavigationTick(second); }
+    resetWorldNavigationContext(first);
+    beginNavigationTick(first, true);
+    try {
+      expect(getNavigationQuote(getCurrentPathGrid(), start, goal, { maxNodes: 0 }).status).toBe('pending');
+    } finally { endNavigationTick(first); }
+  });
+
+  it('retains a blocked destination stand search across ticks without publishing unreachable on a slice cap', () => {
+    const map = testWorldMap({ tilesX: 48, tilesY: 48, seed: 955,
+      tileType: (x, y) => (x === 24 && y < 44) || (x === 8 && y === 8) ? TerrainType.River : undefined });
+    const world = { tick: 0, worldMap: map, buildings: [] } as unknown as WorldState;
+    const walker = human(7, { x: 405, y: 85 });
+    const goal = { x: 85, y: 85 };
+    let verdict: ReturnType<typeof steerWithPath> = 'pending';
+    let sawPending = false;
+    let reconstructionSteps = 0;
+    let publicationSteps = 0;
+    for (let tick = 0; tick < 100 && verdict !== 'path'; tick++) {
+      world.tick = tick;
+      beginNavigationTick(world, true);
+      try {
+        expect(lineCrossesBlocked(getCurrentPathGrid()!, walker.x, walker.y, goal.x, goal.y)).toBe(true);
+        verdict = steerWithPath(walker, goal.x, goal.y, 3, 'stand-search');
+        expect(verdict).not.toBe('blocked');
+        if (verdict === 'pending') {
+          sawPending = true;
+          expect(walker.vx).toBe(0);
+          expect(walker.vy).toBe(0);
+        }
+        serviceNavigationTick(world);
+        const report = getNavigationSliceReport(world)!;
+        expect(report.chargedTickets).toBeLessThanOrEqual(1024);
+        reconstructionSteps += report.reconstructionSteps;
+        publicationSteps += report.publicationSteps;
+      } finally { endNavigationTick(world); }
+    }
+    expect(sawPending).toBe(true);
+    expect(reconstructionSteps).toBeGreaterThan(0);
+    expect(publicationSteps).toBeGreaterThan(0);
+    expect(verdict).toBe('path');
+    expect(Math.hypot(walker.vx, walker.vy)).toBeGreaterThan(0);
+  });
+
+  it('retargets only the moving subscriber and preserves a second waiter on the same route', () => {
+    const world = { tick: 0, worldMap: testWorldMap({ tilesX: 36, tilesY: 36, seed: 954 }),
+      buildings: [] } as unknown as WorldState;
+    const start = { x: 2, y: 2 };
+    const goal = { x: 30, y: 30 };
+    const newGoal = { x: 3, y: 3 };
+    beginNavigationTick(world, true);
+    try {
+      const map = getCurrentPathGrid()!;
+      getNavigationQuote(map, start, goal, { maxNodes: 1, demand: { lane: 'movement', entityId: 7 } });
+      getNavigationQuote(map, start, goal, { maxNodes: 1, demand: { lane: 'movement', entityId: 8 } });
+      getNavigationQuote(map, start, newGoal, { maxNodes: 1, demand: { lane: 'movement', entityId: 7 } });
+      serviceNavigationTick(world);
+      expect(getNavigationSliceReport(world)?.completed).toBe(2);
+      expect(getNavigationQuote(map, start, goal, { maxNodes: 0 }).status).toBe('priced');
+      expect(getNavigationQuote(map, start, newGoal, { maxNodes: 0 }).status).toBe('priced');
+    } finally { endNavigationTick(world); }
+  });
+
+  it('bounds queued admission, and does not let cache-only demand enqueue work', () => {
+    const world = { tick: 0, worldMap: testWorldMap({ tilesX: 32, tilesY: 32, seed: 953 }),
+      buildings: [] } as unknown as WorldState;
+    beginNavigationTick(world, true);
+    try {
+      const map = getCurrentPathGrid()!;
+      const goal = { x: 31, y: 31 };
+      for (let i = 0; i < 160; i++) {
+        const start = { x: i % 16, y: Math.floor(i / 16) };
+        expect(getNavigationQuote(map, start, goal, { maxNodes: 1 }).status).toBe('pending');
+      }
+      serviceNavigationTick(world);
+      const report = getNavigationSliceReport(world)!;
+      expect(report.backpressure).toBe(32);
+      expect(report.queued).toBeLessThanOrEqual(128);
+      expect(report.active).toBeLessThanOrEqual(2);
+      expect(report.admitted).toBeLessThanOrEqual(2);
+      expect(report.chargedTickets).toBeLessThanOrEqual(1024);
+    } finally { endNavigationTick(world); }
+  });
+
+  it('resumes the same exact frontier at tiny slices without losing capped or stale pops', () => {
+    const map = grid(28, 24);
+    map.road = new Uint8Array(map.cols * map.rows);
+    map.elevation = new Float32Array(map.cols * map.rows);
+    for (let y = 0; y < 19; y++) map.blocked[y * map.cols + 14] = 1;
+    for (let x = 1; x < 27; x++) map.road[19 * map.cols + x] = 1;
+    for (let y = 0; y < map.rows; y++) for (let x = 0; x < map.cols; x++) {
+      map.elevation[y * map.cols + x] = x * 0.75;
+    }
+    const exact = getNavigationQuote(map, { x: 2, y: 2 }, { x: 25, y: 3 }, { maxNodes: 4000 });
+    expect(exact.status).toBe('priced');
+    const frontier = new RouteSearchFrontier(map, 2, 2, 25, 3);
+    expect(frontier.advance(0, 0)).toBe('pending');
+    expect(frontier.work.pops).toBe(0);
+    expect(frontier.advance(1, 0)).toBe('pending');
+    expect(frontier.work.pops).toBe(1);
+    expect(frontier.work.nodes).toBe(0);
+    let status: ReturnType<RouteSearchFrontier['advance']> = 'pending';
+    for (let slice = 0; slice < 10000 && status === 'pending'; slice++) {
+      const before = frontier.work;
+      status = frontier.advance(3, 4000);
+      expect(frontier.work.pops - before.pops).toBeLessThanOrEqual(3);
+      expect(frontier.work.neighbors - before.neighbors).toBeLessThanOrEqual(24);
+    }
+    expect(status).toBe('found');
+    expect(frontier.advanceReconstruction(1)).toBe('pending');
+    let reconstruction: ReturnType<RouteSearchFrontier['advanceReconstruction']> = 'pending';
+    for (let slice = 0; slice < 1000 && reconstruction === 'pending'; slice++) {
+      const before = frontier.work.reconstruction;
+      reconstruction = frontier.advanceReconstruction(3);
+      expect(frontier.work.reconstruction - before).toBeLessThanOrEqual(3);
+    }
+    expect(reconstruction).toBe('ready');
+    const result = frontier.finish(true);
+    if (exact.status === 'priced') {
+      expect(result.cost).toBe(exact.costTiles);
+      expect(result.path).toEqual(exact.tiles);
+    }
+  });
+
+  it('keeps independently retained frontiers isolated and proves unreachable only after exhaustion', () => {
+    const map = grid(20, 20);
+    for (let y = 0; y < 20; y++) map.blocked[y * 20 + 10] = 1;
+    const blocked = new RouteSearchFrontier(map, 2, 2, 17, 17);
+    const local = new RouteSearchFrontier(map, 2, 2, 7, 7);
+    expect(blocked.advance(1, 4000)).toBe('pending');
+    expect(blocked.finish().hitNodeCap).toBe(true);
+    expect(local.advance(Infinity, 4000)).toBe('found');
+    expect(local.finish(true).path?.at(-1)).toEqual({ x: 7, y: 7 });
+    expect(blocked.advance(Infinity, 4000)).toBe('unreachable');
+    expect(blocked.finish()).toEqual({ path: null, cost: null, hitNodeCap: false });
+  });
+
   beforeEach(() => {
     resetPathGridCaches();
     setPathfindingMetricsEnabled(false);
