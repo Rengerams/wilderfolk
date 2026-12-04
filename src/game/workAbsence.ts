@@ -4,7 +4,7 @@
  */
 import type { Building, Entity, WorldState } from './gameTypes';
 import { BUILDING_CONFIGS, BuildingType, EntityType, JobType } from './gameTypes';
-import { TICKS_PER_HOUR, getHourOfDay, isWorkDay } from './dayCycleClock';
+import { getHourOfDay, isWorkDay } from './dayCycleClock';
 import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
 import {
   EVENING_START,
@@ -13,7 +13,7 @@ import {
   prefersHomeTonightFor,
 } from './humanSchedule';
 import { getWorkSchedule } from './workSchedule';
-import { resolveShift } from './workDuty';
+import { isDutyCommuteDue, resolveShift } from './workDuty';
 import { isCeremonyAttendee } from './villageLeadership';
 import { isRestingHospitalPatient, medicalCareReason } from './hospitalCare';
 import { isPregnancyHospitalPriority, isStaffedHospital } from './humanHospitalBehavior';
@@ -137,22 +137,9 @@ export function getSettlerWorkReason(
   const buildings = state.buildings;
   const { workplace, trainingSite } = assignment;
   const commutingToWork = workplace != null && isCommutingToBuilding(entity, workplace);
-  const shift = resolveShift(state, entity, workplace, true);
+  const shift = resolveShift(state, entity, workplace);
   const isHospitalDoctor = entity.job === JobType.Doctor
     && workplace?.type === BuildingType.Hospital && workplace.completed;
-  const doctorCommuteLeadHours = isHospitalDoctor
-    ? commuteLeadHoursFor(
-      commuteDistanceToBuilding(entity, workplace),
-      SPECIES_CONFIG[EntityType.Human].speed,
-    )
-    : 0;
-  // The duty owner already names the doctor's absolute next shift, including the hour before midnight.
-  const doctorCommuteDue = isHospitalDoctor && (
-    shift.onShift
-    || (shift.upcoming != null
-      && shift.upcoming.startTick > state.tick
-      && shift.upcoming.startTick - state.tick <= doctorCommuteLeadHours * TICKS_PER_HOUR)
-  );
   // Pregnancy travel outranks every ordinary activity once the lifecycle threshold and a ward hold.
   const hospitalPriority = isPregnancyHospitalPriority(entity, buildings.some(isStaffedHospital));
   const ward = entity.indoorBuildingId == null
@@ -171,6 +158,11 @@ export function getSettlerWorkReason(
 
   // Report an observed meal, not eligibility to eat at a future scheduler pulse.
   if (entity.needs?.lastMealTick === state.tick) return { code: 'eating', label: 'Eating' };
+  const upcomingHospitalDuty = isHospitalDoctor && !shift.onShift && !commutingToWork
+    ? resolveShift(state, entity, workplace, true) : undefined;
+  const doctorCommuteDue = isHospitalDoctor && (shift.onShift || (upcomingHospitalDuty != null
+    && isDutyCommuteDue(upcomingHospitalDuty, state.tick,
+      commuteLeadHoursFor(commuteDistanceToBuilding(entity, workplace), SPECIES_CONFIG[EntityType.Human].speed))));
   // The hospital roster owns commute duty, including the hour before midnight.
   if (!doctorCommuteDue && !commutingToWork && (isAsleepAtHome(entity, buildings, hour)
       || isSettlerLodgingAtHotel(entity, buildings, state.tick))) {
@@ -233,8 +225,8 @@ export function getSettlerWorkReason(
   }
   if (isNearResidence(entity, buildings)) return { code: 'at-home', label: 'At home' };
 
-  const nextWindow = shift.upcoming ?? null;
-  const nextKind = nextWindow?.kind ?? shift.current?.kind;
+  const nextWindow = (upcomingHospitalDuty ?? resolveShift(state, entity, workplace, true)).upcoming ?? null;
+  const nextKind = nextWindow?.kind;
   if (nextKind === 'day' && !isWorkDay(state.tick)) {
     return { code: 'off-shift', label: 'Off shift — not a work day' };
   }

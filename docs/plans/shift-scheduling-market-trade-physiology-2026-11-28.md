@@ -565,6 +565,10 @@ Update OWNERSHIP_OVERVIEW.md with every named new/moved/changed/removed function
 - Documentation: both architecture registers, changelog, active plan and seven new bug reports/index entries updated. Roadmap completion not marked.
 - Verification, limitations and next acceptance steps: §9.
 
+### Independent audit follow-up
+
+The follow-up validates hospital plans before save hydration reaches worker snapshots, reserves rest when legacy shift history is unknown, and skips repeated failed vacancy allocations until their inputs change. Movement and status share one doctor departure predicate. Save hydration closes a legacy day already past the final sample without rerunning production. Witnessed work survives later custody or deployment, while new samples remain blocked. Real ticks assert 96 evening hospital ticks and 12/96 prison night-watch ticks across the weekly boundary. Classification of each earlier merge gate remains tied to its recorded evidence.
+
 ## 9. Final review gate
 
 **Evidence snapshot (2026-12-04):** code head [fd28a48](https://github.com/Rengerams/wilderfolk/commit/fd28a48e7d7bdc2c0519f851024bd463873ba8aa), actual PR base and main `d18b0c52`. All nine workflows passed on that code head; this documentation-only follow-up does not claim that a later head has already passed. Three review threads were answered and resolved. PR is not merged.

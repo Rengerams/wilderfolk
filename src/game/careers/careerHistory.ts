@@ -17,7 +17,6 @@ export type CareerHistory = Partial<Record<JobType, CareerJobHistory>>;
 type CareerWorker = Parameters<typeof isPlayerHumanShiftOwner>[0] & {
   alive: boolean;
   age: number;
-  prisonBuildingId?: number | null;
   scheduleLastWorkedSiteId?: number | null;
   scheduleLastWorkedJob?: JobType | null;
   careerHistory?: CareerHistory;
@@ -49,7 +48,7 @@ export function recordCareerWork<T extends CareerWorker>(
   worker: T, site: Building, job: JobType, day: number, observedHours: number,
 ): boolean {
   if (!isJobType(job) || !isPlayerHumanShiftOwner(worker) || !worker.alive
-    || worker.age < HUMAN_ADULT_MIN_AGE || worker.prisonBuildingId != null) return false;
+    || worker.age < HUMAN_ADULT_MIN_AGE) return false;
   if (!Number.isSafeInteger(day) || day < 0 || day > MAX_CAREER_DAY
     || !Number.isFinite(observedHours) || observedHours <= 0) return false;
   // Credit the witnessed prior shift, not the worker's current job or roster.

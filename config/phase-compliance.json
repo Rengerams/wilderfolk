@@ -93,7 +93,8 @@
         ],
         "C-day-close": [
           "tests/production.attendancePacing.test.ts",
-          "tests/dayCycle.cadence.test.ts"
+          "tests/dayCycle.cadence.test.ts",
+          "tests/prisonFestivalWorkContinuity.test.ts"
         ],
         "C-career-credit": [
           "tests/careers.history.test.ts",

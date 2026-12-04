@@ -25,7 +25,9 @@ import {
   TICKS_PER_DAY, LEGACY_TICKS_PER_DAY, DAYS_PER_YEAR,
   repairJuvenileAssignmentsOnLoad, getColonyDay, setHumanBirthFromAge,
 } from './dayCycle';
-import { displayYear } from './dayCycleClock';
+import { displayYear, getTickOfDay, WORKDAY_CLOSE_TICK } from './dayCycleClock';
+import { repairHospitalDutyOnLoad } from './hospitalShifts';
+import { settleDailyVillageWorkAttendance } from './dailyWorkAttendance';
 import { mergeCombatResearchNodes } from './combat';
 import { loadAutoSavePreference } from './preferences';
 import { logEvent, repairEventLogOnLoad, syncEventLogIdFromState } from './eventLog';
@@ -1811,6 +1813,16 @@ export function loadGameFromParsedOutcome(parsed: Record<string, unknown>): Save
     // The restored map, not the previous session's navigation grid, decides new job reachability.
     setCurrentPathMap(world.worldMap, world.buildings);
     assignMissingWorkers(world.entities.filter(isPlayerHuman), world.buildings, world);
+    repairHospitalDutyOnLoad(world);
+    // A legacy save taken after the last sample has already passed the new closing trigger.
+    if (world.lastWorkdaySettlementDay == null && worldData.constructionSettlementPending == null
+      && getTickOfDay(world.tick) === WORKDAY_CLOSE_TICK) {
+      const byId = new Map(world.buildings.map(building => [building.id, building]));
+      const humans = world.entities.filter(entity => entity.type === EntityType.Human);
+      const moonHowlers = world.entities.filter(entity => entity.type === EntityType.Werewolf);
+      settleDailyVillageWorkAttendance(world, humans, byId, moonHowlers);
+      world.lastWorkdaySettlementDay = getAbsoluteCalendarDay(world.tick);
+    }
     return { ok: true, world, view };
   } catch (e) {
     console.error('Save load failed:', e);

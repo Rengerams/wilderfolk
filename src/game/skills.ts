@@ -160,7 +160,7 @@ export function getWorkerSkillMultiplier(
     // A supplied index is authoritative; stale, dead, underage and foreign occupants do not count.
     const h = entityById ? entityById.get(id) : state.entities.find((e) => e.id === id);
     if (!h || !(workedIds ? isPlayerHumanShiftOwner(h) : isPlayerHuman(h)) || !h.alive || h.age < HUMAN_ADULT_MIN_AGE
-      || h.prisonBuildingId != null) continue;
+      || (!workedIds && h.prisonBuildingId != null)) continue;
     const fit = evaluateWorkerFit(h, skillJob);
     total += fit.skill;
     traitFactorSum += fit.aptitudeFactor;

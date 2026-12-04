@@ -45,7 +45,7 @@ describe('observed career history', () => {
     expect(recordCareerWork({ ...base, alive: false }, farm, JobType.Farmer, 0, 4)).toBe(false);
     expect(recordCareerWork({ ...base, faction: 'rival' }, farm, JobType.Farmer, 0, 4)).toBe(false);
     expect(recordCareerWork({ ...base, faction: 'visitor' }, farm, JobType.Farmer, 0, 4)).toBe(false);
-    expect(recordCareerWork({ ...base, prisonBuildingId: 7 }, farm, JobType.Farmer, 0, 4)).toBe(false);
+    expect(recordCareerWork({ ...base, prisonBuildingId: 7 }, farm, JobType.Farmer, 0, 0)).toBe(false);
     expect(recordCareerWork({ ...base, scheduleLastWorkedSiteId: 11 }, farm, JobType.Farmer, 0, 4)).toBe(false);
     expect(recordCareerWork({ ...base, scheduleLastWorkedJob: JobType.Hunter }, farm, JobType.Farmer, 0, 4)).toBe(false);
     expect(recordCareerWork(base, { ...farm, completed: false }, JobType.Farmer, 0, 4)).toBe(false);

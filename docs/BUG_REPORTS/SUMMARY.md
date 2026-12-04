@@ -1,5 +1,17 @@
 # Bug report summary — one line per report
 
+**2026-12-04 — [Legacy attendance crosses midnight](../bug_report/2026-12-04-legacy-attendance-crosses-midnight.md):** follow-up fix included in PR #266.
+
+**2026-12-04 — [Hospital duty can start before legacy rest is proven](../bug_report/2026-12-04-hospital-legacy-rest-unproven.md):** follow-up fix included in PR #266.
+
+**2026-12-04 — [Malformed hospital plan breaks rollback capture](../bug_report/2026-12-04-hospital-plan-breaks-rollback.md):** follow-up fix included in PR #266.
+
+**2026-12-04 — [Witnessed shift lost after deployment or custody](../bug_report/2026-12-04-interrupted-work-lost-at-close.md):** follow-up fix included in PR #266.
+
+**2026-12-04 — [Duplicate doctor departure decision](../bug_report/2026-12-04-duplicate-doctor-departure-decision.md):** follow-up fix included in PR #266.
+
+**2026-12-04 — [Hospital retries unchanged vacant slots every tick](../bug_report/2026-12-04-hospital-vacancy-retries-unchanged.md):** follow-up fix included in PR #266.
+
 **2026-12-04 — [Duty and hospital test helper ownership omissions](../bug_report/2026-12-04-duty-helper-ownership-omissions.md):** resolved by exact-name registration of duty conversion and test fixtures under their existing owners; fresh ownership gate pending.
 
 **2026-12-04 — [Moon Howler earned work lost at close](../bug_report/2026-12-04-moon-howler-earned-work-lost-at-close.md):** resolved; witnessed farm output, skill, career and reset match human control after transformation; 365 phase tests and all nine workflows pass on fd28a48.

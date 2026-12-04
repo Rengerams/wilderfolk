@@ -113,7 +113,8 @@ export function getWorkdayAttendance(
 ): WorkdayAttendance {
   const empty: WorkdayAttendance = { ticks: 0, siteId: undefined, practicedJob: undefined, entries: [] };
   if (!worker.alive || worker.age < HUMAN_ADULT_MIN_AGE || !isPlayerHumanShiftOwner(worker)
-    || worker.prisonBuildingId != null || worker.raidDeploymentId != null) return empty;
+    || (worker.scheduleWorkSegmentsToday == null
+      && (worker.prisonBuildingId != null || worker.raidDeploymentId != null))) return empty;
   const rows = worker.scheduleWorkSegmentsToday ?? legacyWorkSegments(worker);
   const entries: WorkdayAttendanceEntry[] = [];
   for (const row of rows) {

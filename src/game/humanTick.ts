@@ -9,7 +9,7 @@ import { OFFSCREEN_HUMAN_THROTTLE, isInFocus } from './simFocus';
 import { getChurchStrength } from './workforce';
 import { getJobForBuilding } from './skills';
 import { resolveWorkPresence } from './workAbsence';
-import { resolveShift } from './workDuty';
+import { isDutyCommuteDue, resolveShift } from './workDuty';
 import { isPrisonerInCell } from './prisonShifts';
 import { buildConstructionCrewIndex, resolveHumanWorkplace } from './workforceSummary';
 
@@ -575,16 +575,10 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
     const isHospitalDoctor = entity.job === JobType.Doctor
       && workplace?.type === BuildingType.Hospital && workplace.completed;
     const onHospitalShift = isHospitalDoctor && shift.onShift;
-    // The doctor's own absolute next shift is the commute target; no separate calendar search.
-    const hospitalCommuteLeadHours = isHospitalDoctor
+    const commuteLeadHours = workplace
       ? commuteLeadHoursFor(commuteDistanceToBuilding(entity, workplace), config.speed)
       : 0;
-    const hospitalCommuteDue = isHospitalDoctor && (
-      shift.onShift
-      || (shift.upcoming != null
-        && shift.upcoming.startTick > state.tick
-        && shift.upcoming.startTick - state.tick <= hospitalCommuteLeadHours * TICKS_PER_HOUR)
-    );
+    const hospitalCommuteDue = isHospitalDoctor && isDutyCommuteDue(shift, state.tick, commuteLeadHours);
     const schoolResidence = entity.residenceBuildingId == null
       ? undefined : buildingById.get(entity.residenceBuildingId);
     const { onShift: onSchoolShift, commuteDue: schoolCommuteDue } = resolveSchoolSchedule(
@@ -614,7 +608,7 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
       ? quoteBuildingCommute(entity, workplace, config.speed) : null;
     const estimatedPrisonHours = prisonRoute?.status === 'priced'
       ? prisonRoute.leadHours
-      : workplace ? commuteLeadHoursFor(commuteDistanceToBuilding(entity, workplace), config.speed) : 0;
+      : commuteLeadHours;
     // The route quote assumes full rush speed, but the final building approach eases
     // to a walking pace. Leave two hours for that approach and minor route detours:
     // the replacement must reach the post before its own start, not rely on overlap.
@@ -666,14 +660,11 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
     // is what stops a workplace's output from tracking where the camera happens to be.
     const onJobShift = shift.onShift || onSchoolShift;
     const commuteStartHour = isPrisonGuardAtPost ? prisonShiftStartHour : workSchedule.startHour;
-    const commuteLeadHours = workplace
-      ? commuteLeadHoursFor(commuteDistanceToBuilding(entity, workplace), config.speed)
-      : 0;
     const venueWork = (isInnkeeper || isHotelier) && workplace != null;
     const venueCommuteDue = venueWork && nextShiftStartTick != null
       && state.tick >= nextShiftStartTick - commuteLeadHours * TICKS_PER_HOUR;
     const workCommuteDue = shift.patrolAssignment ? false : venueWork ? onTavernShift || onHotelShift || venueCommuteDue
-      : isHospitalDoctor ? hospitalCommuteDue || onHospitalShift
+      : isHospitalDoctor ? hospitalCommuteDue
       : isPrisonGuardAtPost ? prisonCommuteDue : workplace != null
         && isWorkDay(state.tick)
         && (goWorkTime || onWorkCommuteHours

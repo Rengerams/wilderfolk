@@ -7,10 +7,13 @@ import { initGame, createBuilding } from '../src/game/worldGen';
 import { createInitialView } from '../src/game/viewState';
 import { buildSaveData, loadGameFromParsed, loadGameFromParsedOutcome, describeSaveLoadOutcome } from '../src/game/saveLoad';
 import { getSimSeed, resetSimRng, setSimSeed } from '../src/game/simRng';
-import { BuildingType, MapSize, WeatherType, type GameEventLog, type WorldState } from '../src/game/gameTypes';
+import { BuildingType, EntityType, JobType, MapSize, WeatherType, type GameEventLog, type WorldState } from '../src/game/gameTypes';
 import { createEmptyLifetimeStats } from '../src/game/stats';
 import { addBigNews } from '../src/game/simEffects';
 import { logEvent, EVENT_LOG_MAX_ENTRIES } from '../src/game/eventLog';
+import { gameTick } from '../src/game/gameTick';
+import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../src/game/dayCycleClock';
+import { extractSimPrep } from '../src/game/simWorker/simPrep';
 
 let initialPayload: Record<string, unknown> | undefined;
 
@@ -585,5 +588,47 @@ describe('legacy spoilage defaults follow the economy owner', () => {
     expect(loaded).not.toBeNull();
     // The Silo's cut is part of the owner's rule, so a fixed 2% fallback would read 0.02 here.
     expect(loaded!.world.foodSpoilageRate).toBeCloseTo(0.008);
+  });
+});
+
+describe('workday and hospital duty save boundaries', () => {
+  it('clears already paid legacy attendance before the next midnight sample', () => {
+    const payload = realPayload();
+    payload.tick = 2 * TICKS_PER_DAY - 1;
+    payload.productionDeferred = false;
+    const adults = payload.entities as WorldState['entities'];
+    const worker = adults.find(entity => entity.type === EntityType.Human && entity.age >= 18)!;
+    const site = createBuilding(BuildingType.Farm, worker.x, worker.y, payload.nextEntityId as number);
+    Object.assign(site, { completed: true, occupants: [worker.id] });
+    payload.buildings = [site];
+    payload.nextEntityId = site.id + 1;
+    Object.assign(worker, { job: JobType.Farmer, workerBuildingId: site.id, scheduleWorkedTicksToday: 108,
+      scheduleWorkedSiteIdToday: site.id, scheduleWorkedJobToday: JobType.Farmer,
+      schedulePresentTicksToday: 48, schedulePresentSiteIdToday: site.id });
+    const world = buildWorld(payload)!;
+    const restored = world.entities.find(entity => entity.id === worker.id)!;
+    expect(restored.scheduleLastWorkedHours).toBe(4);
+    expect(world.lastWorkdaySettlementDay).toBe(1);
+    gameTick(world);
+    expect(world.tick).toBe(2 * TICKS_PER_DAY);
+    expect(restored.schedulePresentTicksToday).toBe(0);
+    expect(world.lastWorkdaySettlementDay).toBe(1);
+  });
+
+  it.each([undefined, { day: 1, slots: {} }])('preserves rest and snapshots a legacy or invalid hospital plan (%j)', plan => {
+    const payload = realPayload();
+    payload.tick = TICKS_PER_DAY - 1;
+    const worker = (payload.entities as WorldState['entities']).find(entity => entity.type === EntityType.Human && entity.age >= 18)!;
+    const site = createBuilding(BuildingType.Hospital, worker.x, worker.y, payload.nextEntityId as number);
+    Object.assign(site, { completed: true, occupants: [worker.id], hospitalDutyPlan: plan });
+    Object.assign(worker, { job: JobType.Doctor, workerBuildingId: site.id });
+    payload.buildings = [site];
+    payload.nextEntityId = site.id + 1;
+    const world = buildWorld(payload)!;
+    expect(() => extractSimPrep(world)).not.toThrow();
+    const restored = world.entities.find(entity => entity.id === worker.id)!;
+    expect(restored.hospitalDutyRestUntilTick).toBe(TICKS_PER_DAY - 1 + 8 * TICKS_PER_HOUR);
+    gameTick(world);
+    expect(world.buildings.find(building => building.id === site.id)?.hospitalDutyPlan?.slots[0]).toBeNull();
   });
 });

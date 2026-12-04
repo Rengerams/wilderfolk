@@ -30,7 +30,7 @@ import { rebuildEntityByIdMap } from '../src/game/entityIndex';
 import { invalidateCachedEntityByType } from '../src/game/entityTypeCache';
 import { resetSimRng, setSimSeed } from '../src/game/simRng';
 import { jobBuildingPriorityForPolicy } from '../src/game/workforcePolicy';
-import { getWorkdayAttendance } from '../src/game/workAttendance';
+import { getWorkdayAttendance, recordScheduleWorkTick, recordPresentWorkTick } from '../src/game/workAttendance';
 import { transformToWerewolfForm } from '../src/game/moonHowler';
 import { getValleyFarmYieldMultiplier, getValleyHuntYieldMultiplier } from '../src/game/ecologyStage';
 import { getWorkScheduleHours, getWorkSchedule } from '../src/game/workSchedule';
@@ -272,6 +272,49 @@ describe('production pays only witnessed attendance (W-136)', () => {
     expect(absent.output).toBe(0);
     expect(absent.skill).toBeLessThanOrEqual(30);
     expect(absent.career).toBe(0);
+  });
+
+  it('closes all 96 ticks of an evening hospital duty on the final tick', () => {
+    const state = isolatedWorld();
+    const hospital = completedBuilding(BuildingType.Hospital, 650, 500, 9101);
+    state.buildings = [hospital];
+    const door = buildingAccessPoint(hospital, getReadOnlyPathGrid(state.worldMap!, [hospital]));
+    state.entities = [1, 2, 3].map(id => Object.assign(settler(door.x, door.y), {
+      id, job: JobType.Doctor, workerBuildingId: hospital.id,
+    }));
+    hospital.occupants = state.entities.map(entity => entity.id);
+    rebuildEntityByIdMap(state);
+    invalidateCachedEntityByType(state);
+    state.tick = TICKS_PER_DAY + 16 * TICKS_PER_HOUR - 1;
+    const eveningDoctor = state.entities[0];
+    runTicks(state, 95, ON_SCREEN);
+    expect(eveningDoctor.schedulePresentTicksToday).toBe(95);
+    gameTick(state, ON_SCREEN);
+    expect(eveningDoctor.scheduleLastWorkedHours).toBe(8);
+    expect(eveningDoctor.schedulePresentTicksToday).toBe(0);
+  });
+
+  it.each(['deployment', 'custody'] as const)('settles witnessed work after %s without accruing new attendance', interruption => {
+    const { state, worker, farm } = farmDay(false);
+    worker.needs = { nutrition: 100, rest: 100, stamina: 100, severeHungerTicks: 0 };
+    recordScheduleWorkTick(worker, 48, farm.id, JobType.Farmer);
+    recordPresentWorkTick(worker, 48, farm.id);
+    if (interruption === 'deployment') worker.raidDeploymentId = 'outgoing_test';
+    else {
+      const prison = completedBuilding(BuildingType.Prison, 800, 500, 99999);
+      prison.occupants = [worker.id];
+      state.buildings.push(prison);
+      worker.prisonBuildingId = prison.id;
+      worker.prisonerUntilTick = 3 * TICKS_PER_DAY;
+    }
+    recordPresentWorkTick(worker, 1, farm.id);
+    expect(getWorkdayAttendance(worker, new Map([[farm.id, farm]])).ticks).toBe(48);
+    state.tick = tickAtDailyPhase(1, 'workdayClose') - 1;
+    state.productionDeferred = true;
+    gameTick(state, ON_SCREEN);
+    expect(worker.scheduleLastWorkedHours).toBe(4);
+    expect(state.economyLedger?.produced.farms).toBeGreaterThan(0);
+    expect(worker.careerHistory?.[JobType.Farmer]?.days).toBe(1);
   });
 
   it('does not pay a deployed production leader from yesterday\'s nine-hour shift', () => {

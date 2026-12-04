@@ -393,6 +393,7 @@ export interface Entity {
   raidDeploymentId?: string;
   /** Last committed hospital shift; bounds the doctor's rest and one-shift-per-day. */
   hospitalDutyCommitment?: HospitalDutyCommitment;
+  hospitalDutyRestUntilTick?: number;
   departedAlive?: boolean;
   battleLeadershipAwards?: Record<string, number>;
   promiseLeadershipMerit?: number;

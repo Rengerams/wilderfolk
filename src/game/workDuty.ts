@@ -21,6 +21,12 @@ interface DutyWindow {
   kind: 'day' | 'venue' | 'prison' | 'hospital';
 }
 
+/** Whether the current duty or its next departure falls within the quoted commute. */
+export function isDutyCommuteDue(duty: ShiftDuty, tick: number, leadHours: number): boolean {
+  const start = duty.upcoming?.startTick;
+  return duty.onShift || (start != null && start > tick && start - tick <= leadHours * TICKS_PER_HOUR);
+}
+
 /** The one workplace duty result shared by simulation, absence reasons and projections. */
 export interface ShiftDuty {
   onShift: boolean;
