@@ -2,6 +2,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Added (4 Dec 2026):** Opt-in dense spatial-bucket and long-detour navigation stress measurements, with cold/warm quote verdicts and existing search counters.
+
 - **Fixed (4 Dec 2026):** Affair pursuit continues until actual close contact, even near the same home; a spouse can discover established overnight trysts without either lover being awake or eligible to pursue.
 
 - **Fixed (2 Dec 2026):** Isolate active dialogue sessions between independently seeded headless colony runs so replay and observational parity checks do not inherit another colony's conversations.

@@ -318,6 +318,25 @@ Use tracked-source search (including imports, aliases, indirect wrappers, comman
 
 Use scripts/perf-at-pop.ts, scripts/perf-population-colony.mts, scripts/perf-life-bottleneck.ts and scripts/perf-vs-pop.ts as verified harness candidates; inspect their actual CLI and workload first. Extend an existing harness if suitable rather than creating duplicate benchmarks. Baseline before changing behavior: commit, seed, map dimensions, population, actual route demand, number of ticks/warmup, runtime and machine, navigation work/time, pending age, tick p50/p95/p99/max, allocations/retained memory and arrival/assignment outcome. Run a small-world control plus 100/500/1,000/2,000 residents where feasible and a synthetic long-detour burst. Use equal workloads before/after, report at least three measured repetitions, and include cold and warm cache results separately. Do not choose a full-year run merely to satisfy duration; run enough ticks for repeated assignment pulses, completed routes and stable queues. If a harness cannot run or a population cannot be generated, report precisely and do not fabricate results.
 
+
+#### 10.1.1 Measured ordinary-colony baseline — 2026-12-04
+
+PR branch synchronized to main `d18b0c52e2a56458e87c6363aee9af9f5cc42f0a` by merge `b4b406e7e8fb47754bc0ef29bb3749e3670f3a09`; that merge retains only this plan relative to main. Owner supplied the original baseline and corrected repetitions 2/3 (earlier replacements discarded). Reports do not embed the checkout SHA or CPU model, so exact machine and checkout identity are not independently certified. Node v26.13.1, Windows x64, seed 12345, Large map (4096 × 3072 world pixels per current fixture source), full simulation, profiling on, 30 warmup + 864 measured ticks per population. Three separate process runs at 10:43:02, 10:49:31 and 10:50:33 UTC. Commands: `SIM_FULL_SIM=1 PERF_SEED=12345 PERF_POPS=50,100,500,1000,2000 PERF_TICKS=864 PERF_WARMUP=30 PERF_PROFILE=1 PERF_REPORT=<file> npx tsx scripts/perf-at-pop.ts` (set environment variables with PowerShell on Windows).
+
+| Player humans | Median mean ms | Median p50 | Median p95 | Median p99 | Median max | p95 range | Max range | Profiled searches per run |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 50 | 2.058 | 1.666 | 4.279 | 6.218 | 17.217 | 4.192–4.909 | 15.554–17.825 | 65 |
+| 100 | 2.296 | 1.815 | 4.566 | 7.347 | 10.662 | 4.297–5.014 | 10.265–22.540 | 104 |
+| 500 | 5.584 | 4.761 | 10.268 | 19.124 | 35.649 | 9.701–10.730 | 32.052–36.817 | 483 |
+| 1000 | 9.914 | 8.385 | 18.901 | 36.347 | 86.265 | 18.349–19.501 | 86.179–87.140 | 841 |
+| 2000 | 21.089 | 16.914 | 44.813 | 76.607 | 236.425 | 41.881–47.178 | 218.755–245.359 | 1420 |
+
+15 tier runs, 12,960 measured ticks; zero reported invariant errors, identical population and relationship summaries for each tier. Raw delta fingerprints differ in all three repetitions; `sampleDelta` hashes the complete serialized transport delta, so this alone does not establish a gameplay determinism defect or parity. At 2,000, explicit `pathfinding.findPath` profiling is 30.97–40.78 ms across 864 ticks, 0.17–0.23% of total measured tick time. It does not cover all navigation, and the fixture does not establish that long-route bursts dominate ordinary tick latency. The city workload retains its existing replenishment policy; no roundtrip performed. Cold/warm navigation counters, queue age, allocations, arrivals and assignment-specific outcomes were not recorded. No runtime changes in this checkpoint.
+
+**Predeclared ordinary-colony guard:** compare medians of three matching runs; mean, p95 and p99 at 50/100 must not worsen by more than 20% (covers the observed p95 variation of approximately 17% peak-to-peak); use 20% as an ordinary workload non-regression guard at all tiers, not as evidence of improvement. At 2,000, p95 range is 41.88–47.18 ms (about 12% of the median); require at least 15% lower median p95 and p99 to claim a material ordinary-colony tail improvement. The navigation-specific workload has separate benefit/limit gates to declare after measuring its baseline and before changing runtime; no arbitrary node/byte allowance chosen yet.
+
+**A0 follow-up harness:** extend existing `scripts/perf-at-pop.ts` with opt-in `PERF_NAVIGATION=1` to measure dense 1,000-entity bucket transfers, same-ID replacements and removals, plus 32 directed long-detour quote requests on one 300×300 fine grid. Three repetitions, low-cap cold, exact-cap cold, exact-cap warm, actual verdict and existing pathfinder counters; process memory snapshots are not exact navigation retained bytes. These are isolated owner-level benchmarks, not gameTick or arrival/assignment tests. They do not prove scheduler fairness or save parity. Run in PowerShell: `$env:PERF_NAVIGATION = '1'; $env:PERF_REPORT = 'tmp/navigation-stress-baseline.json'; npx tsx scripts/perf-at-pop.ts`. Unset PERF_NAVIGATION before ordinary runs. Harness execution NOT RUN in API-only environment; no local checkout (Linux Git cannot resolve github.com). Additional tracked-source call/lifecycle audit, warm-pending continuation and real arrival stress remain required.
+
 ### 10.2 A — slot-map and static lifecycle cutover
 
 One membership invariant: each eligible ID appears exactly once in its correct bucket and its reverse slot points at that exact current object. Swap/pop updates the moved ID's slot, and replacement with the same ID replaces the reference even within the same cell. A dead, invalid-coordinate, removed or newly ineligible entity must not remain a query result. Clear/rebuild resets both maps. Check all four grid types, including tree and human-social membership, not merely the existing grass/mobile invariant assertion.
@@ -360,7 +379,7 @@ Use existing tests/workerMainThread.parity.test.ts, workerHandoff.state.test.ts,
 
 | Checkpoint | Status | Required evidence before advancing |
 | --- | --- | --- |
-| A0 | NOT RUN | complete inventory, current base, baseline, declared limits and benchmark commands |
+| A0 | PARTIAL — ordinary-colony baseline measured; stress harness added, NOT RUN | complete inventory, stress baseline, remaining declared limits and benchmark commands |
 | A | NOT STARTED | slot invariants, lifecycle proof, parity, scan/timing evidence |
 | B | NOT STARTED | aggregate accounting, end-to-end pending semantics, reset/worker/save contract, measured limits |
 | C | NOT STARTED | exact reference comparison, invalidation and measured net benefit |

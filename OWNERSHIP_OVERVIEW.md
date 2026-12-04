@@ -658,6 +658,7 @@ If two modules export the same function name with the same responsibility:
 | `residencePreferenceTier` | `game/housingPipeline.ts` | Ordered own-home/family/outsider preference scoring. |
 | `sortHousingUnitsForAssignment` with `lowestMemberId` | `game/housingPipeline.ts` | Order the pass's units by need, size and lowest member id, so settlement cannot depend on the settler input order; the same key is the sweep-bucket key. |
 | `residenceHostsUnrelatedCouple`, `residenceHostsKin`, `hostsNonKinOccupant` (the shared non-kin occupant walker) | `game/housingPipeline.ts` | Score a candidate home by the family a couple would live with and the couple it refuses to share with. |
+| `benchmarkDenseBucket`, `benchmarkDetourBurst`, `benchmarkNavigationStress` | `scripts/perf-at-pop.ts` | Opt-in isolated benchmark: existing spatial-grid dense transfers/replacements/removals and existing route quote cold/warm detour bursts with canonical metrics. No simulation writes. |
 | `benchmarkRelocation` | `scripts/perf-at-pop.ts` | Measure the real daily sweep against the unindexed reference on isolated, repeatable work-and-school fixtures. |
 | `family` | `tests/housingArchitecture.completion.test.ts` | Build related parents and dependents for shortage, guardianship and commute regressions. |
 
