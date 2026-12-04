@@ -3,7 +3,7 @@
  * leader's household into the Leader's House and evicts former members, idempotently.
  */
 import { describe, expect, it } from 'vitest';
-import { BuildingType, EntityType, JobType } from '../src/game/gameTypes';
+import { BuildingType, EntityType } from '../src/game/gameTypes';
 import type { Building, Entity, WorldState } from '../src/game/gameTypes';
 import { LEADER_OCCUPATION, syncLeaderHouseResidency } from '../src/game/leaderHouse';
 
@@ -31,7 +31,7 @@ function human(id: number, overrides: Partial<Entity> = {}): Entity {
     childrenIds: [],
     generation: 0,
     isJuvenile: false,
-    job: JobType.Settler,
+    job: undefined,
     ...overrides,
   } as Entity;
 }

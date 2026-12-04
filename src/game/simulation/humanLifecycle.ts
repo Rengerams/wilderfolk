@@ -15,6 +15,7 @@ import { advancePregnancy, clearPregnancy, getPregnancyProgressFraction } from '
 import { SPECIES_CONFIG } from '../speciesConfig';
 import { pushNewEntity, allLivingHumans } from './simulationEntities';
 import { recordGenealogyBirth } from '../genealogyRegistry';
+import { recordHumanBirth } from '../stats';
 import { pickHumanVariant } from '../humanSprites';
 import { addBigNews, addFloatingText, addNotification, createDeathParticles } from '../simEffects';
 import { logEvent } from '../eventLog';
@@ -242,6 +243,7 @@ export function tickPregnancyAndBirth(
   if (child.residenceBuildingId != null && motherHome && !motherHome.occupants.includes(child.id)) {
     motherHome.occupants.push(child.id);
   }
+  if (isPlayerHuman(entity)) recordHumanBirth(state, child);
   pushNewEntity(state, ctx, child);
 
   // The assign layer rebuilds occupants from `ctx.byType`, which misses a same-tick newborn

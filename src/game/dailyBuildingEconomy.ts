@@ -29,6 +29,7 @@ import { refreshFoodLedgerTotals, rollEconomyLedgerForDay } from './economyLedge
 import { getAvailableStorageHeadroom } from './resourceUtils';
 import { canAffordWorkshopRecipe } from './workshops';
 import { logEvent } from './eventLog';
+import { recordBuildingCompletion } from './stats';
 import { getForgeQuarryMultiplier, tickVillageForge } from './forge';
 import { getHuntFoodMultiplier } from './combat';
 import { getCompletedWildlifePreserves } from './wildlifePopulationPolicy';
@@ -71,13 +72,13 @@ import { getTerrainEfficiencyMultiplier } from './terrainSystems';
 import {
   gainSkill,
   getJobForBuilding,
-  readSkill,
   rewardProductionSkills,
   getWorkerSkillMultiplier,
   SKILL_CREDIT_INTERVAL_TICKS,
   WORK_SKILL_BUILDING_TYPES,
   WORK_SKILL_PER_SHIFT,
 } from './skills';
+import { readSkill } from './skillRead';
 import { assignMissingWorkers, getSmithBonus } from './workforce';
 import { isImprisoned } from './housingModel';
 import { isPlayerHuman } from './playerHuman';
@@ -188,7 +189,7 @@ function logCompletedBuildings(state: WorldState, completedToday: ReadonlyMap<Bu
 }
 
 /** Construction / repair / winter decay — once at 23:00, after the latest legal shift. */
-export function tickBuildingProgress(state: WorldState): void {
+export function tickBuildingProgress(state: WorldState, buildingIndex?: ReadonlyMap<number, Building>): void {
   const entityById = new Map<number, Entity>();
   const livingPlayerHumans: Entity[] = [];
 
@@ -203,7 +204,7 @@ export function tickBuildingProgress(state: WorldState): void {
   }
 
   // Fill crews before progress so unfinished sites always get hands on site this day.
-  assignMissingWorkers(livingPlayerHumans, state.buildings, state);
+  assignMissingWorkers(livingPlayerHumans, state.buildings, state, false, buildingIndex);
 
   const isWinter = state.season === Season.Winter;
   const globalMult = getMultiplier(state, 'global_efficiency');
@@ -268,7 +269,7 @@ export function tickBuildingProgress(state: WorldState): void {
         baseRate * buildMultiplier * globalMult * ordinaryWorkHours;
       building.buildAnimTimer += ordinaryWorkHours * 0.1;
 
-      const job = getJobForBuilding(building.type) ?? JobType.Builder;
+      const job = getJobForBuilding(building.type, 'construction');
       for (const [id, presenceShare] of attendedShares) {
         gainSkill(state, id, job, WORK_SKILL_PER_SHIFT * presenceShare, entityById);
       }
@@ -283,6 +284,7 @@ export function tickBuildingProgress(state: WorldState): void {
         completedToday.set(building.type, (completedToday.get(building.type) ?? 0) + 1);
 
         state.totalBuildingsCompleted++;
+        recordBuildingCompletion(state);
         const repGain = 2;
         addReputation(state, repGain);
 
@@ -339,7 +341,7 @@ export function tickBuildingProgress(state: WorldState): void {
     // economy owner now, before overnight trade/gathering can be clamped to stale caps.
     updateStorageCaps(state);
     logCompletedBuildings(state, completedToday);
-    assignMissingWorkers(livingPlayerHumans, state.buildings, state);
+    assignMissingWorkers(livingPlayerHumans, state.buildings, state, false, buildingIndex);
   }
 }
 

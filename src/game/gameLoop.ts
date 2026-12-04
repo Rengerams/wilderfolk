@@ -416,6 +416,9 @@ export class GameLoop {
       // Check of de host nog steeds de actieve host is (i.p.v. sessionGen blokkade)
       if (this.workerHost !== host) return;
       this.lastWorkerActivity = performance.now();
+      // A departing session may acknowledge its last tick while an import waits for idle.
+      // Only the host needs that acknowledgement; never publish the departing world again.
+      if (this.workerBooting) return;
       if (this.lastWorkerPresentation?.tick !== nextWorld.tick) {
         this.lastWorkerPresentation = { tick: nextWorld.tick, at: this.lastWorkerActivity };
       }
@@ -463,6 +466,7 @@ export class GameLoop {
     host.setCommandResultHandler((world, _delta, render, ok, reason) => {
       if (this.workerHost !== host) return;
       this.lastWorkerActivity = performance.now();
+      if (this.workerBooting) return;
 
       const completedCommand = this.optimisticCommands.shift();
       this.optimisticCommandIds.shift();
@@ -522,9 +526,9 @@ export class GameLoop {
     this.optimisticCommands = [];
     this.optimisticCommandIds = [];
     this.deferredWorkerCommands.unshift(...retryCommands.map((cmd) => ({ cmd, sessionGen: this.sessionGen })));
-    // While a full-world import is in flight the loop's world is the session being installed; the
-    // host may still hold the departing colony's replica, so it must not replace the new session.
-    if (!this.workerImportInFlight) this.syncAfterWorkerMutation();
+    // While a session import is draining the old host or awaiting its upload acknowledgement,
+    // the host may still hold the departing colony; never replace the entering world with it.
+    if (!this.workerImportInFlight && !this.workerBooting) this.syncAfterWorkerMutation();
     this.catalog.rebuild(this.world.entities);
     this.catalogDirtyFromDeferredTick = false;
     this.pruneStaleSelection();
@@ -534,6 +538,7 @@ export class GameLoop {
     this.workerHost = null;
     this.workerEnabled = false;
     this.workerBooting = false;
+    this.workerImportInFlight = false;
     this.renderSoA = null;
     this.renderMetaBySlot = null;
     this.scentReader = null;
@@ -651,6 +656,7 @@ export class GameLoop {
     this.world = world;
     this.view = this.coverViewCamera(world, view);
     this.lastWorkerPresentation = null;
+    this.workerTickChanged = false;
     this.invalidateRenderSnapshot();
     this.lastNotifiedTick = world.tick;
     this.lastDailyBoundaryTick = Math.floor(world.tick / TICKS_PER_DAY) * TICKS_PER_DAY;
@@ -686,7 +692,20 @@ export class GameLoop {
       .then(async () => {
           await host.whenReady();
           if (sessionGen !== this.sessionGen || !this.running || this.workerHost !== host || !host.isReady()) return;
-          await host.whenIdle();
+          // The frame watchdog only sees outstanding ticks/commands and may not run in a
+          // hidden tab. Bound the pre-upload drain independently, using the existing export
+          // budget so an outstanding save export has time to settle normally.
+          let drainTimer: ReturnType<typeof setTimeout> | undefined;
+          try {
+            await Promise.race([
+              host.whenIdle(),
+              new Promise<never>((_, reject) => {
+                drainTimer = setTimeout(() => reject(new Error('Worker session drain timed out')), this.workerExportBudgetMs());
+              }),
+            ]);
+          } finally {
+            if (drainTimer !== undefined) clearTimeout(drainTimer);
+          }
           if (sessionGen !== this.sessionGen || !this.running || this.workerHost !== host || !host.isReady()) return;
 
           this.renderSoA = null;
@@ -703,7 +722,10 @@ export class GameLoop {
               this.fallbackFromWorker('Worker importSave failed');
             }
           } finally {
-            this.workerImportInFlight = false;
+            // A superseded upload must not clear the current session's import barrier.
+            if (sessionGen === this.sessionGen && this.workerHost === host) {
+              this.workerImportInFlight = false;
+            }
           }
 
           if (sessionGen !== this.sessionGen || this.workerHost !== host) return;
@@ -1085,6 +1107,26 @@ export class GameLoop {
     let tickChanged = false;
     let ticksThisFrame = 0;
 
+    // A session import waits for the old host to drain; booting/paused must not disable
+    // the same stall check that can unblock that wait.
+    if (this.workerEnabled && this.workerHost) {
+      const now = performance.now();
+      const stallMs = this.workerStallThresholdMs();
+      const silenceMs = now - Math.max(this.lastWorkerActivity, this.lastWorkerTickRequest);
+      const tickStalled = this.workerHost.hasTickInFlight() && silenceMs > stallMs;
+      // A pending command blocks every tick, so it needs its own watchdog; otherwise a hung
+      // command freezes the colony until the host's reply deadline.
+      const commandStalled = (this.workerHost.hasCommandInFlight?.() ?? false)
+        && now - this.lastWorkerCommandRequest > stallMs;
+
+      if (tickStalled || commandStalled) {
+        console.warn(
+          `[GameLoop] Worker silent ${silenceMs.toFixed(0)}ms with ${this.workerHost.getTicksInFlight?.() ?? 'unknown'} tick(s) in flight (threshold ${stallMs.toFixed(0)}ms, last measured tick latency ${this.workerTickLatencyMs.toFixed(0)}ms, command in flight=${this.workerHost.hasCommandInFlight?.() ? 'yes' : 'no'}, hidden=${pageHidden()})`,
+        );
+        this.fallbackFromWorker(commandStalled ? 'Worker command stalled' : 'Worker tick stalled');
+      }
+    }
+
     if (!this.world.paused) {
       if (
         this.workerRecoveryStartedAt !== null
@@ -1113,41 +1155,25 @@ export class GameLoop {
       if (this.workerBooting) {
         // Hold accumulator until worker is authoritative
       } else if (this.workerEnabled && this.workerHost) {
-        const now = performance.now();
-        const stallMs = this.workerStallThresholdMs();
-        const silenceMs = now - Math.max(this.lastWorkerActivity, this.lastWorkerTickRequest);
-        const tickStalled = this.workerHost.hasTickInFlight() && silenceMs > stallMs;
-        // A pending command blocks every tick, so it needs its own watchdog; otherwise a hung
-        // command freezes the colony until the host's reply deadline.
-        const commandStalled = (this.workerHost.hasCommandInFlight?.() ?? false)
-          && now - this.lastWorkerCommandRequest > stallMs;
-
-        if (tickStalled || commandStalled) {
-          console.warn(
-            `[GameLoop] Worker silent ${silenceMs.toFixed(0)}ms with ${this.workerHost.getTicksInFlight?.() ?? 'unknown'} tick(s) in flight (threshold ${stallMs.toFixed(0)}ms, last measured tick latency ${this.workerTickLatencyMs.toFixed(0)}ms, command in flight=${this.workerHost.hasCommandInFlight?.() ? 'yes' : 'no'}, hidden=${pageHidden()})`,
-          );
-          this.fallbackFromWorker(commandStalled ? 'Worker command stalled' : 'Worker tick stalled');
-        } else {
-          while (
-            this.tickAccumulator >= msPerTick &&
-            steps < catchUpBudget
-            && this.optimisticCommands.length === 0
-            && !this.saveExportPending
-            && this.workerHost.canPipelineTick()
-          ) {
-            if (this.workerHost.requestTick(focus)) {
-              this.lastWorkerTickRequest = performance.now();
-              this.tickAccumulator -= msPerTick;
-              steps++;
-            } else {
-              break;
-            }
+        while (
+          this.tickAccumulator >= msPerTick &&
+          steps < catchUpBudget
+          && this.optimisticCommands.length === 0
+          && !this.saveExportPending
+          && this.workerHost.canPipelineTick()
+        ) {
+          if (this.workerHost.requestTick(focus)) {
+            this.lastWorkerTickRequest = performance.now();
+            this.tickAccumulator -= msPerTick;
+            steps++;
+          } else {
+            break;
           }
-          ticksThisFrame = steps;
-          if (this.workerTickChanged) {
-            tickChanged = true;
-            this.workerTickChanged = false;
-          }
+        }
+        ticksThisFrame = steps;
+        if (this.workerTickChanged) {
+          tickChanged = true;
+          this.workerTickChanged = false;
         }
       }
 

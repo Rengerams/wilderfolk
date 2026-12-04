@@ -64,10 +64,10 @@ describe('daily friendship sources (F2)', () => {
   });
 
   it('does not treat the jobless as sharing a trade', () => {
-    // `Settler` is the absence of a job. With nothing else in common they are strangers; keying the
+    // An absent job is not a trade. With nothing else in common they are strangers; keying the
     // job group on that value made every unemployed settler in the colony a "coworker".
-    const a = human(1, { residenceBuildingId: 10, workerBuildingId: 20, job: JobType.Settler });
-    const b = human(2, { residenceBuildingId: 30, workerBuildingId: 40, job: JobType.Settler });
+    const a = human(1, { residenceBuildingId: 10, workerBuildingId: 20, job: undefined });
+    const b = human(2, { residenceBuildingId: 30, workerBuildingId: 40, job: undefined });
     const world = state();
 
     advanceSocialRelationships(world, [a, b]);
@@ -80,7 +80,7 @@ describe('daily friendship sources (F2)', () => {
     // 41 cohabitants is one more than PAIR_BUDGET, so a head-sliced window would leave the same
     // settler out; update this count if the budget moves.
     const people = Array.from({ length: 41 }, (_, i) =>
-      human(i + 1, { residenceBuildingId: 10, job: JobType.Settler }),
+      human(i + 1, { residenceBuildingId: 10, job: undefined }),
     );
     const world = state();
     world.entities = people;

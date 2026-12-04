@@ -2,11 +2,55 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (4 Dec 2026):** Affair pursuit continues until actual close contact, even near the same home; a spouse can discover established overnight trysts without either lover being awake or eligible to pursue.
+
+- **Fixed (2 Dec 2026):** Isolate active dialogue sessions between independently seeded headless colony runs so replay and observational parity checks do not inherit another colony's conversations.
+- **Fixed (2 Dec 2026):** Give secret interests hourly off-duty contact opportunities, prefer existing reciprocal candidates, observe caught affairs before spouse avoidance, and apply scandal feuds and divorce to the actual marriages.
+- **Fixed (2 Dec 2026):** Evaluate actual off-duty affair contact hourly instead of once daily; keep one establishment owner, day-keyed gossip and witnessed divorce rules.
+
+- **Fixed (2 Dec 2026):** Randomize eligible married adoptive households using the simulation seed; remove dependent-count and low-ID preference while preserving custody, bed capacity and placement retries.
+
+- **Performance (2 Dec 2026):** Select weather once per colony day, preserve average reroll frequency, cache static weather and daylight tints, and cap weather particle updates at 30 Hz while drawing each frame.
+- **Fixed (2 Dec 2026):** Housing audits report the actual placement trigger from the canonical decision instead of labeling already housed settlers homeless. Residence policy and timing are unchanged.
+
+- **Fixed (2 Dec 2026):** Apprentices now use ordinary workplace entry and disappear from the map on arrival under the same rules as workers.
+- **Fixed (2 Dec 2026):** Remove vocational test instrumentation from the game engine; keep read-only career/genetics checkpoint diagnostics in the test directory and offline harness.
+- **Changed (2 Dec 2026):** Explain vocational balance metrics, hiring trade-offs and follow-up checks in the default report; retain optional machine-readable JSONL.
+
+- **Fixed (1 Dec 2026):** Bound session-import idle waits even without animation frames; prevent superseded uploads from clearing the current import barrier.
+- **Performance (1 Dec 2026):** Filter ineligible workforce donors before ranking, rank only after successful transfers, and reuse workplace rosters and building lookups across rebalance phases without changing staffing policy or commute checks.
+- **Fixed (28 Nov 2026):** Keep worker stall detection active during save/session swaps and pause; reject departing-session presentation so recovery preserves the entering colony.
+
+- **Fixed (1 Dec 2026):** Remove the fictitious Settler profession and default occupation; migrate old saves to absent jobs, retain genuine trade experience, reject unemployment skill and career credit.
+
+- **Fixed (1 Dec 2026):** Protect active construction donor coverage excluding jailed reserved posts; make vocational skill-gap comparisons explicit and add seeded tracing parity coverage.
+
+- **Fixed (1 Dec 2026):** Reuse the workforce pass building index and job order, index worker and pupil counts, and select construction donors without repeated sorting or population scans.
+
+- **Added (1 Dec 2026):** Opt-in full-year vocational diagnostics and monthly genetic/career census (engine-side event instrumentation removed on 2 Dec).
+
+- **Changed (1 Dec 2026):** Amplify vocational DNA differences threefold, capped at ±25%, without changing non-vocational activity factors or the skill ceiling.
+
+- **Fixed (1 Dec 2026):** Select builders in one linear scan, share the pure skill reader, and add an offline seeded vocational balance diagnostic.
+
+- **Fixed (1 Dec 2026):** Show current-year human births in lifetime statistics immediately; recover only human delivery/family evidence in old saves and retain construction records outside the yearly history window.
+
+- **Fixed (28 Nov 2026):** Dashboard uses authoritative stamina and work status, shares concerns, removes visitor advice and relocates statistics UI. Births and construction use event counters; iron joins resource records.
+
+- **Fixed (28 Nov 2026):** Distribute orphan adoption by actual minor custody using one indexed household ranking; retry refused placement plans, preserve existing custody and independent adult descendants, and reject unsupported guardian fallbacks.
+
+- **Removed (28 Nov 2026):** Retire manual residency command routes and their redundant dispatch wrapper. Worker assignment/removal commands apply only to unfinished construction; housing and completed job staffing remain automatic.
+
 - **Fixed (28 Nov 2026):** Keep romantic candidate cleanup reciprocal, migrate legacy focus once, and prevent stale focus from completing marriage.
 
 - **Fixed (28 Nov 2026):** Preserve the symmetric courtship stamina gate when sharing pending romantic interest; exhausted settlers neither pursue nor advance dates, and their existing progress remains intact.
 
 - Relationships: pending courtship and secret-affair interests share reciprocal pair progress, DNA and decay; settlers can develop interest in multiple people, with labels derived from marital status. Awake nearby contact may progress outside designated leisure without taking over mandatory movement. Existing saves reuse the same candidate map.
+
+- **Fixed (28 Nov 2026):** Credit only Builder skill and aptitude for all construction work; operational work alone teaches the site's profession. Stabilize vocational commute buckets and preserve scholar age/ID priority.
+
+- **Added (28 Nov 2026):** Derive trade aptitude from the existing genome and central activity weights; use it for reachable hiring, apprenticeship selection, earned skill growth and crew output without adding saved attributes.
+
 - **Fixed (28 Nov 2026):** Use one fixed nine-hour fatigue baseline for all jobs, independent of ordinary work hours; shorter shifts recover faster, and routine recovery no longer generates Chronicle messages.
 
 - **Fixed (28 Nov 2026):** Restore one-time legacy player stamina and Moon Howler human-snapshot migration on load; native needs take precedence and active wolf metabolism remains independent.

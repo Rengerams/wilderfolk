@@ -57,14 +57,17 @@ describe('settlers inside buildings', () => {
     expect(person.indoorBuildingId).toBe(1);
   });
 
-  it('hides an outdoor farm worker while working and releases them at the end of the shift', () => {
+  it.each([false, true])('shares outdoor workplace entry and departure (apprentice: %s)', (apprentice) => {
     const world = initGame({ skipTerrain: true, seed: 628 });
     world.worldMap = null;
     const farm = building(10, BuildingType.Farm, { x: 300, y: 300, occupants: [1] });
     const worker = human(1, {
       ...buildingAccessPoint(farm), job: JobType.Farmer, workerBuildingId: farm.id,
+      ...(apprentice ? { apprenticeId: 2, skills: { [JobType.Farmer]: 80 } } : {}),
     });
-    world.entities = [worker];
+    const learner = human(2, { x: 100, y: 100, apprenticeOfId: 1 });
+    const attendee = apprentice ? learner : worker;
+    world.entities = apprentice ? [worker, learner] : [worker];
     world.buildings = [farm];
     world.entityByType = undefined;
     world.entityById = undefined;
@@ -72,17 +75,28 @@ describe('settlers inside buildings', () => {
     world.tick = 10 * TICKS_PER_HOUR;
     world.lastProcessedCalendarDay = 0;
 
+    if (apprentice) {
+      gameTick(world);
+      expect(learner.indoorBuildingId).toBeUndefined();
+      expect(learner.schedulePresentTicksToday ?? 0).toBe(0);
+      Object.assign(learner, buildingAccessPoint(farm));
+    }
     gameTick(world);
-    expect(worker.indoorBuildingId).toBe(farm.id);
-    expect(worker.schedulePresentTicksToday ?? 0).toBeGreaterThan(0);
+    expect(attendee.indoorBuildingId).toBe(farm.id);
+    expect(attendee.schedulePresentTicksToday ?? 0).toBeGreaterThan(0);
     gameTick(world);
-    expect(worker.indoorBuildingId).toBe(farm.id);
+    expect(attendee.indoorBuildingId).toBe(farm.id);
 
     world.tick = 16 * TICKS_PER_HOUR;
     gameTick(world);
-    expect(worker.indoorBuildingId).toBeUndefined();
+    expect(attendee.indoorBuildingId).toBeUndefined();
     expect(worker.job).toBe(JobType.Farmer);
     expect(worker.workerBuildingId).toBe(farm.id);
+    if (apprentice) {
+      expect(learner.workerBuildingId).toBeUndefined();
+      expect(learner.apprenticeOfId).toBe(worker.id);
+      expect(farm.occupants).not.toContain(learner.id);
+    }
   });
 
   it('lets an on-duty farmer hunt emergency food instead of freezing the pursuit indoors', () => {

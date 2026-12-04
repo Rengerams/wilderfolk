@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { meetsDynastyThreshold, type Dynasty } from '../src/game/familyLegacy';
-import { resourceFillPercent } from '../src/game/dashboardData';
+import { resourceFillPercent } from '../src/game/resourceUtils';
 import { citizenGivenName, SETTLER_NAME_FALLBACK } from '../src/game/citizenId';
 import { getWallSegmentCap, WALL_SEGMENT_BASE_BONUS, WATCHTOWER_BASE_BONUS, MILITIA_BALANCE } from '../src/game/defenseStructures';
 import { PRESERVE_HEALTH_BONUS } from '../src/game/dailyEcology';

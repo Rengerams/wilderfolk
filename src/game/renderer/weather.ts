@@ -36,6 +36,7 @@ export interface WeatherTint {
 
 /** What one weather state does, created once when that state becomes active. */
 interface WeatherEffect {
+  /** Constant for the lifetime of the active weather effect. */
   tint?: (f: WeatherFrame) => WeatherTint | null;
   update?: (dt: number, f: WeatherFrame) => void;
   draw?: (g: CanvasRenderingContext2D, f: WeatherFrame) => void;
@@ -271,6 +272,7 @@ function makeSnow(): WeatherEffect {
     tint: () => (cfg.overlayAlpha > 0 ? { color: cfg.color, alpha: cfg.overlayAlpha, op: 'screen' } : null),
     update(dt, f) {
       t += dt;
+      cover = Math.min(0.5, cover + 0.002 * (dt / 0.016));
       const want = cfg.particleCount;
       while (flakes.length < want) flakes.push({ x: randomFloat(getPresentationRng('weatherFx'), 0, f.width), y: randomFloat(getPresentationRng('weatherFx'), 0, f.height), r: randomFloat(getPresentationRng('weatherFx'), 1, 3.2), s: randomFloat(getPresentationRng('weatherFx'), 25, 65), p: randomFloat(getPresentationRng('weatherFx'), 0, Math.PI * 2) });
       if (flakes.length > want) flakes = flakes.slice(0, want);
@@ -284,8 +286,6 @@ function makeSnow(): WeatherEffect {
       }
     },
     draw(g, f) {
-      // Snow accumulates on the ground while it snows and melts once it stops (Teraforge).
-      cover = Math.min(0.5, cover + 0.002 * (f.dt / 0.016));
       if (cover > 0.01) {
         g.fillStyle = `rgba(235, 243, 250, ${(cover * 0.42).toFixed(3)})`;
         g.fillRect(0, 0, f.width, f.height);
@@ -444,12 +444,29 @@ function weatherTemperatureShift(w: WeatherType): number {
 
 /* ========================= FRAME + ENTRY POINT ========================= */
 
+const WEATHER_PARTICLE_STEP_SECONDS = 1 / 30;
+
+interface PreparedWeatherTint {
+  op: GlobalCompositeOperation;
+  style: string;
+}
+
 let activeWeather: WeatherType | null = null;
 let activeEffect: WeatherEffect | null = null;
+let activeTint: PreparedWeatherTint | null = null;
+let activeDaylightTint: PreparedWeatherTint | null = null;
+let activeDaylightHour: number | null = null;
+let weatherUpdateElapsed = 0;
+let weatherNeedsInitialUpdate = false;
 
 export function resetWeatherCaches(): void {
   activeWeather = null;
   activeEffect = null;
+  activeTint = null;
+  activeDaylightTint = null;
+  activeDaylightHour = null;
+  weatherUpdateElapsed = 0;
+  weatherNeedsInitialUpdate = false;
 }
 
 /** Build one frame from the snapshot. The camera is what gives the cloud and fog layers their parallax. */
@@ -466,10 +483,14 @@ function weatherFrame(state: RenderSnapshot, cw: number, ch: number): WeatherFra
   };
 }
 
-function effectFor(w: WeatherType): WeatherEffect {
+function effectFor(w: WeatherType, frame: WeatherFrame): WeatherEffect {
   if (activeWeather !== w || !activeEffect) {
     activeEffect = weatherRegistry.get(w)?.create() ?? {};
     activeWeather = w;
+    activeTint = prepareWeatherTint(activeEffect.tint?.(frame) ?? null);
+    activeDaylightHour = null;
+    weatherUpdateElapsed = 0;
+    weatherNeedsInitialUpdate = true;
   }
   return activeEffect;
 }
@@ -483,11 +504,16 @@ function weatherOverlayStyle(color: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-/** Lay down one tint, honouring the blend mode the effect asked for. */
-function applyTint(ctx: CanvasRenderingContext2D, tint: WeatherTint, cw: number, ch: number): void {
+/** Resolve the constant colour once per tint change, rather than parsing it every frame. */
+function prepareWeatherTint(tint: WeatherTint | null): PreparedWeatherTint | null {
+  return tint ? { op: tint.op, style: weatherOverlayStyle(tint.color, tint.alpha) } : null;
+}
+
+/** Lay down one prepared tint, honouring the blend mode the effect asked for. */
+function applyTint(ctx: CanvasRenderingContext2D, tint: PreparedWeatherTint, cw: number, ch: number): void {
   ctx.save();
   ctx.globalCompositeOperation = tint.op;
-  ctx.fillStyle = weatherOverlayStyle(tint.color, tint.alpha);
+  ctx.fillStyle = tint.style;
   ctx.fillRect(0, 0, cw, ch);
   ctx.restore();
 }
@@ -498,20 +524,36 @@ function applyTint(ctx: CanvasRenderingContext2D, tint: WeatherTint, cw: number,
  */
 export function drawWeather(ctx: CanvasRenderingContext2D, state: RenderSnapshot, cw: number, ch: number): void {
   // One switch hides all weather particles, cloud/fog layers, lighting and tints.
-  if (!weatherVisualEnabled()) return;
+  if (!weatherVisualEnabled()) {
+    weatherUpdateElapsed = 0;
+    return;
+  }
   const frame = weatherFrame(state, cw, ch);
-  const effect = effectFor(state.weather);
-  const tint = effect.tint?.(frame) ?? null;
-  if (tint) applyTint(ctx, tint, cw, ch);
-  effect.update?.(frame.dt, frame);
+  const effect = effectFor(state.weather, frame);
+  if (activeTint) applyTint(ctx, activeTint, cw, ch);
+
+  // Integrate elapsed render time at up to 30 Hz; low frame rates consume multiple steps together.
+  weatherUpdateElapsed += frame.dt;
+  const steps = Math.floor((weatherUpdateElapsed + 1e-9) / WEATHER_PARTICLE_STEP_SECONDS);
+  if (steps > 0) {
+    const dt = steps * WEATHER_PARTICLE_STEP_SECONDS;
+    weatherUpdateElapsed = Math.max(0, weatherUpdateElapsed - dt);
+    effect.update?.(dt, frame);
+  } else if (weatherNeedsInitialUpdate) {
+    effect.update?.(0, frame);
+  }
+  weatherNeedsInitialUpdate = false;
   effect.draw?.(ctx, frame);
 
-  // Teraforge's daylight temperature cast — the day/night cycle's own dimming stays disabled.
+  // Daylight tint only changes with the simulation hour or active weather.
   const hour = state.hourOfDay ?? 0;
-  if (hour >= 8 && hour <= 16) {
-    const daylight = daylightTint(hour, weatherTemperatureShift(state.weather));
-    if (daylight) applyTint(ctx, daylight, cw, ch);
+  if (hour !== activeDaylightHour) {
+    activeDaylightHour = hour;
+    activeDaylightTint = prepareWeatherTint(
+      hour >= 8 && hour <= 16 ? daylightTint(hour, weatherTemperatureShift(state.weather)) : null,
+    );
   }
+  if (activeDaylightTint) applyTint(ctx, activeDaylightTint, cw, ch);
 }
 
 /* ========================= SEASON + WATER (unchanged) ========================= */

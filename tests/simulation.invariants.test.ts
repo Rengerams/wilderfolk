@@ -3,7 +3,7 @@
  */
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { resetSimRng } from '../src/game/simRng';
-import { BuildingType, EntityType, JobType, LEADER_OCCUPATION } from '../src/game/gameTypes';
+import { BuildingType, EntityType, LEADER_OCCUPATION } from '../src/game/gameTypes';
 import type { Building, Entity, WorldState } from '../src/game/gameTypes';
 import {
   assertSimulationInvariants,
@@ -41,7 +41,7 @@ function human(id: number, overrides: Partial<Entity> = {}): Entity {
     childrenIds: [],
     generation: 0,
     isJuvenile: false,
-    job: JobType.Settler,
+    job: undefined,
     ...overrides,
   } as Entity;
 }

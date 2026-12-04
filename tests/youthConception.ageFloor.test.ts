@@ -5,7 +5,7 @@
 import { personDayRoll } from '../src/game/simRng';
 import { describe, expect, it } from 'vitest';
 import { initGame } from '../src/game/worldGen';
-import { EntityType, JobType } from '../src/game/gameTypes';
+import { EntityType } from '../src/game/gameTypes';
 import type { Entity, WorldState } from '../src/game/gameTypes';
 import type { TickContext } from '../src/game/simulation/simulationTypes';
 import { tryDailyConception } from '../src/game/simulation/humanRelationships';
@@ -46,7 +46,7 @@ function human(id: number, overrides: Partial<Entity> = {}): Entity {
     surname: 'Vale',
     generation: 1,
     isJuvenile: true, // 12 — below the childhood boundary, which is the adult floor
-    job: JobType.Settler,
+    job: undefined,
     childrenIds: [],
     reproductionCooldown: 0,
     relationshipStatus: 'single',

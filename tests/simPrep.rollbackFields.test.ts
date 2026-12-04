@@ -105,7 +105,7 @@ describe('worker rollback of mutable economy and entity records', () => {
       spriteAngle: 0,
       generation: 0,
       isJuvenile: false,
-      job: JobType.Settler,
+      job: undefined,
       childrenIds: [7, 8],
       childhoodFriendsIds: [9],
       skills: { [JobType.Farmer]: 1 },

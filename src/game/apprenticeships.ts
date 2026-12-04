@@ -1,11 +1,12 @@
 import type { Building, Entity, WorldState } from './gameTypes';
 import { BUILDING_JOB_TYPES, EntityType, type JobType } from './gameTypes';
-import { readSkill, increaseEntitySkill } from './skills';
+import { increaseEntitySkill } from './skills';
+import { readSkill } from './skillRead';
 import { logEvent } from './eventLog';
 import { playerHumansFrom } from './playerHuman';
 import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
 import { SCHOOL_GRADUATION_DAYS, getEducationTier } from './education';
-import { evaluateAptitudeInfluence } from './personality/traitEvaluation';
+import { evaluateWorkerFit } from './careers/workerFit';
 import { advanceCareerProgression } from './careers/careerProgression';
 import { getAbsoluteCalendarDay, TICKS_PER_HOUR } from './dayCycleClock';
 import { getWorkSchedule } from './workSchedule';
@@ -51,11 +52,11 @@ export function advanceApprenticeships(
   // Delegate both job and construction-roster cleanup to the workforce transition owner.
   // Apprenticeship skills and school progress remain untouched.
   for (const p of people) {
-    if (p.apprenticeOfId != null && getApprenticeTrainingSite(p, byId, buildingById)
-      && hasCompetingWorkAssignment(p, state.buildings)) {
+    const trainingSite = p.apprenticeOfId != null ? getApprenticeTrainingSite(p, byId, buildingById) : null;
+    if (trainingSite && hasCompetingWorkAssignment(p, state.buildings)) {
       removeWorkerTransition(p, state.buildings);
     }
-    if (p.apprenticeOfId != null && !getApprenticeTrainingSite(p, byId, buildingById)) {
+    if (p.apprenticeOfId != null && !trainingSite) {
       const master = byId.get(p.apprenticeOfId);
       if (master?.apprenticeId === p.id) master.apprenticeId = undefined;
       p.apprenticeOfId = undefined;
@@ -114,16 +115,35 @@ export function advanceApprenticeships(
         && !claimed.has(p.id) && readSkill(p, job) < GRADUATE_SKILL
         && p.careerMilestones?.[job]?.trainedAtDay == null
         && isWithinAssignableCommute(p, b, state.buildings, SPECIES_CONFIG[EntityType.Human].speed, buildingById);
-      const scholar = grandmaster ? scholars.find(eligible) : undefined;
+      // Scholars are already ordered oldest first, then ascending ID. Only evaluate the oldest
+      // reachable age cohort; strict improvement preserves the lower ID for equal aptitude/skill.
+      let scholar: Entity | undefined;
+      let scholarFit = -Infinity;
+      if (grandmaster) {
+        for (const candidate of scholars) {
+          if (scholar && candidate.age < scholar.age) break;
+          if (!eligible(candidate)) continue;
+          const projection = evaluateWorkerFit(candidate, job);
+          const fit = projection.selectionScore;
+          if (fit > scholarFit) {
+            scholar = candidate;
+            scholarFit = fit;
+          }
+        }
+      }
       const bx = b.x + b.width / 2;
       const by = b.y + b.height / 2;
       let best: Entity | null = scholar ?? null;
       let bestD = Infinity;
+      let bestFit = -Infinity;
       if (!best) {
         for (const j of candidates) {
           if (!eligible(j)) continue;
           const d = Math.hypot(j.x - bx, j.y - by);
-          if (d < bestD) {
+          const projection = evaluateWorkerFit(j, job);
+          const fit = projection.selectionScore;
+          if (fit > bestFit || (fit === bestFit && d < bestD)) {
+            bestFit = fit;
             bestD = d;
             best = j;
           }
@@ -144,9 +164,8 @@ export function advanceApprenticeships(
 
 function teach(ap: Entity, master: Entity, job: JobType, state: WorldState): void {
   const masterSkill = readSkill(master, job);
-  // The apprentice's own aptitudes nudge how fast this trade is learned.
-  const trainingFactor = evaluateAptitudeInfluence(ap, 'apprenticeshipTraining').factor;
-  increaseEntitySkill(ap, job, (0.4 + (masterSkill / 100) * 0.5) * trainingFactor);
+  // The skill owner applies the same vocational factor as employment and production.
+  increaseEntitySkill(ap, job, 0.4 + (masterSkill / 100) * 0.5);
   // A teacher keeps their own hand in without dirtying a saturated skill.
   increaseEntitySkill(master, job, 0.05);
   if (readSkill(ap, job) >= GRADUATE_SKILL) {
@@ -155,7 +174,7 @@ function teach(ap: Entity, master: Entity, job: JobType, state: WorldState): voi
     if (ap.careerMilestones?.[job]?.trainedAtDay == null) {
       const tier = getEducationTier(ap.schoolDays ?? 0);
       increaseEntitySkill(ap, job, grandmaster ? GRANDMASTER_COMPLETION_BONUS
-        : tier === 2 ? EDUCATED_COMPLETION_BONUS : APPRENTICESHIP_BONUS);
+        : tier === 2 ? EDUCATED_COMPLETION_BONUS : APPRENTICESHIP_BONUS, true);
     }
     if (grandmaster) ap.grandmasterApprenticeshipCompleted = true;
     ap.apprenticeOfId = undefined;

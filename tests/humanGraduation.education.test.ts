@@ -44,7 +44,7 @@ function makeChild(ageYears: number, state: WorldState): Entity {
     surname: 'Vale',
     generation: 1,
     isJuvenile: true,
-    job: JobType.Settler,
+    job: undefined,
     childrenIds: [],
     reproductionCooldown: 0,
     schoolDays: SCHOOL_GRADUATION_DAYS,

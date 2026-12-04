@@ -30,7 +30,7 @@ import { resolveDailyVillageScheduleFatigue } from './dailyScheduleFatigue';
 import { tickBuildingProgress, tickDailyBuildingEconomy } from './dailyBuildingEconomy';
 import { tickScheduledTownHallAudiences } from './townHall';
 import { settleDailyEcology, tickDailyWorldEvents, tickYearBoundaryWorldEvents } from './dailyWorldEvents';
-import { applyDailyWeatherEffects } from './worldEvents';
+import { applyDailyWeatherEffects, updateWeather } from './worldEvents';
 
 // Chronicles
 import { advanceValleyChronicle, VALLEY_CHAPTERS } from './valleyChronicle';
@@ -47,7 +47,7 @@ export function tickLayerDaily(
 ): void {
   const hour = getHourOfDay(state.tick);
 
-  // 00:00 — day-boundary owners, then the new day's weather and grass.
+  // 00:00 — settle the completed day's weather and grass, then select the new day's weather.
   if (hour === DAILY_PHASE_HOURS.fatigue) {
     for (const human of ctx.playerHumans) {
       if (human.alive && human.age >= HUMAN_ADULT_MIN_AGE) {
@@ -65,6 +65,7 @@ export function tickLayerDaily(
     const stage9 = profileStart();
     tickGrassDaily(state, ctx, allAlive);
     profileEnd('daily.tickGrassDaily', stage9);
+    updateWeather(state);
   }
 
   // 06:00 — social layers; the living list excludes later same-day arrivals.
@@ -145,7 +146,7 @@ export function tickLayerDaily(
   // This is the existing construction owner in the same daily layer, not a new scheduler.
   if (hour === DAILY_PHASE_HOURS.construction) {
     const constructionStart = profileStart();
-    tickBuildingProgress(state);
+    tickBuildingProgress(state, ctx.buildingById);
     profileEnd('daily.tickBuildingProgress', constructionStart);
   }
 

@@ -45,7 +45,7 @@ function CitizenRow({
 
   if (!onFocusCitizen) {
     return (
-      <span title={person.occupation || 'settler'} className="text-stone-300">
+      <span title={person.occupation || 'Settler'} className="text-stone-300">
         {label}
       </span>
     );

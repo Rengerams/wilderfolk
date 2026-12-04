@@ -605,14 +605,21 @@ describe('the reason reaches every surface the player reads', () => {
     expect(idle?.detail).toContain('Off shift until 07:00');
   });
 
-  it('tells a posted settler why no work was logged, instead of only that none was', () => {
+  it.each([
+    { workedTicks: 0, attendance: 'no work logged yet' },
+    { workedTicks: 2 * TICKS_PER_HOUR, attendance: '2h logged' },
+  ])('reports an off-shift settler independently of attendance ($attendance)', ({ workedTicks, attendance }) => {
     const farm = building(1, BuildingType.Farm, { occupants: [1] });
-    const offShift = postedFarmer(farm);
+    const offShift = postedFarmer(farm, { scheduleWorkedTicksToday: workedTicks });
     const state = world(workdayTick(17), { entities: [offShift], buildings: [farm] });
 
-    const line = explainSettler(state, offShift.id).find((candidate) => candidate.label === 'Why idle');
-
-    expect(line?.value).toBe('Off shift until 07:00 — no work logged today.');
+    const reason = getSettlerWorkReason(state, offShift);
+    const lines = explainSettler(state, offShift.id);
+    expect(reason.code).toBe('off-shift');
+    expect(reason.label).toBe('Off shift until 07:00');
+    expect(lines.find((candidate) => candidate.label === 'Current activity')?.value).toBe(reason.label);
+    expect(lines.find((candidate) => candidate.label === 'Work today')?.value).toBe(attendance);
+    expect(lines.some((candidate) => candidate.label === 'Why idle')).toBe(false);
   });
 });
 

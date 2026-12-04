@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { initGame } from '../src/game/worldGen';
 import { buildSaveData, loadGameFromParsedOutcome } from '../src/game/saveLoad';
 import { createInitialView } from '../src/game/viewState';
-import { EntityType, JobType } from '../src/game/gameTypes';
+import { EntityType } from '../src/game/gameTypes';
 import type { Entity, WorldState } from '../src/game/gameTypes';
 import type { TickContext } from '../src/game/simulation/simulationTypes';
 import { tryDailyConception } from '../src/game/simulation/humanRelationships';
@@ -64,7 +64,7 @@ function human(id: number, overrides: Partial<Entity> = {}): Entity {
     surname: 'Vale',
     generation: 1,
     isJuvenile: false,
-    job: JobType.Settler,
+    job: undefined,
     childrenIds: [],
     reproductionCooldown: 0,
     ...overrides,

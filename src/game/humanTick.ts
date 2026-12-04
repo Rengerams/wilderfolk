@@ -7,6 +7,7 @@ import { getSimRng, seededRandomForRun, personDayRoll } from './simRng';
 import { faceVelocity, ROAD_SPEED_MULT } from './simulation/movementSteering';
 import { OFFSCREEN_HUMAN_THROTTLE, isInFocus } from './simFocus';
 import { getChurchStrength } from './workforce';
+import { getJobForBuilding } from './skills';
 import { resolveShift, resolveWorkPresence } from './workAbsence';
 import { isPrisonerInCell } from './prisonShifts';
 import { buildConstructionCrewIndex, resolveHumanWorkplace } from './workforceSummary';
@@ -135,11 +136,14 @@ import {
   isValidAffairTarget,
   selectPendingAffairMeeting,
   isValidAffairTrystSite,
-  affairEncounterHourOfDay,
+  isAffairCloseContact,
+  isNearBuilding,
+  isAffairEncounterTick,
+  AFFAIR_INTIMATE_RADIUS,
   reconcileAffairPartner,
   shouldLeadAffairPair,
   tryCompleteCourtshipMarriage,
-  tryDailyAffairEncounter,
+  tryHourlyAffairEncounter,
   tryDailyAffairGossip,
   tryDailyAmicableDivorce,
   tryDailyConception,
@@ -160,7 +164,6 @@ import { syncEntityGrids } from './simulation/simulationEntities';
 const prisonGuardCommuteStarted = new WeakMap<Entity, { prisonId: number; shiftStartTick: number }>();
 
 /** Live on-screen intimate tryst distance. */
-const AFFAIR_INTIMATE_RADIUS = 22;
 
 function getAffairTrystTarget(
   cheater: Entity,
@@ -171,7 +174,14 @@ function getAffairTrystTarget(
   const trystBuilding = getAffairTrystBuilding(cheater, paramour, entityById, buildingById);
   // Both lovers walk to the same doorstep. The footprint centre is blocked, so steering at it
   // pressed them against opposite walls and the tryst never became reachable.
-  if (trystBuilding) return buildingAccessPoint(trystBuilding);
+  if (trystBuilding) {
+    // A pending single lover need not walk to the common door; approach their actual position.
+    if (!hasAffairPartner(cheater, entityById)
+      && isNearBuilding(cheater, trystBuilding) && isNearBuilding(paramour, trystBuilding)) {
+      return { x: paramour.x, y: paramour.y };
+    }
+    return buildingAccessPoint(trystBuilding);
+  }
   return { x: paramour.x, y: paramour.y };
 }
 
@@ -472,11 +482,21 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
 
   // Observe both lovers before any actor can clear or replace their indoor presence.
   const overnightTrystIds = new Set<number>();
+  const observedOvernightContactIds = new Set<number>();
   for (const human of allHumans) {
     if (human.affairPartnerId == null || human.indoorBuildingId == null) continue;
     if (!isNightHour(hourOfDay) && (human.needs?.sleepRecoveryUntilTick ?? 0) <= state.tick) continue;
     const lover = entityById.get(human.affairPartnerId);
     if (!lover?.alive || !isSettlerRelationshipEntity(lover) || !hasAffairPartner(human, entityById)) continue;
+    const sharedSite = buildingById.get(human.indoorBuildingId);
+    if (sharedSite?.completed && isResidenceBuilding(sharedSite)
+      && lover.indoorBuildingId === sharedSite.id
+      && (human.residenceBuildingId === sharedSite.id || lover.residenceBuildingId === sharedSite.id)
+      && human.prisonBuildingId == null && lover.prisonBuildingId == null
+      && human.raidDeploymentId == null && lover.raidDeploymentId == null
+      && isAffairCloseContact(human, lover)) {
+      observedOvernightContactIds.add(human.id);
+    }
     const site = getAffairTrystBuilding(human, lover, entityById, buildingById);
     if (site && human.indoorBuildingId === site.id && lover.indoorBuildingId === site.id
       && isValidAffairTrystSite(human, lover, entityById, buildingById, 55, hourOfDay)) {
@@ -701,9 +721,9 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
       // A construction crew has no regular workerBuildingId. Its resolved workplace supplies
       // the witnessed site and trade through the existing attendance recorders.
       const attendedJob = apprenticeSite
-        ? (BUILDING_JOB_TYPES[apprenticeSite.type] ?? JobType.Settler)
+        ? (BUILDING_JOB_TYPES[apprenticeSite.type] ?? null)
         : workplace && !workplace.completed
-          ? (BUILDING_JOB_TYPES[workplace.type] ?? JobType.Builder)
+          ? getJobForBuilding(workplace.type, 'construction')
           : (entity.job ?? null);
       recordScheduleWorkTick(entity, 1, workplace?.id, attendedJob);
       if (workPresence != null) {
@@ -727,7 +747,7 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
         schoolCommuteDue || onSchoolShift ||
         prisonCommuteDue ||
         entity.pregnant ||
-        (isStartOfClockHour(state.tick) && hourOfDay === affairEncounterHourOfDay(entity.id, state.tick)) ||
+        (isPlayerHuman(entity) && isMarriedOrExpecting(entity) && isAffairEncounterTick(entity.id, state.tick)) ||
         hasAffairPartner(entity, entityById) ||
         entity.affairCandidates != null ||
         (state.tick + entity.id) % OFFSCREEN_HUMAN_THROTTLE === 0);
@@ -1198,8 +1218,7 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
         if (commuteHumanToBuilding(entity, workplace, config.speed, WORK_COMMUTE_RUSH)) {
           // Hide stationary outdoor workers only during their shift.
           // Hunters and patrolling soldiers remain visible and mobile.
-          // Apprentices stay visible outside their mentor's workplace rather than vanishing into it.
-          if (!apprenticeSite) enterHumanBuilding(entity, workplace, onJobShift);
+          enterHumanBuilding(entity, workplace, onJobShift);
         }
         commuting = true;
         onSchedule = true;
@@ -1426,34 +1445,43 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
     // Work and its commute own movement; neither kind of affair may steal their steering.
     const offDutyForAffair = !onDutyForSleep && !goingToHospital && !huntingWere
       && !inElectionCeremony && !inSpotlightGathering && !festivalGathering;
-    const availableForAffair = offDutyForAffair && !stayIn && !sleepingForNeeds && !recoveringSleep && !takingNeedsBreak;
+    const availableForAffairContact = offDutyForAffair && (!stayIn || homeLeisure)
+      && !sleepingForNeeds && !recoveringSleep && !takingNeedsBreak;
+    const availableForAffair = availableForAffairContact && !stayIn;
 
-    const canMeetAffair = (person: Entity): boolean => {
+    const canMeetAffair = (person: Entity, observingDiscovery = false): boolean => {
       if (!person.alive || person.raidDeploymentId != null || person.prisonBuildingId != null
         || person.needs?.breakUntilRecovered || (person.needs?.sleepRecoveryUntilTick ?? 0) > state.tick
+        || getHumanStaminaRatio(person) * 100 <= Relationship.AFFAIR_MIN_STAMINA
         || isAsleepAtHome(person, buildingById, hourOfDay)
         || isPregnancyHospitalPriority(person, staffedHospitals.length > 0)) return false;
       const { workplace: post } = resolveHumanWorkplace(person, updatedBuildings, allHumans, workplaceOpts);
       return (!post || (!resolveShift(state, person, post, hourOfDay).onShift
         && !isCommutingToBuilding(person, post)
         && !onWorkCommuteHours)) &&
-        canPursueSecretAffair(person, hourOfDay, post ?? undefined, updatedBuildings, entityById, state.tick, workSchedule);
+        canPursueSecretAffair(person, hourOfDay, post ?? undefined, updatedBuildings, entityById, state.tick, workSchedule, observingDiscovery);
     };
 
-    // The affair encounter needs the settler away from the spouse, so it is sampled at a per-settler
-    // waking hour but stays one roll per colony day (`personDayRoll` is day-keyed).
+    // Discovery must be observed before the arriving spouse can veto further affair pursuit.
+    const presentLover = hasAffairPartner(entity, entityById) ? livingHumanAt(entity.affairPartnerId) : undefined;
+    if (presentLover?.alive && isAffairCloseContact(entity, presentLover)
+      && ((availableForAffairContact && canMeetAffair(presentLover, true))
+        || (offDutyForAffair && observedOvernightContactIds.has(entity.id)))) {
+      tryExposeCaughtAffairForPair(
+        state, entity, presentLover, entityById, buildingById, updatedBuildings, playerHumans, churchStrength, true, true,
+      );
+    }
+
+    // Hourly off-duty opportunities; gossip retains a day-stable roll, not an hourly probability.
     if (
-      availableForAffair && !isPrisoner &&
-      !entity.raidDeploymentId &&
-      isPlayerHuman(entity) &&
-      // Compare clock hours with clock hours: the owner's stagger is an hour (waking hours), not a
-      // tick-of-day.
-      hourOfDay === affairEncounterHourOfDay(entity.id, state.tick) &&
-      isStartOfClockHour(state.tick) &&
+      availableForAffairContact && entity.prisonBuildingId == null &&
+      !entity.raidDeploymentId && isPlayerHuman(entity) &&
+      (isMarriedOrExpecting(entity) || hasAffairPartner(entity, entityById)) &&
+      isAffairEncounterTick(entity.id, state.tick) &&
       !isAsleepAtHome(entity, buildingById, hourOfDay) &&
       !isSettlerLodgingAtHotel(entity, buildingById, state.tick)
     ) {
-      // Gossip is a daytime interaction, not an automatic midnight rumour.
+      // A missed work/sleep hour no longer forfeits the entire day's gossip opportunity.
       tryDailyAffairGossip(
         state,
         entity,
@@ -1463,7 +1491,7 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
         churchStrength,
         playerHumans,
       );
-      tryDailyAffairEncounter(
+      tryHourlyAffairEncounter(
         state,
         entity,
         entityById,
@@ -1480,6 +1508,7 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
     }
 
     // Secret affairs: pregnancy itself does not block eligible encounters or catching.
+    let affairContact: Entity | undefined;
     const hasActiveMarriage =
       isMarriedOrExpecting(entity) &&
       entity.partnerId != null;
@@ -1494,7 +1523,7 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
       entity.age >= HUMAN_ADULT_MIN_AGE &&
       entity.age < HUMAN_MAX_LIFESPAN_YEARS &&
       getHumanStaminaRatio(entity) * 100 > Relationship.AFFAIR_MIN_STAMINA &&
-      hasActiveMarriage &&
+      hasActiveMarriage && !hasAffairPartner(entity, entityById) && entity.prisonBuildingId == null &&
       // An empty marital home is a valid tryst site: only a spouse right there blocks it, at the
       // affair gates' 22 px — the wider 55 px arrival window is the walk-in that catches them.
       !isMaritalHomeOccupiedBySpouse(entity, entityById, buildingById, AFFAIR_SPOUSE_BLOCK_RADIUS)
@@ -1512,7 +1541,8 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
 
       if (paramour) {
         const trystTarget = getAffairTrystTarget(entity, paramour, entityById, buildingById);
-        const intimate = isValidAffairTrystSite(entity, paramour, entityById, buildingById, AFFAIR_INTIMATE_RADIUS);
+        const intimate = isAffairCloseContact(entity, paramour)
+          && isValidAffairTrystSite(entity, paramour, entityById, buildingById, AFFAIR_INTIMATE_RADIUS);
 
         if (!intimate) {
           entity.indoorBuildingId = undefined;
@@ -1523,49 +1553,7 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
           entity.vy *= 0.55;
           suppressIdle = true;
 
-          if (shouldLeadAffairPair(entity, paramour)) {
-            // One staggered attempt per game hour, not a roll every realtime tick.
-            // 11.4% per hour preserves roughly the former 1%-per-tick hourly odds.
-            // Progress is owned by the daily relationship encounter; retain visual feedback only.
-            if ((state.tick + entity.id) % TICKS_PER_HOUR === 0) {
-              settlerPairChat(entity, paramour, 'affair', 0.114);
-            }
-
-
-            if (getSimRng('humanTick')() < 0.06 * PER_TICK_RATE_SCALE) {
-              state.deathParticles.push({
-                x: entity.x + (getSimRng('humanTick')() - 0.5) * 10,
-                y: entity.y - 6,
-                vx: (getSimRng('humanTick')() - 0.5) * 0.2,
-                vy: -0.5,
-                life: 18,
-                maxLife: 18,
-                color: '#f472b6',
-                size: 2,
-                type: 'heart',
-              });
-            }
-          }
-
-          if (
-            (entity.affairProgress ?? 0) >= 45 &&
-            (paramour.affairProgress ?? 0) >= 45 &&
-            hasAffairPartner(entity, entityById) &&
-            entity.affairPartnerId === paramour.id
-          ) {
-            tryExposeCaughtAffairForPair(
-              state,
-              entity,
-              paramour,
-              entityById,
-              buildingById,
-              updatedBuildings,
-              playerHumans,
-              churchStrength,
-              true,
-              true,
-            );
-          }
+          affairContact = paramour;
         }
       }
     }
@@ -1579,37 +1567,53 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
       canPursueSecretAffair(entity, hourOfDay, workplace, updatedBuildings, entityById, state.tick, workSchedule) &&
       isPlayerHuman(entity) &&
       entity.age >= HUMAN_ADULT_MIN_AGE &&
-      hasAffairPartner(entity, entityById) &&
+      hasAffairPartner(entity, entityById) && entity.prisonBuildingId == null &&
       !isMaritalHomeOccupiedBySpouse(entity, entityById, buildingById, AFFAIR_SPOUSE_BLOCK_RADIUS)
     ) {
       const lover = livingHumanAt(entity.affairPartnerId);
       if (lover?.alive) {
         const trystTarget = getAffairTrystTarget(entity, lover, entityById, buildingById);
-        const dist = Math.hypot(trystTarget.x - entity.x, trystTarget.y - entity.y) || 1;
-        const tryst = isValidAffairTrystSite(entity, lover, entityById, buildingById, AFFAIR_INTIMATE_RADIUS);
+        const tryst = isAffairCloseContact(entity, lover)
+          && isValidAffairTrystSite(entity, lover, entityById, buildingById, AFFAIR_INTIMATE_RADIUS);
         const site = tryst ? getAffairTrystBuilding(entity, lover, entityById, buildingById) : undefined;
         const overnight = !!site && isNightHour(hourOfDay) && !onDutyForSleep
           && !preShiftSleep.headHome && !takingNeedsBreak && (!recoveringSleep || sleepingForNeeds);
-        if (availableForAffair && !tryst && dist > 14 && canMeetAffair(lover)) {
+        if (availableForAffair && !tryst && canMeetAffair(lover)) {
           entity.indoorBuildingId = undefined;
           steerAffairApproach(entity, lover, trystTarget, config.speed * 0.32);
           suppressIdle = true;
         } else if (tryst && ((availableForAffair && canMeetAffair(lover)) || overnight)) {
           // Real indoor presence allows the physiology owner to observe sleep on the next tick.
           if (overnight && site) enterHumanBuilding(entity, site);
-          tryExposeCaughtAffairForPair(
-            state,
-            entity,
-            lover,
-            entityById,
-            buildingById,
-            updatedBuildings,
-            playerHumans,
-            churchStrength,
-            true,
-            true,
-          );
+          if (!overnight && availableForAffair && canMeetAffair(lover)) {
+            entity.vx *= 0.55;
+            entity.vy *= 0.55;
+            suppressIdle = true;
+            affairContact = lover;
+          }
         }
+      }
+    }
+
+    // Both pursuit paths share presentation; neither may establish or expose a pair.
+    if (affairContact && (hasAffairPartner(entity, entityById)
+      ? shouldLeadAffairPair(entity, affairContact)
+      : !isMarriedOrExpecting(affairContact) || shouldLeadAffairPair(entity, affairContact))) {
+      if (isAffairEncounterTick(entity.id, state.tick)) {
+        settlerPairChat(entity, affairContact, 'affair', 0.114);
+      }
+      if (getSimRng('humanTick')() < 0.06 * PER_TICK_RATE_SCALE) {
+        state.deathParticles.push({
+          x: entity.x + (getSimRng('humanTick')() - 0.5) * 10,
+          y: entity.y - 6,
+          vx: (getSimRng('humanTick')() - 0.5) * 0.2,
+          vy: -0.5,
+          life: 18,
+          maxLife: 18,
+          color: '#f472b6',
+          size: 2,
+          type: 'heart',
+        });
       }
     }
 

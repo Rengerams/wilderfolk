@@ -9,6 +9,7 @@ import { getWorkSchedule, isWorkScheduleHour } from '../src/game/workSchedule';
 import { createHash } from 'node:crypto';
 import { serialize } from 'node:v8';
 import { initGame } from '../src/game/gameEngine';
+import { retainDialogueSessionsForWorld } from '../src/game/humanChat';
 import { createBuilding } from '../src/game/worldGen';
 import { getBuildingFootprintForType, snapBuildingCenter } from '../src/game/buildingRotation';
 import { isFootprintWithinMapBounds, overlapsAnyBuilding } from '../src/game/placementUtils';
@@ -439,6 +440,8 @@ export function prepareColonyWorld(options: ColonyScenarioOptions): ColonyScenar
   const { size, seed, scenario, preset } = options;
   const plan = SCENARIOS[scenario];
   const world = initGame({ size, seed, preset });
+  // Headless colonies bypass GameLoop's world-adoption boundary.
+  retainDialogueSessionsForWorld(world);
   setSimSeed(seed);
 
   const founders = livingHumans(world);

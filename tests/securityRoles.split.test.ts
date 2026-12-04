@@ -33,7 +33,7 @@ function human(id: number, overrides: Partial<Entity> = {}): Entity {
     childrenIds: [],
     generation: 0,
     isJuvenile: false,
-    job: JobType.Settler,
+    job: undefined,
     ...overrides,
   } as Entity;
 }
@@ -91,7 +91,7 @@ describe('split security roles', () => {
   it('keeps PrisonGuard and prisoner entries synchronized without treating the prisoner as staff', () => {
     const prisonGuard = human(1, { job: JobType.PrisonGuard, workerBuildingId: 10 });
     const prisoner = human(2, {
-      job: JobType.Settler,
+      job: undefined,
       prisonBuildingId: 10,
       prisonerUntilTick: 100,
       prisonSentenceCrime: 'scandal',
@@ -101,7 +101,7 @@ describe('split security roles', () => {
 
     expect(prison.occupants).toEqual([1, 2]);
     expect(prisonGuard.job).toBe(JobType.PrisonGuard);
-    expect(prisoner.job).toBe(JobType.Settler);
+    expect(prisoner.job).toBeUndefined();
     expect(getBarracksGuardCount(
       { entities: [prisonGuard, prisoner], buildings: [prison] } as WorldState,
       [prison],

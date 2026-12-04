@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { Entity, WorldState } from '../src/game/gameTypes';
 import type { GenomeV2 } from '../src/game/settlerTraits';
 import { APTITUDE_IDS } from '../src/game/settlerTraits';
-import { EntityType, JobType, Season } from '../src/game/gameTypes';
+import { EntityType, Season } from '../src/game/gameTypes';
 import { combinePairFactors, evaluateAptitudeInfluence } from '../src/game/personality/traitEvaluation';
 import { grantMark } from '../src/game/personalMarks';
 import { initGame } from '../src/game/worldGen';
@@ -61,7 +61,7 @@ function settler(
     surname: 'Vale',
     generation: 1,
     isJuvenile: false,
-    job: JobType.Settler,
+    job: undefined,
     childrenIds: [],
     reproductionCooldown: 0,
     relationshipStatus: 'single',

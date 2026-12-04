@@ -17,7 +17,7 @@ function makeWorker(id: number, workerBuildingId: number | undefined): Entity {
     y: 100,
     pregnant: false,
     workerBuildingId,
-    job: workerBuildingId == null ? JobType.Settler : JobType.Farmer,
+    job: workerBuildingId == null ? undefined : JobType.Farmer,
     skills: {},
   });
 }

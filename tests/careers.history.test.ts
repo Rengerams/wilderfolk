@@ -190,7 +190,7 @@ describe('observed career history', () => {
     revertToHumanForm(h, { buildings: world.buildings, humans: [h] });
     expect(h.type).toBe(EntityType.Human);
     h.workerBuildingId = undefined;
-    h.job = JobType.Settler;
+    h.job = undefined;
     site.occupants = [];
     world.tick = 2 * TICKS_PER_DAY + 12 * TICKS_PER_HOUR;
     world.dayInYear = 2;
@@ -205,7 +205,7 @@ describe('observed career history', () => {
     };
     tickDailyBuildingEconomy(world, context, [h]);
     expect(h.careerHistory?.farmer).toEqual({ days: 1, lastDay: 1 });
-    expect(h.careerHistory?.settler).toBeUndefined();
+    expect(h.careerHistory).not.toHaveProperty('settler');
     tickDailyBuildingEconomy(world, context, [h]);
     expect(h.careerHistory?.farmer?.days).toBe(1);
   });

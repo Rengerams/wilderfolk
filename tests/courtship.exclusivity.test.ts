@@ -3,7 +3,7 @@
  * ending one clears both partners' links and progress.
  */
 import { describe, expect, it } from 'vitest';
-import { EntityType, JobType } from '../src/game/gameTypes';
+import { EntityType } from '../src/game/gameTypes';
 import type { Entity, WorldState } from '../src/game/gameTypes';
 import { initGame } from '../src/game/worldGen';
 import { TICKS_PER_DAY } from '../src/game/dayCycle';
@@ -53,7 +53,7 @@ function settler(id: number, gender: 'male' | 'female', overrides: Partial<Entit
     childrenIds: [],
     generation: 1,
     isJuvenile: false,
-    job: JobType.Settler,
+    job: undefined,
     relationshipStatus: 'single',
     ...overrides,
   } as Entity;

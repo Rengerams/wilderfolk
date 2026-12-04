@@ -65,7 +65,7 @@ describe('a prisoner is neither homeless nor idle', () => {
     expect(row).toBeDefined();
     expect(row?.noHome).toBe(false);
     expect(row?.noWork).toBe(false);
-    expect(row?.status).toBe('prison');
+    expect(row?.status).toBe('in-prison');
     // The imprisonment is still reported — prisoners must not vanish from the panel.
     expect(data.concerns.some((c) => c.id === 'prison')).toBe(true);
   });
@@ -133,5 +133,20 @@ describe('child school statuses in the dashboard', () => {
     Object.assign(child, { alive: true, age: 2, isJuvenile: true });
     state.entities.unshift(child);
     expect(collectDashboard(state).settlers.find((entry) => entry.id === child.id)?.status).toBe('too young for school');
+  });
+});
+
+describe('current work status is independent of historical attendance', () => {
+  it('does not report a past shift as present work', () => {
+    const state = freshWorld();
+    const settler = firstAdultSettler(state);
+    settler.workerBuildingId = undefined;
+    for (const building of state.buildings) building.occupants = building.occupants.filter(id => id !== settler.id);
+    settler.scheduleWorkedTicksToday = 12;
+    const row = collectDashboard(state).settlers.find(s => s.id === settler.id)!;
+    expect(row.hoursToday).toBeGreaterThan(0);
+    expect(row.status).toBe(row.workReason.code);
+    expect(row.status).not.toBe('working');
+    expect(explainSettler(state, settler.id).find(line => line.label === 'Stamina')?.value).toBe(`${row.staminaPct}%`);
   });
 });

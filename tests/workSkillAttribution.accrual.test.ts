@@ -11,8 +11,11 @@ import type { Entity, WorldState } from '../src/game/gameTypes';
 import { PRODUCTION_INTERVAL, TICKS_PER_DAY, TICKS_PER_HOUR, isProductionTick } from '../src/game/dayCycle';
 import { tickAtDailyPhase } from '../src/game/dayCycleClock';
 import { isPlayerHuman } from '../src/game/playerHuman';
-import { readSkill, rewardProductionSkills, WORK_SKILL_BUILDING_TYPES, WORK_SKILL_PER_SHIFT } from '../src/game/skills';
+import { rewardProductionSkills, WORK_SKILL_BUILDING_TYPES, WORK_SKILL_PER_SHIFT } from '../src/game/skills';
+import { readSkill } from '../src/game/skillRead';
 import { getWorkSchedule, getWorkScheduleHours } from '../src/game/workSchedule';
+
+import { genomeFrom } from './helpers/genome';
 
 const FIXTURE_SEED = 20_261_009;
 const SITE_ID = 20_000;
@@ -51,6 +54,7 @@ function staffedWorld(
   const worker = state.entities.find((e) => e.alive && isPlayerHuman(e));
   expect(worker, 'fixture premise: the colony starts with a settler').toBeTruthy();
   worker!.faction = undefined;
+  worker!.genomeV2 = genomeFrom();
   worker!.workerBuildingId = options.completed === false ? undefined : SITE_ID;
   worker!.job = job;
   // The shift is settled before the daily layer reads attendance, so the fixture states it directly.

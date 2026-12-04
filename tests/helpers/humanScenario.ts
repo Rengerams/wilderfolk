@@ -1,5 +1,5 @@
 /** Real-world fixtures for integrated human decision regressions. */
-import { EntityType, JobType, Season, WeatherType } from '../../src/game/gameTypes';
+import { EntityType, Season, WeatherType } from '../../src/game/gameTypes';
 import type { BuildingType, Building, Entity, WorldState } from '../../src/game/gameTypes';
 import type { TickContext } from '../../src/game/simulation/simulationTypes';
 import { TICKS_PER_DAY, TICKS_PER_HOUR, getHourOfDay } from '../../src/game/dayCycleClock';
@@ -33,8 +33,8 @@ export function scenarioSettler(id: number, overrides: Partial<Entity> = {}): En
     vy: 0,
     flash: 0,
     faction: undefined,
-    occupation: 'settler',
-    job: JobType.Settler,
+    occupation: undefined,
+    job: undefined,
     workerBuildingId: undefined,
     residenceBuildingId: undefined,
     prisonBuildingId: undefined,

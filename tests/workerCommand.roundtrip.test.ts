@@ -40,7 +40,7 @@ function human(id: number, overrides: Partial<Entity> = {}): Entity {
     childrenIds: [],
     generation: 0,
     isJuvenile: false,
-    job: JobType.Settler,
+    job: undefined,
     ...overrides,
   } as Entity;
 }
@@ -150,6 +150,50 @@ describe('worker command round trips (shared worker + fallback implementation)',
     expect(priest.workerBuildingId).toBe(4);
   });
 
+  it.each(['isolated', 'owned'] as const)('completed homes reject manual assignment and eviction (%s)', (ownership) => {
+    const resident = human(1, { residenceBuildingId: 4 });
+    const homeless = human(2);
+    const home = building(4, BuildingType.House, { occupants: [1] });
+    const world = makeWorld([resident, homeless], [home]);
+    const before = structuredClone(world);
+
+    expect(applyWorkerCommand(world, cmd({ op: 'assignWorker', buildingId: 4, humanId: 2 }), ownership)).toBe(world);
+    expect(applyWorkerCommand(world, cmd({ op: 'assignWorker', buildingId: 4 }), ownership)).toBe(world);
+    expect(applyWorkerCommand(world, cmd({ op: 'removeWorker', buildingId: 4, humanId: 1 }), ownership)).toBe(world);
+    expect(world).toEqual(before);
+    expect(home.occupants).toEqual([1]);
+    expect(resident.residenceBuildingId).toBe(4);
+    expect(homeless.residenceBuildingId).toBeUndefined();
+  });
+
+  it.each(['isolated', 'owned'] as const)('unfinished homes still accept construction crew assignment (%s)', (ownership) => {
+    const builder = human(1);
+    const site = building(4, BuildingType.House, { completed: false, constructionProgress: 0 });
+    const world = makeWorld([builder], [site]);
+    const next = applyWorkerCommand(world, cmd({ op: 'assignWorker', buildingId: 4, humanId: 1 }), ownership);
+
+    expect(next.buildings[0].occupants).toEqual([1]);
+    expect(next.entities[0].residenceBuildingId).toBeUndefined();
+    expect(next.entities[0].workerBuildingId).toBeUndefined();
+    if (ownership === 'owned') {
+      expect(next).toBe(world);
+    } else {
+      expect(next).not.toBe(world);
+      expect(site.occupants).toEqual([]);
+    }
+  });
+
+  it('bulk assignment still fills an unfinished home with builders, not residents', () => {
+    const world = makeWorld([human(1)], [
+      building(4, BuildingType.House, { completed: false, constructionProgress: 0 }),
+    ]);
+    const next = applyWorkerCommand(world, cmd({ op: 'assignWorker', buildingId: 4 }));
+
+    expect(next.buildings[0].occupants).toEqual([1]);
+    expect(next.entities[0].residenceBuildingId).toBeUndefined();
+    expect(world.buildings[0].occupants).toEqual([]);
+  });
+
   it('legacy assignWorker cannot transfer employees between job sites', () => {
     const workerA = human(1, { workerBuildingId: 2, job: JobType.Farmer });
     const workerB = human(2, { workerBuildingId: 2, job: JobType.Farmer });
@@ -172,7 +216,7 @@ describe('worker command round trips (shared worker + fallback implementation)',
 
     expect(next.buildings.some((b) => b.id === 2)).toBe(false);
     expect(survivor.workerBuildingId).toBeUndefined();
-    expect(survivor.occupation).toBe('settler');
+    expect(survivor.occupation).toBeUndefined();
     expect(collectSimulationInvariantErrors(next)).toEqual([]);
   });
 

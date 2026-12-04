@@ -7,7 +7,7 @@ import { HUMAN_ADULT_MIN_AGE as HUMAN_CHILDHOOD_YEARS } from '../src/game/daycyc
  * `workforce.ts` owns assignment: `workerBuildingId`, workplace `occupants`, `occupation` and `job`
  * must agree after every transition, no living human may hold two workplaces, and a leader keeps office.
  */
-import { describe, expect, it, afterEach } from 'vitest';
+import { describe, expect, it, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
@@ -38,7 +38,6 @@ import {
   transferWorkerBetweenBuildings,
 } from '../src/game/workforce';
 import { buildConstructionCrewIndex, countWorkingAndIdleSettlers } from '../src/game/workforceSummary';
-import { removeWorkerFromBuilding } from '../src/game/buildingActionRouting';
 import { collectSimulationInvariantErrors } from '../src/game/simulation/simulationInvariants';
 import { setHumanBirthFromAge } from '../src/game/dayCycle';
 import { recordScheduleWorkTick } from '../src/game/scheduleFatigue';
@@ -71,7 +70,7 @@ function human(id: number, overrides: Partial<Entity> = {}): Entity {
     childrenIds: [],
     generation: 0,
     isJuvenile: false,
-    job: JobType.Settler,
+    job: undefined,
     ...overrides,
   } as Entity;
 }
@@ -309,7 +308,7 @@ describe('workforce named transitions', () => {
   it('automatically assigns the leader without losing office or manor residency', () => {
     const leader = human(1, {
       occupation: LEADER_OCCUPATION,
-      job: JobType.Settler,
+      job: undefined,
       residenceBuildingId: 9,
     });
     const manor = building(9, BuildingType.LeaderHouse, { occupants: [1] });
@@ -401,7 +400,7 @@ describe('workforce named transitions', () => {
   });
 
   it('fills an empty barracks with the available idle leader before assigning builders', () => {
-    const leader = human(1, { occupation: LEADER_OCCUPATION, job: JobType.Settler });
+    const leader = human(1, { occupation: LEADER_OCCUPATION, job: undefined });
     const barracks = building(15, BuildingType.Barracks);
     const construction = building(16, BuildingType.House, { completed: false });
     const world = makeWorld([leader], [barracks, construction]);
@@ -459,7 +458,7 @@ describe('workforce named transitions', () => {
     prepareWorkforce([leader], [farm]);
 
     expect(leader.workerBuildingId).toBeUndefined();
-    expect(leader.job).toBe(JobType.Settler);
+    expect(leader.job).toBeUndefined();
     expect(leader.occupation).toBe(LEADER_OCCUPATION);
   });
 
@@ -493,8 +492,8 @@ describe('workforce named transitions', () => {
 
     expect(farm.occupants).toEqual([]);
     expect(worker.workerBuildingId).toBeUndefined();
-    expect(worker.occupation).toBe('settler');
-    expect(worker.job).toBe(JobType.Settler);
+    expect(worker.occupation).toBeUndefined();
+    expect(worker.job).toBeUndefined();
   });
 
   it('keeps the leader office occupation on removal', () => {
@@ -509,7 +508,7 @@ describe('workforce named transitions', () => {
 
     expect(leader.occupation).toBe(LEADER_OCCUPATION);
     expect(leader.workerBuildingId).toBeUndefined();
-    expect(leader.job).toBe(JobType.Settler);
+    expect(leader.job).toBeUndefined();
   });
 
   it('adds a settler to a construction crew without a workplace', () => {
@@ -533,7 +532,7 @@ describe('workforce command surface', () => {
     const church = building(4, BuildingType.Church, { occupants: [1], staffingMode: 'manual' });
     const world = makeWorld([priest], [church]);
 
-    const next = removeWorkerFromBuilding(world, 4, 1);
+    const next = removeStaffWorkerFromBuilding(world, 4, 1);
     expect(next).toBe(world);
     expect(next.buildings.find((b) => b.id === 4)!.staffingMode).toBe('manual');
     assignMissingWorkers(next.entities, next.buildings, next, true);
@@ -577,7 +576,7 @@ describe('idle-worker counts', () => {
     prepareWorkforce([settler], []);
 
     expect(settler.workerBuildingId).toBeUndefined();
-    expect(settler.job).toBe(JobType.Settler);
+    expect(settler.job).toBeUndefined();
     expect(countWorkingAndIdleSettlers([settler], [])).toEqual({ working: 0, idle: 1 });
   });
 
@@ -616,7 +615,7 @@ describe('the childhood boundary bars work until the adult floor', () => {
     expect(assignWorkerTransition(youth, youthFarm)).toBe(false);
     expect(youthFarm.occupants).toEqual([]);
     expect(youth.workerBuildingId).toBeUndefined();
-    expect(youth.job).toBe(JobType.Settler);
+    expect(youth.job).toBeUndefined();
 
     const adultFarm = building(3, BuildingType.Farm);
     expect(assignWorkerTransition(adult, adultFarm)).toBe(true);
@@ -1036,4 +1035,94 @@ describe('Staffing command and custody regressions', () => {
       expect(prison.occupants).toContain(prisoner.id);
     });
   });
+});
+
+
+it('uses authoritative supplied indexes for empty posts and missing residence ids', () => {
+  const site = building(10, BuildingType.Farm);
+  const person = human(1, { residenceBuildingId: 999 });
+  const sites = [site];
+  const index = new Map([[site.id, site]]);
+  const counts = new Map<number, number>();
+  const scans = vi.spyOn(sites, 'find');
+  try {
+    expect(assignWorkerInPlace(site, [person], sites, new Set(), index, counts)).toBe(true);
+    expect(scans).not.toHaveBeenCalled();
+    expect(counts.get(site.id)).toBe(1);
+  } finally {
+    scans.mockRestore();
+  }
+});
+
+it('rebuilds a stale tick building index before workforce reconciliation', () => {
+  const site = building(10, BuildingType.Farm);
+  const stale = { ...site, completed: false };
+  const person = human(1, { job: JobType.Farmer, workerBuildingId: site.id });
+  assignMissingWorkers([person], [site], undefined, false, new Map([[site.id, stale]]));
+  expect(person.workerBuildingId).toBe(site.id);
+  expect(site.occupants).toEqual([person.id]);
+});
+
+
+it('shares existing construction crews in their original order without stealing protected workers', () => {
+  const first = building(10, BuildingType.Farm, { completed: false, occupants: [1, 2, 3] });
+  const second = building(11, BuildingType.Farm, { completed: false, occupants: [4, 5] });
+  const third = building(12, BuildingType.Farm, { completed: false });
+  const fourth = building(13, BuildingType.Farm, { completed: false });
+  const people = [1, 2, 3, 4, 5].map(id => human(id));
+  staffConstructionCrews(people, [first, second, third, fourth]);
+  expect(third.occupants).toEqual([3]);
+  expect(fourth.occupants).toEqual([2]);
+  expect(first.occupants).toEqual([1]);
+  expect(second.occupants).toEqual([4, 5]);
+});
+
+
+it('borrows from one completed donor repeatedly but retains its active coverage when a prisoner reserves a post', () => {
+  const donor = building(10, BuildingType.Quarry, { occupants: [1, 2, 3] });
+  const prison = building(11, BuildingType.Prison, { occupants: [4] });
+  const sites = [20, 21, 22].map(id => building(id, BuildingType.Farm, { completed: false }));
+  const people = [1, 2, 3].map(id => human(id, { job: JobType.Miner, workerBuildingId: donor.id }));
+  const prisoner = human(4, { job: JobType.Miner, workerBuildingId: donor.id, prisonBuildingId: prison.id });
+  staffConstructionCrews([...people, prisoner], [donor, prison, ...sites]);
+  expect(sites.map(site => site.occupants)).toEqual([[1], [2], []]);
+  expect(donor.occupants).toEqual([3]);
+  expect(countActiveWorkersAtBuilding([...people, prisoner], donor.id)).toBe(1);
+  expect(prisoner.workerBuildingId).toBe(donor.id);
+  expect(prison.occupants).toEqual([4]);
+  expect(people[0].workerBuildingId).toBeUndefined();
+  expect(people[1].workerBuildingId).toBeUndefined();
+  expect(people[2].workerBuildingId).toBe(donor.id);
+});
+
+it('does not count a reserved prisoner post or an existing builder as active donor coverage', () => {
+  // A Farm has two active slots, not three. The jailed worker retains a separate reserved pointer.
+  const farm = building(10, BuildingType.Farm, { occupants: [1, 2] });
+  const prison = building(11, BuildingType.Prison, { occupants: [4] });
+  const staffed = building(20, BuildingType.Farm, { completed: false, occupants: [5] });
+  const empty = building(21, BuildingType.Farm, { completed: false });
+  const workers = [1, 2].map(id => human(id, { job: JobType.Farmer, workerBuildingId: farm.id }));
+  const prisoner = human(4, { job: JobType.Farmer, workerBuildingId: farm.id, prisonBuildingId: prison.id });
+  const builder = human(5);
+  const people = [...workers, prisoner, builder];
+  expect(farm.occupants).toHaveLength(BUILDING_CONFIGS[BuildingType.Farm].maxOccupants);
+  expect(countActiveWorkersAtBuilding(people, farm.id)).toBe(2);
+  staffConstructionCrews(people, [farm, prison, staffed, empty]);
+  expect(farm.occupants).toEqual([1, 2]);
+  expect(countActiveWorkersAtBuilding(people, farm.id)).toBe(2);
+  expect(workers.map(worker => worker.workerBuildingId)).toEqual([farm.id, farm.id]);
+  expect(staffed.occupants).toEqual([5]);
+  expect(builder.workerBuildingId).toBeUndefined();
+  expect(empty.occupants).toEqual([]);
+  expect(prisoner.workerBuildingId).toBe(farm.id);
+  expect(prison.occupants).toEqual([4]);
+});
+
+
+it('does not apply the permanent-job commute admission limit to temporary construction crews', () => {
+  const site = building(20, BuildingType.Farm, { completed: false, x: 100_000, y: 100_000 });
+  const builder = human(1, { x: 0, y: 0 });
+  staffConstructionCrews([builder], [site]);
+  expect(site.occupants).toEqual([builder.id]);
+  expect(builder.workerBuildingId).toBeUndefined();
 });
