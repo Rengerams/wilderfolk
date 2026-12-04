@@ -7,6 +7,7 @@ import {
   AFFAIR_WALK_IN_RADIUS,
   getAffairTrystBuilding,
   isValidAffairTrystSite,
+  isAffairCloseContact,
   recordAffairTrystSite,
   wouldWalkInOnAffair,
 } from '../src/game/simulation/humanRelationships';
@@ -116,6 +117,20 @@ describe('affair rendezvous belongs to the lovers, not random houses', () => {
     expect(getAffairTrystBuilding(cheater, paramour, entityById, buildingById)?.id).toBe(MARITAL_HOME_ID);
     expect(getAffairTrystBuilding(paramour, cheater, entityById, buildingById)?.id).toBe(MARITAL_HOME_ID);
     expect(isValidAffairTrystSite(cheater, paramour, entityById, buildingById, 22)).toBe(true);
+  });
+
+  it('distinguishes a valid rendezvous from actual pair contact on opposite sides', () => {
+    const { cheater, paramour, entityById, buildingById } = fixture();
+    cheater.x = 82;
+    cheater.y = 100;
+    paramour.x = 118;
+    paramour.y = 100;
+    expect(isValidAffairTrystSite(cheater, paramour, entityById, buildingById, 22)).toBe(true);
+    expect(isAffairCloseContact(cheater, paramour)).toBe(false);
+    paramour.x = 104;
+    expect(isAffairCloseContact(cheater, paramour)).toBe(false);
+    paramour.x = 103;
+    expect(isAffairCloseContact(cheater, paramour)).toBe(true);
   });
 
   it('sends both lovers to a doorstep outside the chosen home, never its blocked centre', () => {

@@ -14,3 +14,6 @@ Move the one authoritative encounter owner to an ID-staggered hourly opportunity
 
 ## Verification
 Added same-day consecutive successful encounters, known-candidate priority, close-contact and between-pulse regression coverage in the existing affair cadence suite. Tests and live large-colony measurement not yet run.
+
+## 2026-12-04 review follow-up
+The new close-contact encounter rule exposed a movement mismatch: two pending lovers within 22 units of the same residence could still be more than 22 units apart. Pursuit now shares the canonical pair-distance verdict and approaches the actual nearby counterpart through the existing path owner; established pursuit also waits for real contact. Added real-tick pursuit and strict contact boundary regressions. CI pending; no save changes.

@@ -4,9 +4,10 @@
  */
 import { personDayRoll } from '../src/game/simRng';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EntityType, Season, WeatherType } from '../src/game/gameTypes';
+import { BuildingType, EntityType, Season, WeatherType } from '../src/game/gameTypes';
 import type { Entity, WorldState } from '../src/game/gameTypes';
 import { gameTick } from '../src/game/gameTick';
+import { createBuilding } from '../src/game/worldGen';
 import { getPendingAffairs, selectPendingAffairMeeting, isValidAffairTarget, reconcileAffairPartner, tryHourlyAffairEncounter } from '../src/game/simulation/humanRelationships';
 
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../src/game/dayCycleClock';
@@ -276,6 +277,57 @@ describe('hourly contact and witnessed discovery', () => {
       undefined, [husband, paramour], 400, 300);
     expect(wife.affairCandidates?.[3]?.progress).toBe(95);
     expect(wife.affairPartnerId).toBeUndefined();
+  });
+
+  it('continues pending pursuit when both lovers are near a home but still apart', () => {
+    const { wife, husband, paramour, state } = affairFixture();
+    const home = createBuilding(BuildingType.House, 100, 100, 10);
+    home.completed = true;
+    home.width = 12;
+    home.height = 12;
+    paramour.residenceBuildingId = home.id;
+    state.buildings = [home];
+    wife.x = 82;
+    wife.y = 100;
+    paramour.x = 118;
+    paramour.y = 100;
+    husband.x = 220;
+    husband.y = 200;
+    state.tick = 14 * TICKS_PER_HOUR + 1;
+    const before = wife.x;
+    const ticked = gameTick(state);
+    const after = ticked.entities.find(p => p.id === wife.id)!;
+    expect(after.x).toBeGreaterThan(before);
+    expect(after.affairPartnerId).toBeUndefined();
+  });
+
+  it.each([true, false])('observes an established overnight tryst without starting pursuit (spouse nearby=%s)', (nearby) => {
+    const { wife, husband, paramour, state } = affairFixture();
+    const home = createBuilding(BuildingType.House, 100, 100, 10);
+    home.completed = true;
+    const maritalHome = createBuilding(BuildingType.House, 320, 220, 11);
+    maritalHome.completed = true;
+    state.buildings = [home, maritalHome];
+    husband.relationshipStatus = 'married';
+    husband.partnerId = wife.id;
+    wife.residenceBuildingId = maritalHome.id;
+    husband.residenceBuildingId = maritalHome.id;
+    paramour.residenceBuildingId = home.id;
+    wife.x = paramour.x = 100;
+    wife.y = paramour.y = 120;
+    wife.indoorBuildingId = paramour.indoorBuildingId = home.id;
+    husband.x = nearby ? 145 : 200;
+    husband.y = nearby ? 120 : 200;
+    wife.affairPartnerId = paramour.id;
+    paramour.affairPartnerId = wife.id;
+    wife.affairProgress = paramour.affairProgress = 100;
+    state.tick = 23 * TICKS_PER_HOUR + 1;
+    const ticked = gameTick(state);
+    const wifeAfter = ticked.entities.find(p => p.id === wife.id)!;
+    expect(ticked.eventLog.filter(e => e.type === 'scandal' && e.message.includes('was caught with')))
+      .toHaveLength(nearby ? 1 : 0);
+    expect(ticked.eventLog.filter(e => e.type === 'divorce')).toHaveLength(nearby ? 1 : 0);
+    expect(wifeAfter.affairPartnerId).toBe(nearby ? undefined : paramour.id);
   });
 
   it('a spouse close enough to block pursuit still catches an established pair in a real tick', () => {

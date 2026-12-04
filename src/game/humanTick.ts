@@ -136,6 +136,8 @@ import {
   isValidAffairTarget,
   selectPendingAffairMeeting,
   isValidAffairTrystSite,
+  isAffairCloseContact,
+  isNearBuilding,
   isAffairEncounterTick,
   AFFAIR_INTIMATE_RADIUS,
   reconcileAffairPartner,
@@ -172,7 +174,14 @@ function getAffairTrystTarget(
   const trystBuilding = getAffairTrystBuilding(cheater, paramour, entityById, buildingById);
   // Both lovers walk to the same doorstep. The footprint centre is blocked, so steering at it
   // pressed them against opposite walls and the tryst never became reachable.
-  if (trystBuilding) return buildingAccessPoint(trystBuilding);
+  if (trystBuilding) {
+    // A pending single lover need not walk to the common door; approach their actual position.
+    if (!hasAffairPartner(cheater, entityById)
+      && isNearBuilding(cheater, trystBuilding) && isNearBuilding(paramour, trystBuilding)) {
+      return { x: paramour.x, y: paramour.y };
+    }
+    return buildingAccessPoint(trystBuilding);
+  }
   return { x: paramour.x, y: paramour.y };
 }
 
@@ -473,11 +482,21 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
 
   // Observe both lovers before any actor can clear or replace their indoor presence.
   const overnightTrystIds = new Set<number>();
+  const observedOvernightContactIds = new Set<number>();
   for (const human of allHumans) {
     if (human.affairPartnerId == null || human.indoorBuildingId == null) continue;
     if (!isNightHour(hourOfDay) && (human.needs?.sleepRecoveryUntilTick ?? 0) <= state.tick) continue;
     const lover = entityById.get(human.affairPartnerId);
     if (!lover?.alive || !isSettlerRelationshipEntity(lover) || !hasAffairPartner(human, entityById)) continue;
+    const sharedSite = buildingById.get(human.indoorBuildingId);
+    if (sharedSite?.completed && isResidenceBuilding(sharedSite)
+      && lover.indoorBuildingId === sharedSite.id
+      && (human.residenceBuildingId === sharedSite.id || lover.residenceBuildingId === sharedSite.id)
+      && human.prisonBuildingId == null && lover.prisonBuildingId == null
+      && human.raidDeploymentId == null && lover.raidDeploymentId == null
+      && isAffairCloseContact(human, lover)) {
+      observedOvernightContactIds.add(human.id);
+    }
     const site = getAffairTrystBuilding(human, lover, entityById, buildingById);
     if (site && human.indoorBuildingId === site.id && lover.indoorBuildingId === site.id
       && isValidAffairTrystSite(human, lover, entityById, buildingById, 55, hourOfDay)) {
@@ -1445,9 +1464,9 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
 
     // Discovery must be observed before the arriving spouse can veto further affair pursuit.
     const presentLover = hasAffairPartner(entity, entityById) ? livingHumanAt(entity.affairPartnerId) : undefined;
-    if (presentLover?.alive && availableForAffairContact
-      && Math.hypot(entity.x - presentLover.x, entity.y - presentLover.y) < AFFAIR_INTIMATE_RADIUS
-      && canMeetAffair(presentLover, true)) {
+    if (presentLover?.alive && isAffairCloseContact(entity, presentLover)
+      && ((availableForAffairContact && canMeetAffair(presentLover, true))
+        || (offDutyForAffair && observedOvernightContactIds.has(entity.id)))) {
       tryExposeCaughtAffairForPair(
         state, entity, presentLover, entityById, buildingById, updatedBuildings, playerHumans, churchStrength, true, true,
       );
@@ -1522,7 +1541,8 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
 
       if (paramour) {
         const trystTarget = getAffairTrystTarget(entity, paramour, entityById, buildingById);
-        const intimate = isValidAffairTrystSite(entity, paramour, entityById, buildingById, AFFAIR_INTIMATE_RADIUS);
+        const intimate = isAffairCloseContact(entity, paramour)
+          && isValidAffairTrystSite(entity, paramour, entityById, buildingById, AFFAIR_INTIMATE_RADIUS);
 
         if (!intimate) {
           entity.indoorBuildingId = undefined;
@@ -1553,12 +1573,12 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
       const lover = livingHumanAt(entity.affairPartnerId);
       if (lover?.alive) {
         const trystTarget = getAffairTrystTarget(entity, lover, entityById, buildingById);
-        const dist = Math.hypot(trystTarget.x - entity.x, trystTarget.y - entity.y) || 1;
-        const tryst = isValidAffairTrystSite(entity, lover, entityById, buildingById, AFFAIR_INTIMATE_RADIUS);
+        const tryst = isAffairCloseContact(entity, lover)
+          && isValidAffairTrystSite(entity, lover, entityById, buildingById, AFFAIR_INTIMATE_RADIUS);
         const site = tryst ? getAffairTrystBuilding(entity, lover, entityById, buildingById) : undefined;
         const overnight = !!site && isNightHour(hourOfDay) && !onDutyForSleep
           && !preShiftSleep.headHome && !takingNeedsBreak && (!recoveringSleep || sleepingForNeeds);
-        if (availableForAffair && !tryst && dist > 14 && canMeetAffair(lover)) {
+        if (availableForAffair && !tryst && canMeetAffair(lover)) {
           entity.indoorBuildingId = undefined;
           steerAffairApproach(entity, lover, trystTarget, config.speed * 0.32);
           suppressIdle = true;

@@ -14,3 +14,6 @@ Observe established, awake, off-duty close contact before pursuit is vetoed. Kee
 
 ## Verification
 Existing affair cadence suite now drives a real tick with a spouse within the blocking radius; rumour suite exercises a lower-ID single gossip lead. CI and live large-colony measurements pending.
+
+## 2026-12-04 review follow-up
+The awake eligibility gate also rejected established sleeping lovers. The existing pre-movement overnight observation now captures actual shared-residence contact independently of sleep/pursuit eligibility; the same realtime discovery transition observes it even while sleeping. Added nearby and distant spouse real-tick cases; CI pending. No new scheduler or save fields.

@@ -60,6 +60,13 @@ export const AFFAIR_SPOUSE_BLOCK_RADIUS = 22;
 const AFFAIR_BUILDING_NEAR_RADIUS = 55;
 export const AFFAIR_INTIMATE_RADIUS = 22;
 
+/** Actual pair contact, independent of residence selection or permission to pursue. */
+export function isAffairCloseContact(a: Entity, b: Entity): boolean {
+  const dx = a.x - b.x;
+  const dy = a.y - b.y;
+  return dx * dx + dy * dy < AFFAIR_INTIMATE_RADIUS ** 2;
+}
+
 /**
  * The affair-establishment chronicle phrase, written and read through one string so the People
  * screen's yearly count cannot drift.
@@ -1249,7 +1256,7 @@ export function tryExposeCaughtAffairForPair(
 ): void {
   // Actual established contact is required, even when the spouse now blocks pursuit.
   if (!establishedAffair || !intimate || a.affairPartnerId !== b.id || !hasAffairPartner(a, entityById)
-    || Math.hypot(a.x - b.x, a.y - b.y) >= AFFAIR_INTIMATE_RADIUS) return;
+    || !isAffairCloseContact(a, b)) return;
   const { lead, other } = affairPairLead(a, b);
   tryExposeCaughtAffair(
     state,
@@ -1646,7 +1653,7 @@ export function tryHourlyAffairEncounter(
   const canEncounter = (candidate: Entity): boolean =>
     isValidAffairTarget(entity, candidate, state.tick)
     && (!isMarriedOrExpecting(candidate) || shouldLeadAffairPair(entity, candidate))
-    && Math.hypot(entity.x - candidate.x, entity.y - candidate.y) < AFFAIR_INTIMATE_RADIUS
+    && isAffairCloseContact(entity, candidate)
     && getHumanStaminaRatio(candidate) * 100 > Relationship.AFFAIR_MIN_STAMINA
     && !isSpouseNearby(candidate, entityById, AFFAIR_SPOUSE_BLOCK_RADIUS)
     && isValidAffairTrystSite(entity, candidate, entityById, buildingById, AFFAIR_INTIMATE_RADIUS)
