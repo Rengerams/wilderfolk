@@ -1,13 +1,14 @@
 /**
- * Affair cadence: the staggered realtime path may advance tryst progress and fire flirt/heart
- * feedback, but only the daily owner (`tryDailyAffairEncounter`) establishes or rolls scandal.
+ * Affair cadence: movement and visual feedback cannot advance the relationship.
+ * The hourly encounter owner alone progresses and establishes a verified pair.
  */
 import { personDayRoll } from '../src/game/simRng';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EntityType, Season, WeatherType } from '../src/game/gameTypes';
+import { BuildingType, EntityType, Season, WeatherType } from '../src/game/gameTypes';
 import type { Entity, WorldState } from '../src/game/gameTypes';
 import { gameTick } from '../src/game/gameTick';
-import { getPendingAffairs, selectPendingAffairMeeting, isValidAffairTarget, reconcileAffairPartner, tryDailyAffairEncounter } from '../src/game/simulation/humanRelationships';
+import { createBuilding } from '../src/game/worldGen';
+import { getPendingAffairs, isAffairEncounterTick, selectPendingAffairMeeting, isValidAffairTarget, reconcileAffairPartner, tryHourlyAffairEncounter } from '../src/game/simulation/humanRelationships';
 
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../src/game/dayCycleClock';
 import { collectSimulationInvariantErrors } from '../src/game/simulation/simulationInvariants';
@@ -134,10 +135,35 @@ afterAll(() => {
 });
 
 describe('affair cadence (Objective 9)', () => {
-  it('realtime pursuit outside the daily encounter gate never advances or establishes a pair', () => {
+  it('can establish at a later off-duty contact in the same day after an earlier blocked opportunity', () => {
+    const { state, wife, husband, paramour } = affairFixture();
+    const byId = new Map(state.entities.map(person => [person.id, person]));
+    let later = 0;
+    for (let day = 0; day < 2000 && !later; day++) {
+      const tick = day * TICKS_PER_DAY + 19 * TICKS_PER_HOUR + TICKS_PER_HOUR - wife.id;
+      if (personDayRoll(wife.id, tick, 6119) < 0.01) later = tick;
+    }
+    expect(later).toBeGreaterThan(0);
+    const day = Math.floor(later / TICKS_PER_DAY);
+    wife.affairCandidates![3].lastEncounterDay = day;
+    paramour.affairCandidates![1].lastEncounterDay = day;
+    state.tick = later - TICKS_PER_HOUR;
+    expect(isAffairEncounterTick(wife.id, state.tick)).toBe(true);
+    tryHourlyAffairEncounter(state, wife, byId, [], new Map(), 0, 18, undefined,
+      [husband, paramour], 400, 300, () => false);
+    expect(wife.affairPartnerId).toBeUndefined();
+    state.tick = later;
+    expect(isAffairEncounterTick(wife.id, state.tick)).toBe(true);
+    tryHourlyAffairEncounter(state, wife, byId, [], new Map(), 0, 19, undefined,
+      [husband, paramour], 400, 300, () => true);
+    expect(wife.affairPartnerId).toBe(paramour.id);
+    expect(paramour.affairPartnerId).toBe(wife.id);
+  });
+
+  it('realtime pursuit between hourly encounter pulses never advances or establishes a pair', () => {
     const { state, wife, paramour } = affairFixture();
-    // Begin AFTER the 18:00 clock boundary; no daily encounter can run until 19:00.
-    state.tick = 18 * TICKS_PER_HOUR;
+    // Begin immediately after settler 1's staggered pulse; the next is a full hour away.
+    state.tick = 19 * TICKS_PER_HOUR - 1;
     paramour.x = 170; // outside the old 75-unit search but within known-candidate pursuit
     const initialWife = structuredClone(wife.affairCandidates);
     const initialParamour = structuredClone(paramour.affairCandidates);
@@ -179,13 +205,13 @@ describe('affair cadence (Objective 9)', () => {
     const state = makeState([married, spouse, single]);
     const entityById = new Map(state.entities.map((entity) => [entity.id, entity]));
     let day = 1;
-    while (day <= 20_000 && personDayRoll(married.id, day * TICKS_PER_DAY, 610) >= 0.001) day++;
+    while (day <= 20_000 && personDayRoll(married.id, day * TICKS_PER_DAY, 6118) >= 0.001) day++;
     expect(day).toBeLessThanOrEqual(20_000);
-    state.tick = day * TICKS_PER_DAY;
+    state.tick = day * TICKS_PER_DAY + 18 * TICKS_PER_HOUR + (TICKS_PER_HOUR - married.id % TICKS_PER_HOUR) % TICKS_PER_HOUR;
     married.affairCandidates![2].lastEncounterDay = day;
     single.affairCandidates![8].lastEncounterDay = day;
 
-    tryDailyAffairEncounter(state, married, entityById, state.buildings,
+    tryHourlyAffairEncounter(state, married, entityById, state.buildings,
       new Map(), 0, 18, undefined, [spouse, single], 400, 300);
 
     expect(married.affairPartnerId).toBe(single.id);
@@ -194,20 +220,19 @@ describe('affair cadence (Objective 9)', () => {
     expect(single.affairCandidateId).toBeUndefined();
   });
 
-  it('daily owner is the sole establisher (deterministic unit)', () => {
+  it('hourly owner is the sole establisher (deterministic unit)', () => {
     const { wife, husband, paramour, state } = affairFixture();
     const entityById = new Map([[wife.id, wife], [husband.id, husband], [paramour.id, paramour]]);
 
-    // The daily gate is a stateless per-settler, per-day roll (`personDayRoll(id, tick, 610)`),
-    // so this loop picks the first day whose roll fires.
-    const tickOnDay = (day: number): number => day * TICKS_PER_DAY;
+    // Pick a deterministic passing roll for the 18:00 encounter hour.
+    const tickOnDay = (day: number): number => day * TICKS_PER_DAY + 19 * TICKS_PER_HOUR - 1;
     let day = 1;
-    while (day <= 5000 && personDayRoll(wife.id, tickOnDay(day), 610) >= 0.001) day++;
+    while (day <= 5000 && personDayRoll(wife.id, tickOnDay(day), 6118) >= 0.001) day++;
     state.tick = tickOnDay(day);
     wife.affairCandidates![3].lastEncounterDay = day;
     paramour.affairCandidates![1].lastEncounterDay = day;
 
-    tryDailyAffairEncounter(
+    tryHourlyAffairEncounter(
       state,
       wife,
       entityById,
@@ -232,6 +257,123 @@ describe('affair cadence (Objective 9)', () => {
     const snap = flushRelationshipDiagnostics(100, 1, 0)!;
     expect(snap.affairsEstablished).toBe(1);
     expect(snap.scandalExposures).toBe(0);
+  });
+});
+
+describe('hourly contact and witnessed discovery', () => {
+  it('continues a known nearby interest twice on the same day instead of restarting with a closer stranger', () => {
+    const { wife, husband, paramour, state } = affairFixture();
+    const stranger = human(4, { gender: 'male', relationshipStatus: 'single', x: 11, y: 10 });
+    state.entities.push(stranger);
+    const byId = new Map(state.entities.map(person => [person.id, person]));
+    let day = 1;
+    while (day < 10000 && (personDayRoll(wife.id, day * TICKS_PER_DAY, 6118) >= 0.02
+      || personDayRoll(wife.id, day * TICKS_PER_DAY, 6119) >= 0.02)) day++;
+    expect(day).toBeLessThan(10000);
+    wife.affairCandidates![3] = { progress: 10, lastEncounterDay: day };
+    paramour.affairCandidates![1] = { progress: 10, lastEncounterDay: day };
+    let previous = 10;
+    for (const hour of [18, 19]) {
+      state.tick = day * TICKS_PER_DAY + (hour + 1) * TICKS_PER_HOUR - 1;
+      tryHourlyAffairEncounter(state, wife, byId, [], new Map(), 0, hour, undefined,
+        [husband, paramour, stranger], 400, 300);
+      const progress = wife.affairCandidates?.[3]?.progress ?? 0;
+      expect(progress).toBeGreaterThan(previous);
+      expect(paramour.affairCandidates?.[1]?.progress).toBe(progress);
+      expect(wife.affairCandidates?.[4]).toBeUndefined();
+      previous = progress;
+      state.tick++;
+      tryHourlyAffairEncounter(state, wife, byId, [], new Map(), 0, hour, undefined,
+        [husband, paramour, stranger], 400, 300);
+      expect(wife.affairCandidates?.[3]?.progress).toBe(previous);
+    }
+  });
+
+  it('does not progress a known interest merely because the pair is within the old 95-unit radius', () => {
+    const { wife, husband, paramour, state } = affairFixture();
+    paramour.x = 65;
+    let day = 1;
+    while (day < 5000 && personDayRoll(wife.id, day * TICKS_PER_DAY, 6118) >= 0.01) day++;
+    expect(day).toBeLessThan(5000);
+    wife.affairCandidates![3].lastEncounterDay = day;
+    paramour.affairCandidates![1].lastEncounterDay = day;
+    state.tick = day * TICKS_PER_DAY + 19 * TICKS_PER_HOUR - 1;
+    tryHourlyAffairEncounter(state, wife, new Map(state.entities.map(p => [p.id, p])), [], new Map(), 0, 18,
+      undefined, [husband, paramour], 400, 300);
+    expect(wife.affairCandidates?.[3]?.progress).toBe(95);
+    expect(wife.affairPartnerId).toBeUndefined();
+  });
+
+  it('continues pending pursuit when both lovers are near a home but still apart', () => {
+    const { wife, husband, paramour, state } = affairFixture();
+    const home = createBuilding(BuildingType.House, 100, 100, 10);
+    home.completed = true;
+    home.width = 12;
+    home.height = 12;
+    paramour.residenceBuildingId = home.id;
+    state.buildings = [home];
+    wife.x = 82;
+    wife.y = 100;
+    paramour.x = 118;
+    paramour.y = 100;
+    husband.x = 220;
+    husband.y = 200;
+    state.tick = 14 * TICKS_PER_HOUR + 1;
+    const before = wife.x;
+    const ticked = gameTick(state);
+    const after = ticked.entities.find(p => p.id === wife.id)!;
+    expect(after.x).toBeGreaterThan(before);
+    expect(after.affairPartnerId).toBeUndefined();
+  });
+
+  it.each([true, false])('observes an established overnight tryst without starting pursuit (spouse nearby=%s)', (nearby) => {
+    const { wife, husband, paramour, state } = affairFixture();
+    const home = createBuilding(BuildingType.House, 100, 100, 10);
+    home.completed = true;
+    const maritalHome = createBuilding(BuildingType.House, 320, 220, 11);
+    maritalHome.completed = true;
+    state.buildings = [home, maritalHome];
+    husband.relationshipStatus = 'married';
+    husband.partnerId = wife.id;
+    wife.residenceBuildingId = maritalHome.id;
+    husband.residenceBuildingId = maritalHome.id;
+    paramour.residenceBuildingId = home.id;
+    wife.x = paramour.x = 100;
+    wife.y = paramour.y = 120;
+    wife.indoorBuildingId = paramour.indoorBuildingId = home.id;
+    husband.x = nearby ? 145 : 200;
+    husband.y = nearby ? 120 : 200;
+    wife.affairPartnerId = paramour.id;
+    paramour.affairPartnerId = wife.id;
+    wife.affairProgress = paramour.affairProgress = 100;
+    state.tick = 23 * TICKS_PER_HOUR + 1;
+    const ticked = gameTick(state);
+    const wifeAfter = ticked.entities.find(p => p.id === wife.id)!;
+    expect(ticked.eventLog.filter(e => e.type === 'scandal' && e.message.includes('was caught with')))
+      .toHaveLength(nearby ? 1 : 0);
+    expect(ticked.eventLog.filter(e => e.type === 'divorce')).toHaveLength(nearby ? 1 : 0);
+    expect(wifeAfter.affairPartnerId).toBe(nearby ? undefined : paramour.id);
+  });
+
+  it('a spouse close enough to block pursuit still catches an established pair in a real tick', () => {
+    const { wife, husband, paramour, state } = affairFixture();
+    husband.relationshipStatus = 'married';
+    husband.partnerId = wife.id;
+    husband.x = 15;
+    husband.y = 10;
+    wife.affairPartnerId = paramour.id;
+    paramour.affairPartnerId = wife.id;
+    wife.affairProgress = 100;
+    paramour.affairProgress = 100;
+    state.tick = 14 * TICKS_PER_HOUR + 1;
+    const ticked = gameTick(state);
+    const wifeAfter = ticked.entities.find(p => p.id === wife.id)!;
+    const husbandAfter = ticked.entities.find(p => p.id === husband.id)!;
+    expect(wifeAfter.partnerId).toBeUndefined();
+    expect(husbandAfter.partnerId).toBeUndefined();
+    expect(wifeAfter.affairPartnerId).toBeUndefined();
+    expect(ticked.eventLog.filter(e => e.type === 'divorce')).toHaveLength(1);
+    expect(ticked.eventLog.filter(e => e.type === 'scandal' && e.message.includes('was caught with'))).toHaveLength(1);
   });
 });
 
@@ -436,14 +578,14 @@ describe('nonexclusive pending affairs', () => {
     const { wife, husband, paramour, state } = affairFixture();
     const next = human(4, { gender: 'male', relationshipStatus: 'single', x: 11, y: 10 });
     let day = 1;
-    while (day <= 20_000 && personDayRoll(wife.id, day * TICKS_PER_DAY, 610) >= 0.001) day++;
+    while (day <= 20_000 && personDayRoll(wife.id, day * TICKS_PER_DAY, 6118) >= 0.001) day++;
     expect(day).toBeLessThanOrEqual(20_000);
     wife.affairCandidates![3].lastEncounterDay = day;
     paramour.affairCandidates![1].lastEncounterDay = day;
-    state.tick = day * TICKS_PER_DAY;
+    state.tick = day * TICKS_PER_DAY + 19 * TICKS_PER_HOUR - 1;
     state.entities.push(next);
     const byId = new Map(state.entities.map(person => [person.id, person]));
-    tryDailyAffairEncounter(state, wife, byId, [], new Map(), 0, 18, undefined,
+    tryHourlyAffairEncounter(state, wife, byId, [], new Map(), 0, 18, undefined,
       [husband, paramour, next], 400, 300, person => person.id === next.id);
     expect(wife.affairCandidates?.[3]?.progress).toBe(95);
     expect(wife.affairCandidates?.[4]?.progress).toBeGreaterThan(0);

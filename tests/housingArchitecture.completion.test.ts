@@ -208,8 +208,8 @@ describe('grandparents and sibling-set guardianship', () => {
     const small = building(20, BuildingType.House);
     const large = building(30, BuildingType.Mansion, { level: 3 });
     const firstCouple = family(getResidenceCapacity(small) - 2, small.id);
-    const a = human(50, { gender: 'female', partnerId: 51, residenceBuildingId: large.id });
-    const b = human(51, { gender: 'male', partnerId: 50, residenceBuildingId: large.id });
+    const a = human(50, { gender: 'female', relationshipStatus: 'married', partnerId: 51, residenceBuildingId: large.id });
+    const b = human(51, { gender: 'male', relationshipStatus: 'married', partnerId: 50, residenceBuildingId: large.id });
     const siblings = [70, 71].map((id) => human(id, { motherId: 80, fatherId: 81, isJuvenile: true, age: 5 }));
     const people = [...firstCouple, a, b, ...siblings];
     ensureOrphanAdoption(siblings[0], people, [small, large]);

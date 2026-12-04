@@ -11,7 +11,7 @@ import { createBuilding, initGame } from '../src/game/worldGen';
 import { createEntity } from '../src/game/entityFactory';
 import {
   AFFAIR_ESTABLISHED_LOG_PHRASE,
-  tryDailyAffairEncounter,
+  tryHourlyAffairEncounter,
 } from '../src/game/simulation/humanRelationships';
 
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../src/game/dayCycleClock';
@@ -26,7 +26,7 @@ import {
 } from '../src/game/eventLog';
 import { createEventCounter } from '../scripts/colonyHealth';
 
-/** The staggered hour `humanTick` evaluates a settler's affair encounter at. */
+/** One of the off-duty hours when settler 1 can encounter a lover. */
 const ENCOUNTER_HOUR = 18;
 
 function settler(id: number, x: number, y: number, opts: Parameters<typeof createEntity>[6] = {}): Entity {
@@ -49,13 +49,13 @@ function affairFixture(tick: number) {
 }
 
 function encounterTick(day: number, subTick = 0): number {
-  return day * TICKS_PER_DAY + ENCOUNTER_HOUR * TICKS_PER_HOUR + subTick;
+  return day * TICKS_PER_DAY + (ENCOUNTER_HOUR + 1) * TICKS_PER_HOUR - 1 + subTick;
 }
 
-/** The first colony day on which settler 1's encounter roll passes (the roll is keyed on the day). */
+/** The first colony day on which settler 1's 18:00 encounter roll passes. */
 function firstPassingDay(fromDay: number): number {
   for (let day = fromDay; day < fromDay + 2000; day++) {
-    if (personDayRoll(1, encounterTick(day), 610) < 0.01) return day;
+    if (personDayRoll(1, encounterTick(day), 6100 + ENCOUNTER_HOUR) < 0.01) return day;
   }
   throw new Error('no passing affair day found');
 }
@@ -67,13 +67,13 @@ function affairLines(state: WorldState): GameEventLog[] {
 }
 
 describe('affair establishment is announced once per affair', () => {
-  it('three ticks of the encounter hour produce exactly one line', () => {
+  it('a full hour of ticks produces exactly one establishment line', () => {
     const day = firstPassingDay(1);
     const { state, wife, paramour, others, entityById } = affairFixture(encounterTick(day));
 
     for (let subTick = 0; subTick < TICKS_PER_HOUR; subTick++) {
       state.tick = encounterTick(day, subTick);
-      tryDailyAffairEncounter(
+      tryHourlyAffairEncounter(
         state, wife, entityById, state.buildings, new Map(), 0, ENCOUNTER_HOUR, undefined, others,
         state.width, state.height,
       );
@@ -92,7 +92,7 @@ describe('affair establishment is announced once per affair', () => {
 
     for (const tick of [encounterTick(day), encounterTick(laterDay)]) {
       state.tick = tick;
-      tryDailyAffairEncounter(
+      tryHourlyAffairEncounter(
         state, wife, entityById, state.buildings, new Map(), 0, ENCOUNTER_HOUR, undefined, others,
         state.width, state.height,
       );
