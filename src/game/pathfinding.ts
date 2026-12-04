@@ -658,17 +658,30 @@ export class RouteSearchFrontier {
   private neighbors = 0;
   private relaxed = 0;
 
+  private readonly grid: PathGrid;
+  private readonly actualSx: number;
+  private readonly actualSy: number;
+  private readonly actualTx: number;
+  private readonly actualTy: number;
+  private readonly targets?: Uint8Array;
+
   constructor(
-    private readonly grid: PathGrid,
-    private readonly actualSx: number,
-    private readonly actualSy: number,
-    private readonly actualTx: number,
-    private readonly actualTy: number,
+    grid: PathGrid,
+    actualSx: number,
+    actualSy: number,
+    actualTx: number,
+    actualTy: number,
     scaleHeuristicForRoadCost = true,
-    private readonly targets?: Uint8Array,
+    targets?: Uint8Array,
     workspace?: PathSearchWorkspace,
     open?: OpenSetMinHeap,
   ) {
+    this.grid = grid;
+    this.actualSx = actualSx;
+    this.actualSy = actualSy;
+    this.actualTx = actualTx;
+    this.actualTy = actualTy;
+    this.targets = targets;
     this.workspace = workspace ?? allocatePathSearchWorkspace(grid.cols * grid.rows);
     if (!workspace) this.workspace.generation = 1;
     this.open = open ?? new OpenSetMinHeap();
@@ -734,44 +747,44 @@ export class RouteSearchFrontier {
         this.goalNode = cur;
         return 'found';
       }
-        const cx = cur % cols;
-        const cy = (cur / cols) | 0;
-        const curElev = elevation ? elevation[cur] : 0;
-    
-        for (let dir = 0; dir < DIR_COUNT; dir++) {
-          this.neighbors++;
-          const dx = DIR_DX[dir]!;
-          const dy = DIR_DY[dir]!;
-          const nx = cx + dx;
-          const ny = cy + dy;
-          if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
-          const nIdx = ny * cols + nx;
-          if (blocked[nIdx]) continue;
-          let step = dx !== 0 && dy !== 0 ? 1.4142 : 1;
-          // A built road is cheaper than open ground, so the route follows the player's own paths.
-          if (pricedRoad?.[nIdx]) step *= ROAD_STEP_COST;
-          if (elevation) {
-            const nextElev = elevation[nIdx];
-            const delta = nextElev - curElev;
-            // An impassable cliff: a single-tile elevation jump too steep to climb.
-            if (Math.abs(delta) > CLIFF_STEP && !grid.bridge?.[cur] && !grid.bridge?.[nIdx]) continue;
-            step += delta > 0 ? delta * SLOPE_UP_COST : -delta * SLOPE_DOWN_COST;
-          }
-    
-          const ng = scores[cur] + step;
-          if (ng < (stamps[nIdx] === generation ? scores[nIdx] : Infinity)) {
-            // Only a cost-improving edge can change the route. Keep the same exact
-            // diagonal corner, cliff and body-clearance verdict before relaxing it.
-            if (dx !== 0 && dy !== 0 && segmentCrossesBlocked(grid,
-              (cx + 0.5) * PATH_CELL, (cy + 0.5) * PATH_CELL,
-              (nx + 0.5) * PATH_CELL, (ny + 0.5) * PATH_CELL, false, true)) continue;
-            scores[nIdx] = ng;
-            parents[nIdx] = cur;
-            stamps[nIdx] = generation;
-            open.push(nIdx, ng, ng + this.heuristic(nx, ny));
-            this.relaxed++;
-          }
+      const cx = cur % cols;
+      const cy = (cur / cols) | 0;
+      const curElev = elevation ? elevation[cur] : 0;
+
+      for (let dir = 0; dir < DIR_COUNT; dir++) {
+        this.neighbors++;
+        const dx = DIR_DX[dir]!;
+        const dy = DIR_DY[dir]!;
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+        const nIdx = ny * cols + nx;
+        if (blocked[nIdx]) continue;
+        let step = dx !== 0 && dy !== 0 ? 1.4142 : 1;
+        // A built road is cheaper than open ground, so the route follows the player's own paths.
+        if (pricedRoad?.[nIdx]) step *= ROAD_STEP_COST;
+        if (elevation) {
+          const nextElev = elevation[nIdx];
+          const delta = nextElev - curElev;
+          // An impassable cliff: a single-tile elevation jump too steep to climb.
+          if (Math.abs(delta) > CLIFF_STEP && !grid.bridge?.[cur] && !grid.bridge?.[nIdx]) continue;
+          step += delta > 0 ? delta * SLOPE_UP_COST : -delta * SLOPE_DOWN_COST;
         }
+
+        const ng = scores[cur] + step;
+        if (ng < (stamps[nIdx] === generation ? scores[nIdx] : Infinity)) {
+          // Only a cost-improving edge can change the route. Keep the same exact
+          // diagonal corner, cliff and body-clearance verdict before relaxing it.
+          if (dx !== 0 && dy !== 0 && segmentCrossesBlocked(grid,
+            (cx + 0.5) * PATH_CELL, (cy + 0.5) * PATH_CELL,
+            (nx + 0.5) * PATH_CELL, (ny + 0.5) * PATH_CELL, false, true)) continue;
+          scores[nIdx] = ng;
+          parents[nIdx] = cur;
+          stamps[nIdx] = generation;
+          open.push(nIdx, ng, ng + this.heuristic(nx, ny));
+          this.relaxed++;
+        }
+      }
     }
     if (this.heldNode >= 0 || open.length > 0) return 'pending';
     this.exhausted = true;
