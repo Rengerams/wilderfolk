@@ -136,11 +136,11 @@ import {
   isValidAffairTarget,
   selectPendingAffairMeeting,
   isValidAffairTrystSite,
-  affairEncounterHourOfDay,
+  isAffairEncounterPulse,
   reconcileAffairPartner,
   shouldLeadAffairPair,
   tryCompleteCourtshipMarriage,
-  tryDailyAffairEncounter,
+  tryHourlyAffairEncounter,
   tryDailyAffairGossip,
   tryDailyAmicableDivorce,
   tryDailyConception,
@@ -728,7 +728,7 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
         schoolCommuteDue || onSchoolShift ||
         prisonCommuteDue ||
         entity.pregnant ||
-        (isStartOfClockHour(state.tick) && hourOfDay === affairEncounterHourOfDay(entity.id, state.tick)) ||
+        (isAffairEncounterPulse(entity, state.tick) && !onJobShift && !workCommuteDue && !preShiftSleep.headHome) ||
         hasAffairPartner(entity, entityById) ||
         entity.affairCandidates != null ||
         (state.tick + entity.id) % OFFSCREEN_HUMAN_THROTTLE === 0);
@@ -1440,16 +1440,12 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
         canPursueSecretAffair(person, hourOfDay, post ?? undefined, updatedBuildings, entityById, state.tick, workSchedule);
     };
 
-    // The affair encounter needs the settler away from the spouse, so it is sampled at a per-settler
-    // waking hour but stays one roll per colony day (`personDayRoll` is day-keyed).
+    // Eligible contact gets one staggered opportunity per hour; gossip keeps its day-keyed roll.
     if (
       availableForAffair && !isPrisoner &&
       !entity.raidDeploymentId &&
       isPlayerHuman(entity) &&
-      // Compare clock hours with clock hours: the owner's stagger is an hour (waking hours), not a
-      // tick-of-day.
-      hourOfDay === affairEncounterHourOfDay(entity.id, state.tick) &&
-      isStartOfClockHour(state.tick) &&
+      isAffairEncounterPulse(entity, state.tick) &&
       !isAsleepAtHome(entity, buildingById, hourOfDay) &&
       !isSettlerLodgingAtHotel(entity, buildingById, state.tick)
     ) {
@@ -1463,7 +1459,7 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
         churchStrength,
         playerHumans,
       );
-      tryDailyAffairEncounter(
+      tryHourlyAffairEncounter(
         state,
         entity,
         entityById,
@@ -1526,7 +1522,7 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
           if (shouldLeadAffairPair(entity, paramour)) {
             // One staggered attempt per game hour, not a roll every realtime tick.
             // 11.4% per hour preserves roughly the former 1%-per-tick hourly odds.
-            // Progress is owned by the daily relationship encounter; retain visual feedback only.
+            // Progress is owned by the hourly relationship encounter; retain visual feedback only.
             if ((state.tick + entity.id) % TICKS_PER_HOUR === 0) {
               settlerPairChat(entity, paramour, 'affair', 0.114);
             }

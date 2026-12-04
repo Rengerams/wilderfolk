@@ -2,6 +2,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (2 Dec 2026):** Evaluate actual off-duty affair contact hourly instead of once daily; keep one establishment owner, day-keyed gossip and witnessed divorce rules.
+
 - **Fixed (2 Dec 2026):** Randomize eligible married adoptive households using the simulation seed; remove dependent-count and low-ID preference while preserving custody, bed capacity and placement retries.
 
 - **Performance (2 Dec 2026):** Select weather once per colony day, preserve average reroll frequency, cache static weather and daylight tints, and cap weather particle updates at 30 Hz while drawing each frame.

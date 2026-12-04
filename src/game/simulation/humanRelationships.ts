@@ -24,12 +24,11 @@ import {
   HUMAN_YOUTH_FERTILITY_END,
   getYouthConceptionMultiplier,
   getAbsoluteCalendarDay,
-  isWeekend,
   killHuman,
   getFemaleFertility,
   getOldAgeDeathChance,
   ticksForDays,
-  isStartOfClockHour,
+  TICKS_PER_HOUR,
 } from '../dayCycle';
 import { hasResidenceAssignment, isNearResidence, isResidenceBuilding, shareResidence } from '../housingModel';
 import { HUMAN_ADULT_MIN_AGE } from '../daycycleconstants';
@@ -521,7 +520,7 @@ export function tryDailyAffairGossip(
   if (!hasAffairPartner(entity, entityById)) return;
   const lover = findAffairLover(entity, entityById, state.tick);
   if (!lover) return;
-  if (!shouldLeadAffairPair(entity, lover)) return;
+  if (!isMarriedOrExpecting(entity) || (isMarriedOrExpecting(lover) && !shouldLeadAffairPair(entity, lover))) return;
   if (onScandalCooldown(entity, state.tick) || onScandalCooldown(lover, state.tick)) return;
 
   // A church does not stop an affair being founded — it scales the daily tryst chance down and makes
@@ -1608,23 +1607,16 @@ export function canPursueSecretAffair(
   return allowSocialLifeFor(workSchedule, hourOfDay, workplace != null, tick);
 }
 
-/**
- * The in-game hour a settler's daily affair encounter is evaluated at, spread across the settlement
- * by id over the waking day. `personDayRoll` keys on the colony day, not the tick-of-day.
- */
-// Deterministic once-daily encounter scheduling, weighted toward free time.
-// Weekends include more daytime opportunities; workdays strongly favor evenings.
-const WEEKDAY_AFFAIR_HOURS = [8, 12, 16, 17, 18, 18, 19, 19, 20, 20, 21, 22] as const;
-const WEEKEND_AFFAIR_HOURS = [9, 10, 11, 12, 14, 16, 17, 18, 18, 19, 20, 21, 22] as const;
-
-export function affairEncounterHourOfDay(entityId: number, tick = 0): number {
-  const hours = isWeekend(tick) ? WEEKEND_AFFAIR_HOURS : WEEKDAY_AFFAIR_HOURS;
-  const day = getAbsoluteCalendarDay(tick);
-  return hours[Math.abs((entityId * 31 + day * 17) % hours.length)];
+/** One ID-staggered opportunity per game hour for a married adult; no extra scheduler. */
+export function isAffairEncounterPulse(entity: Entity, tick: number): boolean {
+  return entity.alive && isPlayerHuman(entity) && entity.age >= HUMAN_ADULT_MIN_AGE
+    && entity.age < HUMAN_MAX_LIFESPAN_YEARS && entity.prisonBuildingId == null
+    && isMarriedOrExpecting(entity) && entity.partnerId != null
+    && (tick + entity.id) % TICKS_PER_HOUR === 0;
 }
 
-/** Once-per-day affair drift and establishment — owned by humanRelationships. */
-export function tryDailyAffairEncounter(
+/** Hourly eligible contact and exclusive establishment — owned by humanRelationships. */
+export function tryHourlyAffairEncounter(
   state: WorldState,
   entity: Entity,
   entityById: Map<number, Entity>,
@@ -1638,9 +1630,7 @@ export function tryDailyAffairEncounter(
   height?: number,
   canMeet: (person: Entity) => boolean = () => true,
 ): void {
-  // The caller matches a whole encounter hour and three ticks share it. Acting only on the hour's
-  // first tick keeps the encounter — and its one establishment line — once per settler per day.
-  if (!isStartOfClockHour(state.tick)) return;
+  if (!isAffairEncounterPulse(entity, state.tick)) return;
   recordRelationshipDiagnostic('affairChecks');
   if (!isPlayerHuman(entity)) return;
   if (entity.prisonBuildingId != null) return;
@@ -1708,10 +1698,10 @@ export function tryDailyAffairEncounter(
   const cohabitMult = atParamourHome ? R.AFFAIR_COHABIT_MULTIPLIER : 1;
   const socialMult = festivalMult * cohabitMult;
   const baseChance = churchStrength > 0
-    ? R.AFFAIR_DAILY_TRYST_CHANCE_WITH_CHURCH
-    : R.AFFAIR_DAILY_TRYST_CHANCE_NO_CHURCH;
-  const dailyChance = baseChance * churchPenalty * socialMult;
-  if (personDayRoll(entity.id, state.tick, 610) >= dailyChance) return;
+    ? R.AFFAIR_HOURLY_TRYST_CHANCE_WITH_CHURCH
+    : R.AFFAIR_HOURLY_TRYST_CHANCE_NO_CHURCH;
+  const encounterChance = baseChance * churchPenalty * socialMult;
+  if (seededRandomForRun(`affair-encounter:${entity.id}:${state.tick}`) >= encounterChance) return;
 
   const bump = Math.round(
     (R.AFFAIR_PROGRESS_BUMP_MIN + Math.floor(seededRandomForRun(`affair-bump:${entity.id}:${state.tick}`) * R.AFFAIR_PROGRESS_BUMP_SPAN)) * socialMult,
