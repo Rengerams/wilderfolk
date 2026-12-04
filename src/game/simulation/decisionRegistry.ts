@@ -371,7 +371,7 @@ export const SIMULATION_DECISIONS = {
     cadence: 'daily',
     cadenceNote: 'Every third colony day at 18:00 independently of deferred production, using witnessed staff attendance. At most two successful petitions per hall per pulse; the resolver records a successful day once per citizen, never on arrival or an unsuccessful attempt. Free-time visits read the same audience day and eligibility; work, sleep and medical priority remain unchanged.',
     writes: ['human.civicPetitionResolvedDay', 'human.needs', 'human.skills', 'resources.food', 'resources.gold', 'economyLedger', 'villageReputation', 'floatingTexts', 'eventLog'],
-    scheduledFrom: 'tickLayerDaily — DAILY_PHASE_HOURS.production → tickScheduledTownHallAudiences → tickTownHallAudiences → resolveCivicPetition',
+    scheduledFrom: 'tickLayerDaily — DAILY_PHASE_HOURS.evening → tickScheduledTownHallAudiences → tickTownHallAudiences → resolveCivicPetition',
     testFile: 'tests/civicPetition.cadence.test.ts',
   },
   production: {
