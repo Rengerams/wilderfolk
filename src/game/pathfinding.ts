@@ -876,19 +876,24 @@ export function getNavigationQuote(
     return { status: 'unreachable' };
   }
   let cache = sharedRouteCaches.get(grid);
+  if (!cache && (!Number.isFinite(limits.maxNodes) || Math.floor(limits.maxNodes) <= 0)) {
+    return { status: 'pending', reason: 'search-budget' };
+  }
   if (!cache) {
     cache = { entries: new Map(), tileCount: 0 };
     sharedRouteCaches.set(grid, cache);
   }
   const key = `${start.x},${start.y}>${goal.x},${goal.y}`;
   const existing = cache.entries.get(key);
+  const cacheOnly = !Number.isFinite(limits.maxNodes) || Math.floor(limits.maxNodes) <= 0;
   if (existing) {
-    cache.entries.delete(key);
-    cache.entries.set(key, existing);
+    if (!cacheOnly) {
+      cache.entries.delete(key);
+      cache.entries.set(key, existing);
+    }
     return existing;
   }
-  if ((start.x !== goal.x || start.y !== goal.y)
-    && (!Number.isFinite(limits.maxNodes) || Math.floor(limits.maxNodes) <= 0)) {
+  if (cacheOnly) {
     return { status: 'pending', reason: 'search-budget' };
   }
 
@@ -1255,7 +1260,7 @@ export function steerWithPath(
   speed: number,
   cacheKey: string,
   grid = currentGrid,
-): 'arrived' | 'path' | 'direct' | 'blocked' {
+): 'arrived' | 'path' | 'direct' | 'pending' | 'blocked' {
   const dx = targetX - entity.x;
   const dy = targetY - entity.y;
   const dist = Math.hypot(dx, dy) || 1;
@@ -1395,6 +1400,11 @@ export function steerWithPath(
     }
 
     const wp = cached.waypoints;
+    if (directBlocked && cached.retryAfter !== undefined && !wp) {
+      entity.vx = 0;
+      entity.vy = 0;
+      return 'pending';
+    }
     if (wp && wp.length > 1) {
       const next = wp[cached.nextIndex];
       const ndx = next.x - entity.x;

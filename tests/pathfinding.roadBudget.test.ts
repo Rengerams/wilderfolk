@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findPath, findRouteCost, getCurrentPathGrid, getNavigationQuote, lineCrossesBlocked, resetPathGridCaches, setCurrentPathMap, steerWithPath } from '../src/game/pathfinding';
+import { findPath, findRouteCost, getCurrentPathGrid, getNavigationQuote, hasUnreachableWalkTarget, lineCrossesBlocked, resetPathGridCaches, setCurrentPathMap, steerWithPath } from '../src/game/pathfinding';
 import { getCurrentPathfinderTickCounters, resetPathfinderSession, setPathfindingMetricsEnabled } from '../src/game/pathfindingMetrics';
 import { BuildingType, PATH_CELL } from '../src/game/gameTypes';
 import { building, human } from '../src/test/factories';
@@ -15,6 +15,48 @@ const OBSTACLE_X = 22;
 const OBSTACLE_Y = 100;
 
 describe('road-aware search budgets', () => {
+  it('distinguishes a stopped unresolved walker from a definitive blocked route', () => {
+    resetPathGridCaches();
+    const side = 300;
+    const grid: PathGrid = {
+      cols: side, rows: side, blocked: new Uint8Array(side * side),
+      road: new Uint8Array(side * side),
+    };
+    grid.road![0] = 1;
+    for (let y = 0; y < 200; y++) grid.blocked[y * side + 150] = 1;
+    const walker = human(1, { x: 205, y: 205, vx: 4, vy: 0 });
+    const targetX = 2805;
+    const targetY = 205;
+    const key = 'pending-detour';
+    const result = steerWithPath(walker, targetX, targetY, 6, key, grid);
+    // This fixture's exact search is expensive; either a legal route already
+    // exists under the distance budget or the explicitly unresolved leg stops.
+    expect(['pending', 'path']).toContain(result);
+    expect(hasUnreachableWalkTarget(walker, targetX, targetY, key, grid)).toBe(false);
+    if (result === 'pending') {
+      expect(walker.vx).toBe(0);
+      expect(walker.vy).toBe(0);
+      expect(steerWithPath(walker, targetX, targetY, 6, key, grid)).toBe('pending');
+    }
+    const disconnected: PathGrid = { cols: 12, rows: 12, blocked: new Uint8Array(144) };
+    for (let y = 0; y < 12; y++) disconnected.blocked[y * 12 + 6] = 1;
+    const stopped = human(2, { x: 25, y: 25, vx: 4, vy: 0 });
+    expect(steerWithPath(stopped, 95, 25, 6, 'unreachable', disconnected)).toBe('blocked');
+    expect(hasUnreachableWalkTarget(stopped, 95, 25, 'unreachable', disconnected)).toBe(true);
+    expect(stopped.vx).toBe(0);
+  });
+
+  it('treats a zero-node absent same-tile quote as observation only', () => {
+    resetPathGridCaches();
+    const grid: PathGrid = { cols: 3, rows: 3, blocked: new Uint8Array(9) };
+    const point = { x: 1, y: 1 };
+    expect(getNavigationQuote(grid, point, point, { maxNodes: 0 }))
+      .toEqual({ status: 'pending', reason: 'search-budget' });
+    const priced = getNavigationQuote(grid, point, point, { maxNodes: 1 });
+    expect(priced.status).toBe('priced');
+    expect(getNavigationQuote(grid, point, point, { maxNodes: 0 })).toBe(priced);
+  });
+
   it('keeps bounded movement reachable with an unrelated road tile', () => {
     const grid: PathGrid = {
       cols: GRID_SIDE,

@@ -1,5 +1,7 @@
 # Bug report summary — one line per report
 
+**2026-12-04 — [Pending route discards commanded walk](../bug_report/2026-12-04-pending-walk-command-retention.md):** investigating; explicit pending steering verdict and retention of zero-velocity commands added, CI pending.
+
 **2026-12-04 — [Same-count stationary entity replacement leaves stale type references](../bug_report/2026-12-04-static-entity-same-count-replacement.md):** investigating; exact stationary roster validation and cell/slot membership proof added, integration regression and CI pending.
 
 **2026-12-04 — [Grass retirement retains stale spatial membership](../bug_report/2026-12-04-grass-retirement-stale-spatial-membership.md):** investigating; canonical retirement removes the bucket immediately, age/grazing callers no longer issue ineffective duplicate sync; tests added, CI pending.

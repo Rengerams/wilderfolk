@@ -387,6 +387,13 @@ The existing two-day population CI comparisons now enable `PERF_NAVIGATION_METRI
 
 Small two-day CI additionally runs the exact same head `perf-at-pop.ts` stress harness on base and head and uploads both reports with existing benchmark artifacts. No additional CI workflow or parallel simulation engine. This supplies automatically collected real colony navigation demand/arrival data and paired owner stress timings; it does not yet cover an integrated long-detour arrival fixture, bounded ledger, or warm-pending continuation. Latest CI and evidence not yet verified.
 
+
+#### 10.1.7 A CI results and B pending-contract subcheckpoint
+
+099a06d passed all ten build steps (2,285 affected tests / 239 files), Knip, render-worker stress, calendar scheduler, housing-90-day and all three existing population comparisons (producer-parity skipped by condition). 250/750/1,800 real colony outcomes identical to base: 436/1,238/4,320 credited days, 222/624/1,441 career workers, zero invariant errors. Mean tick times (base→head ms): 47.827→47.898; 127.073→127.645; 165.367→165.117. P95: 261.157→261.210; 497.301→495.148; 634.402→636.457. Small CI stress median of batch P95s improved from 1.6434→0.2725 ms transfers, 3.2870→0.1150 ms replacements, 0.3447→0.1585 ms removals; three exact bursts remained 32 priced, 1.6 s median. These are batch-P95 comparisons, not the predeclared median-of-medians gate. Raw artifacts are uploaded, but binary artifact retrieval is unavailable through the current connector. No claim of large-world ordinary tick improvement. A's previous functional checkpoint is green; event-only static lifecycle and owner-machine comparison remain incomplete.
+
+B implementation begins with the explicit pending movement verdict, preserving the existing command/facade for stopped unresolved legs and retaining safe direct movement. Current direct steering callers in humanTick and tickLayerSystems branch on direct vs other outcomes; leisure uses definitive-only hasUnreachableWalkTarget, inspector already distinguishes pending. The zero-node shared quote now observes existing entries without recency changes, allocations or same-tile publication. Existing restart limits remain until the scheduler cutover. No aggregate budget or continuation claim yet.
+
 ### 10.2 A — slot-map and static lifecycle cutover
 
 One membership invariant: each eligible ID appears exactly once in its correct bucket and its reverse slot points at that exact current object. Swap/pop updates the moved ID's slot, and replacement with the same ID replaces the reference even within the same cell. A dead, invalid-coordinate, removed or newly ineligible entity must not remain a query result. Clear/rebuild resets both maps. Check all four grid types, including tree and human-social membership, not merely the existing grass/mobile invariant assertion.
@@ -431,7 +438,7 @@ Use existing tests/workerMainThread.parity.test.ts, workerHandoff.state.test.ts,
 | --- | --- | --- |
 | A0 | PARTIAL — ordinary and owner-level stress baseline measured | full inventory, integrated demand/arrival baseline, remaining declared limits |
 | A | DRAFT — slot checkpoint CI passed; stationary full reconciliation skipped only on exact current-roster proof | new integration regression execution, post-change timings, remaining full writer audit and parity; A0 remains partial |
-| B | NOT STARTED | aggregate accounting, end-to-end pending semantics, reset/worker/save contract, measured limits |
+| B | IN PROGRESS — pending steering contract drafted | aggregate accounting, resumable frontier, end-to-end pending semantics, reset/worker/save contract, measured limits |
 | C | NOT STARTED | exact reference comparison, invalidation and measured net benefit |
 | D | NOT STARTED | shared field correctness, bounded memory, completed arrivals and net benefit |
 | Final | NOT STARTED | full CI, registers, changelog, no obsolete active path, final review |
