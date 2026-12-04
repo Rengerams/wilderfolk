@@ -3,7 +3,6 @@
  * noon has no owner. The retired on-map visitor lifecycle is never scheduled here.
  */
 import type { Entity, WorldState } from './gameTypes';
-import { getWorkSchedule } from './workSchedule';
 import { EntityType } from './gameTypes';
 import type { TickContext } from './simulation/simulationTypes';
 import { countLivingPopulation } from './entityCounts';
@@ -38,7 +37,6 @@ import { profileStart, profileEnd } from './performanceProfiler';
 import {
   DAILY_PHASE_HOURS,
   TICKS_PER_HOUR,
-  getAbsoluteCalendarDay,
   getTickOfDay,
   isDayCloseTick,
 } from './dayCycleClock';
@@ -148,14 +146,10 @@ export function tickLayerDaily(
   // 23:55 — the single calendar-day close (D8): every attendance-dependent settlement reads the
   // complete day, in the established order, before the one counter reset.
   if (isDayCloseTick(state.tick)) {
-    const closeDay = getAbsoluteCalendarDay(state.tick);
-    // A day whose production the pre-close pipeline already paid is not paid twice.
-    if (state.productionSettledDay !== closeDay) {
-      const stage11 = profileStart();
-      tickDailyBuildingEconomy(state, ctx, allAlive);
-      profileEnd('daily.tickDailyBuildingEconomy', stage11);
-      state.productionSettledDay = closeDay;
-    }
+    // One production settlement per calendar day: the close runs exactly once, after every shift.
+    const stage11 = profileStart();
+    tickDailyBuildingEconomy(state, ctx, allAlive);
+    profileEnd('daily.tickDailyBuildingEconomy', stage11);
     state.productionDeferred = false;
     state.productionValleyStage = undefined;
 
@@ -181,6 +175,5 @@ export function tickLayerDaily(
       state, ctx.playerHumans, ctx.buildingById, ctx.byType[EntityType.Werewolf],
     );
     profileEnd('daily.settleDailyVillageWorkAttendance', settleStart);
-    state.dayCloseVersion = 1;
   }
 }

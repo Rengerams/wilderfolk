@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BuildingType, JobType } from '../src/game/gameTypes';
-import type { WorldState } from '../src/game/gameTypes';
+import type { Building, WorldState } from '../src/game/gameTypes';
 import { PROFILE_REVISION, revisionOf } from '../src/game/entityRevision';
 import { human, building } from '../src/test/factories';
 import {
@@ -11,7 +11,10 @@ import { readSkill } from '../src/game/skillRead';
 import {
   recordScheduleWorkTick, recordPresentWorkTick,
   getWorkdayAttendance, getPracticedJobForCompletedDay,
-} from '../src/game/scheduleFatigue';
+} from '../src/game/workAttendance';
+
+/** The attendance verdict resolves a mobile hunter's site; these fixtures never need one. */
+const noBuildings = new Map<number, Building>();
 
 describe('skills have one writer and a pure reader', () => {
   it('reading a missing trade is read-only', () => {
@@ -77,9 +80,9 @@ describe('one witnessed-work rule for construction and idle decay', () => {
     expect(builder.workerBuildingId).toBeUndefined();
     recordScheduleWorkTick(builder, 24, 77, JobType.Builder);
     recordPresentWorkTick(builder, 24, 77);
-    expect(getWorkdayAttendance(builder)).toEqual({ ticks: 24, siteId: 77 });
-    expect(getPracticedJobForCompletedDay(builder)).toBe(JobType.Builder);
-    decayIdleSkills(builder, getPracticedJobForCompletedDay(builder));
+    expect(getWorkdayAttendance(builder, noBuildings)).toMatchObject({ ticks: 24, siteId: 77 });
+    expect(getPracticedJobForCompletedDay(builder, noBuildings)).toBe(JobType.Builder);
+    decayIdleSkills(builder, getPracticedJobForCompletedDay(builder, noBuildings));
     expect(readSkill(builder, JobType.Builder)).toBe(50);
     expect(readSkill(builder, JobType.Miner)).toBeCloseTo(20 - SKILL_IDLE_DECAY_PER_DAY, 8);
   });
@@ -87,15 +90,15 @@ describe('one witnessed-work rule for construction and idle decay', () => {
   it('does not exempt an absent employee or an ambiguous mixed-site shift', () => {
     const absent = human(1, { job: JobType.Farmer, skills: { [JobType.Farmer]: 40 } });
     recordScheduleWorkTick(absent, 12, 77, JobType.Farmer);
-    expect(getPracticedJobForCompletedDay(absent)).toBeUndefined();
-    decayIdleSkills(absent, getPracticedJobForCompletedDay(absent));
+    expect(getPracticedJobForCompletedDay(absent, noBuildings)).toBeUndefined();
+    decayIdleSkills(absent, getPracticedJobForCompletedDay(absent, noBuildings));
     expect(readSkill(absent, JobType.Farmer)).toBeCloseTo(40 - SKILL_IDLE_DECAY_PER_DAY, 8);
     const moved = human(2, { job: JobType.Farmer });
     recordScheduleWorkTick(moved, 12, 77, JobType.Farmer);
     recordPresentWorkTick(moved, 12, 77);
     recordScheduleWorkTick(moved, 12, 88, JobType.Farmer);
     recordPresentWorkTick(moved, 12, 88);
-    expect(getPracticedJobForCompletedDay(moved)).toBeUndefined();
+    expect(getPracticedJobForCompletedDay(moved, noBuildings)).toBeUndefined();
   });
 
   it('ignores dead, stale and duplicate occupants in crew skill/DNA averages', () => {

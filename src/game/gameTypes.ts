@@ -926,10 +926,6 @@ export interface WorldState {
   productionDeferred?: boolean;
   /** Valley stage before the 18:00 ecology transition; the day-close production reads it. */
   productionValleyStage?: ValleyStage;
-  /** Absolute calendar day whose production the day close last settled; a day is never paid twice. */
-  productionSettledDay?: number;
-  /** 1 once this save runs the calendar-day close pipeline; older saves finish their day first. */
-  dayCloseVersion?: number;
   lastProcessedCalendarDay?: number;
   villageCanHeat?: boolean;
   worldMap: WorldMap | null;

@@ -188,6 +188,10 @@ export function repairJuvenileAssignmentsOnLoad(world: WorldState): void {
     entity.isJuvenile = true;
     // Children cannot retain work attendance from invalid legacy assignments.
     entity.scheduleWorkedTicksToday = 0;
+    entity.scheduleWorkedSiteIdToday = undefined;
+    entity.scheduleWorkedJobToday = undefined;
+    entity.schedulePresentTicksToday = 0;
+    entity.schedulePresentSiteIdToday = undefined;
     entity.scheduleLastWorkedHours = 0;
     // Premature graduations from older builds are invalid: schooling lasts until 18.
     // Reset only prematurely graduated pupils; ordinary school attendance remains.

@@ -32,7 +32,7 @@ const REQUIRED_DECISIONS = [
   'humanPhysiology',
   'humanMeals',
   'workSchedule',
-  'scheduleFatigue',
+  'workAttendance',
   'workforce',
   'immigration',
   'school',

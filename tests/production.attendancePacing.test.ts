@@ -25,15 +25,15 @@ import {
   type WorldState,
 } from '../src/game/gameTypes';
 import type { SimulationFocus } from '../src/game/simFocus';
-import { TICKS_PER_DAY, TICKS_PER_HOUR, tickAtDailyPhase } from '../src/game/dayCycleClock';
+import { DAY_CLOSE_TICK_OF_DAY, TICKS_PER_DAY, TICKS_PER_HOUR, tickAtDailyPhase } from '../src/game/dayCycleClock';
 import { rebuildEntityByIdMap } from '../src/game/entityIndex';
 import { invalidateCachedEntityByType } from '../src/game/entityTypeCache';
 import { resetSimRng, setSimSeed } from '../src/game/simRng';
 import { jobBuildingPriorityForPolicy } from '../src/game/workforcePolicy';
-import { getWorkdayAttendance } from '../src/game/scheduleFatigue';
+import { getWorkdayAttendance } from '../src/game/workAttendance';
 import { getValleyFarmYieldMultiplier, getValleyHuntYieldMultiplier } from '../src/game/ecologyStage';
 import { getWorkScheduleHours, getWorkSchedule } from '../src/game/workSchedule';
-import { ensureEntitySkills } from '../src/game/skills';
+import { ensureEntitySkills, SKILL_IDLE_DECAY_PER_DAY } from '../src/game/skills';
 import { readSkill } from '../src/game/skillRead';
 import { evaluateWorkerFit } from '../src/game/careers/workerFit';
 
@@ -195,19 +195,22 @@ describe('focus does not change travel time (S-06)', () => {
 });
 
 describe('production pays only witnessed attendance (W-136)', () => {
+  const farmSites = new Map([[9101, completedBuilding(BuildingType.Farm, 650, 500, 9101)]]);
+  const huntingSites = new Map([[9101, completedBuilding(BuildingType.HuntingSpot, 650, 500, 9101)]]);
+
   it.each([
-    { case: 'a scheduled crew that never reached the post', worker: { scheduleWorkedTicksToday: 108 }, mobile: false, ticks: 0 },
-    { case: 'a scheduled crew witnessed for five ticks', worker: { scheduleWorkedTicksToday: 108, schedulePresentTicksToday: 5 }, mobile: false, ticks: 5 },
-    { case: 'a resolved day with no shift', worker: { scheduleWorkedTicksToday: 0, schedulePresentTicksToday: 0, scheduleLastWorkedHours: 9 }, mobile: false, ticks: 108 },
-    { case: 'a mobile hunter whose shift is the field', worker: { scheduleWorkedTicksToday: 108, schedulePresentTicksToday: 0 }, mobile: true, ticks: 108 },
-    { case: 'a legacy save with only settled hours', worker: { scheduleLastWorkedHours: 6 }, mobile: false, ticks: 72 },
-    { case: 'a deployed leader with stale settled hours', worker: { raidDeploymentId: 'outgoing_test', scheduleLastWorkedHours: 9, scheduleLastWorkedSiteId: 9101 }, mobile: false, ticks: 0 },
-    { case: 'a deployed hunter with stale mobile rota', worker: { raidDeploymentId: 'outgoing_test', scheduleWorkedTicksToday: 108, scheduleLastWorkedHours: 9 }, mobile: true, ticks: 0 },
-  ])('pays $case', ({ worker, mobile, ticks }) => {
-    expect(getWorkdayAttendance(worker, mobile).ticks).toBe(ticks);
+    { case: 'a scheduled crew that never reached the post', worker: { scheduleWorkedTicksToday: 108 }, sites: farmSites, ticks: 0 },
+    { case: 'a scheduled crew witnessed for five ticks', worker: { scheduleWorkedTicksToday: 108, schedulePresentTicksToday: 5, schedulePresentSiteIdToday: 9101 }, sites: farmSites, ticks: 5 },
+    { case: 'a resolved day with no shift', worker: { scheduleWorkedTicksToday: 0, schedulePresentTicksToday: 0, scheduleLastWorkedHours: 9 }, sites: farmSites, ticks: 0 },
+    { case: 'a mobile hunter whose shift is the field', worker: { scheduleWorkedTicksToday: 108, scheduleWorkedSiteIdToday: 9101, scheduleWorkedJobToday: JobType.Hunter }, sites: huntingSites, ticks: 108 },
+    { case: 'a legacy save with only settled hours', worker: { scheduleLastWorkedHours: 6 }, sites: farmSites, ticks: 0 },
+    { case: 'a deployed leader with stale settled hours', worker: { raidDeploymentId: 'outgoing_test', scheduleLastWorkedHours: 9, scheduleLastWorkedSiteId: 9101 }, sites: farmSites, ticks: 0 },
+    { case: 'a deployed hunter with stale mobile rota', worker: { raidDeploymentId: 'outgoing_test', scheduleWorkedTicksToday: 108, scheduleWorkedSiteIdToday: 9101, scheduleWorkedJobToday: JobType.Hunter, scheduleLastWorkedHours: 9 }, sites: huntingSites, ticks: 0 },
+  ])('pays $case', ({ worker, sites, ticks }) => {
+    expect(getWorkdayAttendance(worker, sites).ticks).toBe(ticks);
   });
 
-  /** One farm, one assigned farmer and their starting position; the day runs 07:00 → 18:00 production. */
+  /** One farm, one assigned farmer and their starting position; the day runs 07:00 → the day close. */
   function farmDay(blocked: boolean): { state: WorldState; farm: Building; worker: Entity } {
     const state = isolatedWorld(blocked);
     const farm = completedBuilding(BuildingType.Farm, 650, 500, 9101);
@@ -235,15 +238,17 @@ describe('production pays only witnessed attendance (W-136)', () => {
     for (const { state, worker, farm } of [deployed, local]) {
       state.villageLeaderId = worker.id;
       worker.occupation = 'leader';
-      worker.scheduleWorkedTicksToday = 0;
-      worker.schedulePresentTicksToday = 0;
+      // Yesterday's settled hours are history, never today's attendance.
       worker.scheduleLastWorkedHours = 9;
       worker.scheduleLastWorkedSiteId = farm.id;
-      state.tick = tickAtDailyPhase(1, 'production') - 1;
+      // The local leader genuinely attended today; the deployed one is physically away.
+      witnessSiteShift(worker, farm, 9 * TICKS_PER_HOUR, JobType.Farmer);
+      state.tick = TICKS_PER_DAY + DAY_CLOSE_TICK_OF_DAY - 1;
     }
     deployed.worker.raidDeploymentId = 'outgoing_raid_test';
     const skillBefore = readSkill(deployed.worker, JobType.Farmer);
-    expect(getWorkdayAttendance(deployed.worker)).toEqual({ ticks: 0, siteId: undefined });
+    const deployedSites = new Map([[deployed.farm.id, deployed.farm]]);
+    expect(getWorkdayAttendance(deployed.worker, deployedSites)).toMatchObject({ ticks: 0, siteId: undefined });
     setSimSeed(TEST_SEED);
     gameTick(deployed.state, ON_SCREEN);
     setSimSeed(TEST_SEED);
@@ -257,7 +262,7 @@ describe('production pays only witnessed attendance (W-136)', () => {
     const onPost = farmDay(false);
     const absent = farmDay(true);
 
-    // 07:00 → 18:00: the whole rota plus the production pass that reads it.
+    // 07:00 → 18:00: the whole rota, with the witnessed ticks still recorded.
     runTicks(onPost.state, 1 + (18 - 7) * TICKS_PER_HOUR, ON_SCREEN);
     runTicks(absent.state, 1 + (18 - 7) * TICKS_PER_HOUR, ON_SCREEN);
 
@@ -265,6 +270,12 @@ describe('production pays only witnessed attendance (W-136)', () => {
     expect(absent.worker.scheduleWorkedTicksToday ?? 0).toBeGreaterThan(0);
     expect(absent.worker.schedulePresentTicksToday ?? 0).toBe(0);
     expect(onPost.worker.schedulePresentTicksToday ?? 0).toBeGreaterThan(0);
+
+    // The day close is the one production pass that reads the complete day.
+    onPost.state.tick = TICKS_PER_DAY + DAY_CLOSE_TICK_OF_DAY - 1;
+    absent.state.tick = TICKS_PER_DAY + DAY_CLOSE_TICK_OF_DAY - 1;
+    gameTick(onPost.state, ON_SCREEN);
+    gameTick(absent.state, ON_SCREEN);
 
     const onPostFood = onPost.state.economyLedger?.produced.farms ?? 0;
     const absentFood = absent.state.economyLedger?.produced.farms ?? 0;
@@ -283,10 +294,11 @@ describe('production pays only witnessed attendance (W-136)', () => {
       expect(worker.schedulePresentTicksToday).toBe(6 * TICKS_PER_HOUR);
       const before = readSkill(worker, JobType.Farmer);
       const outputBefore = state.economyLedger?.produced.farms ?? 0;
-      runTicks(state, 2 * TICKS_PER_HOUR + 1, ON_SCREEN);
+      // The day close is the one production pass; it reads the whole 15:00–21:00 shift.
+      state.tick = day * TICKS_PER_DAY + DAY_CLOSE_TICK_OF_DAY - 1;
+      gameTick(state, ON_SCREEN);
       expect(state.economyLedger?.produced.farms ?? 0).toBeGreaterThan(outputBefore);
       expect(readSkill(worker, JobType.Farmer) - before).toBeGreaterThanOrEqual(0.19 * evaluateWorkerFit(worker, JobType.Farmer).aptitudeFactor);
-      runTicks(state, TICKS_PER_HOUR, ON_SCREEN);
       expect(worker.schedulePresentTicksToday ?? 0).toBe(0);
     }
   });
@@ -312,19 +324,19 @@ describe('production pays only witnessed attendance (W-136)', () => {
     expect(state.ecologySettlementPending).toBe(true);
     expect(state.settledEcology).toBe(previous);
 
-    // Supply the remaining witnessed hours before the real late-phase settlement.
+    // Supply the remaining witnessed hours before the day-close settlement.
     worker.scheduleWorkedTicksToday = 11 * TICKS_PER_HOUR;
     worker.schedulePresentTicksToday = 11 * TICKS_PER_HOUR;
     worker.scheduleWorkedSiteIdToday = mine.id;
     worker.schedulePresentSiteIdToday = mine.id;
-    state.tick = tickAtDailyPhase(1, 'construction') - 1;
+    state.tick = TICKS_PER_DAY + DAY_CLOSE_TICK_OF_DAY - 1;
     gameTick(state, ON_SCREEN);
 
     expect(state.ecologySettlementPending).toBe(false);
     expect(state.settledEcology?.industrialEmissions).toBeCloseTo(5 / BUILDING_CONFIGS[BuildingType.Mine].maxOccupants);
   });
 
-  it('settles evening output before its ecology warning at 23:00', () => {
+  it('settles evening output before its ecology warning at the day close', () => {
     const produce = (transition: boolean): number => {
       resetSimRng();
       setSimSeed(TEST_SEED);
@@ -345,7 +357,8 @@ describe('production pays only witnessed attendance (W-136)', () => {
       expect(getValleyFarmYieldMultiplier(state, state.productionValleyStage)).toBe(1);
       expect(getValleyHuntYieldMultiplier(state, state.productionValleyStage)).toBe(0.9);
 
-      runTicks(state, 5 * TICKS_PER_HOUR, ON_SCREEN);
+      state.tick = TICKS_PER_DAY + DAY_CLOSE_TICK_OF_DAY - 1;
+      gameTick(state, ON_SCREEN);
       expect(state.productionDeferred).toBe(false);
       expect(state.productionValleyStage).toBeUndefined();
       expect(state.ecologySettlementPending).toBe(false);
@@ -381,12 +394,14 @@ describe('production pays only witnessed attendance (W-136)', () => {
         rebuildEntityByIdMap(state);
         invalidateCachedEntityByType(state);
       }
-      state.tick = tickAtDailyPhase(1, 'production') - 1;
-      setSimSeed(TEST_SEED);
-      gameTick(state, ON_SCREEN);
+      state.tick = TICKS_PER_DAY + DAY_CLOSE_TICK_OF_DAY - 1;
       if (apprentice) {
         expect(apprentice.schedulePresentTicksToday).toBe(108);
         expect(apprentice.schedulePresentSiteIdToday).toBe(farm.id);
+      }
+      setSimSeed(TEST_SEED);
+      gameTick(state, ON_SCREEN);
+      if (apprentice) {
         expect(farm.occupants).toEqual([worker.id]);
         expect(readSkill(apprentice, JobType.Farmer)).toBe(10);
       }
@@ -422,7 +437,7 @@ describe('production pays only witnessed attendance (W-136)', () => {
         rebuildEntityByIdMap(fixture.state);
         invalidateCachedEntityByType(fixture.state);
       }
-      fixture.state.tick = tickAtDailyPhase(1, 'production') - 1;
+      fixture.state.tick = TICKS_PER_DAY + DAY_CLOSE_TICK_OF_DAY - 1;
       gameTick(fixture.state, ON_SCREEN);
       return {
         produced: fixture.state.economyLedger?.produced.farms ?? 0,
@@ -436,8 +451,10 @@ describe('production pays only witnessed attendance (W-136)', () => {
 
     // The absent master's skill must not raise the crew's output multiplier...
     expect(withMaster.produced).toBe(control.produced);
-    // ...and must not earn trade XP for a shift they never worked.
-    expect(withMaster.masterSkill, 'absent roster member kept their old skill').toBe(50);
+    // ...and must not earn trade XP for a shift they never worked: the day close only applies the
+    // ordinary idle decay to a skill nobody practiced.
+    expect(withMaster.masterSkill, 'absent roster member earned no trade XP')
+      .toBeCloseTo(50 - SKILL_IDLE_DECAY_PER_DAY, 6);
     expect(control.attendingSkill, 'the attending farmer learned the trade').toBeGreaterThan(0);
   });
 });
@@ -467,11 +484,11 @@ describe('crewless zero-slot sites finish in their advertised days (S-18)', () =
 
     let productionDay = 1;
     for (let elapsed = 0; elapsed < days - 1; elapsed++) {
-      state.tick = tickAtDailyPhase(productionDay++, 'construction') - 1;
+      state.tick = productionDay++ * TICKS_PER_DAY + DAY_CLOSE_TICK_OF_DAY - 1;
       gameTick(state, ON_SCREEN);
       expect(site.completed, `finishes early after ${elapsed + 1} day(s)`).toBe(false);
     }
-    state.tick = tickAtDailyPhase(productionDay, 'construction') - 1;
+    state.tick = productionDay * TICKS_PER_DAY + DAY_CLOSE_TICK_OF_DAY - 1;
     gameTick(state, ON_SCREEN);
     expect(site.completed, `finishes within ${days} advertised day(s)`).toBe(true);
     expect(site.occupants, 'a zero-slot site never keeps a crew').toEqual([]);
@@ -481,7 +498,7 @@ describe('crewless zero-slot sites finish in their advertised days (S-18)', () =
     { type: BuildingType.Barn, resource: 'wood' as const },
     { type: BuildingType.Silo, resource: 'food' as const },
     { type: BuildingType.WoodStorehouse, resource: 'iron' as const },
-  ])('refreshes $resource capacity when a $type completes at 23:00', ({ type, resource }) => {
+  ])('refreshes $resource capacity when a $type completes at the day close', ({ type, resource }) => {
     const state = isolatedWorld();
     const site = createBuilding(type, 500, 500, 9104);
     site.constructionProgress = 99;
@@ -495,7 +512,7 @@ describe('crewless zero-slot sites finish in their advertised days (S-18)', () =
     const previousCap = state.storageMax[resource];
     const previousSpoilage = state.foodSpoilageRate;
     state.resources[resource] = previousCap;
-    state.tick = tickAtDailyPhase(1, 'construction') - 1;
+    state.tick = TICKS_PER_DAY + DAY_CLOSE_TICK_OF_DAY - 1;
     gameTick(state, ON_SCREEN);
 
     expect(site.completed).toBe(true);
@@ -526,11 +543,11 @@ describe('crewless zero-slot sites finish in their advertised days (S-18)', () =
 
     const shiftTicks = getWorkScheduleHours(getWorkSchedule(state)) * TICKS_PER_HOUR;
     for (const worker of state.entities) witnessSiteShift(worker, site, shiftTicks, JobType.Farmer);
-    state.tick = tickAtDailyPhase(1, 'construction') - 1;
+    state.tick = TICKS_PER_DAY + DAY_CLOSE_TICK_OF_DAY - 1;
     gameTick(state, ON_SCREEN);
     expect(site.completed, `one day of a crew is not enough for a ${advertised}-day advert`).toBe(false);
     for (const worker of state.entities) witnessSiteShift(worker, site, shiftTicks, JobType.Farmer);
-    state.tick = tickAtDailyPhase(2, 'construction') - 1;
+    state.tick = 2 * TICKS_PER_DAY + DAY_CLOSE_TICK_OF_DAY - 1;
     gameTick(state, ON_SCREEN);
     expect(site.completed, 'a witnessed crew finishes ahead of the passive advertised days').toBe(true);
   });
@@ -584,7 +601,7 @@ describe('construction and production attendance are separate (PR #166 reviews)'
     // Keep an expert's simulated shift below the 100% cap so the helper's tick remains measurable.
     witnessSiteShift(senior, site, experienced ? Math.max(1, Math.floor(full / 4)) : full, JobType.Builder);
     if (extraTicks > 0) witnessSiteShift(junior, site, extraTicks, JobType.Builder);
-    state.tick = tickAtDailyPhase(1, 'construction') - 1;
+    state.tick = TICKS_PER_DAY + DAY_CLOSE_TICK_OF_DAY - 1;
     gameTick(state, ON_SCREEN);
     return {
       progress: site.constructionProgress, food: state.resources.food,
@@ -606,13 +623,17 @@ describe('construction and production attendance are separate (PR #166 reviews)'
     state.tick = tickAtDailyPhase(1, 'production') - 1;
     gameTick(state, ON_SCREEN);
     expect(site.constructionProgress, 'the shift has not started at 18:00').toBe(0);
+    // The whole 19:00–23:00 shift is witnessed before the single day close.
     runTicks(state, 5 * TICKS_PER_HOUR, ON_SCREEN);
-    expect(state.tick).toBe(tickAtDailyPhase(1, 'construction'));
     expect(worker.schedulePresentTicksToday).toBeGreaterThan(0);
+    expect(site.constructionProgress, 'construction settles at the day close, not 23:00').toBe(0);
+    state.tick = TICKS_PER_DAY + DAY_CLOSE_TICK_OF_DAY - 1;
+    gameTick(state, ON_SCREEN);
     expect(site.constructionProgress).toBeGreaterThan(0);
     expect(readSkill(worker, JobType.Builder)).toBeGreaterThan(0);
     expect(readSkill(worker, JobType.Farmer)).toBe(0);
-    expect(worker.scheduleWorkedJobToday).toBe(JobType.Builder);
+    // The settled history keeps the witnessed trade after the counters clear.
+    expect(worker.scheduleLastWorkedJob).toBe(JobType.Builder);
   });
 
   it('never lowers progress when a second builder contributes one tick', () => {
@@ -630,7 +651,7 @@ describe('construction and production attendance are separate (PR #166 reviews)'
     expect(withHelp.progress).toBeGreaterThan(expert.progress);
   });
 
-  it('does not pay 18:00 production for a site finished at 23:00', () => {
+  it('does not pay production for a site finished at the same day close', () => {
     const makeDay = (progress: number, previouslyCompleted: boolean) => {
       const state = isolatedWorld();
       const site = createBuilding(BuildingType.Farm, 500, 500, 9202);
@@ -648,12 +669,10 @@ describe('construction and production attendance are separate (PR #166 reviews)'
       invalidateCachedEntityByType(state);
       const shift = getWorkScheduleHours(getWorkSchedule(state)) * TICKS_PER_HOUR;
       witnessSiteShift(farmer, site, shift, previouslyCompleted ? JobType.Farmer : JobType.Builder);
-      state.tick = tickAtDailyPhase(1, 'production') - 1;
+      // Production settles first at the day close; a site completed by that same close cannot produce.
+      state.tick = TICKS_PER_DAY + DAY_CLOSE_TICK_OF_DAY - 1;
       gameTick(state, ON_SCREEN);
-      const foodAtEvening = state.resources.food;
-      state.tick = tickAtDailyPhase(1, 'construction') - 1;
-      gameTick(state, ON_SCREEN);
-      return { state, site, farmer, foodAtEvening };
+      return { state, site, farmer, food: state.resources.food };
     };
     const stillBuilding = makeDay(0, false);
     const justCompleted = makeDay(99, false);
@@ -665,8 +684,8 @@ describe('construction and production attendance are separate (PR #166 reviews)'
     expect(readSkill(justCompleted.farmer, JobType.Farmer)).toBe(0);
     expect(readSkill(operational.farmer, JobType.Farmer)).toBeGreaterThan(0);
     expect(readSkill(operational.farmer, JobType.Builder)).toBe(0);
-    expect(justCompleted.foodAtEvening).toBe(stillBuilding.foodAtEvening);
-    expect(operational.foodAtEvening).toBeGreaterThan(justCompleted.foodAtEvening);
+    expect(justCompleted.food).toBe(stillBuilding.food);
+    expect(operational.food).toBeGreaterThan(justCompleted.food);
   });
 });
 
