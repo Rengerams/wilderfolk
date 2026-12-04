@@ -7,13 +7,13 @@ import { createEntity } from '../src/game/entityFactory';
 import { estimateWorkshopGold } from '../src/game/workshopEconomy';
 import { gameTick } from '../src/game/gameTick';
 import { DEFAULT_WORKSHOP_RECIPE_ID, getWorkshopRecipe } from '../src/game/workshops';
-import { TICKS_PER_DAY } from '../src/game/dayCycle';
-import { tickAtDailyPhase } from '../src/game/dayCycleClock';
+import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../src/game/dayCycle';
+import { tickAtDayClose } from '../src/game/dayCycleClock';
 
 /** `furniture` (baseGold 10) rather than the default `wooden_goods` (4), so the floors are not blunt. */
 const RECIPE = 'furniture';
-/** `getScheduleProductivityMultiplier` floors at 0.65, reached at fatigue 100. */
-const MAX_FATIGUE = 100;
+/** The standard ordinary work day the presence share is measured against. */
+const STANDARD_SHIFT_HOURS = 9;
 
 const FIXTURE_SEED = 20_260_917;
 const SHOP_ID = 10;
@@ -27,8 +27,9 @@ function world(): { state: WorldState; shop: Building; worker: Entity } {
   worker.age = 30;
   // Assigned to the shop the way production counts it — occupation and occupancy both follow from this.
   worker.workerBuildingId = SHOP_ID;
-  // A worker completed the actual scheduled shift; assignment alone earns no output.
-  worker.scheduleLastWorkedHours = 9;
+  // The worker was witnessed at the post for a full shift; assignment alone earns no output.
+  worker.schedulePresentTicksToday = STANDARD_SHIFT_HOURS * TICKS_PER_HOUR;
+  worker.schedulePresentSiteIdToday = SHOP_ID;
   const shop: Building = {
     id: SHOP_ID, type: BuildingType.Workshop, x: 80, y: 80, width: 40, height: 40,
     occupants: [WORKER_ID], level: 1, constructionProgress: 100, completed: true, health: 100,
@@ -44,26 +45,25 @@ function world(): { state: WorldState; shop: Building; worker: Entity } {
  * track production's own assembly: workers, level, terrain, adjacency, festival, skill, fatigue and window.
  */
 describe('the workshop gold estimate tracks production (L6)', () => {
-  it('falls with schedule fatigue, and with a short work window', () => {
+  it('falls with a shorter witnessed shift, and with a short work window', () => {
     const { state, shop, worker } = world();
-    worker.scheduleFatigue = 0;
-    const rested = estimateWorkshopGold(state, shop);
-    expect(rested, 'the fixture must produce a positive baseline estimate').toBeGreaterThan(0);
+    const fullShift = estimateWorkshopGold(state, shop);
+    expect(fullShift, 'the fixture must produce a positive baseline estimate').toBeGreaterThan(0);
 
-    worker.scheduleFatigue = MAX_FATIGUE;
-    const tired = estimateWorkshopGold(state, shop);
-    // Schedule fatigue must lower the estimate, as it lowers production.
-    expect(tired).toBeLessThan(rested);
-    expect(tired / rested).toBeGreaterThan(0.5); // the owner's floor is 0.65; floors round it down
-    expect(tired / rested).toBeLessThan(0.8);
+    // Four witnessed hours against a nine-hour window: presence pays four ninths of the output.
+    worker.schedulePresentTicksToday = 4 * TICKS_PER_HOUR;
+    const partial = estimateWorkshopGold(state, shop);
+    expect(partial).toBeLessThan(fullShift);
+    expect(partial / fullShift).toBeGreaterThan(0.3);
+    expect(partial / fullShift).toBeLessThan(0.6);
 
     // A 5-hour work day against the standard 9 → the owner's multiplier is 5/9 ≈ 0.56.
-    worker.scheduleFatigue = 0;
+    worker.schedulePresentTicksToday = STANDARD_SHIFT_HOURS * TICKS_PER_HOUR;
     state.workSchedule = { startHour: 7, endHour: 12 };
     const shortDay = estimateWorkshopGold(state, shop);
-    expect(shortDay).toBeLessThan(rested);
-    expect(shortDay / rested).toBeGreaterThan(0.4);
-    expect(shortDay / rested).toBeLessThan(0.7);
+    expect(shortDay).toBeLessThan(fullShift);
+    expect(shortDay / fullShift).toBeGreaterThan(0.4);
+    expect(shortDay / fullShift).toBeLessThan(0.7);
   });
 
   it('reports nothing for a workshop nobody is assigned to', () => {
@@ -91,8 +91,9 @@ function workshopWorld(gold: number): WorldState {
   worker.age = 30;
   // Assigned to the shop the way production counts workers (`workerBuildingId`).
   worker.workerBuildingId = SHOP_ID;
-  // A worker completed the actual scheduled shift; assignment alone earns no output.
-  worker.scheduleLastWorkedHours = 9;
+  // The worker was witnessed at the post for a full shift; assignment alone earns no output.
+  worker.schedulePresentTicksToday = STANDARD_SHIFT_HOURS * TICKS_PER_HOUR;
+  worker.schedulePresentSiteIdToday = SHOP_ID;
   const shop: Building = {
     id: SHOP_ID,
     type: BuildingType.Workshop,
@@ -115,14 +116,14 @@ function workshopWorld(gold: number): WorldState {
   state.resources.gold = gold;
   state.resources.wood = 500;
   state.resources.stone = 200;
-  // The workshop's interval is two days; land on the tick before a production boundary.
-  state.tick = tickAtDailyPhase(2, 'production') - 1;
+  // The workshop's interval is two days; land on the tick before the day close that settles it.
+  state.tick = tickAtDayClose(2) - 1;
   return state;
 }
 
 function tickOnce(state: WorldState): void {
   gameTick(state);
-  expect(state.tick, 'fixture premise: the noon economy layer ran').toBe(tickAtDailyPhase(2, 'production'));
+  expect(state.tick, 'fixture premise: the day-close economy layer ran').toBe(tickAtDayClose(2));
 }
 
 /**

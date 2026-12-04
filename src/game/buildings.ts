@@ -149,6 +149,8 @@ export interface Building {
   level: number;
   constructionProgress: number;
   completed: boolean;
+  /** Absolute calendar day the site finished; production pays only sites completed on an earlier day. */
+  completedDay?: number;
   health: number;
   maxHealth: number;
   // Visual

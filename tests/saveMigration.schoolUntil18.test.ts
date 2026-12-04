@@ -19,7 +19,6 @@ describe('older saves: schooling and adulthood begin/end at the correct ages', (
       isJuvenile: false, job: undefined,
       scheduleWorkedTicksToday: 27,
       scheduleLastWorkedHours: 9,
-      scheduleFatigue: 40,
       schoolDays: 11, schoolTicksToday: 5, educated: false,
     });
     state.entities.push(child);
@@ -27,7 +26,6 @@ describe('older saves: schooling and adulthood begin/end at the correct ages', (
     expect(child.isJuvenile).toBe(true);
     expect(child.scheduleWorkedTicksToday).toBe(0);
     expect(child.scheduleLastWorkedHours).toBe(0);
-    expect(child.scheduleFatigue).toBe(0);
     expect(child.schoolDays).toBe(11);
     expect(child.schoolTicksToday).toBe(5);
   });

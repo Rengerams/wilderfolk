@@ -340,7 +340,8 @@ export function buildRenderSnapshot(
     pendingRaidEvents: world.pendingRaidEvents ?? [],
     pendingOutgoingRaidEvents: world.pendingOutgoingRaidEvents ?? [],
     tradeRoutes: world.tradeRoutes ?? [],
-    tradeHub: getTradeHubCenter(world),
+    // Only the route lines read the hub, so a colony with no routes scans nothing per frame.
+    tradeHub: (world.tradeRoutes ?? []).length > 0 ? getTradeHubCenter(world) : null,
     juiceEffectsEnabled: loadJuiceEffectsEnabled(),
     renderSoA: options.renderSoA ?? null,
     renderMetaBySlot: options.renderMetaBySlot ?? null,

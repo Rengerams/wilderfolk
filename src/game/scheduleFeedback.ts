@@ -109,8 +109,8 @@ export function getScheduleImpactPreview(
           ? `${durationDelta} extra service hour${durationDelta === 1 ? '' : 's'} may require additional staffing.`
           : `${Math.abs(durationDelta)} fewer service hour${durationDelta === -1 ? '' : 's'} reduces opening time.`
         : durationDelta > 0
-          ? `${durationDelta} extra hour${durationDelta === 1 ? '' : 's'} may increase next-day fatigue and reduce staffed output.`
-          : `${Math.abs(durationDelta)} fewer hour${durationDelta === -1 ? '' : 's'} lowers scheduled production time but supports recovery.`;
+          ? `${durationDelta} extra hour${durationDelta === 1 ? '' : 's'} leave${durationDelta === 1 ? 's' : ''} less recovery time before the next shift.`
+          : `${Math.abs(durationDelta)} fewer hour${durationDelta === -1 ? '' : 's'} leave${durationDelta === -1 ? 's' : ''} more recovery time but less scheduled production.`;
 
   return { affectedWorkplaces, assignedWorkers, expectedHours: nextHours, durationDelta, warning };
 }

@@ -34,6 +34,7 @@ import { getForgeQuarryMultiplier, tickVillageForge } from './forge';
 import { getHuntFoodMultiplier } from './combat';
 import { getCompletedWildlifePreserves } from './wildlifePopulationPolicy';
 import { isProductionTick, PRODUCTION_INTERVAL, TICKS_PER_DAY, TICKS_PER_HOUR, killHuman } from './dayCycle';
+import { getAbsoluteCalendarDay } from './dayCycleClock';
 import { formatDeathLog } from './citizenId';
 import { logDeath } from './eventLog';
 import { ensureEntityByIdMap } from './entityIndex';
@@ -272,6 +273,7 @@ export function tickBuildingProgress(state: WorldState, buildingIndex?: Readonly
         const wasCompleted = building.completed;
         building.constructionProgress = 100;
         building.completed = true;
+        building.completedDay = getAbsoluteCalendarDay(state.tick);
         building.occupants = [];
         building.spriteScale = 1;
         completedAny = true;
@@ -375,9 +377,12 @@ function tickBuildingProduction(
   allAlive: Entity[],
 ): void {
   const { updatedBuildings, entityById, byType, roadBuildings } = ctx;
-  // Construction finishes at 23:00, after this production pass, so only sites that
-  // completed on an earlier day can supply output, XP and operational bonuses.
-  const operationalBuildings = updatedBuildings;
+  // The day close runs after construction closes the evening, so a site finished today is excluded
+  // explicitly: only sites that completed on an earlier day supply output, XP and operational bonuses.
+  const settledDay = getAbsoluteCalendarDay(state.tick);
+  const operationalBuildings = updatedBuildings.filter(
+    (building) => building.completed && (building.completedDay ?? settledDay - 1) < settledDay,
+  );
   const wildlifePreserves = getCompletedWildlifePreserves(operationalBuildings);
   // The calendar-day close runs production while isProductionTick stays anchored to midnight;
   // align to the same day's start to preserve weekdays and interval cadence.

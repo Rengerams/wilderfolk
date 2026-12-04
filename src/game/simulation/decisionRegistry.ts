@@ -59,7 +59,7 @@ export type DecisionKey =
   | 'humanPhysiology'
   | 'humanMeals'
   | 'workSchedule'
-  | 'scheduleFatigue'
+  | 'workAttendance'
   | 'school'
   | 'workforce'
   | 'immigration'
@@ -167,9 +167,9 @@ export const SIMULATION_DECISIONS = {
   careerHistory: {
     owner: 'careers/careerHistory.ts — recordCareerWork; single writer of compact observed work days per job',
     cadence: 'daily',
-    cadenceNote: 'No independent pass: credits the just-finished calendar day immediately inside dailyScheduleFatigue.resolveDailyVillageScheduleFatigue after the midnight attendance snapshot, using the shared indexed workplace map. Current staffing may differ after a Moon Howler night; canonical player human shift membership includes temporary transformed settlers and explicit player markers. No construction inference, noon delay or full-storage gating.',
+    cadenceNote: 'No independent pass: credits the just-finished calendar day inside dailyWorkAttendance.settleDailyVillageWorkAttendance in the calendar-day close, after every attendance consumer has read the completed day and before the counters reset, using the shared indexed workplace map. Only witnessed current-day attendance is payable; a scheduled but absent worker earns no day. Current staffing may differ after a Moon Howler night; canonical player human shift membership includes temporary transformed settlers and explicit player markers. No construction inference, noon delay or full-storage gating.',
     writes: ['human.careerHistory', 'human.careerHistory[job].days', 'human.careerHistory[job].lastDay'],
-    scheduledFrom: 'tickLayerDaily midnight → dailyScheduleFatigue.resolveDailyVillageScheduleFatigue → recordCareerWork using witnessed site/job, finished day and indexed completed site',
+    scheduledFrom: 'tickLayerDaily day close (final tick of the calendar day) → dailyWorkAttendance.settleDailyVillageWorkAttendance → recordCareerWork using witnessed site/job, finished day and indexed completed site',
     testFile: 'tests/careers.history.test.ts, tests/personalityCareer.oldSaveMigration.test.ts',
   },
   careerProgression: {
@@ -177,7 +177,7 @@ export const SIMULATION_DECISIONS = {
     cadence: 'daily',
     cadenceNote: 'Event-driven only: after a newly accepted career day or actual apprenticeship completion; no duplicate skill writer or career timer.',
     writes: ['human.careerMilestones', 'human.careerMilestones[job].tier', 'human.careerMilestones[job].tierAtDay', 'human.careerMilestones[job].trainedAtDay'],
-    scheduledFrom: 'dailyScheduleFatigue midnight accepted recordCareerWork; apprenticeships.teach actual graduation',
+    scheduledFrom: 'dailyWorkAttendance day-close accepted recordCareerWork; apprenticeships.teach actual graduation',
     testFile: 'tests/careers.progression.test.ts, tests/personalityCareer.oldSaveMigration.test.ts',
   },
   workerFit: {
@@ -283,13 +283,13 @@ export const SIMULATION_DECISIONS = {
     scheduledFrom: 'simWorker/commands.ts "setWorkSchedule"; tickLayerAssign.ts → reconcileHospitalDutyPlans; workDuty.resolveShift → doctorHospitalDuty; renderer/humans, hooks/useGameAudio, townHall and humanStatus read getWorkSchedule',
     testFile: 'tests/workSchedule.bounds.test.ts, tests/humanSchedule.defaultWindow.test.ts, tests/prisonFestivalWorkContinuity.test.ts, tests/audio.workDetect.test.ts, tests/workDuty.window.test.ts, tests/hospitalShifts.test.ts',
   },
-  scheduleFatigue: {
-    owner: 'scheduleFatigue.ts — recordScheduleWorkTick, recordPresentWorkTick, resolveDailyScheduleFatigue, getScheduleFatigue, getScheduleProductivityMultiplier, getWorkdayAttendance, getPracticedJobForCompletedDay, getWorkplacePresenceShare; dailyScheduleFatigue.ts — resolveDailyVillageScheduleFatigue, readVillageFatigue',
-    cadence: 'daily',
-    cadenceNote: 'Realtime humanTick records duty and witnessed presence through the shared counters. Midnight settles every eligible worker against workSchedule.STANDARD_WORK_DAY_HOURS (9), independent of occupation and the configured ordinary work window. Short shifts accelerate recovery; a nine-hour shift never increases schedule fatigue. Routine recovery is silent; at most one village-wide meaningful overtime warning per settlement. This is separate from human physiology; attendance, career dispatch and production provenance remain unchanged.',
-    writes: ['human.scheduleFatigue', 'human.scheduleWorkedTicksToday', 'human.scheduleWorkedSiteIdToday', 'human.scheduleWorkedJobToday', 'human.schedulePresentTicksToday', 'human.schedulePresentSiteIdToday', 'human.scheduleLastWorkedHours', 'human.scheduleLastWorkedSiteId', 'human.scheduleLastWorkedJob', 'eventLog (through logEvent)'],
-    scheduledFrom: 'humanTick.tickHumans → recordScheduleWorkTick / recordPresentWorkTick; tickLayerDaily midnight → resolveDailyVillageScheduleFatigue → resolveDailyScheduleFatigue',
-    testFile: 'tests/scheduleFatigue.test.ts, tests/dailyScheduleFatigue.test.ts, tests/careers.history.test.ts',
+  workAttendance: {
+    owner: 'workAttendance.ts — recordScheduleWorkTick, recordPresentWorkTick, getWorkdayAttendance, getPracticedJobForCompletedDay, settleDailyWorkAttendance, getWorkplacePresenceShare; dailyWorkAttendance.ts — settleDailyVillageWorkAttendance',
+    cadence: 'work',
+    cadenceNote: 'Realtime humanTick records duty and witnessed presence through the shared counters, and the calendar-day close settles them once; only witnessed current-day ticks are payable, so a scheduled but absent worker earns no output, no XP and no career day. The calendar-day close snapshots and clears each worker\'s counters after every completed-day reader and before the next day records into fresh counters. Physical needs and stamina remain the sole work penalty; there is no separate schedule-fatigue multiplier.',
+    writes: ['human.scheduleWorkedTicksToday', 'human.scheduleWorkedSiteIdToday', 'human.scheduleWorkedJobToday', 'human.schedulePresentTicksToday', 'human.schedulePresentSiteIdToday', 'human.scheduleLastWorkedHours', 'human.scheduleLastWorkedSiteId', 'human.scheduleLastWorkedJob'],
+    scheduledFrom: 'humanTick.tickHumans → recordScheduleWorkTick / recordPresentWorkTick; tickLayerDaily day close → settleDailyVillageWorkAttendance → settleDailyWorkAttendance',
+    testFile: 'tests/dailyWorkAttendance.test.ts, tests/production.attendancePacing.test.ts, tests/workplacePresence.production.test.ts, tests/skills.attendanceOwner.test.ts, tests/careers.history.test.ts',
   },
   school: {
     owner: 'education.ts — syncSchoolAssignments, findSchoolForChild, schoolCapacity, isSchoolAge, getAssignedSchool, resolveSchoolSchedule, isSchoolTime (weekday 09–15), isAttendingSchool, buildSchoolRosters, recordChildSchoolTick, creditChildSchoolDay, applyEducationGraduation; summarizeSchooling (read-only adult education totals)',
@@ -347,7 +347,7 @@ export const SIMULATION_DECISIONS = {
   construction: {
     owner: 'buildingStaffingActions.assignBuilderToBuilding + workforce.assignBuilderInPlace (crew membership); dailyBuildingEconomy.tickBuildingProgress (progress advance at 23:00 after the latest legal work shift)',
     cadence: 'work',
-    cadenceNote: 'The existing construction owner closes at 23:00, consuming every permitted shift before midnight clears the witness counters; attendance and site attribution still come solely from scheduleFatigue; assignment alone never proves work. Passive sites retain their uncrewed pace, while unattended staffable sites crawl at 0.22x. Individual fractional shifts add monotonically to construction progress, retaining the 0.35 full-worker bonus; skill and DNA are evaluated once per worker using the sole skills owner. One proportional Builder skill credit is paid, never skill in the future production profession. Any new completion refreshes storage caps and Silo spoilage through economy.updateStorageCaps, before overnight resource arrivals.',
+    cadenceNote: 'The existing construction owner closes at 23:00, consuming every permitted shift before midnight clears the witness counters; attendance and site attribution still come solely from workAttendance; assignment alone never proves work. Passive sites retain their uncrewed pace, while unattended staffable sites crawl at 0.22x. Individual fractional shifts add monotonically to construction progress, retaining the 0.35 full-worker bonus; skill and DNA are evaluated once per worker using the sole skills owner. One proportional Builder skill credit is paid, never skill in the future production profession. Any new completion refreshes storage caps and Silo spoilage through economy.updateStorageCaps, before overnight resource arrivals.',
     writes: [
       'building.constructionProgress',
       'building.occupants (construction crew)',
@@ -375,9 +375,9 @@ export const SIMULATION_DECISIONS = {
     testFile: 'tests/civicPetition.cadence.test.ts',
   },
   production: {
-    owner: 'dailyBuildingEconomy.tickBuildingProduction; scheduleFatigue.getWorkdayAttendance (the one presence verdict); forge.tickVillageForge (forge orders, gated on the production-day anchor); economy.ts — addResource, applyFoodSpoilage, updateStorageCaps, computeStorageMax; the crew term this decision multiplies is skills.getWorkerSkillMultiplier; the read-only weather yield modifier is worldEvents.getWeatherFarmMultiplier',
+    owner: 'dailyBuildingEconomy.tickBuildingProduction; workAttendance.getWorkdayAttendance (the one presence verdict); forge.tickVillageForge (forge orders, gated on the production-day anchor); economy.ts — addResource, applyFoodSpoilage, updateStorageCaps, computeStorageMax; the crew term this decision multiplies is skills.getWorkerSkillMultiplier; the read-only weather yield modifier is worldEvents.getWeatherFarmMultiplier',
     cadence: 'daily',
-    cadenceNote: 'At 18:00 production settles the workday or sets productionDeferred and captures productionValleyStage for an evening shift before world-events can change the ecology stage. Deferred production runs at 23:00 with the 18:00 stage through canonical ecology yield readers, then clears the snapshot immediately before construction closes, so a site finished that night cannot yet grant output, XP or operational bonuses; existing sites price attendance through scheduleFatigue.getWorkdayAttendance. A worked shift earns XP even at full storage; separate XP for successful output remains. Stale, underage, dead, jailed, foreign and duplicate occupant ids never dilute the skill/DNA crew average. An empty eligible crew has a neutral multiplier.',
+    cadenceNote: 'In the calendar-day close on the final tick of the day, after the day\'s last attendance sample, production settles the whole completed day through canonical ecology yield readers; the previous deferral fields are gone. Existing sites price attendance through workAttendance.getWorkdayAttendance, and a staffable site completed that same evening has no witnessed attendance at its own id, so it earns nothing until tomorrow. A worked shift earns XP even at full storage; separate XP for successful output remains. Stale, underage, dead, jailed, foreign and duplicate occupant ids never dilute the skill/DNA crew average. An empty eligible crew has a neutral multiplier.',
     writes: [
       'productionDeferred',
       'productionValleyStage',
@@ -427,9 +427,9 @@ export const SIMULATION_DECISIONS = {
   ecosystemMetrics: {
     owner: 'dailyEcology.ts — calculateEcosystemMetrics, tickEcosystemMetrics; ecologyStage.ts — tickValleyEcologyStage',
     cadence: 'daily',
-    cadenceNote: 'Weighted occupied buildable land replaces building-count penalties. Industrial emissions use witnessed work attendance and industrial type; pollution scales with map area and forestry research. Completed preserve bonuses are capped; immutable settled inputs explain the recorded score. Settlement runs at 18:00 after normal production or 23:00 after deferred production and before construction; the stage owner consumes those same metrics once. Save hydration initializes missing legacy stage fields but never advances a valid persisted stage.',
-    writes: ['ecosystemHealth', 'pollutionLevel', 'biodiversityIndex', 'settledEcology', 'ecologySettlementPending', 'pendingEcosystemHealthDelta', 'pendingPollutionDelta', 'valleyStage', 'valleyStageSinceDay', 'valleyRawStressStreakDays', 'valleyRawCalmStreakDays', 'valleyLastStageNotifyDay', 'eventLog', 'notifications', 'bigNews'],
-    scheduledFrom: 'tickLayerDaily → dailyWorldEvents.settleDailyEcology (18:00 via tickDailyWorldEvents or 23:00 deferred) → tickEcosystemMetrics / tickValleyEcologyStage',
+    cadenceNote: 'Weighted occupied buildable land replaces building-count penalties. Industrial emissions use witnessed work attendance and industrial type; pollution scales with map area and forestry research. Completed preserve bonuses are capped; immutable settled inputs explain the recorded score. Settlement runs once in the calendar-day close, after that day\'s production and before the attendance counters reset; the stage owner consumes those same metrics once. Save hydration initializes missing legacy stage fields but never advances a valid persisted stage.',
+    writes: ['ecosystemHealth', 'pollutionLevel', 'biodiversityIndex', 'settledEcology', 'pendingEcosystemHealthDelta', 'pendingPollutionDelta', 'valleyStage', 'valleyStageSinceDay', 'valleyRawStressStreakDays', 'valleyRawCalmStreakDays', 'valleyLastStageNotifyDay', 'eventLog', 'notifications', 'bigNews'],
+    scheduledFrom: 'tickLayerDaily day close → dailyWorldEvents.settleDailyEcology → tickEcosystemMetrics / tickValleyEcologyStage',
     testFile: 'tests/dailyEcology.pollutionGrading.test.ts, tests/ecologyStoryDelta.survivesRecompute.test.ts, tests/production.attendancePacing.test.ts, tests/ecologyStage.test.ts, tests/saveMigration.roundtrip.test.ts',
   },
   humanMortality: {
@@ -494,7 +494,7 @@ export const SIMULATION_DECISIONS = {
   dailyRelationships: {
     owner: 'tickLayerDaily at 06:00 — relationships.advanceSocialRelationships (friendships/feuds), simulation/humanRelationships.advanceYouthLove and reconcileCourtships, leaderHouse.syncLeaderHouseResidency (delegated housing); at 23:00 — apprenticeships.advanceApprenticeships after all legal work shifts',
     cadence: 'daily',
-    cadenceNote: 'At 06:00 the social/relationship pass uses the living list without retroactively counting later arrivals. Leader-house reconciliation delegates residence writes. At 23:00 the existing apprenticeship owner matches young adult students to qualified masters, after all configured work shifts finish. A new or existing valid apprenticeship first clears competing employment/construction rosters through workforce.removeWorkerTransition. Workforce auto-staffing reserves apprentices, including in its eligibility cache signature; humanTick sends them to the master\'s actual workplace and records attendance through the shared scheduleFatigue writers; training requires both student and master to be present at the same site for at least half a shift. Every eligible trade shares the same effective workplace resolver, normal movement command and schedule; an apprentice counts as assigned labour without taking a production roster slot. Production aggregation excludes a trainee without an actual roster seat even when training attendance is attributed to the mentor\'s building. Apprenticeship completion grants a one-time +5/+8/+20 by school tier in that trade, honours requiring grandmaster training, never all trades. New matches open one fresh bounded commute-search pass via beginCommuteRoutePass, then use the existing commute gate and exclude invalid roles and previously trained trades. Legacy invalid bonds are cleared.',
+    cadenceNote: 'At 06:00 the social/relationship pass uses the living list without retroactively counting later arrivals. Leader-house reconciliation delegates residence writes. At 23:00 the existing apprenticeship owner matches young adult students to qualified masters, after all configured work shifts finish. A new or existing valid apprenticeship first clears competing employment/construction rosters through workforce.removeWorkerTransition. Workforce auto-staffing reserves apprentices, including in its eligibility cache signature; humanTick sends them to the master\'s actual workplace and records attendance through the shared workAttendance writers; training requires both student and master to be present at the same site for at least half a shift. Every eligible trade shares the same effective workplace resolver, normal movement command and schedule; an apprentice counts as assigned labour without taking a production roster slot. Production aggregation excludes a trainee without an actual roster seat even when training attendance is attributed to the mentor\'s building. Apprenticeship completion grants a one-time +5/+8/+20 by school tier in that trade, honours requiring grandmaster training, never all trades. New matches open one fresh bounded commute-search pass via beginCommuteRoutePass, then use the existing commute gate and exclude invalid roles and previously trained trades. Legacy invalid bonds are cleared.',
     writes: [
       'human.friendships',
       'human.feuds',
@@ -533,7 +533,7 @@ export const SIMULATION_DECISIONS = {
     cadence: 'daily',
     cadenceNote: 'One seeded roll at 00:00 after completed-day weather effects and grass settlement; 36% reroll chance retains the former mean reroll interval. The legacy weatherTimer is not a scheduler.',
     writes: ['weather', 'eventLog (through logEvent)'],
-    scheduledFrom: 'tickLayerDaily.ts — DAILY_PHASE_HOURS.fatigue',
+    scheduledFrom: 'tickLayerDaily.ts — DAILY_PHASE_HOURS.dayStart',
     testFile: 'tests/weatherConsequences.test.ts',
   },
   grassRegrowth: {
@@ -751,7 +751,7 @@ export const SIMULATION_DECISIONS = {
   raidCombat: {
     owner: 'militiaBalance.ts — canBeMustered (shared adult muster eligibility with optional elected-commander job exemption); frontierCombat.ts — getRaidParticipants, canLaunchRaidOnRival (read-only shared raid preview/action guard: check arms before participants, explain imprisoned leaders with saved release ticks), queueRaidDefense, tickPendingRaidEvents, tickPendingOutgoingRaidEvents, resolveIncomingRaidInPlace, beginRaidReturn, resolveOutgoingRaidCombat, persistBattleAftermath, resolveRaidVictory, isCounterRaidOnRival',
     cadence: 'realtime',
-    cadenceNote: 'Incoming and outgoing battles progress on game ticks across six game hours. Deployed soldiers sleep in camp at night and march under the normal physiology stamina budget, without earning phantom barracks attendance or conceiving from frozen village coordinates; scheduleFatigue.getWorkdayAttendance rejects deployed workers before legacy last-day fallback. Raid dispatch, responses and settlement-fate choices also enter through player commands; truce recalls retain deployment until return, the preview and launch share eligibility, incoming strength uses the adult population with capped loot; the elected leader joins all viable defensive formations and outgoing campaigns even when not employed as a soldier, cannot deploy in simultaneous armies, faces the same casualty pool, and earns battlefield merit only when actually deployed; the immediate responder cannot skip the six-hour defense; treaties may be broken at a reputation cost, razing zeroes the strategic population of a settlement, and events are written through the ordinary Chronicle owner. Awarded spoils—gold included—enter through addCappedResource, so the configured storage cap and the common resource accounting apply. Rival camp growth is staggered by the stable rival id, never by list position.',
+    cadenceNote: 'Incoming and outgoing battles progress on game ticks across six game hours. Deployed soldiers sleep in camp at night and march under the normal physiology stamina budget, without earning phantom barracks attendance or conceiving from frozen village coordinates; workAttendance.getWorkdayAttendance rejects deployed workers before any attendance is paid. Raid dispatch, responses and settlement-fate choices also enter through player commands; truce recalls retain deployment until return, the preview and launch share eligibility, incoming strength uses the adult population with capped loot; the elected leader joins all viable defensive formations and outgoing campaigns even when not employed as a soldier, cannot deploy in simultaneous armies, faces the same casualty pool, and earns battlefield merit only when actually deployed; the immediate responder cannot skip the six-hour defense; treaties may be broken at a reputation cost, razing zeroes the strategic population of a settlement, and events are written through the ordinary Chronicle owner. Awarded spoils—gold included—enter through addCappedResource, so the configured storage cap and the common resource accounting apply. Rival camp growth is staggered by the stable rival id, never by list position.',
     writes: ['pendingRaidEvents', 'pendingOutgoingRaidEvents', 'pendingRaidVictories', 'raidBattleReports', 'scoredRaidIds', 'human.raidDeploymentId', 'human.battleLeadershipMerit', 'rivalSettlements', 'resources (through economy owner)', 'eventLog (through logEvent)'],
     scheduledFrom: 'gameTick.ts → tickPendingRaidEvents/tickPendingOutgoingRaidEvents; simWorker/commands.ts → raid and victory commands',
     testFile: 'tests/frontierCombat.hostility.test.ts, tests/frontierCombat.raidGold.test.ts, tests/raidChronicle.lifecycle.test.ts, tests/raidDeadline.owner.test.ts, tests/humanTick.hotPathIndexes.test.ts',

@@ -66,7 +66,7 @@ import { ScentGrid, isScentGridRuntime } from './scentGrid';
 import { validateVillageLeaderOnLoad } from './villageLeadership';
 import { normalizeSpotlightLoreOnLoad } from './spotlightLore';
 import { syncGenealogyRegistry } from './genealogyRegistry';
-import { ensureValleyEcologyOnLoad, valleyStageIndex } from './ecologyStage';
+import { ensureValleyEcologyOnLoad } from './ecologyStage';
 import { migrateVillageForgeOnLoad } from './forge';
 import { nearestWalkableWorldPoint, setCurrentPathMap } from './pathfinding';
 import { pruneOrphanRivalEntities } from './rivalEvents';
@@ -1505,11 +1505,10 @@ export function loadGameFromParsedOutcome(parsed: Record<string, unknown>): Save
       tavernSchedule: normalizeVenueSchedule(worldData.tavernSchedule, 'tavern'),
       hotelSchedule: normalizeVenueSchedule(worldData.hotelSchedule, 'hotel'),
       tick: loadedTick,
-      productionDeferred: worldData.productionDeferred === true,
-      productionValleyStage: worldData.productionDeferred === true
-        && typeof worldData.productionValleyStage === 'string'
-        && valleyStageIndex(worldData.productionValleyStage as NonNullable<WorldState['valleyStage']>) >= 0
-        ? worldData.productionValleyStage as WorldState['valleyStage']
+      // The day whose production already settled; a save taken after the close tick must not settle
+      // that same calendar day again.
+      productionSettledDay: typeof worldData.productionSettledDay === 'number'
+        ? worldData.productionSettledDay
         : undefined,
       lastProcessedCalendarDay: typeof worldData.lastProcessedCalendarDay === 'number'
         ? worldData.lastProcessedCalendarDay
@@ -1527,7 +1526,6 @@ export function loadGameFromParsedOutcome(parsed: Record<string, unknown>): Save
       screenShakeImpulse: 0,
       festival: normalizeFestivalState(worldData.festival),
       settledEcology: normalizeSettledEcology(worldData.settledEcology),
-      ecologySettlementPending: worldData.ecologySettlementPending === undefined ? undefined : worldData.ecologySettlementPending === true && worldData.productionDeferred === true,
       townHallFestivalCooldownUntilTick: worldData.townHallFestivalCooldownUntilTick ?? 0,
       // A save written before `storageMax` existed falls back to the owner's cap rule
       // (`computeStorageMax`) rather than a copy; a save that carries its own numbers keeps them.

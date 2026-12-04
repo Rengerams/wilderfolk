@@ -188,7 +188,6 @@ describe('civic petitions resolve at the daily cadence only', () => {
     official.workerBuildingId = hall.id;
     official.schedulePresentSiteIdToday = hall.id;
     official.schedulePresentTicksToday = 4 * TICKS_PER_HOUR;
-    state.productionDeferred = true;
     expect(isCivicAudienceDay(state.tick)).toBe(true);
     expect(wantsCivicAudience(petitioner, state)).toBe(true);
     expect(pickSocialImpulse(petitioner, state, [hall], []).motive).toBe('civic_petition');

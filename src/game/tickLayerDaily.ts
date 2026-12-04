@@ -4,7 +4,6 @@
  * The retired on-map visitor lifecycle is never scheduled here.
  */
 import type { Entity, WorldState } from './gameTypes';
-import { getWorkSchedule } from './workSchedule';
 import { EntityType } from './gameTypes';
 import type { TickContext } from './simulation/simulationTypes';
 import { countLivingPopulation } from './entityCounts';
@@ -108,7 +107,7 @@ export function tickLayerDaily(
   }
 
   // Apprentices train at 23:00 after even the latest legal work shift.
-  // Witnessed attendance still exists before the midnight fatigue settlement.
+  // Witnessed attendance still exists before the day close settles it.
   if (hour === DAILY_PHASE_HOURS.construction) {
     const stage5 = profileStart();
     advanceApprenticeships(state, allAlive, playerHumansFrom(allAlive));

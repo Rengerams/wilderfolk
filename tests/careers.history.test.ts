@@ -3,8 +3,8 @@ import { recordCareerWork, MAX_CREDITED_DAYS, normalizeCareerHistory } from '../
 import { getAbsoluteCalendarDay, TICKS_PER_DAY } from '../src/game/dayCycleClock';
 import { JobType, BuildingType } from '../src/game/gameTypes';
 import { human, building } from '../src/test/factories';
-import { recordScheduleWorkTick, resolveDailyScheduleFatigue } from '../src/game/workAttendance';
-import { resolveDailyVillageScheduleFatigue } from '../src/game/dailyWorkAttendance';
+import { recordPresentWorkTick, recordScheduleWorkTick, settleDailyWorkAttendance } from '../src/game/workAttendance';
+import { settleDailyVillageWorkAttendance } from '../src/game/dailyWorkAttendance';
 import { transformToWerewolfForm } from '../src/game/moonHowler';
 import { revertToHumanForm } from '../src/game/moonHowlerForm';
 import { EntityType } from '../src/game/gameTypes';
@@ -61,8 +61,9 @@ describe('observed career history', () => {
     marked.scheduleLastWorkedSiteId = undefined;
     marked.scheduleLastWorkedJob = undefined;
     recordScheduleWorkTick(marked, TICKS_PER_HOUR);
+    recordPresentWorkTick(marked, TICKS_PER_HOUR, farm.id);
     expect(marked.scheduleWorkedTicksToday).toBe(TICKS_PER_HOUR);
-    resolveDailyScheduleFatigue(marked);
+    settleDailyWorkAttendance(marked, new Map([[farm.id, farm]]));
     expect(marked.scheduleLastWorkedSiteId).toBe(farm.id);
     expect(marked.scheduleLastWorkedJob).toBe(JobType.Farmer);
     expect(recordCareerWork(marked, farm, JobType.Farmer, 2, marked.scheduleLastWorkedHours!)).toBe(true);
@@ -90,14 +91,15 @@ describe('observed career history', () => {
   it('does not attribute mixed-site shifts to the last assigned building', () => {
     const h = worker();
     h.scheduleWorkedTicksToday = undefined;
-    recordScheduleWorkTick(h, TICKS_PER_HOUR);
-    h.workerBuildingId = 11;
-    recordScheduleWorkTick(h, TICKS_PER_HOUR);
-    h.workerBuildingId = 10;
-    resolveDailyScheduleFatigue(h);
-    expect(h.scheduleLastWorkedHours).toBe(2);
-    expect(h.scheduleLastWorkedSiteId).toBe(-1);
-    expect(recordCareerWork(h, farm, JobType.Farmer, 0, 2)).toBe(false);
+    recordScheduleWorkTick(h, TICKS_PER_HOUR, 10, JobType.Farmer);
+    recordPresentWorkTick(h, TICKS_PER_HOUR, 10);
+    recordScheduleWorkTick(h, TICKS_PER_HOUR, 11, JobType.Farmer);
+    recordPresentWorkTick(h, TICKS_PER_HOUR, 11);
+    const settled = settleDailyWorkAttendance(h, new Map([[farm.id, farm]]));
+    // A mixed-site day is attributed to neither building.
+    expect(settled.attendedSiteId).toBeUndefined();
+    expect(settled.practicedJob).toBeUndefined();
+    expect(recordCareerWork(h, farm, JobType.Farmer, 0, settled.workedHours)).toBe(false);
     expect(h.careerHistory).toBeUndefined();
   });
 
@@ -106,10 +108,12 @@ describe('observed career history', () => {
     const h = worker();
     h.scheduleWorkedTicksToday = undefined;
     recordScheduleWorkTick(h, TICKS_PER_HOUR);
+    recordPresentWorkTick(h, TICKS_PER_HOUR, 10);
     h.job = JobType.Hunter;
     recordScheduleWorkTick(h, TICKS_PER_HOUR);
+    recordPresentWorkTick(h, TICKS_PER_HOUR, 10);
     h.job = JobType.Farmer;
-    resolveDailyScheduleFatigue(h);
+    settleDailyWorkAttendance(h, new Map([[farm.id, farm]]));
     expect(h.scheduleLastWorkedSiteId).toBe(10);
     expect(h.scheduleLastWorkedJob).toBeNull();
     expect(recordCareerWork(h, farm, JobType.Farmer, 0, 2)).toBe(false);
@@ -133,19 +137,21 @@ describe('observed career history', () => {
     expect(normalizeCareerHistory(cyclic)).toBeUndefined();
   });
 
-  it('credits a worked day at midnight even with full stores and never repeats it at noon', () => {
+  it('credits a worked day at the day close even with full stores and never repeats it at noon', () => {
     const world = initGame({ seed: 4242 });
     const h = worker();
     const site = building(10, BuildingType.Farm, { occupants: [h.id] });
     world.entities = [h];
     world.buildings = [site];
-    world.tick = TICKS_PER_DAY * 2;
+    // The final tick of day 1: the close settles the completed day itself.
+    world.tick = TICKS_PER_DAY * 2 - 1;
     world.dayInYear = 2;
     world.resources.food = world.storageMax.food;
     h.scheduleLastWorkedHours = undefined;
     h.scheduleLastWorkedSiteId = undefined;
     h.scheduleLastWorkedJob = undefined;
     recordScheduleWorkTick(h, 6 * TICKS_PER_HOUR);
+    recordPresentWorkTick(h, 6 * TICKS_PER_HOUR, site.id);
     rebuildEntityByIdMap(world);
     const context: TickContext = {
       width: world.width, height: world.height, hourOfDay: 12, season: Season.Spring,
@@ -155,10 +161,10 @@ describe('observed career history', () => {
       roadBuildings: [], playerHumans: [h], entityById: new Map([[h.id, h]]),
       buildingById: new Map([[site.id, site]]), predators: [],
     };
-    resolveDailyVillageScheduleFatigue(world, [h], context.buildingById);
+    settleDailyVillageWorkAttendance(world, [h], context.buildingById);
     expect(h.careerHistory?.farmer).toEqual({ days: 1, lastDay: 1 });
     // Noon still produces food, but must not write career history.
-    world.tick += 12 * TICKS_PER_HOUR;
+    world.tick = TICKS_PER_DAY * 2 + 12 * TICKS_PER_HOUR;
     tickDailyBuildingEconomy(world, context, [h]);
     tickDailyBuildingEconomy(world, context, [h]);
     expect(h.careerHistory?.farmer?.days).toBe(1);
@@ -172,12 +178,13 @@ describe('observed career history', () => {
     world.buildings = [site];
     h.moonHowlerCursed = true;
     recordScheduleWorkTick(h, 6 * TICKS_PER_HOUR);
+    recordPresentWorkTick(h, 6 * TICKS_PER_HOUR, site.id);
     transformToWerewolfForm(h, world.buildings);
     expect(h.type).toBe(EntityType.Werewolf);
     expect(h.workerBuildingId).toBeUndefined();
-    // Midnight: the person is a wolf, but the recorded hours belong to yesterday's farmer.
-    world.tick = 2 * TICKS_PER_DAY;
-    resolveDailyVillageScheduleFatigue(world, [], new Map([[site.id, site]]), [h]);
+    // The day close: the person is a wolf, but the recorded hours belong to today's farmer.
+    world.tick = 2 * TICKS_PER_DAY - 1;
+    settleDailyVillageWorkAttendance(world, [], new Map([[site.id, site]]), [h]);
     expect(h.scheduleLastWorkedHours).toBe(6);
     expect(h.scheduleLastWorkedSiteId).toBe(site.id);
     expect(h.scheduleLastWorkedJob).toBe(JobType.Farmer);

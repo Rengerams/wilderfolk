@@ -17,7 +17,7 @@ import type {
   Building, Entity, RivalSettlement, TradeRoute, WorldState,
 } from '../src/game/gameTypes';
 import type { TickContext } from '../src/game/simulation/simulationTypes';
-import { TICKS_PER_HOUR, getAbsoluteCalendarDay, tickAtDailyPhase } from '../src/game/dayCycleClock';
+import { TICKS_PER_HOUR, getAbsoluteCalendarDay, tickAtDailyPhase, tickAtDayClose } from '../src/game/dayCycleClock';
 import { TICKS_PER_DAY } from '../src/game/dayCycle';
 import { countLivingPopulation } from '../src/game/entityCounts';
 import { isPlayerHuman } from '../src/game/playerHuman';
@@ -118,9 +118,15 @@ describe('S-07 — a Bountiful Harvest grant lasts exactly its year', () => {
       const workers = state.entities.filter((entity) => entity.alive && isPlayerHuman(entity)).slice(0, 2);
       expect(workers.length, 'fixture premise: the colony starts with settlers').toBeGreaterThan(0);
       for (const worker of workers) {
+        const hours = getWorkScheduleHours(getWorkSchedule(state));
         worker.workerBuildingId = farm.id;
         worker.job = JobType.Farmer;
-        worker.scheduleLastWorkedHours = getWorkScheduleHours(getWorkSchedule(state));
+        // Witnessed attendance at the post is what production pays.
+        worker.scheduleWorkedTicksToday = hours * TICKS_PER_HOUR;
+        worker.scheduleWorkedSiteIdToday = farm.id;
+        worker.scheduleWorkedJobToday = JobType.Farmer;
+        worker.schedulePresentTicksToday = hours * TICKS_PER_HOUR;
+        worker.schedulePresentSiteIdToday = farm.id;
       }
       farm.occupants = workers.map((worker) => worker.id);
       state.resources.food = 100;
@@ -403,14 +409,17 @@ function loneProducerVillage(
   worker.workerBuildingId = building.id;
   worker.job = JobType.Farmer;
   worker.occupation = 'farmer';
-  // Production now depends on actual attendance from the previous settled shift.
-  // The isolated fixture bypasses the realtime work ticks, so supply their earned hours.
-  worker.scheduleLastWorkedHours = 8;
+  // Production pays only witnessed attendance; the isolated fixture supplies the recorded shift.
+  worker.scheduleWorkedTicksToday = 8 * TICKS_PER_HOUR;
+  worker.scheduleWorkedSiteIdToday = building.id;
+  worker.scheduleWorkedJobToday = JobType.Farmer;
+  worker.schedulePresentTicksToday = 8 * TICKS_PER_HOUR;
+  worker.schedulePresentSiteIdToday = building.id;
   building.occupants = [worker.id];
 
   state.resources.food = 0;
-  // gameTick advances the clock first, so this lands on day 1 at 18:00 — the production phase.
-  state.tick = tickAtDailyPhase(1, 'production') - 1;
+  // gameTick advances the clock first, so this lands on the day-close tick of day 1.
+  state.tick = tickAtDayClose(1) - 1;
   return { state, building };
 }
 
@@ -481,7 +490,11 @@ describe('completed Mill bonus', () => {
     const worker = createEntity(EntityType.Human, 100, 100, 1, 400, false,
       { gender: 'male', name: 'Settler1', surname: 'Test', ageYears: 30, colonyDay: 0 });
     worker.workerBuildingId = farm.id;
-    worker.scheduleLastWorkedHours = 9;
+    worker.scheduleWorkedTicksToday = 9 * TICKS_PER_HOUR;
+    worker.scheduleWorkedSiteIdToday = farm.id;
+    worker.scheduleWorkedJobToday = JobType.Farmer;
+    worker.schedulePresentTicksToday = 9 * TICKS_PER_HOUR;
+    worker.schedulePresentSiteIdToday = farm.id;
     state.entities = [worker];
     state.buildings = [farm];
     if (mill !== 'none') {
@@ -491,7 +504,7 @@ describe('completed Mill bonus', () => {
       state.buildings.push(millBuilding);
     }
     state.resources.food = 300;
-    state.tick = tickAtDailyPhase(2, 'production') - 1;
+    state.tick = tickAtDayClose(2) - 1;
     return state;
   }
 
@@ -711,7 +724,10 @@ describe('daily production tax and hunting research regressions', () => {
   describe('Hunting Spot research multiplier (L29)', () => {
     function huntWorld(day: number, withStoneSpears: boolean): WorldState {
       const hunter = human(1, {
-        workerBuildingId: 10, energy: 100, maxEnergy: 100, scheduleLastWorkedHours: 8, speed: 0,
+        workerBuildingId: 10, energy: 100, maxEnergy: 100, speed: 0,
+        // Witnessed attendance at the post is what staffed production pays.
+        scheduleWorkedTicksToday: 8 * TICKS_PER_HOUR, scheduleWorkedSiteIdToday: 10,
+        schedulePresentTicksToday: 8 * TICKS_PER_HOUR, schedulePresentSiteIdToday: 10,
         // Isolate staffed production from famine-driven free hunting.
         needs: { nutrition: 100, rest: 100, stamina: 100, severeHungerTicks: 0 },
       });
@@ -722,7 +738,7 @@ describe('daily production tax and hunting research regressions', () => {
       prey.y = hunter.y;
       prey.speed = 0;
       const state = baseState();
-      state.tick = tickAtDailyPhase(day, 'production') - 1;
+      state.tick = tickAtDayClose(day) - 1;
       state.entities = [hunter, prey];
       state.buildings = [
         building(10, BuildingType.HuntingSpot, { occupants: [hunter.id], huntingSpotPrey: 'deer' }),

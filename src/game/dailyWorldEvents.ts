@@ -232,11 +232,10 @@ export function tickDailyWorldEvents(state: WorldState, ctx: TickContext, allAli
   }
 }
 
-/** Settle ecology and its stage together, once after the day's applicable production pass. */
+/** Settle ecology and its stage together, once in the calendar-day close after the day's production. */
 export function settleDailyEcology(state: WorldState, ctx: TickContext, allAlive: Entity[]): void {
   tickEcosystemMetrics(state, countLivingPopulation(allAlive, ctx.newEntities), ctx.updatedBuildings);
   tickValleyEcologyStage(state);
-  state.ecologySettlementPending = false;
 }
 
 function announceElectionCeremony(state: WorldState): void {

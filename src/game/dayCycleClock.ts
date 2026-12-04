@@ -26,6 +26,11 @@ export function tickAtDailyPhase(day: number, phase: keyof typeof DAILY_PHASE_HO
   return day * TICKS_PER_DAY + DAILY_PHASE_HOURS[phase] * TICKS_PER_HOUR;
 }
 
+/** Tick at which the calendar-day close runs on absolute colony day `day`. */
+export function tickAtDayClose(day: number): number {
+  return day * TICKS_PER_DAY + DAY_CLOSE_TICK_OF_DAY;
+}
+
 export const DAYS_PER_YEAR = Time.DAYS_PER_YEAR;
 export const PER_TICK_RATE_SCALE = 1 / TICKS_PER_HOUR;
 const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;

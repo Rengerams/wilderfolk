@@ -114,31 +114,29 @@ describe('M20/M25/M34 — simulation state round-trips', () => {
     }
   });
 
-  it('preserves the settled ecology explanation and pending late settlement across save and worker boundaries', () => {
+  it('preserves the settled ecology explanation and the day-close marker across save and worker boundaries', () => {
     const state = initGame({ skipTerrain: true, seed: 20240913 });
     tickEcosystemMetrics(state, computePopulationCounts(state.entities.filter(entity => entity.alive)), state.buildings);
     state.workSchedule = { startHour: 12, endHour: 23 };
     state.tick = TICKS_PER_DAY + 20 * TICKS_PER_HOUR;
-    state.productionDeferred = true;
-    state.productionValleyStage = state.valleyStage ?? 'stable';
-    state.ecologySettlementPending = true;
+    state.productionSettledDay = getAbsoluteCalendarDay(state.tick);
     const expected = getEcosystemBreakdown(state);
 
     const loaded = roundTrip(state);
     expect(loaded.settledEcology).toEqual(state.settledEcology);
-    expect(loaded.ecologySettlementPending).toBe(true);
+    expect(loaded.productionSettledDay).toBe(state.productionSettledDay);
     expect(getEcosystemBreakdown(loaded)).toEqual(expected);
 
     const target = initGame({ skipTerrain: true, seed: 20240913 });
     applySimPrep(target, extractSimPrep(state));
     expect(target.settledEcology).toEqual(state.settledEcology);
-    expect(target.ecologySettlementPending).toBe(true);
+    expect(target.productionSettledDay).toBe(state.productionSettledDay);
 
     target.settledEcology = undefined;
-    target.ecologySettlementPending = false;
+    target.productionSettledDay = undefined;
     applySimTickDelta(target, extractSimTickDelta(state, undefined, { cloneMode: 'isolated' }), { cloneMode: 'isolated' });
     expect(target.settledEcology).toEqual(state.settledEcology);
-    expect(target.ecologySettlementPending).toBe(true);
+    expect(target.productionSettledDay).toBe(state.productionSettledDay);
     expect(getEcosystemBreakdown(target)).toEqual(expected);
   });
 

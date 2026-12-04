@@ -84,7 +84,6 @@ export interface SimTickDelta {
   ecosystemHealth: number;
   pollutionLevel: number;
   settledEcology?: WorldState['settledEcology'];
-  ecologySettlementPending?: boolean;
   pendingEcosystemHealthDelta?: number;
   pendingPollutionDelta?: number;
   biodiversityIndex: number;
@@ -172,8 +171,7 @@ export interface SimTickDelta {
   chronicleChapters?: WorldState['chronicleChapters'];
   electionPromiseRecords?: WorldState['electionPromiseRecords'];
   renffrChatterUntilTick: number;
-  productionDeferred?: boolean;
-  productionValleyStage?: WorldState['valleyStage'];
+  productionSettledDay?: number;
   lastProcessedCalendarDay: number;
   lastWildlifeReplenishLogDay: number;
   storyFlags: WorldState['storyFlags'];
@@ -219,7 +217,7 @@ function deltaCloneOptional<T>(value: T | null | undefined, mode: SimDeltaCloneM
  */
 export const BUILDING_FINGERPRINT_FIELDS = [
   'id', 'type', 'siteTerrain', 'x', 'y', 'width', 'height', 'occupants', 'staffingMode', 'level',
-  'constructionProgress', 'completed', 'health', 'maxHealth', 'spriteScale', 'buildAnimTimer',
+  'constructionProgress', 'completed', 'completedDay', 'health', 'maxHealth', 'spriteScale', 'buildAnimTimer',
   'groupId', 'workshopRecipeId', 'rotation', 'gateClosed',
   'huntingSpotPrey', 'huntingSpotTargetId', 'huntingSpotInReachTick', 'uncoveredPrisonHours', 'mineMode',
   'hospitalDutyPlan',
@@ -359,7 +357,6 @@ export function extractSimTickDelta(
     ecosystemHealth: world.ecosystemHealth,
     pollutionLevel: world.pollutionLevel,
     settledEcology: deltaCloneOptional(world.settledEcology, cloneMode) ?? undefined,
-    ecologySettlementPending: world.ecologySettlementPending,
     pendingEcosystemHealthDelta: world.pendingEcosystemHealthDelta,
     pendingPollutionDelta: world.pendingPollutionDelta,
     biodiversityIndex: world.biodiversityIndex,
@@ -439,8 +436,7 @@ export function extractSimTickDelta(
       ? {}
       : { electionPromiseRecords: deltaClone(world.electionPromiseRecords, cloneMode) }),
     renffrChatterUntilTick: world.renffrChatterUntilTick ?? 0,
-    productionDeferred: world.productionDeferred,
-    productionValleyStage: world.productionValleyStage,
+    productionSettledDay: world.productionSettledDay,
     lastProcessedCalendarDay: world.lastProcessedCalendarDay ?? 0,
     lastWildlifeReplenishLogDay: world.lastWildlifeReplenishLogDay ?? 0,
     storyFlags: deltaClone(world.storyFlags ?? {}, cloneMode),
@@ -673,7 +669,6 @@ export function applySimTickDelta(
   world.ecosystemHealth = delta.ecosystemHealth;
   world.pollutionLevel = delta.pollutionLevel;
   world.settledEcology = deltaCloneOptional(delta.settledEcology, cloneMode) ?? undefined;
-  world.ecologySettlementPending = delta.ecologySettlementPending;
   world.pendingEcosystemHealthDelta = delta.pendingEcosystemHealthDelta;
   world.pendingPollutionDelta = delta.pendingPollutionDelta;
   world.biodiversityIndex = delta.biodiversityIndex;
@@ -788,8 +783,7 @@ export function applySimTickDelta(
     world.electionPromiseRecords = deltaClone(delta.electionPromiseRecords ?? [], cloneMode);
   }
   world.renffrChatterUntilTick = delta.renffrChatterUntilTick;
-  world.productionDeferred = delta.productionDeferred;
-  world.productionValleyStage = delta.productionValleyStage;
+  world.productionSettledDay = delta.productionSettledDay;
   world.lastProcessedCalendarDay = delta.lastProcessedCalendarDay;
   world.lastWildlifeReplenishLogDay = delta.lastWildlifeReplenishLogDay;
   world.storyFlags = deltaClone(delta.storyFlags, cloneMode);

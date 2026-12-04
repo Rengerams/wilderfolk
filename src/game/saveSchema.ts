@@ -32,12 +32,12 @@ export const WORLD_STATE_SAVE_KEYS = [
   'pollutionLevel', 'valleyStage', 'valleyStageSinceDay', 'valleyRawStressStreakDays',
   // Queued story adjustments to the two derived ecology fields; written and cleared within one
   // daily tick, so they matter only if the save lands mid-tick.
-  'settledEcology', 'ecologySettlementPending',
+  'settledEcology',
   'pendingEcosystemHealthDelta', 'pendingPollutionDelta',
   'valleyRawCalmStreakDays', 'valleyLastStageNotifyDay',
   'challenges', 'autoSave', 'weather', 'weatherTimer', 'researchNodes',
   'unlockedTechs', 'activeResearch', 'researchProgress',
-  'tradeRoutes', 'totalBuildingsCompleted', 'productionDeferred', 'productionValleyStage', 'lastProcessedCalendarDay', 'yearlyStats',
+  'tradeRoutes', 'totalBuildingsCompleted', 'productionSettledDay', 'lastProcessedCalendarDay', 'yearlyStats',
   'lifetimeStats', 'eventLog', 'chronicleChapters', 'festival', 'townHallFestivalCooldownUntilTick',
   'rivalSettlements', 'pendingDiplomacyEvents', 'pendingRaidEvents', 'pendingOutgoingRaidEvents', 'pendingRaidVictories', 'raidBattleReports', 'raidRecovery', 'scoredRaidIds', 'graveRecords',
   'renffrOmen', 'renffrChatterUntilTick',

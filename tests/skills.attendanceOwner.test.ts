@@ -77,9 +77,9 @@ describe('one witnessed-work rule for construction and idle decay', () => {
     expect(builder.workerBuildingId).toBeUndefined();
     recordScheduleWorkTick(builder, 24, 77, JobType.Builder);
     recordPresentWorkTick(builder, 24, 77);
-    expect(getWorkdayAttendance(builder)).toEqual({ ticks: 24, siteId: 77 });
-    expect(getPracticedJobForCompletedDay(builder)).toBe(JobType.Builder);
-    decayIdleSkills(builder, getPracticedJobForCompletedDay(builder));
+    expect(getWorkdayAttendance(builder, new Map())).toMatchObject({ ticks: 24, siteId: 77 });
+    expect(getPracticedJobForCompletedDay(builder, new Map())).toBe(JobType.Builder);
+    decayIdleSkills(builder, getPracticedJobForCompletedDay(builder, new Map()));
     expect(readSkill(builder, JobType.Builder)).toBe(50);
     expect(readSkill(builder, JobType.Miner)).toBeCloseTo(20 - SKILL_IDLE_DECAY_PER_DAY, 8);
   });
@@ -87,15 +87,15 @@ describe('one witnessed-work rule for construction and idle decay', () => {
   it('does not exempt an absent employee or an ambiguous mixed-site shift', () => {
     const absent = human(1, { job: JobType.Farmer, skills: { [JobType.Farmer]: 40 } });
     recordScheduleWorkTick(absent, 12, 77, JobType.Farmer);
-    expect(getPracticedJobForCompletedDay(absent)).toBeUndefined();
-    decayIdleSkills(absent, getPracticedJobForCompletedDay(absent));
+    expect(getPracticedJobForCompletedDay(absent, new Map())).toBeUndefined();
+    decayIdleSkills(absent, getPracticedJobForCompletedDay(absent, new Map()));
     expect(readSkill(absent, JobType.Farmer)).toBeCloseTo(40 - SKILL_IDLE_DECAY_PER_DAY, 8);
     const moved = human(2, { job: JobType.Farmer });
     recordScheduleWorkTick(moved, 12, 77, JobType.Farmer);
     recordPresentWorkTick(moved, 12, 77);
     recordScheduleWorkTick(moved, 12, 88, JobType.Farmer);
     recordPresentWorkTick(moved, 12, 88);
-    expect(getPracticedJobForCompletedDay(moved)).toBeUndefined();
+    expect(getPracticedJobForCompletedDay(moved, new Map())).toBeUndefined();
   });
 
   it('ignores dead, stale and duplicate occupants in crew skill/DNA averages', () => {
