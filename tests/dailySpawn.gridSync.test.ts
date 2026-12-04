@@ -128,6 +128,8 @@ describe('daily spawns and the spatial grids (S-1/S-2)', () => {
     expect(reconcile).toHaveBeenCalledTimes(1);
     expect(treeGrid.hasCurrentMember(replacement)).toBe(true);
     expect(treeGrid.hasCurrentMember(original)).toBe(false);
+    expect(world.entityById?.get(original.id)).toBe(replacement);
+    expect(world.entityByType?.[EntityType.Tree]).toContain(replacement);
     expect(treeGrid.hasCurrentMember(moved)).toBe(true);
     expect(treeGrid.validateInvariant(world.entities, isTreeGridEntity)).toEqual([]);
     reconcile.mockRestore();

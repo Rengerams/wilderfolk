@@ -17,7 +17,7 @@ The cached type buckets were validated against only the total live count. An equ
 The stationary bucket and spatial membership used by the current tick must agree with the live roster, including equal-count replacements and changed cells.
 
 ## Fix
-Validate the stationary roster references and counts in the existing gameTick live-entity traversal. Refresh the existing type cache on mismatch. The same pass uses the spatial owner's current-reference/cell proof and count to skip otherwise redundant stationary reconciliation. A failed proof, missing grid, different layout, or direct realtime invocation without proof retains the existing sync. No new scheduler or persistent state.
+Validate the stationary roster references and counts in the existing gameTick live-entity traversal. Refresh the existing type and ID lookup caches on mismatch. The same pass uses the spatial owner's current-reference/cell proof and count to skip otherwise redundant stationary reconciliation. A failed proof, missing grid, different layout, or direct realtime invocation without proof retains the existing sync. No new scheduler or persistent state.
 
 ## Regression
 tests/dailySpawn.gridSync.test.ts exercises real gameTick reuse, equal-count tree replacement and a moved tree; tests/spatialGrid.lifecycle.test.ts verifies exact member identity and invalid/moved coordinates. New CI pending.

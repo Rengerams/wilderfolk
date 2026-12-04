@@ -13,7 +13,7 @@ import {
 import { recordHumanDeath, recordYearlyStats, tallyTickDeaths, updateLifetimeStats } from './stats';
 import { logEvent } from './eventLog';
 import { bumpHistoryRevision } from './historyRevisions';
-import { ensureEntityByIdMap } from './entityIndex';
+import { ensureEntityByIdMap, rebuildEntityByIdMap } from './entityIndex';
 import { getGrassGrowthMultiplier, getWinterEnergyPenalty } from './grassEcology';
 import {
   getCalendarDay,
@@ -170,6 +170,7 @@ export function gameTick(state: WorldState, focus?: SimulationFocus): WorldState
   if (!staticRosterMatches || grassCount !== byType[EntityType.Grass].length
       || treeCount !== byType[EntityType.Tree].length) {
     invalidateCachedEntityByType(state);
+    rebuildEntityByIdMap(state, aliveEntities);
     byType = getCachedEntityByType(state, aliveEntities);
   }
   const staticGridMembership = {
