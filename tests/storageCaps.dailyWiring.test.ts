@@ -1,6 +1,6 @@
 /**
- * `updateStorageCaps` is wired into the daily economy owner: this test drives the real daily
- * boundary through `gameTick`, so removing the call from `tickStaticDaily` fails it.
+ * `updateStorageCaps` is wired into the daily economy owner: this test drives the real day-close
+ * boundary through `gameTick`, so removing the call from `tickDailyBuildingEconomy` fails it.
  */
 import { describe, expect, it } from 'vitest';
 import { initGame } from '../src/game/worldGen';
@@ -8,7 +8,7 @@ import { gameTick } from '../src/game/gameTick';
 import { BuildingType } from '../src/game/gameTypes';
 import type { WorldState } from '../src/game/gameTypes';
 import { BUILDING_CONFIGS } from '../src/game/buildings';
-import { TICKS_PER_DAY, tickAtDailyPhase } from '../src/game/dayCycleClock';
+import { DAY_CLOSE_TICK_OF_DAY, TICKS_PER_DAY } from '../src/game/dayCycleClock';
 import { updateStorageCaps, siloFoodStorageForLevel } from '../src/game/economy';
 
 const FIXTURE_SEED = 20240913;
@@ -41,8 +41,8 @@ describe('storage caps are recomputed by the daily economy owner', () => {
     addCompleted(state, BuildingType.Barn);
     addCompleted(state, BuildingType.Silo);
 
-    // Land exactly on a day boundary when gameTick increments the tick.
-    state.tick = tickAtDailyPhase(1, 'production') - 1;
+    // Land on the tick before the day-close economy pass, which gameTick advances into.
+    state.tick = TICKS_PER_DAY + DAY_CLOSE_TICK_OF_DAY - 1;
     gameTick(state);
 
     expect(state.storageMax.wood).toBe(800 + 300); // base + Barn
@@ -55,7 +55,7 @@ describe('storage caps are recomputed by the daily economy owner', () => {
     const ticked = initGame({ seed: FIXTURE_SEED });
     addCompleted(ticked, BuildingType.WoodStorehouse);
     addCompleted(ticked, BuildingType.Store);
-    ticked.tick = tickAtDailyPhase(1, 'production') - 1;
+    ticked.tick = TICKS_PER_DAY + DAY_CLOSE_TICK_OF_DAY - 1;
     gameTick(ticked);
 
     const formula = initGame({ seed: FIXTURE_SEED });

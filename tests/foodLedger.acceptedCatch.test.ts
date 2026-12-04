@@ -5,8 +5,8 @@
 import { describe, expect, it } from 'vitest';
 import { BuildingType, EntityType } from '../src/game/gameTypes';
 import type { Building, Entity, WorldState } from '../src/game/gameTypes';
-import { PRODUCTION_INTERVAL, TICKS_PER_DAY, isProductionTick } from '../src/game/dayCycle';
-import { tickAtDailyPhase } from '../src/game/dayCycleClock';
+import { PRODUCTION_INTERVAL, TICKS_PER_DAY, TICKS_PER_HOUR, isProductionTick } from '../src/game/dayCycle';
+import { DAY_CLOSE_TICK_OF_DAY } from '../src/game/dayCycleClock';
 import { gameTick } from '../src/game/gameTick';
 import { initGame } from '../src/game/worldGen';
 import { seededRandomForRun, setSimSeed } from '../src/game/simRng';
@@ -45,7 +45,11 @@ function human(id: number): Entity {
     flash: 0, animFrame: 0, spriteAngle: 0, childrenIds: [], generation: 0, isJuvenile: false,
     maxAge: 90, reproductionCooldown: 0,
     workerBuildingId: SPOT_ID,
-    scheduleLastWorkedHours: 8,
+    // The witnessed shift the day-close settlement pays; the realtime recorder is bypassed here.
+    scheduleWorkedTicksToday: 8 * TICKS_PER_HOUR,
+    scheduleWorkedSiteIdToday: SPOT_ID,
+    schedulePresentTicksToday: 8 * TICKS_PER_HOUR,
+    schedulePresentSiteIdToday: SPOT_ID,
     // Keep meal withdrawals from changing the storage headroom under test.
     needs: { nutrition: 100, rest: 100, stamina: 100, severeHungerTicks: 0 },
   };
@@ -85,6 +89,8 @@ function harvest(tick: number, food: number, type: SpotKind): Harvest {
    * for this world object, so the spot's crew would otherwise resolve to absent settlers.
    */
   rebuildEntityByIdMap(state);
+  // The fixture discards the generated colony, so no saved leader id may survive into the tick.
+  state.villageLeaderId = null;
   state.buildings = [spot(type)];
   state.humanPopulation = CREW;
   state.resources.food = food;
@@ -99,7 +105,7 @@ function shotLands(tick: number): boolean {
 }
 
 function assertPartialCatch(type: SpotKind): void {
-  const tick = tickAtDailyPhase(DAY, 'production');
+  const tick = DAY * TICKS_PER_DAY + DAY_CLOSE_TICK_OF_DAY;
   expect(isProductionTick(tick - tick % TICKS_PER_DAY, INTERVAL[type]), 'fixture day is not a production tick').toBe(true);
   if (type === BuildingType.HuntingSpot) {
     expect(shotLands(tick), 'fixture day is one where the shot misses').toBe(true);

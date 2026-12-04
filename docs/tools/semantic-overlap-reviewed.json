@@ -593,6 +593,13 @@
       "tests": [
         "tests/combatTierEffects.test.ts"
       ]
+    },
+    {
+      "key": "src/game/dayCycleClock.ts:119:isStartOfClockHour@250358f8a81985df678af351fdff73f547ab49025345efc45426c21870379605 <-> src/game/dayCycleClock.ts:25:isDayCloseTick@8d391742ed4b0cf0aa633968c2140b6f0c68e991263021eccaf6cda27f1e0d4e",
+      "reason": "Distinct clock gates with different cardinality and purpose: isDayCloseTick is true on exactly one tick per calendar day (the final 23:55 tick) and exists so the single attendance day close runs once after the last realtime sample; isStartOfClockHour is true on all 24 hour boundaries and gates hourly phases. The cadence regression pins one close per day, 24 hour starts, and that the close is not itself an hour start.",
+      "tests": [
+        "tests/dayCycle.cadence.test.ts"
+      ]
     }
   ]
 }

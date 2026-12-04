@@ -1,4 +1,4 @@
-import { tickAtDailyPhase } from '../src/game/dayCycleClock';
+import { DAY_CLOSE_TICK_OF_DAY, tickAtDailyPhase } from '../src/game/dayCycleClock';
 /**
  * `ecosystemHealth` and `pollutionLevel` are derived, so a story adjustment must be queued via
  * `adjustEcosystemHealth` / `adjustPollutionLevel` for `tickEcosystemMetrics` to apply and clear.
@@ -144,7 +144,10 @@ describe('story ecology adjustments survive the daily recompute (D-1)', () => {
     // be visible after the real daily boundary, not only when the metrics owner is called directly.
     const build = (seed: number) => {
       const world = settledWorld(seed).world;
+      // The evening pass defers the ecology settlement; the calendar day close applies it.
       world.tick = tickAtDailyPhase(1, 'worldEvents') - 1;
+      gameTick(world);
+      world.tick = TICKS_PER_DAY + DAY_CLOSE_TICK_OF_DAY - 1;
       return world;
     };
 

@@ -5,7 +5,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { initGame } from '../src/game/worldGen';
 import { TICKS_PER_DAY } from '../src/game/dayCycle';
-import { tickAtDailyPhase } from '../src/game/dayCycleClock';
+import { DAY_CLOSE_TICK_OF_DAY, tickAtDailyPhase } from '../src/game/dayCycleClock';
 
 vi.mock('../src/game/villageLeadership', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/game/villageLeadership')>();
@@ -29,11 +29,13 @@ function ceremonyWorld() {
 }
 
 /**
- * Run to just before the next day boundary and clear the spy. The colony founds at 08:00, so the
- * boundary is computed from the start tick rather than assumed at tick 0.
+ * Run to just before the next day close and clear the spy. The colony founds at 08:00, so the
+ * boundary is computed from the start tick rather than assumed at tick 0. Gossip belongs to the
+ * day-close economy pass, not the 18:00 world-events pulse.
  */
 function runToDayBoundary(world: ReturnType<typeof initGame>, gameTick: typeof import('../src/game/gameTick').gameTick, tickElectionGossip: typeof import('../src/game/villageLeadership').tickElectionGossip) {
-  const boundary = tickAtDailyPhase(Math.max(0, Math.ceil((world.tick - tickAtDailyPhase(0, 'production')) / TICKS_PER_DAY)), 'production');
+  const day = Math.max(0, Math.ceil((world.tick - tickAtDailyPhase(0, 'production')) / TICKS_PER_DAY));
+  const boundary = day * TICKS_PER_DAY + DAY_CLOSE_TICK_OF_DAY;
   const ticksToRun = boundary - world.tick - 1;
   for (let t = 0; t < ticksToRun; t++) world = gameTick(world);
   vi.mocked(tickElectionGossip).mockClear();
@@ -52,13 +54,13 @@ describe('election gossip cadence', () => {
 
   it('daily layer skips gossip while a ceremony is running (ceremony gates cover it)', () => {
     const world = runToDayBoundary(ceremonyWorld(), gameTick, tickElectionGossip);
-    gameTick(world); // 18:00 world-events pulse, ceremony in gossip phase
+    gameTick(world); // day-close economy pass, ceremony in gossip phase
     expect(vi.mocked(tickElectionGossip)).toHaveBeenCalledTimes(0);
   });
 
   it('daily layer still rolls gossip on day boundaries with no ceremony', () => {
     const world = runToDayBoundary(initGame({ villageName: 'W', size: 'medium' }), gameTick, tickElectionGossip);
-    gameTick(world); // 18:00 world-events pulse, no ceremony
+    gameTick(world); // day-close economy pass, no ceremony
     expect(vi.mocked(tickElectionGossip)).toHaveBeenCalledTimes(1);
   });
 });

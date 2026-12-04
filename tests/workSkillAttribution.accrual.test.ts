@@ -9,7 +9,7 @@ import { BUILDING_CONFIGS } from '../src/game/buildings';
 import { BUILDING_JOB_TYPES, BuildingType, JobType } from '../src/game/gameTypes';
 import type { Entity, WorldState } from '../src/game/gameTypes';
 import { PRODUCTION_INTERVAL, TICKS_PER_DAY, TICKS_PER_HOUR, isProductionTick } from '../src/game/dayCycle';
-import { tickAtDailyPhase } from '../src/game/dayCycleClock';
+import { DAY_CLOSE_TICK_OF_DAY } from '../src/game/dayCycleClock';
 import { isPlayerHuman } from '../src/game/playerHuman';
 import { rewardProductionSkills, WORK_SKILL_BUILDING_TYPES, WORK_SKILL_PER_SHIFT } from '../src/game/skills';
 import { readSkill } from '../src/game/skillRead';
@@ -46,7 +46,7 @@ function addBuilding(state: WorldState, type: BuildingType, id = SITE_ID, comple
 function staffedWorld(
   type: BuildingType,
   job: JobType,
-  options: { completed?: boolean; wood?: number } = {},
+  options: { completed?: boolean; wood?: number; attended?: boolean } = {},
 ): { state: WorldState; worker: Entity } {
   const state = initGame({ skipTerrain: true, seed: FIXTURE_SEED });
   addBuilding(state, type, SITE_ID, options.completed ?? true);
@@ -57,13 +57,21 @@ function staffedWorld(
   worker!.genomeV2 = genomeFrom();
   worker!.workerBuildingId = options.completed === false ? undefined : SITE_ID;
   worker!.job = job;
-  // The shift is settled before the daily layer reads attendance, so the fixture states it directly.
-  worker!.scheduleLastWorkedHours = getWorkScheduleHours(getWorkSchedule(state));
+  if (options.attended ?? true) {
+    // The day-close settlement reads the attendance the realtime recorder would have accumulated,
+    // so the fixture states the recorded shift and the witnessed ticks at the same post.
+    const shiftTicks = getWorkScheduleHours(getWorkSchedule(state)) * TICKS_PER_HOUR;
+    worker!.scheduleWorkedTicksToday = shiftTicks;
+    worker!.scheduleWorkedSiteIdToday = SITE_ID;
+    worker!.scheduleWorkedJobToday = job;
+    worker!.schedulePresentTicksToday = shiftTicks;
+    worker!.schedulePresentSiteIdToday = SITE_ID;
+  }
   state.buildings.find((b) => b.id === SITE_ID)!.occupants = [worker!.id];
   if (options.wood != null) state.resources.wood = options.wood;
-  // Production earns its shift at 18:00; unfinished construction earns it at 23:00.
-  // `gameTick` advances the clock first, so choose the correct owner phase.
-  state.tick = tickAtDailyPhase(1, options.completed === false ? 'construction' : 'production') - 1;
+  // Every attendance-dependent settlement runs once at the calendar day close (23:55);
+  // `gameTick` advances the clock first, so land on the tick before it.
+  state.tick = TICKS_PER_DAY + DAY_CLOSE_TICK_OF_DAY - 1;
   return { state, worker: worker! };
 }
 
@@ -139,17 +147,11 @@ describe('a worked shift teaches its trade', () => {
   });
 
   it('credits a witnessed builder once and never pays an absent builder', () => {
-    const absent = staffedWorld(BuildingType.House, JobType.Builder, { completed: false });
+    const absent = staffedWorld(BuildingType.House, JobType.Builder, { completed: false, attended: false });
     gameTick(absent.state);
     expect(skillIn(absent.state, absent.worker.id, JobType.Builder)).toBe(0);
 
     const { state, worker } = staffedWorld(BuildingType.House, JobType.Builder, { completed: false });
-    const ticks = getWorkScheduleHours(getWorkSchedule(state)) * TICKS_PER_HOUR;
-    worker.scheduleWorkedTicksToday = ticks;
-    worker.scheduleWorkedSiteIdToday = SITE_ID;
-    worker.scheduleWorkedJobToday = JobType.Builder;
-    worker.schedulePresentTicksToday = ticks;
-    worker.schedulePresentSiteIdToday = SITE_ID;
     gameTick(state);
     expect(skillIn(state, worker.id, JobType.Builder)).toBeCloseTo(WORK_SKILL_PER_SHIFT, 8);
   });

@@ -26,7 +26,7 @@ describe('schedule feedback previews', () => {
     expect(preview.assignedWorkers).toBe(1);
     expect(preview.expectedHours).toBe(11);
     expect(preview.durationDelta).toBe(2);
-    expect(preview.warning).toContain('fatigue');
+    expect(preview.warning).toContain('attendance');
   });
 
   it('keeps Tavern and Hotel counts independent', () => {

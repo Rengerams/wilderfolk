@@ -2,7 +2,12 @@ import { recordElectionPromises } from '../src/game/electionPromises';
 import { SKILL_IDLE_DECAY_PER_DAY } from '../src/game/skills';
 import { isPlayerHuman } from '../src/game/playerHuman';
 import { assertSimInvariants } from '../src/game/simulation/simInvariants';
-import { tickAtDailyPhase } from '../src/game/dayCycleClock';
+import {
+  DAY_CLOSE_TICK_OF_DAY,
+  isDayCloseTick,
+  isStartOfClockHour,
+  tickAtDailyPhase,
+} from '../src/game/dayCycleClock';
 import { gameTick, initGame } from '../src/game/gameEngine';
 /**
  * Cadence regressions for the canonical 288-tick day — pure clock helpers + production gate.
@@ -171,7 +176,7 @@ describe('real gameTick calendar integration', () => {
       }
     });
 
-    it('SIM-02: real gameTick decays an unused skill exactly once at midnight', () => {
+    it('SIM-02: real gameTick decays an unused skill exactly once at the calendar day close', () => {
       const world = worldBeforeDay(7);
       const settler = world.entities.find((entity) => entity.alive && !entity.isJuvenile && isPlayerHuman(entity));
       expect(settler).toBeDefined();
@@ -179,17 +184,19 @@ describe('real gameTick calendar integration', () => {
       settler.job = undefined;
       settler.skills = { [JobType.Miner]: 50 };
 
+      // The one idle-skill decay reads the completed day's attendance, so it runs at the final tick.
+      world.tick = 6 * TICKS_PER_DAY + DAY_CLOSE_TICK_OF_DAY - 1;
       gameTick(world);
 
-      const afterMidnight = 50 - SKILL_IDLE_DECAY_PER_DAY;
-      expect(settler.skills[JobType.Miner]).toBeCloseTo(afterMidnight, 8);
-      expect(world.lastProcessedCalendarDay).toBe(7);
+      const afterClose = 50 - SKILL_IDLE_DECAY_PER_DAY;
+      expect(settler.skills[JobType.Miner]).toBeCloseTo(afterClose, 8);
+      expect(world.lastProcessedCalendarDay).toBe(6);
 
-      // Social (06:00) and economy/world-events (18:00) must not apply a second decay.
-      for (const phase of ['relationships', 'worldEvents'] as const) {
-        world.tick = tickAtDailyPhase(7, phase) - 1;
+      // Midnight, social (06:00) and economy/world-events (18:00) must not apply a second decay.
+      for (const tick of [7 * TICKS_PER_DAY - 1, tickAtDailyPhase(7, 'relationships') - 1, tickAtDailyPhase(7, 'worldEvents') - 1]) {
+        world.tick = tick;
         gameTick(world);
-        expect(settler.skills[JobType.Miner]).toBeCloseTo(afterMidnight, 8);
+        expect(settler.skills[JobType.Miner]).toBeCloseTo(afterClose, 8);
       }
     });
 
@@ -243,12 +250,17 @@ describe('real gameTick calendar integration', () => {
         expect(world.tick).toBe(day * TICKS_PER_DAY);
         expect(world.dayInYear).toBe(day % DAYS_PER_YEAR);
         expect(world.year).toBe(Math.floor(day / DAYS_PER_YEAR));
-        expect(settler.skills[JobType.Miner]).toBeCloseTo(50 - SKILL_IDLE_DECAY_PER_DAY, 8);
+        // The calendar day close, not midnight, owns the single idle-skill decay.
+        expect(settler.skills[JobType.Miner]).toBeCloseTo(50, 8);
         expect(Number.isFinite(storedFood)).toBe(true);
         expect(Number.isFinite(world.resources.food)).toBe(true);
         expect(world.resources.food).toBeGreaterThanOrEqual(0);
         expect(world.humanPopulation).toBeGreaterThan(0);
         expect(assertSimInvariants(world)).toEqual([]);
+
+        world.tick = day * TICKS_PER_DAY + DAY_CLOSE_TICK_OF_DAY - 1;
+        gameTick(world);
+        expect(settler.skills[JobType.Miner]).toBeCloseTo(50 - SKILL_IDLE_DECAY_PER_DAY, 8);
       }
     });
 
@@ -295,5 +307,22 @@ describe('real gameTick calendar integration', () => {
       expect(assertSimInvariants(world)).toEqual([]);
     });
 
+  });
+});
+
+describe('day close and clock-hour start are distinct gates', () => {
+  it('closes once on the final tick of a day, while hour starts recur every clock hour', () => {
+    const dayStart = tickAtDailyPhase(3, 'dayStart');
+    const close = dayStart + DAY_CLOSE_TICK_OF_DAY;
+    expect(isDayCloseTick(close)).toBe(true);
+    expect(isDayCloseTick(close - 1)).toBe(false);
+    expect(isDayCloseTick(dayStart + TICKS_PER_DAY)).toBe(false);
+    expect(isStartOfClockHour(close)).toBe(false);
+
+    let hourStarts = 0;
+    for (let tick = dayStart; tick < dayStart + TICKS_PER_DAY; tick++) {
+      if (isStartOfClockHour(tick)) hourStarts++;
+    }
+    expect(hourStarts).toBe(24);
   });
 });

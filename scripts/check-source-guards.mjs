@@ -82,7 +82,7 @@ const DAY_LENGTH_SITES = [
   { file: 'tests/humanLifecycle.test.ts', pattern: /state\.tick = 72;/, spelling: 'state.tick = 72' },
   { file: 'tests/humanTick.hotPathIndexes.test.ts', pattern: /72 \+ (23|10) \* TICKS_PER_HOUR/, spelling: '72 + 23 * TICKS_PER_HOUR / 72 + 10 * TICKS_PER_HOUR' },
   { file: 'tests/affairAge.adultOnly.test.ts', pattern: /const TICK = 72;/, spelling: 'const TICK = 72' },
-  { file: 'tests/dailyScheduleFatigue.test.ts', pattern: /tick: 72,/, spelling: 'tick: 72,' },
+  { file: 'tests/dailyWorkAttendance.test.ts', pattern: /tick: 72,/, spelling: 'tick: 72,' },
   { file: 'tests/famineDesperation.test.ts', pattern: /tick: 72,/, spelling: 'tick: 72,' },
   { file: 'tests/guidedCampaign.test.ts', pattern: /world\.tick \+= 72;/, spelling: 'world.tick += 72' },
   { file: 'tests/huntingSpot.cleanup.test.ts', pattern: /^\s*72,\s*$/m, spelling: '72, (the expected day-boundary tick)' },
@@ -767,11 +767,12 @@ const SOURCE_ROWS = [
     ],
   },
   {
-    id: 'work-schedule-reads-fatigue-owner',
+    id: 'work-schedule-reads-attendance-owner',
     checks: [
-      { file: 'src/components/WorkSchedulePanel.tsx', contains: 'readVillageFatigue(state)' },
-      { file: 'src/components/WorkSchedulePanel.tsx', notMatches: /averageFatigue >= \d/, example: 'const tired = averageFatigue >= 60;' },
-      { file: 'src/game/dailyScheduleFatigue.ts', contains: 'const FATIGUE_BANDS' },
+      { file: 'src/components/WorkSchedulePanel.tsx', contains: 'getScheduleImpactPreview(' },
+      { file: 'src/components/WorkSchedulePanel.tsx', notContains: 'averageFatigue', example: 'const tired = averageFatigue >= 60;' },
+      { file: 'src/game/dailyWorkAttendance.ts', contains: 'export function settleDailyVillageWorkAttendance(' },
+      { file: 'src/game/dailyScheduleFatigue.ts', absent: true },
     ],
   },
   {
@@ -1544,7 +1545,7 @@ const SOURCE_ROWS = [
   {
     id: "trade-route-reward-copy-owner",
     checks: [
-      { file: "src/components/tabPanels/ProgressTabPanel.tsx", contains: "formatResourceAmounts(route.resourcesReceived)", notMatches: /resourcesReceived\.gold > 0 \?/, example: "resourcesReceived.gold > 0 ? gold : stone" },
+      { file: "src/components/TradeRoutesPanel.tsx", contains: "formatResourceAmounts(route.resourcesReceived)", notMatches: /resourcesReceived\.gold > 0 \?/, example: "resourcesReceived.gold > 0 ? gold : stone" },
     ],
   },
   {
@@ -1556,7 +1557,7 @@ const SOURCE_ROWS = [
   {
     id: "trade-route-block-summary-owner",
     checks: [
-      { file: "src/components/tabPanels/ProgressTabPanel.tsx", contains: ["summarizeTradeRouteBlocks(state)", "tradeBlocks.blocked.map"] },
+      { file: "src/components/TradeRoutesPanel.tsx", contains: ["summarizeTradeRouteBlocks(state)", "tradeBlocks.blocked.map"] },
     ],
   },
   {
@@ -1587,7 +1588,7 @@ const SOURCE_ROWS = [
   {
     id: "trade-route-ready-label-owner",
     checks: [
-      { file: "src/components/tabPanels/ProgressTabPanel.tsx", contains: "'Ready to establish'", matches: /eligibility\.ok[\s\S]{0,80}'Ready to establish'/ },
+      { file: "src/components/TradeRoutesPanel.tsx", contains: "'Ready to establish'", matches: /eligibility\.ok[\s\S]{0,80}'Ready to establish'/ },
     ],
   },
   {
@@ -1624,7 +1625,7 @@ const SOURCE_ROWS = [
   {
     id: "trade-panel-eligibility-owner",
     checks: [
-      { file: "src/components/tabPanels/ProgressTabPanel.tsx", contains: "canEstablishTradeRoute(state, route.id)", notContains: ["marketOk && repOk", "'Need Market'"] },
+      { file: "src/components/TradeRoutesPanel.tsx", contains: "canEstablishTradeRoute(state, route.id)", notContains: ["marketOk && repOk", "'Need Market'"] },
     ],
   },
   {

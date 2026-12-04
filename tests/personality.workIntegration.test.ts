@@ -10,7 +10,7 @@ import { BUILDING_JOB_TYPES, BuildingType, JobType } from '../src/game/gameTypes
 import type { Building, Entity, WorldState } from '../src/game/gameTypes';
 import type { GenomeV2 } from '../src/game/settlerTraits';
 import { isPlayerHuman } from '../src/game/playerHuman';
-import { TICKS_PER_HOUR, tickAtDailyPhase } from '../src/game/dayCycleClock';
+import { DAY_CLOSE_TICK_OF_DAY, TICKS_PER_DAY, TICKS_PER_HOUR } from '../src/game/dayCycleClock';
 import { getWorkSchedule, getWorkScheduleHours } from '../src/game/workSchedule';
 import { MAX_SKILL, WORK_SKILL_PER_SHIFT, getWorkerSkillMultiplier, getJobForBuilding, increaseEntitySkill } from '../src/game/skills';
 import { readSkill } from '../src/game/skillRead';
@@ -156,13 +156,13 @@ function houseProgressAfterOneDay(genomeV2: GenomeV2): number {
   // An unfinished building owns a construction crew, not an ordinary workerBuildingId post.
   builder.workerBuildingId = undefined;
   site.occupants = [builder.id];
-  // Direct production-boundary fixture: supply the observed shift it skipped in realtime.
+  // Direct day-close fixture: supply the observed shift it skipped in realtime.
   builder.schedulePresentTicksToday = getWorkScheduleHours(getWorkSchedule(state)) * TICKS_PER_HOUR;
   builder.schedulePresentSiteIdToday = SITE_ID;
   builder.scheduleWorkedTicksToday = builder.schedulePresentTicksToday;
   builder.scheduleWorkedSiteIdToday = SITE_ID;
   builder.scheduleWorkedJobToday = JobType.Builder;
-  state.tick = tickAtDailyPhase(1, 'construction') - 1;
+  state.tick = TICKS_PER_DAY + DAY_CLOSE_TICK_OF_DAY - 1;
 
   gameTick(state);
   return state.buildings.find((b) => b.id === SITE_ID)!.constructionProgress;
@@ -185,7 +185,7 @@ const FARM_WORKERS = 2;
 const START_FOOD = 100;
 
 /**
- * One staffed Farm whose crew worked a completed shift on the production day boundary;
+ * One staffed Farm whose crew worked a completed shift, settled at the calendar day close;
  * `skill` is the crew's Farmer trade skill.
  */
 function farmWorld(genomeV2: GenomeV2, skill = MAX_SKILL): { state: WorldState; workers: Entity[] } {
@@ -217,11 +217,16 @@ function farmWorld(genomeV2: GenomeV2, skill = MAX_SKILL): { state: WorldState; 
     worker.job = JobType.Farmer;
     worker.genomeV2 = genomeV2;
     worker.skills = { [JobType.Farmer]: skill };
-    worker.scheduleLastWorkedHours = getWorkScheduleHours(getWorkSchedule(state));
+    const shiftTicks = getWorkScheduleHours(getWorkSchedule(state)) * TICKS_PER_HOUR;
+    worker.scheduleWorkedTicksToday = shiftTicks;
+    worker.scheduleWorkedSiteIdToday = SITE_ID;
+    worker.scheduleWorkedJobToday = JobType.Farmer;
+    worker.schedulePresentTicksToday = shiftTicks;
+    worker.schedulePresentSiteIdToday = SITE_ID;
   }
   farm.occupants = workers.map((worker) => worker.id);
   state.resources.food = START_FOOD;
-  state.tick = tickAtDailyPhase(1, 'production') - 1;
+  state.tick = TICKS_PER_DAY + DAY_CLOSE_TICK_OF_DAY - 1;
   return { state, workers };
 }
 
