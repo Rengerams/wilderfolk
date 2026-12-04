@@ -1,7 +1,7 @@
 import type { Building, Entity, WorldMap } from './gameTypes';
 import { PATH_CELL } from './gameTypes';
 import { TICKS_PER_HOUR } from './dayCycleClock';
-import { findRouteCostOutcome, getNavigationQuote, getCurrentPathGrid, getReadOnlyPathGrid, isWalkStepAllowed, isWalkableRoad, type PathGrid } from './pathfinding';
+import { findRouteCostOutcome, getNavigationQuote, getCurrentPathGrid, getReadOnlyPathGrid, isWalkStepAllowed, isWalkableRoad, isScheduledNavigationGrid, type PathGrid } from './pathfinding';
 import { ROAD_SPEED_MULT } from './simulation/movementSteering';
 import { BUILDING_REACH_RADIUS_PX, buildingAccessPoints, type BuildingAccessPoint } from './buildingAccess';
 
@@ -187,6 +187,15 @@ function routeCommuteCost(fromWorldX: number, fromWorldY: number, toWorldX: numb
   const toX = Math.floor(toWorldX / PATH_CELL);
   const toY = Math.floor(toWorldY / PATH_CELL);
   if (fromX === toX && fromY === toY) return 0;
+  if (!gridOverride && isScheduledNavigationGrid(grid)) {
+    const quote = getNavigationQuote(grid, { x: fromX, y: fromY }, { x: toX, y: toY },
+      { maxNodes: MAX_COMMUTE_ROUTE_SEARCH_NODES });
+    if (quote.status === 'pending') {
+      commuteRouteChecksDeferred = true;
+      return null;
+    }
+    return quote.status === 'priced' ? quote.costTiles : Infinity;
+  }
   const key = `${fromX},${fromY}>${toX},${toY}`;
   let cache = routeCostCache.get(grid);
   if (!cache) {

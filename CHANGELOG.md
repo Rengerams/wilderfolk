@@ -2,6 +2,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Developer (4 Dec 2026):** Added an opt-in world-scoped exact-route queue with bounded admission, resumable search quanta, shared results and geometry/rollback invalidation; default navigation is unchanged.
+
 - **Developer (4 Dec 2026):** The existing A* search uses a retained frontier with deterministic sliced heap advancement and unchanged synchronous routing, preparing the aggregate navigation scheduler.
 
 - **Fixed (4 Dec 2026):** Pending navigation no longer discards a settler's commanded walk or facade when a route budget is exhausted. Cache-only quotes do not create or promote results.

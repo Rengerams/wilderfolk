@@ -2,7 +2,8 @@
  * Grid pathfinding over the terrain map — bounded A* over the cached walkability grid, with
  * routes cached per walker; no route means stop rather than walk through a barrier.
  */
-import type { Building, Entity, WorldMap } from './gameTypes';
+import type { Building, Entity, WorldMap, WorldState } from './gameTypes';
+import { envFlagOn } from './envFlags';
 import { BUILDING_CONFIGS, BuildingType, PATH_CELL } from './gameTypes';
 import {
   Walkability,
@@ -463,6 +464,8 @@ export function resetPathGridCaches(): void {
   searchWorkspace = undefined;
   searchOpenSet = undefined;
   sharedRouteCaches = new WeakMap<PathGrid, SharedNavigationCache>();
+  navigationByWorld = new WeakMap();
+  activeNavigation = undefined;
   wildlifePathGrids = new WeakMap<PathGrid, PathGrid>();
   pathCache.clear();
   currentGrid = null;
@@ -514,8 +517,10 @@ class OpenSetMinHeap {
   private count = 0;
   private poppedNode = -1;
   private poppedCost = 0;
+  private readonly maxCapacity: number;
 
-  constructor(capacity = 1024) {
+  constructor(capacity = 1024, maxCapacity = Infinity) {
+    this.maxCapacity = maxCapacity;
     this.nodes = new Int32Array(capacity);
     this.costs = new Float64Array(capacity);
     this.priorities = new Float64Array(capacity);
@@ -541,7 +546,8 @@ class OpenSetMinHeap {
     this.poppedCost = 0;
   }
 
-  push(node: number, g: number, priority: number): void {
+  push(node: number, g: number, priority: number): boolean {
+    if (this.count >= this.maxCapacity) return false;
     if (this.count === this.nodes.length) this.grow();
     let index = this.count++;
     this.nodes[index] = node;
@@ -553,6 +559,7 @@ class OpenSetMinHeap {
       this.swap(index, parent);
       index = parent;
     }
+    return true;
   }
 
   pop(): void {
@@ -600,7 +607,7 @@ class OpenSetMinHeap {
   }
 
   private grow(): void {
-    const capacity = this.nodes.length * 2;
+    const capacity = Math.min(this.nodes.length * 2, this.maxCapacity);
     const nodes = new Int32Array(capacity);
     nodes.set(this.nodes);
     this.nodes = nodes;
@@ -653,6 +660,7 @@ export class RouteSearchFrontier {
   private heldNode = -1;
   private goalNode = -1;
   private exhausted = false;
+  private complexityLimited = false;
   private expanded = 0;
   private popped = 0;
   private neighbors = 0;
@@ -709,6 +717,10 @@ export class RouteSearchFrontier {
     return { pops: this.popped, nodes: this.expanded, neighbors: this.neighbors, relaxations: this.relaxed };
   }
 
+  get hitComplexityLimit(): boolean {
+    return this.complexityLimited;
+  }
+
   /** maxPops is the additional pop allowance; maxNodes is the historical cumulative expansion cap.
    * Each pop can execute at most eight neighbor probes. A held non-goal is charged to the slice
    * that expands it, even though its actual pop happened in an earlier slice.
@@ -716,7 +728,7 @@ export class RouteSearchFrontier {
   advance(maxPops: number, maxNodes: number): 'found' | 'pending' | 'unreachable' {
     if (this.goalNode >= 0) return 'found';
     if (this.exhausted) return 'unreachable';
-    if (maxPops <= 0) return 'pending';
+    if (maxPops <= 0 || this.complexityLimited) return 'pending';
     const grid = this.grid;
     const { cols, rows, blocked, elevation } = grid;
     const { scores, parents, stamps, generation } = this.workspace;
@@ -778,10 +790,13 @@ export class RouteSearchFrontier {
           if (dx !== 0 && dy !== 0 && segmentCrossesBlocked(grid,
             (cx + 0.5) * PATH_CELL, (cy + 0.5) * PATH_CELL,
             (nx + 0.5) * PATH_CELL, (ny + 0.5) * PATH_CELL, false, true)) continue;
+          if (!open.push(nIdx, ng, ng + this.heuristic(nx, ny))) {
+            this.complexityLimited = true;
+            return 'pending';
+          }
           scores[nIdx] = ng;
           parents[nIdx] = cur;
           stamps[nIdx] = generation;
-          open.push(nIdx, ng, ng + this.heuristic(nx, ny));
           this.relaxed++;
         }
       }
@@ -951,12 +966,293 @@ const SHARED_ROUTE_TILE_LIMIT = 131072;
 const SHARED_ROUTE_NODE_LIMIT = 131072;
 let sharedRouteCaches = new WeakMap<PathGrid, SharedNavigationCache>();
 
+type CompletedNavigationQuote = Extract<NavigationQuote, { status: 'priced' | 'unreachable' }>;
+
+function completeNavigationQuote(found: RouteSearchResult): CompletedNavigationQuote {
+  return found.path && found.cost !== null
+    ? Object.freeze({ status: 'priced' as const, costTiles: found.cost,
+        tiles: Object.freeze(found.path.map((point) => Object.freeze(point))) })
+    : Object.freeze({ status: 'unreachable' as const });
+}
+
+function publishNavigationQuote(cache: SharedNavigationCache, key: string, quote: CompletedNavigationQuote): void {
+  const tiles = quote.status === 'priced' ? quote.tiles.length : 0;
+  if (tiles <= SHARED_ROUTE_TILE_LIMIT) {
+    while (cache.entries.size >= SHARED_ROUTE_CACHE_LIMIT
+      || cache.tileCount + tiles > SHARED_ROUTE_TILE_LIMIT) {
+      const oldest = cache.entries.keys().next().value;
+      if (oldest === undefined) break;
+      const removed = cache.entries.get(oldest)!;
+      cache.tileCount -= removed.status === 'priced' ? removed.tiles.length : 0;
+      cache.entries.delete(oldest);
+    }
+    cache.entries.set(key, quote);
+    cache.tileCount += tiles;
+  }
+}
+
+/** Experimental retained exact-route queue. Limits are provisional and only bound the frontier
+ * slice, admissions and retained storage. The full navigation-work ledger is not enabled yet.
+ */
+const SLICED_NAVIGATION = envFlagOn('SLICED_NAVIGATION',
+  typeof import.meta !== 'undefined' ? import.meta.env?.VITE_SLICED_NAVIGATION : undefined);
+const NAVIGATION_SLICE_POPS = 1024;
+const NAVIGATION_QUANTUM_POPS = 64;
+const NAVIGATION_MAX_JOBS = 128;
+const NAVIGATION_MAX_SUBSCRIBERS = 512;
+const NAVIGATION_MAX_CELLS = 1_000_000;
+const NAVIGATION_HEAP_ENTRIES = 65_536;
+const NAVIGATION_SUBSCRIBER_TTL = 576;
+
+type NavigationLane = 'movement' | 'policy';
+type NavigationDemand = { lane: 'movement'; entityId: number } | { lane: 'policy'; subscriber: string };
+type RoutePoint = Readonly<{ x: number; y: number }>;
+interface QueuedNavigationRoute {
+  key: string;
+  cacheKey: string;
+  grid: PathGrid;
+  start: RoutePoint;
+  goal: RoutePoint;
+  lane: NavigationLane;
+  subscribers: Set<string>;
+  createdTick: number;
+  frontier?: RouteSearchFrontier;
+  complexityLimited: boolean;
+}
+interface NavigationSubscription {
+  jobKey: string;
+  seenTick: number;
+  entityId?: number;
+}
+interface NavigationSliceReport {
+  tick: number;
+  chargedPops: number;
+  actualPops: number;
+  expandedNodes: number;
+  neighborChecks: number;
+  relaxations: number;
+  admitted: number;
+  completed: number;
+  backpressure: number;
+  complexityLimited: number;
+  maxPendingAge: number;
+  queued: number;
+  active: number;
+}
+
+class WorldNavigationQueue {
+  readonly world: WorldState;
+  private grid: PathGrid | null = null;
+  private readonly jobs = new Map<string, QueuedNavigationRoute>();
+  private readonly subscriptions = new Map<string, NavigationSubscription>();
+  private readonly active: Partial<Record<NavigationLane, QueuedNavigationRoute>> = {};
+  caches = new WeakMap<PathGrid, SharedNavigationCache>();
+  private nextLane: NavigationLane = 'movement';
+  private tick = 0;
+  private report: NavigationSliceReport = {
+    tick: 0, chargedPops: 0, actualPops: 0, expandedNodes: 0, neighborChecks: 0,
+    relaxations: 0, admitted: 0, completed: 0, backpressure: 0, complexityLimited: 0,
+    maxPendingAge: 0, queued: 0, active: 0,
+  };
+
+  constructor(world: WorldState) {
+    this.world = world;
+  }
+
+  selectGrid(grid: PathGrid | null): void {
+    if (this.grid === grid) return;
+    this.grid = grid;
+    this.jobs.clear();
+    this.subscriptions.clear();
+    delete this.active.movement;
+    delete this.active.policy;
+    this.caches = new WeakMap();
+  }
+
+  owns(grid: PathGrid): boolean {
+    return this.grid !== null && (grid === this.grid || wildlifePathGrids.get(this.grid) === grid);
+  }
+
+  begin(tick: number): void {
+    this.tick = tick;
+    this.report = {
+      tick, chargedPops: 0, actualPops: 0, expandedNodes: 0, neighborChecks: 0,
+      relaxations: 0, admitted: 0, completed: 0, backpressure: 0, complexityLimited: 0,
+      maxPendingAge: 0, queued: 0, active: 0,
+    };
+  }
+
+  private removeJob(job: QueuedNavigationRoute): void {
+    for (const subscriber of job.subscribers) this.subscriptions.delete(subscriber);
+    if (this.active[job.lane] === job) delete this.active[job.lane];
+    this.jobs.delete(job.key);
+  }
+
+  private removeSubscription(subscriber: string): void {
+    const subscription = this.subscriptions.get(subscriber);
+    if (!subscription) return;
+    this.subscriptions.delete(subscriber);
+    const job = this.jobs.get(subscription.jobKey);
+    if (!job) return;
+    job.subscribers.delete(subscriber);
+    if (job.subscribers.size === 0) this.removeJob(job);
+  }
+
+  request(grid: PathGrid, cacheKey: string, start: RoutePoint, goal: RoutePoint,
+    demand?: NavigationDemand): NavigationQuote {
+    const key = (grid === this.grid ? 'human:' : 'wildlife:') + cacheKey;
+    const subscriber = demand?.lane === 'movement' ? 'walker:' + demand.entityId
+      : 'policy:' + (demand?.subscriber ?? key);
+    const previous = this.subscriptions.get(subscriber);
+    if (previous && previous.jobKey !== key) this.removeSubscription(subscriber);
+    if (grid.cols * grid.rows > NAVIGATION_MAX_CELLS) {
+      this.report.complexityLimited++;
+      return { status: 'pending', reason: 'complexity-cap' };
+    }
+    let job = this.jobs.get(key);
+    if ((!job && this.jobs.size >= NAVIGATION_MAX_JOBS)
+      || (!this.subscriptions.has(subscriber) && this.subscriptions.size >= NAVIGATION_MAX_SUBSCRIBERS)) {
+      this.report.backpressure++;
+      return { status: 'pending', reason: 'search-budget' };
+    }
+    if (!job) {
+      job = { key, cacheKey, grid, start: { ...start }, goal: { ...goal },
+        lane: demand?.lane ?? 'policy', subscribers: new Set(), createdTick: this.tick,
+        complexityLimited: false };
+      this.jobs.set(key, job);
+    }
+    job.subscribers.add(subscriber);
+    this.subscriptions.set(subscriber, { jobKey: key, seenTick: this.tick,
+      entityId: demand?.lane === 'movement' ? demand.entityId : undefined });
+    return { status: 'pending', reason: job.complexityLimited ? 'complexity-cap' : 'search-budget' };
+  }
+
+  /** One active frontier per lane. FIFO admission; queued requests retain only endpoint data. */
+  private take(lane: NavigationLane): QueuedNavigationRoute | undefined {
+    if (this.active[lane]) return this.active[lane];
+    if (this.report.admitted >= 2) return undefined;
+    for (const job of this.jobs.values()) {
+      if (job.lane !== lane || job.complexityLimited || !this.owns(job.grid)) continue;
+      job.frontier = new RouteSearchFrontier(job.grid, job.start.x, job.start.y, job.goal.x, job.goal.y,
+        true, undefined, undefined, new OpenSetMinHeap(NAVIGATION_HEAP_ENTRIES, NAVIGATION_HEAP_ENTRIES));
+      this.active[lane] = job;
+      this.report.admitted++;
+      recordFindPathCall();
+      return job;
+    }
+    return undefined;
+  }
+
+  service(): void {
+    for (const [subscriber, subscription] of this.subscriptions) {
+      const dead = subscription.entityId !== undefined
+        && this.world.entityById !== undefined && !this.world.entityById.get(subscription.entityId)?.alive;
+      if (dead || this.tick - subscription.seenTick > NAVIGATION_SUBSCRIBER_TTL) this.removeSubscription(subscriber);
+    }
+    while (this.report.chargedPops < NAVIGATION_SLICE_POPS) {
+      const lane = this.nextLane;
+      this.nextLane = lane === 'movement' ? 'policy' : 'movement';
+      const job = this.take(lane) ?? this.take(this.nextLane);
+      if (!job?.frontier) break;
+      const frontier = job.frontier;
+      const allowance = Math.min(NAVIGATION_QUANTUM_POPS, NAVIGATION_SLICE_POPS - this.report.chargedPops);
+      const before = frontier.work;
+      const status = frontier.advance(allowance, SHARED_ROUTE_NODE_LIMIT);
+      const after = frontier.work;
+      // Charge the full quantum, including early exit; no route gets an extra unmetered slice.
+      this.report.chargedPops += allowance;
+      this.report.actualPops += after.pops - before.pops;
+      this.report.expandedNodes += after.nodes - before.nodes;
+      this.report.neighborChecks += after.neighbors - before.neighbors;
+      this.report.relaxations += after.relaxations - before.relaxations;
+      recordPathNodes(after.nodes - before.nodes);
+      if (status === 'pending') {
+        if (frontier.hitComplexityLimit || after.nodes >= SHARED_ROUTE_NODE_LIMIT) {
+          job.complexityLimited = true;
+          job.frontier = undefined;
+          delete this.active[job.lane];
+          this.report.complexityLimited++;
+          recordPathMaxNodesExceeded();
+        }
+        continue;
+      }
+      const cache = this.caches.get(job.grid);
+      if (cache && this.owns(job.grid)) {
+        // Exact full path only. Reconstruction/publication still needs its own metered phase.
+        const quote = completeNavigationQuote(frontier.finish(true));
+        publishNavigationQuote(cache, job.cacheKey, quote);
+        if (quote.status === 'priced') recordPathFound();
+        else recordPathFailed();
+        this.report.completed++;
+      }
+      this.removeJob(job);
+    }
+    this.report.queued = this.jobs.size;
+    this.report.active = Number(this.active.movement !== undefined) + Number(this.active.policy !== undefined);
+    for (const job of this.jobs.values()) {
+      this.report.maxPendingAge = Math.max(this.report.maxPendingAge, this.tick - job.createdTick);
+    }
+  }
+
+  snapshot(): Readonly<NavigationSliceReport> {
+    return { ...this.report };
+  }
+}
+
+let navigationByWorld = new WeakMap<WorldState, WorldNavigationQueue>();
+let activeNavigation: WorldNavigationQueue | undefined;
+
+/** The gameTick owner opens one world-scoped experimental queue before any route consumer. */
+export function beginNavigationTick(world: WorldState, enabled = SLICED_NAVIGATION): void {
+  if (!enabled) return;
+  if (activeNavigation) throw new Error('Navigation tick already active');
+  let context = navigationByWorld.get(world);
+  if (!context) {
+    context = new WorldNavigationQueue(world);
+    navigationByWorld.set(world, context);
+  }
+  activeNavigation = context;
+  context.begin(world.tick + 1);
+  setCurrentPathMap(world.worldMap ?? null, world.buildings);
+  context.selectGrid(currentGrid);
+}
+
+/** Fixed service point after demand collection. Refresh geometry before publishing exact results. */
+export function serviceNavigationTick(world: WorldState): void {
+  if (activeNavigation?.world !== world) return;
+  setCurrentPathMap(world.worldMap ?? null, world.buildings);
+  activeNavigation.selectGrid(currentGrid);
+  activeNavigation.service();
+}
+
+export function endNavigationTick(world: WorldState): void {
+  if (activeNavigation?.world === world) activeNavigation = undefined;
+}
+
+export function resetWorldNavigationContext(world: WorldState): void {
+  const context = navigationByWorld.get(world);
+  if (currentGrid && context?.owns(currentGrid)) {
+    pathCache.clear();
+    currentGrid = null;
+  }
+  if (activeNavigation === context) activeNavigation = undefined;
+  navigationByWorld.delete(world);
+}
+
+export function isScheduledNavigationGrid(grid: PathGrid): boolean {
+  return activeNavigation?.owns(grid) === true;
+}
+
+export function getNavigationSliceReport(world: WorldState): Readonly<NavigationSliceReport> | undefined {
+  return navigationByWorld.get(world)?.snapshot();
+}
+
 /** One directed, immutable and generation-scoped route quote from the existing A*. */
 export function getNavigationQuote(
   grid: PathGrid | null,
   start: Readonly<{ x: number; y: number }>,
   goal: Readonly<{ x: number; y: number }>,
-  limits: Readonly<{ maxNodes: number }>,
+  limits: Readonly<{ maxNodes: number; demand?: NavigationDemand }>,
 ): NavigationQuote {
   if (!grid) return { status: 'pending', reason: 'no-grid' };
   const { cols, rows, blocked } = grid;
@@ -967,13 +1263,15 @@ export function getNavigationQuote(
     || blocked[goal.y * cols + goal.x] !== 0) {
     return { status: 'unreachable' };
   }
-  let cache = sharedRouteCaches.get(grid);
+  const scheduler = activeNavigation?.owns(grid) ? activeNavigation : undefined;
+  const cacheStore = scheduler?.caches ?? sharedRouteCaches;
+  let cache = cacheStore.get(grid);
   if (!cache && (!Number.isFinite(limits.maxNodes) || Math.floor(limits.maxNodes) <= 0)) {
     return { status: 'pending', reason: 'search-budget' };
   }
   if (!cache) {
     cache = { entries: new Map(), tileCount: 0 };
-    sharedRouteCaches.set(grid, cache);
+    cacheStore.set(grid, cache);
   }
   const key = `${start.x},${start.y}>${goal.x},${goal.y}`;
   const existing = cache.entries.get(key);
@@ -994,30 +1292,16 @@ export function getNavigationQuote(
     quote = Object.freeze({ status: 'priced' as const, costTiles: 0,
       tiles: Object.freeze([Object.freeze({ x: start.x, y: start.y })]) });
   } else {
+    if (scheduler) return scheduler.request(grid, key, start, goal, limits.demand);
     const maxNodes = Math.min(SHARED_ROUTE_NODE_LIMIT, Math.floor(limits.maxNodes));
     const found = searchRoute(grid, start.x, start.y, goal.x, goal.y, maxNodes, true, true);
     if (found.hitNodeCap) {
       return { status: 'pending',
         reason: maxNodes === SHARED_ROUTE_NODE_LIMIT ? 'complexity-cap' : 'node-budget' };
     }
-    quote = found.path && found.cost !== null
-      ? Object.freeze({ status: 'priced' as const, costTiles: found.cost,
-          tiles: Object.freeze(found.path.map((p) => Object.freeze(p))) })
-      : Object.freeze({ status: 'unreachable' as const });
+    quote = completeNavigationQuote(found);
   }
-  const tiles = quote.status === 'priced' ? quote.tiles.length : 0;
-  if (tiles <= SHARED_ROUTE_TILE_LIMIT) {
-    while (cache.entries.size >= SHARED_ROUTE_CACHE_LIMIT
-      || cache.tileCount + tiles > SHARED_ROUTE_TILE_LIMIT) {
-      const oldest = cache.entries.keys().next().value;
-      if (oldest === undefined) break;
-      const removed = cache.entries.get(oldest)!;
-      cache.tileCount -= removed.status === 'priced' ? removed.tiles.length : 0;
-      cache.entries.delete(oldest);
-    }
-    cache.entries.set(key, quote);
-    cache.tileCount += tiles;
-  }
+  publishNavigationQuote(cache, key, quote);
   return quote;
 }
 
@@ -1286,6 +1570,7 @@ export function setCurrentPathMap(map: WorldMap | null, buildings?: Building[]):
   if (next !== currentGrid) {
     currentGrid = next;
     pathCache.clear();
+    activeNavigation?.selectGrid(next);
   }
 }
 
@@ -1431,10 +1716,11 @@ export function steerWithPath(
       const searchBudget = Math.min(PATH_MAX_WALK_RETRY_NODES,
         Math.max(searchNodeBudget(startTx, startTy, goalTx, goalTy), pendingRetryBudget ?? 0));
       const shared = startBlocked || goalBlocked ? null : getNavigationQuote(grid,
-        { x: startTx, y: startTy }, { x: goalTx, y: goalTy }, { maxNodes: searchBudget });
+        { x: startTx, y: startTy }, { x: goalTx, y: goalTy },
+        { maxNodes: searchBudget, demand: { lane: 'movement', entityId: entity.id } });
       const fallback = startBlocked || goalBlocked
         ? routeToBlockedGoal(grid, startTx, startTy, goalTx, goalTy, goalBlocked, true, searchBudget)
-        : shared?.status === 'pending' && hasPricedRoad
+        : shared?.status === 'pending' && hasPricedRoad && !isScheduledNavigationGrid(grid)
           ? searchRoute(grid, startTx, startTy, goalTx, goalTy, searchBudget, false, true)
           : null;
       const routeCost = shared?.status === 'priced' ? shared.costTiles : fallback?.cost ?? null;
@@ -1472,10 +1758,10 @@ export function steerWithPath(
         targetX, targetY, startTileX: startTx, startTileY: startTy,
         directDetourRejected: !directBlocked && !savesTime,
         retryAfter: routePending && !waypoints
-          ? (searchBudget >= PATH_MAX_WALK_RETRY_NODES
+          ? (isScheduledNavigationGrid(grid) && shared ? 1 : searchBudget >= PATH_MAX_WALK_RETRY_NODES
             ? PATH_PENDING_CAP_RETRY_DECISIONS : PATH_PENDING_RETRY_DECISIONS)
           : undefined,
-        nextSearchBudget: routePending && !waypoints
+        nextSearchBudget: routePending && !waypoints && !(isScheduledNavigationGrid(grid) && shared)
           ? Math.min(PATH_MAX_WALK_RETRY_NODES, searchBudget * 2) : undefined,
       };
       pathCache.delete(cacheKey);

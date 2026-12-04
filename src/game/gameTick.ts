@@ -75,6 +75,7 @@ import { assertSimInvariants } from './simulation/simInvariants';
 import { assertSimulationInvariants } from './simulation/simulationInvariants';
 import { profileEnd, profileSimulationTick, profileStart } from './performanceProfiler';
 import { stampHousingRelocationClock } from './housingRelocationMonitor';
+import { beginNavigationTick, serviceNavigationTick, endNavigationTick } from './pathfinding';
 
 export function gameTick(state: WorldState, focus?: SimulationFocus): WorldState {
   if (state.paused || isSettlementDestroyed(state)) return state;
@@ -86,6 +87,8 @@ export function gameTick(state: WorldState, focus?: SimulationFocus): WorldState
   }
   if (isPathfindingMetricsEnabled()) resetPathfinderTickMetrics();
 
+  try {
+  beginNavigationTick(state);
   // --- Calendar ---
   state.tick++;
   profileSimulationTick(state.tick, state.humanPopulation, state.weather);
@@ -397,6 +400,7 @@ export function gameTick(state: WorldState, focus?: SimulationFocus): WorldState
   const residencesStart = profileStart();
   syncResidenceOccupants(allAlive, updatedBuildings);
   profileEnd('sim.residences', residencesStart);
+  serviceNavigationTick(state);
   if (isSpatialQueryMetricsEnabled()) flushSpatialQueryTickToSession();
   if (isPathfindingMetricsEnabled()) flushPathfinderTickToSession();
 
@@ -414,4 +418,7 @@ export function gameTick(state: WorldState, focus?: SimulationFocus): WorldState
 
   profileEnd('sim.totalTick', tickProfileStart);
   return state;
+  } finally {
+    endNavigationTick(state);
+  }
 }
