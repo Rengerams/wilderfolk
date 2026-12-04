@@ -3,7 +3,7 @@ import type { WorldState, Building, Entity } from './gameTypes';
 import { BuildingType, JobType } from './gameTypes';
 import { ticksForDays, getHourOfDay, isProductionTick, PRODUCTION_INTERVAL } from './dayCycle';
 import { getAbsoluteCalendarDay, getTickOfDay, DAILY_PHASE_HOURS, TICKS_PER_HOUR } from './dayCycleClock';
-import { getWorkdayAttendance } from './scheduleFatigue';
+import { getWorkdayAttendance } from './workAttendance';
 import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
 import { isWorkScheduleHour } from './workSchedule';
 import { getWorkSchedule } from './workSchedule';
@@ -146,14 +146,15 @@ export function isCivicAudienceDay(tick: number): boolean {
 
 /** Run audiences at the existing evening phase even when production is deferred. */
 export function tickScheduledTownHallAudiences(state: WorldState, buildings: readonly Building[], people: Entity[]): void {
-  if (!isCivicAudienceDay(state.tick) || getTickOfDay(state.tick) !== DAILY_PHASE_HOURS.production * TICKS_PER_HOUR) return;
+  if (!isCivicAudienceDay(state.tick) || getTickOfDay(state.tick) !== DAILY_PHASE_HOURS.evening * TICKS_PER_HOUR) return;
+  const buildingById = new Map(buildings.map(b => [b.id, b]));
   for (const hall of buildings) {
     if (hall.type !== BuildingType.TownHall || !hall.completed || hall.occupants.length === 0) continue;
     // Preserve the production pass's witnessed attendance requirement; roster alone is insufficient.
     if (!people.some((person) => {
       if (!person.alive || person.prisonBuildingId != null || !isPlayerHuman(person)) return false;
-      const attendance = getWorkdayAttendance(person);
-      return attendance.ticks > 0 && (attendance.siteId ?? person.workerBuildingId) === hall.id;
+      return getWorkdayAttendance(person, buildingById).entries.some(entry =>
+        entry.siteId === hall.id && entry.fixedPostTicks > 0 && (entry.job == null || entry.job === JobType.Official));
     })) continue;
     tickTownHallAudiences(state, hall, people);
   }

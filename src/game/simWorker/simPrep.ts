@@ -113,6 +113,8 @@ type SimPrepKeys =
   | 'electionPromiseRecords'
   | 'renffrChatterUntilTick'
   | 'productionDeferred'
+  | 'constructionSettlementPending'
+  | 'lastWorkdaySettlementDay'
   | 'productionValleyStage'
   | 'lastProcessedCalendarDay'
   | 'lastWildlifeReplenishLogDay'
@@ -149,6 +151,7 @@ export function extractSimPrep(state: WorldState): SimPrepPayload {
     // Clone entity objects and isolate nested arrays/maps from in-place property mutations
     entities: profileSection('rollback.entities', () => (state.entities ?? []).map((e) => ({
       ...e,
+      scheduleWorkSegmentsToday: e.scheduleWorkSegmentsToday?.map(row => ({ ...row })),
       battleLeadershipAwards: e.battleLeadershipAwards ? { ...e.battleLeadershipAwards } : undefined,
       skills: e.skills ? { ...e.skills } : e.skills,
       careerHistory: e.careerHistory
@@ -294,6 +297,8 @@ export function extractSimPrep(state: WorldState): SimPrepPayload {
       : structuredClone(state.electionPromiseRecords),
     renffrChatterUntilTick: state.renffrChatterUntilTick ?? 0,
     productionDeferred: state.productionDeferred,
+    constructionSettlementPending: state.constructionSettlementPending,
+    lastWorkdaySettlementDay: state.lastWorkdaySettlementDay,
     productionValleyStage: state.productionValleyStage,
     lastProcessedCalendarDay: state.lastProcessedCalendarDay ?? 0,
     lastWildlifeReplenishLogDay: state.lastWildlifeReplenishLogDay ?? 0,
@@ -423,6 +428,8 @@ export function applySimPrep(world: WorldState, prep: SimPrepPayload): void {
   else world.electionPromiseRecords = prep.electionPromiseRecords;
   world.renffrChatterUntilTick = prep.renffrChatterUntilTick;
   world.productionDeferred = prep.productionDeferred;
+  world.constructionSettlementPending = prep.constructionSettlementPending;
+  world.lastWorkdaySettlementDay = prep.lastWorkdaySettlementDay;
   world.productionValleyStage = prep.productionValleyStage;
   world.lastProcessedCalendarDay = prep.lastProcessedCalendarDay;
   world.lastWildlifeReplenishLogDay = prep.lastWildlifeReplenishLogDay;

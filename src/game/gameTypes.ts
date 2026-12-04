@@ -294,6 +294,14 @@ interface HospitalDutyCommitment {
   endTick: number;
 }
 
+export interface WorkAttendanceSegment {
+  siteId: number;
+  job: JobType | null;
+  scheduledTicks: number;
+  witnessedTicks: number;
+  fixedPostTicks: number;
+}
+
 export interface Entity {
   id: number;
   type: EntityType;
@@ -355,7 +363,8 @@ export interface Entity {
   scheduleLastWorkedSiteId?: number;
   scheduleWorkedJobToday?: JobType | null;
   scheduleLastWorkedJob?: JobType | null;
-  scheduleFatigue?: number;
+  /** Current-day site/job provenance, with legacy aggregate counters retained for inspection. */
+  scheduleWorkSegmentsToday?: WorkAttendanceSegment[];
   educated?: boolean;
   /** The one inherited genotype; absent only in a pre-migration/dead/foreign subject. */
   genomeV2?: GenomeV2;
@@ -909,7 +918,7 @@ export interface WorldState {
   pollutionLevel: number;
   /** Immutable baseline inputs for explaining the most recent ecology settlement. */
   settledEcology?: Readonly<EcosystemMetrics>;
-  /** Set only when the evening ecology pass awaits the completed late shift. */
+  /** The evening phase arms the final-tick ecology settlement. */
   ecologySettlementPending?: boolean;
   pendingEcosystemHealthDelta?: number;
   pendingPollutionDelta?: number;
@@ -933,9 +942,13 @@ export interface WorldState {
   disasters: Disaster[];
   tradeRoutes: TradeRoute[];
   totalBuildingsCompleted: number;
-  /** The 18:00 pass deferred this evening shift until 23:00. */
+  /** The 18:00 pulse arms production for the last tick of this calendar day. */
   productionDeferred?: boolean;
-  /** Valley stage before the 18:00 ecology transition; only deferred production uses it. */
+  /** The 18:00 pulse arms construction and training; legacy loads can mark them already settled. */
+  constructionSettlementPending?: boolean;
+  /** The most recent complete attendance settlement, for exact-once day close. */
+  lastWorkdaySettlementDay?: number;
+  /** Valley stage before the 18:00 events; the closing production pass uses this snapshot. */
   productionValleyStage?: ValleyStage;
   lastProcessedCalendarDay?: number;
   villageCanHeat?: boolean;

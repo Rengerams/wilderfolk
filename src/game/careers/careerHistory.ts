@@ -44,7 +44,7 @@ export function normalizeCareerHistory(raw: unknown): CareerHistory | undefined 
   return Object.keys(out).length ? out : undefined;
 }
 
-/** Sole write path for attended career credits; midnight attendance settlement supplies observed hours. */
+/** Sole write path for attended career credits; final-tick attendance settlement supplies observed hours. */
 export function recordCareerWork<T extends CareerWorker>(
   worker: T, site: Building, job: JobType, day: number, observedHours: number,
 ): boolean {

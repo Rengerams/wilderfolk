@@ -46,7 +46,7 @@ import { tickLayerAssign, LAYER_ASSIGN_INTERVAL, LAYER_ASSIGN_PHASE_TICK } from 
 import { tickLayerDaily } from './tickLayerDaily';
 import { isSettlementDestroyed, tickRaidRecovery } from './raidAftermath';
 import { tickPendingRaidEvents, tickPendingOutgoingRaidEvents } from './frontierCombat';
-import { DAILY_PHASE_HOURS, TICKS_PER_HOUR, isStartOfClockHour } from './dayCycleClock';
+import { getTickOfDay, WORKDAY_CLOSE_TICK, isStartOfClockHour } from './dayCycleClock';
 import { tickPrisonPresence } from './prisonGuardDuty';
 import { tickWinterHeating } from './dailyBuildingEconomy';
 import {
@@ -278,10 +278,9 @@ export function gameTick(state: WorldState, focus?: SimulationFocus): WorldState
   state.wildlifeCounts = wildlifeCountsFromPopulation(counts);
   state.humanPopulation = counts.humans;
 
-  // Keep a single daily layer: the quarter-day phases plus the 23:00 construction close.
-  // 12:00 remains an empty phase; late shifts are fully witnessed before midnight reset.
+  // One daily layer: the existing service pulses and the last realtime sample of each day.
   const dailyLayerRan = state.tick % (TICKS_PER_DAY / 4) === 0
-    || state.tick % TICKS_PER_DAY === DAILY_PHASE_HOURS.construction * TICKS_PER_HOUR;
+    || getTickOfDay(state.tick) === WORKDAY_CLOSE_TICK;
   if (dailyLayerRan) {
     const dailyStart = profileStart();
     tickLayerDaily(state, ctx, allAlive);

@@ -86,10 +86,9 @@ import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
 import { adjustHumanStamina, getHumanNeedsWorkMultiplier } from './simulation/humanPhysiology';
 import { grantHospitalIntervalReputation } from './hospitalCare';
 import {
-  getScheduleProductivityMultiplier,
   getWorkdayAttendance,
   getWorkplacePresenceShare,
-} from './scheduleFatigue';
+} from './workAttendance';
 import {
   getValleyHuntYieldMultiplier,
   getValleyFarmYieldMultiplier,
@@ -189,6 +188,7 @@ function logCompletedBuildings(state: WorldState, completedToday: ReadonlyMap<Bu
 
 /** Construction / repair / winter decay — once at 23:00, after the latest legal shift. */
 export function tickBuildingProgress(state: WorldState, buildingIndex?: ReadonlyMap<number, Building>): void {
+  const attendanceBuildingById = buildingIndex ?? new Map(state.buildings.map(b => [b.id, b]));
   const entityById = new Map<number, Entity>();
   const livingPlayerHumans: Entity[] = [];
 
@@ -223,11 +223,13 @@ export function tickBuildingProgress(state: WorldState, buildingIndex?: Readonly
         if (attendedShares.has(id)) continue;
         const worker = entityById.get(id);
         if (!worker || !isPlayerHuman(worker) || worker.age < HUMAN_ADULT_MIN_AGE
-          || worker.prisonBuildingId != null || (worker.schedulePresentTicksToday ?? 0) <= 0) continue;
-        const attendance = getWorkdayAttendance(worker);
-        if (attendance.siteId !== building.id || attendance.ticks <= 0) continue;
+          || worker.prisonBuildingId != null) continue;
+        const fixedTicks = getWorkdayAttendance(worker, attendanceBuildingById).entries
+          .filter(entry => entry.siteId === building.id && (entry.job == null || entry.job === JobType.Builder))
+          .reduce((sum, entry) => sum + entry.fixedPostTicks, 0);
+        if (fixedTicks <= 0) continue;
         const share = getWorkplacePresenceShare(
-          attendance.ticks / TICKS_PER_HOUR, 1, ordinaryWorkHours, true,
+          fixedTicks / TICKS_PER_HOUR, 1, ordinaryWorkHours, true,
         );
         if (share > 0) attendedShares.set(id, share);
       }
@@ -346,7 +348,7 @@ export function tickBuildingProgress(state: WorldState, buildingIndex?: Readonly
 
 // ==================== STATIC / DAILY BOOKKEEPING ====================
 
-function tickStaticDaily(state: WorldState, season: Season): void {
+export function tickStaticDaily(state: WorldState, season: Season): void {
   // Recompute storage caps before spoilage; they derive from standing buildings, and today's
   // Barn already counts. Roll the ledger to today before anything records into it.
   rollEconomyLedgerForDay(state);
@@ -355,6 +357,7 @@ function tickStaticDaily(state: WorldState, season: Season): void {
   if (!state.electionCeremony) {
     tickElectionGossip(state);
   }
+  tickBlueberryRegrowth(state);
 }
 
 export function tickDailyBuildingEconomy(
@@ -362,9 +365,7 @@ export function tickDailyBuildingEconomy(
   ctx: TickContext,
   allAlive: Entity[],
 ): void {
-  // Evening production settles just before construction closes.
-  tickStaticDaily(state, ctx.season);
-  tickBlueberryRegrowth(state);
+  // Work settles after the last realtime sample, before construction and reset.
   // A site completed tonight cannot produce before tomorrow's evening pass.
   tickBuildingProduction(state, ctx, allAlive);
   // Recompute the ledger's food totals now that the day's production has run, so views read
@@ -410,7 +411,7 @@ function tickBuildingProduction(
     number,
     {
       count: number;
-      fatigueSum: number;
+      needsSum: number;
       workedHoursSum: number;
       workedCount: number;
       /** Exactly the workers counted as attending; skill and its bonus are paid only to them. */
@@ -423,28 +424,24 @@ function tickBuildingProduction(
     if (!h.alive) continue;
     // A jailed settler keeps the reserved post but feeds no crew: they neither work nor attend.
     if (isImprisoned(h)) continue;
-    const siteBuilding = h.workerBuildingId == null ? undefined : ctx.buildingById.get(h.workerBuildingId);
-    // Hunters are mobile: their shift is the work, not a fixed post. Every other trade is paid for
-    // the ticks it was verified at its post — an unsampled day's schedule credit pays nothing.
-    const attendance = getWorkdayAttendance(h, siteBuilding?.type === BuildingType.HuntingSpot);
-    const lastWorkedHours = attendance.ticks / TICKS_PER_HOUR;
-    if (lastWorkedHours <= 0) continue;
-    // Attribute the verified hours to the site they were worked at. `-1` means the
-    // settler changed sites; crediting that to the current building would be a guess.
-    const siteId = attendance.siteId ?? h.workerBuildingId;
-    if (siteId == null || siteId < 0) continue;
-    // Training attendance belongs to the mentor's site but does not occupy a production seat.
-    // A real roster member still contributes even if an old apprenticeship pointer survives.
-    if (h.apprenticeOfId != null && !ctx.buildingById.get(siteId)?.occupants.includes(h.id)) continue;
-
-    const current = buildingWorkerStats.get(siteId)
-      ?? { count: 0, fatigueSum: 0, workedHoursSum: 0, workedCount: 0, workedIds: new Set<number>() };
-    current.count += 1;
-    current.fatigueSum += Math.min(getScheduleProductivityMultiplier(h), getHumanNeedsWorkMultiplier(h));
-    current.workedHoursSum += lastWorkedHours;
-    current.workedCount += 1;
-    current.workedIds.add(h.id);
-    buildingWorkerStats.set(siteId, current);
+    const attendance = getWorkdayAttendance(h, ctx.buildingById);
+    for (const entry of attendance.entries) {
+      const siteId = entry.siteId;
+      const site = ctx.buildingById.get(siteId);
+      if (!site?.completed || !BUILDING_JOB_TYPES[site.type] || entry.job === JobType.Builder
+        || (entry.job != null && entry.job !== getJobForBuilding(site.type))) continue;
+      if (h.apprenticeOfId != null && !site.occupants.includes(h.id)) continue;
+      const current = buildingWorkerStats.get(siteId)
+        ?? { count: 0, needsSum: 0, workedHoursSum: 0, workedCount: 0, workedIds: new Set<number>() };
+      if (!current.workedIds.has(h.id)) {
+        current.count++;
+        current.workedCount++;
+        current.needsSum += getHumanNeedsWorkMultiplier(h);
+        current.workedIds.add(h.id);
+      }
+      current.workedHoursSum += entry.ticks / TICKS_PER_HOUR;
+      buildingWorkerStats.set(siteId, current);
+    }
   }
 
   const adjacencyIndex = ensureAdjacencyIndex(state);
@@ -465,7 +462,7 @@ function tickBuildingProduction(
     const skillMult = getWorkerSkillMultiplier(state, building, entityById, 'production', workedIds);
     const productionJob = getJobForBuilding(building.type);
 
-    const fatigueMult = workers > 0 && stats ? stats.fatigueSum / workers : 1.0;
+    const needsMult = workers > 0 && stats ? stats.needsSum / workers : 1.0;
     // The configured window sets the ceiling; attendance decides how much of it is earned.
     // Shared with the workshop estimate through `getWorkplacePresenceShare`.
     const scheduleHours = getWorkScheduleHours(getWorkSchedule(state));
@@ -483,7 +480,7 @@ function tickBuildingProduction(
       adjacencyMult *
       festivalMult *
       skillMult *
-      fatigueMult *
+      needsMult *
       workHourMult *
       presenceMult;
     const staffed = !BUILDING_JOB_TYPES[building.type] || workers > 0;
@@ -530,11 +527,10 @@ function tickBuildingProduction(
       const added = addProductionOutput(state, building, 'food', amount);
       recordFoodProduced(state, 'farms', added);
       if (added > 0 && productionJob) {
-        for (let o = 0; o < building.occupants.length; o++) {
-          if (workedIds && !workedIds.has(building.occupants[o])) continue;
+        for (const workerId of workedIds ?? building.occupants) {
           // Same contract as the construction-crew site above: pass the tick's id map so
           // `gainSkill` does not fall back to a `state.entities.find` per occupant.
-          gainSkill(state, building.occupants[o], productionJob, 0.2, entityById);
+          gainSkill(state, workerId, productionJob, 0.2, entityById);
         }
       }
     }

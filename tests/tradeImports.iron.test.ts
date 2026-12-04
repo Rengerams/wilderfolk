@@ -147,7 +147,7 @@ describe('Market-owned trade rewards and hub', () => {
     const eligible = hire(home, JobType.Merchant, 100);
     home.occupants.push(eligible.id);
     hire(home, JobType.Official, 100);
-    hire(home, JobType.Merchant, 100).raidDeploymentId = 999;
+    hire(home, JobType.Merchant, 100).raidDeploymentId = 'outgoing_test';
     const hub = getTradeHubCenter(state);
     expect(hub.building?.id).toBe(home.id);
     expect({ x: hub.x, y: hub.y }).toEqual(buildingAccessPoint(home));

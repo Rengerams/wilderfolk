@@ -151,7 +151,7 @@ import {
 } from './simulation/humanRelationships';
 import { flushRelationshipDiagnostics } from './relationshipDiagnostics';
 import { isMarriedOrExpecting } from './relationships';
-import { recordPresentWorkTick, recordScheduleWorkTick } from './scheduleFatigue';
+import { recordPresentWorkTick, recordScheduleWorkTick } from './workAttendance';
 
 import { syncEntityGrids } from './simulation/simulationEntities';
 
@@ -699,7 +699,7 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
           : (entity.job ?? null);
       recordScheduleWorkTick(entity, 1, workplace?.id, attendedJob);
       if (workPresence != null) {
-        recordPresentWorkTick(entity, 1, workplace?.id);
+        recordPresentWorkTick(entity, 1, workplace?.id, workPresence);
       }
     }
 

@@ -115,8 +115,7 @@ function creditAttendedTradeSkill(
 ): void {
   const job = getJobForBuilding(building.type);
   if (!job || amount <= 0) return;
-  for (const id of building.occupants) {
-    if (workedIds && !workedIds.has(id)) continue;
+  for (const id of workedIds ?? new Set(building.occupants)) {
     gainSkill(state, id, job, amount, entityById);
   }
 }
@@ -155,8 +154,8 @@ export function getWorkerSkillMultiplier(
   let traitFactorSum = 0;
   let validWorkers = 0;
   const seen = new Set<number>();
-  for (const id of building.occupants) {
-    if (seen.has(id) || (workedIds && !workedIds.has(id))) continue;
+  for (const id of workedIds ?? building.occupants) {
+    if (seen.has(id)) continue;
     seen.add(id);
     // A supplied index is authoritative; stale, dead, underage and foreign occupants do not count.
     const h = entityById ? entityById.get(id) : state.entities.find((e) => e.id === id);
