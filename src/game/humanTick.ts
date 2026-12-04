@@ -151,7 +151,7 @@ import {
 } from './simulation/humanRelationships';
 import { flushRelationshipDiagnostics } from './relationshipDiagnostics';
 import { isMarriedOrExpecting } from './relationships';
-import { recordPresentWorkTick, recordScheduleWorkTick } from './scheduleFatigue';
+import { recordPresentWorkTick, recordScheduleWorkTick } from './workAttendance';
 
 import { syncEntityGrids } from './simulation/simulationEntities';
 

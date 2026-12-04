@@ -15,7 +15,7 @@ import { playerHumansFrom } from './playerHuman';
 import { syncLeaderHouseResidency } from './leaderHouse';
 import { decayIdleSkills } from './skills';
 import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
-import { getPracticedJobForCompletedDay } from './scheduleFatigue';
+import { getPracticedJobForCompletedDay } from './workAttendance';
 
 // Social & Relationships
 import { advanceSocialRelationships } from './relationships';
@@ -26,7 +26,7 @@ import { advanceApprenticeships } from './apprenticeships';
 import { tickDailyPopulation } from './dailyPopulation';
 import { tickDailyChallenges } from './dailyChallenges';
 import { tickGrassDaily } from './dailyGrassEcology';
-import { resolveDailyVillageScheduleFatigue } from './dailyScheduleFatigue';
+import { settleDailyVillageWorkAttendance } from './dailyWorkAttendance';
 import { tickBuildingProgress, tickDailyBuildingEconomy } from './dailyBuildingEconomy';
 import { tickScheduledTownHallAudiences } from './townHall';
 import { settleDailyEcology, tickDailyWorldEvents, tickYearBoundaryWorldEvents } from './dailyWorldEvents';
@@ -36,7 +36,9 @@ import { applyDailyWeatherEffects, updateWeather } from './worldEvents';
 import { advanceValleyChronicle, VALLEY_CHAPTERS } from './valleyChronicle';
 import { tickWildkinChronicle } from './wildkinChronicle';
 import { profileStart, profileEnd } from './performanceProfiler';
-import { DAILY_PHASE_HOURS, getHourOfDay } from './dayCycleClock';
+import {
+  DAILY_PHASE_HOURS, DAY_CLOSE_TICK_OF_DAY, getAbsoluteCalendarDay, getHourOfDay, getTickOfDay,
+} from './dayCycleClock';
 
 // ==================== DAILY LAYER ENTRYPOINT ====================
 
@@ -47,17 +49,34 @@ export function tickLayerDaily(
 ): void {
   const hour = getHourOfDay(state.tick);
 
-  // 00:00 — settle the completed day's weather and grass, then select the new day's weather.
-  if (hour === DAILY_PHASE_HOURS.fatigue) {
+  // D8: one calendar-day close on the final realtime tick, after the day's last attendance sample.
+  // Production and ecology read the whole completed day; careers read it before the counters reset.
+  if (getTickOfDay(state.tick) === DAY_CLOSE_TICK_OF_DAY) {
+    // Exactly-once per calendar day, including a save loaded after the old 18:00/23:00 pass.
+    const closeDay = getAbsoluteCalendarDay(state.tick);
+    if (state.productionSettledDay !== closeDay) {
+      const productionStart = profileStart();
+      tickDailyBuildingEconomy(state, ctx, allAlive);
+      profileEnd('daily.tickDailyBuildingEconomy', productionStart);
+      state.productionSettledDay = closeDay;
+    }
+    const ecologyStart = profileStart();
+    settleDailyEcology(state, ctx, allAlive);
+    profileEnd('daily.settleDailyEcology', ecologyStart);
     for (const human of ctx.playerHumans) {
       if (human.alive && human.age >= HUMAN_ADULT_MIN_AGE) {
-        decayIdleSkills(human, getPracticedJobForCompletedDay(human));
+        decayIdleSkills(human, getPracticedJobForCompletedDay(human, ctx.buildingById));
       }
     }
+    const attendanceStart = profileStart();
+    settleDailyVillageWorkAttendance(state, ctx.playerHumans, ctx.buildingById, ctx.byType[EntityType.Werewolf]);
+    profileEnd('daily.settleDailyVillageWorkAttendance', attendanceStart);
+    return;
+  }
+
+  // 00:00 — settle the completed day's weather and grass, then select the new day's weather.
+  if (hour === DAILY_PHASE_HOURS.dayStart) {
     tickYearBoundaryWorldEvents(state);
-    const stage1 = profileStart();
-    resolveDailyVillageScheduleFatigue(state, ctx.playerHumans, ctx.buildingById, ctx.byType[EntityType.Werewolf]);
-    profileEnd('daily.resolveDailyVillageScheduleFatigue', stage1);
 
     const stage8 = profileStart();
     applyDailyWeatherEffects(state);
@@ -112,37 +131,19 @@ export function tickLayerDaily(
     }
   }
 
-  // The chronicle keeps its evening cadence. Settle production after all legal shifts.
+  // The chronicle keeps its evening cadence; production and ecology settle in the day close.
   if (hour === DAILY_PHASE_HOURS.worldEvents) {
     const stage10 = profileStart();
     tickWildkinChronicle(state, ctx);
     profileEnd('daily.tickWildkinChronicle', stage10);
   }
-  if (hour === DAILY_PHASE_HOURS.production) {
-    state.productionDeferred = getWorkSchedule(state).endHour > hour;
-    // The 18:00 world-events pass can change valley stage. Production still belongs to today.
-    state.productionValleyStage = state.productionDeferred ? (state.valleyStage ?? 'stable') : undefined;
-  }
-  if ((hour === DAILY_PHASE_HOURS.production && !state.productionDeferred)
-    || (hour === DAILY_PHASE_HOURS.construction && state.productionDeferred)) {
-    const stage11 = profileStart();
-    tickDailyBuildingEconomy(state, ctx, allAlive);
-    profileEnd('daily.tickDailyBuildingEconomy', stage11);
-    state.productionDeferred = false;
-    state.productionValleyStage = undefined;
-  }
 
-  // Audiences belong to the evening civic phase, not deferred tax settlement.
+  // Audiences belong to the evening civic phase, before the day close reads the full day.
   if (hour === DAILY_PHASE_HOURS.production) {
     tickScheduledTownHallAudiences(state, ctx.updatedBuildings, ctx.playerHumans);
   }
 
-  // A deferred ecology pass observes the entire shift, before construction changes the footprint.
-  if (hour === DAILY_PHASE_HOURS.construction && state.ecologySettlementPending) {
-    settleDailyEcology(state, ctx, allAlive);
-  }
-
-  // 23:00 — consume all witnessed construction shifts before 00:00 clears the counters.
+  // 23:00 — consume all witnessed construction shifts before the day close clears the counters.
   // This is the existing construction owner in the same daily layer, not a new scheduler.
   if (hour === DAILY_PHASE_HOURS.construction) {
     const constructionStart = profileStart();

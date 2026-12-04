@@ -6,14 +6,20 @@ export const TICKS_PER_DAY = Time.HOURS_PER_DAY * TICKS_PER_HOUR;
 export const LEGACY_TICKS_PER_DAY = 24;
 /** Named daily phases: 00:00, 06:00, 18:00 and 23:00; 12:00 has no phase. */
 export const DAILY_PHASE_HOURS = {
-  fatigue: 0,
+  dayStart: 0,
   relationships: 6,
-  // Established 18:00 production; construction closes after the last legal shift at 23:00.
+  // Civic audiences keep their 18:00 service event; production settles in the day close.
   production: 18,
   worldEvents: 18,
-  // Construction closes after the latest permitted work shift and before midnight settlement.
+  // Construction closes after the latest permitted work shift, before the day close.
   construction: 23,
 } as const;
+
+/**
+ * The last tick of a calendar day (23:55 at 12 ticks/hour): the one day-close phase, after the
+ * day's final attendance sample and before midnight resets anything.
+ */
+export const DAY_CLOSE_TICK_OF_DAY = TICKS_PER_DAY - 1;
 
 /** Tick at which a named daily phase begins on absolute colony day `day`. */
 export function tickAtDailyPhase(day: number, phase: keyof typeof DAILY_PHASE_HOURS): number {

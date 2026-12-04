@@ -1,0 +1,37 @@
+# Base44 sandbox environment for Wilderfolk.
+# Wilderfolk is a client-only React SPA (Vite); Tauri is only used for desktop
+# packaging and is not part of this web preview. The dev server runs from the
+# bind-mounted source so edits hot-reload without rebuilding an image.
+services:
+  web:
+    image: node:22
+    working_dir: /app
+    restart: on-failure
+    ports:
+      - "3000:5173"
+    volumes:
+      - ./:/app
+      - node_modules:/app/node_modules
+    environment:
+      # The platform sets this to the preview host; Vite >= 6.1 appends it to
+      # allowedHosts, so the proxied preview hostname is accepted.
+      - __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS
+    command:
+      - sh
+      - -ec
+      - |
+        npm ci --prefer-offline --no-audit --no-fund
+        exec npx vite --host 0.0.0.0 --port 5173 --strictPort
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:5173/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 90s
+
+volumes:
+  node_modules:

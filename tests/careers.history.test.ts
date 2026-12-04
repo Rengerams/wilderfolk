@@ -3,8 +3,8 @@ import { recordCareerWork, MAX_CREDITED_DAYS, normalizeCareerHistory } from '../
 import { getAbsoluteCalendarDay, TICKS_PER_DAY } from '../src/game/dayCycleClock';
 import { JobType, BuildingType } from '../src/game/gameTypes';
 import { human, building } from '../src/test/factories';
-import { recordScheduleWorkTick, resolveDailyScheduleFatigue } from '../src/game/scheduleFatigue';
-import { resolveDailyVillageScheduleFatigue } from '../src/game/dailyScheduleFatigue';
+import { recordScheduleWorkTick, resolveDailyScheduleFatigue } from '../src/game/workAttendance';
+import { resolveDailyVillageScheduleFatigue } from '../src/game/dailyWorkAttendance';
 import { transformToWerewolfForm } from '../src/game/moonHowler';
 import { revertToHumanForm } from '../src/game/moonHowlerForm';
 import { EntityType } from '../src/game/gameTypes';

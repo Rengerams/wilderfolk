@@ -30,7 +30,7 @@ import { rebuildEntityByIdMap } from '../src/game/entityIndex';
 import { invalidateCachedEntityByType } from '../src/game/entityTypeCache';
 import { resetSimRng, setSimSeed } from '../src/game/simRng';
 import { jobBuildingPriorityForPolicy } from '../src/game/workforcePolicy';
-import { getWorkdayAttendance } from '../src/game/scheduleFatigue';
+import { getWorkdayAttendance } from '../src/game/workAttendance';
 import { getValleyFarmYieldMultiplier, getValleyHuntYieldMultiplier } from '../src/game/ecologyStage';
 import { getWorkScheduleHours, getWorkSchedule } from '../src/game/workSchedule';
 import { ensureEntitySkills } from '../src/game/skills';

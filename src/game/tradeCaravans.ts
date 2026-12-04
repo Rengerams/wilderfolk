@@ -1,6 +1,6 @@
 import { findCompletedBuilding } from './buildings';
 import { moveResident } from './housingPipeline';
-import type { Entity, Resources, TradeRoute, WorldState } from './gameTypes';
+import type { Building, Entity, Resources, TradeRoute, WorldState } from './gameTypes';
 import { BuildingType, EntityType, JobType } from './gameTypes';
 import { EVENT_INTERVAL, ticksForDays } from './dayCycle';
 import { getPlayerSettlerCenter } from './villageAnchor';
@@ -9,8 +9,11 @@ import { getMultiplier } from './simHelpers';
 import { addResource } from './resourceUtils';
 import { RESOURCE_METAS } from './resourceTypes';
 import { spendFood, recordFoodProduced } from './economyLedger';
-import { getTownHallTradeMultiplier } from './townHall';
 import { logEvent } from './eventLog';
+import { readSkill } from './skillRead';
+import { isPlayerHuman } from './playerHuman';
+import { isImprisoned } from './housingModel';
+import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
 import { createEntity, finalizeSettlerAge } from './entityFactory';
 import { ensureEntityByIdMap, unindexEntityFromState } from './entityIndex';
 import { clearWorkerAssignment } from './workforce';
@@ -42,8 +45,59 @@ const CARAVAN_TRIP_SLACK_DAYS = 3;
 /** Partner-side grace after the unloading wait, in days, before a blocked cargo returns home. */
 const CARAVAN_CARGO_GRACE_DAYS = 3;
 
+/**
+ * The one commerce-hub rule: a completed Market, then the pre-Market fallbacks that keep emergency
+ * purchases and in-flight routes working. Movement, arrival and the renderer all read this.
+ */
+export function resolveTradeHub(state: Pick<WorldState, 'buildings'>): Building | undefined {
+  const hubTypes = [BuildingType.Market, BuildingType.Store, BuildingType.TownHall, BuildingType.Workshop];
+  for (const type of hubTypes) {
+    const building = state.buildings.find((b) => b.completed && b.type === type);
+    if (building) return building;
+  }
+  return state.buildings.find((b) => b.completed);
+}
+
+/** D3/D4: only a distinct living adult player Merchant rostered to the home Market prices trade. */
+function isEligibleHubMerchant(market: Building, worker: Entity | undefined): worker is Entity {
+  return worker != null
+    && worker.alive
+    && isPlayerHuman(worker)
+    && worker.age >= HUMAN_ADULT_MIN_AGE
+    && worker.job === JobType.Merchant
+    && worker.workerBuildingId === market.id
+    && market.occupants.includes(worker.id)
+    && !isImprisoned(worker)
+    && worker.raidDeploymentId == null;
+}
+
+/**
+ * The bounded commercial factor: `1 + min(0.30, crew * 0.06 + meanRawMerchantSkill * 0.0015)`.
+ * A non-Market hub or an empty eligible crew is neutral. Reads only the hub roster through the
+ * canonical id index, so a carrier check never scans the population.
+ */
+function marketCommercialFactor(state: WorldState): number {
+  const hub = resolveTradeHub(state);
+  if (!hub || hub.type !== BuildingType.Market) return 1;
+  const entities = ensureEntityByIdMap(state);
+  const seen = new Set<number>();
+  let crew = 0;
+  let skillSum = 0;
+  for (const id of hub.occupants) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const worker = entities.get(id);
+    if (!isEligibleHubMerchant(hub, worker)) continue;
+    crew++;
+    skillSum += readSkill(worker, JobType.Merchant);
+  }
+  if (crew === 0) return 1;
+  return 1 + Math.min(0.3, crew * 0.06 + (skillSum / crew) * 0.0015);
+}
+
+/** Existing research bonus times the Market's eligible merchant contribution. */
 function tradeMultiplier(state: WorldState): number {
-  return getMultiplier(state, 'trade_bonus') * getTownHallTradeMultiplier(state, state.buildings);
+  return getMultiplier(state, 'trade_bonus') * marketCommercialFactor(state);
 }
 
 function getDefaultPartnerPosition(state: WorldState, index: number): { x: number; y: number } {
@@ -61,18 +115,9 @@ function getDefaultPartnerPosition(state: WorldState, index: number): { x: numbe
 }
 
 export function getTradeHubCenter(state: WorldState): { x: number; y: number } {
-  const hubTypes = [BuildingType.Market, BuildingType.Store, BuildingType.TownHall, BuildingType.Workshop];
-  for (const type of hubTypes) {
-    const building = state.buildings.find((b) => b.completed && b.type === type);
-    if (building) {
-      // The building centre is inside a solid footprint; the caravan uses its door.
-      return buildingAccessPoint(building);
-    }
-  }
-  const fallback = state.buildings.find((b) => b.completed);
-  return fallback
-    ? buildingAccessPoint(fallback)
-    : getPlayerSettlerCenter(state);
+  const hub = resolveTradeHub(state);
+  // The building centre is inside a solid footprint; the caravan uses its door.
+  return hub ? buildingAccessPoint(hub) : getPlayerSettlerCenter(state);
 }
 
 export function enrichTradeRoute(route: TradeRoute, state: WorldState, index: number): void {
@@ -476,7 +521,6 @@ export function tryAdvanceCaravanLeg(state: WorldState, entity: Entity): void {
 
   const hub = getTradeHubCenter(state);
   const leg = route.caravanLeg ?? 'outbound';
-  const mult = tradeMultiplier(state);
 
   if (leg === 'outbound') {
     const dist = Math.hypot(route.partnerX - entity.x, route.partnerY - entity.y);
@@ -495,6 +539,8 @@ export function tryAdvanceCaravanLeg(state: WorldState, entity: Entity): void {
   if (leg === 'at_partner') {
     if ((route.caravanWaitTicks ?? 0) > 0) return;
 
+    // Priced once per real cargo evaluation, after every wait guard, so travel costs no crew scan.
+    const mult = tradeMultiplier(state);
     // ER-12: exports were already reserved at departure — only imports need room.
     if (!canStoreImports(state, route, mult)) {
       addFloatingText(state, entity.x, entity.y - 16, 'Partner holding cargo — storage full', '#ef4444');
@@ -513,6 +559,8 @@ export function tryAdvanceCaravanLeg(state: WorldState, entity: Entity): void {
   if (leg === 'inbound') {
     const dist = Math.hypot(hub.x - entity.x, hub.y - entity.y);
     if (dist > TRADE_CARAVAN_ARRIVAL_DIST || (route.caravanWaitTicks ?? 0) > 0) return;
+    // Re-priced at the home door: staff changes and storage must be seen live, not at departure.
+    const mult = tradeMultiplier(state);
     // Partner-side capacity was only a forecast: production can fill the store on the way home.
     // Never mark delivery complete while addResource would clamp any of the cargo away.
     if (!canStoreImports(state, route, mult)) {

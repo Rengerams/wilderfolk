@@ -13,6 +13,7 @@ import type { ViewState } from './viewState';
 import { resolveBuilding, resolveEntity } from './viewState';
 import { computeLogisticsOverlayCached, type LogisticsOverlayData } from './logisticsOverlayData';
 import { getEcosystemHealth } from './dailyEcology';
+import { getTradeHubCenter } from './tradeCaravans';
 import { getTerrainRevision } from './terrain/terrainGrid';
 import { isPlayerHuman } from './playerHuman';
 import { isAssignableHome, isImprisoned } from './housingModel';
@@ -156,6 +157,8 @@ export interface RenderSnapshot {
   readonly pendingRaidEvents: WorldState['pendingRaidEvents'];
   readonly pendingOutgoingRaidEvents: WorldState['pendingOutgoingRaidEvents'];
   readonly tradeRoutes: WorldState['tradeRoutes'];
+  /** The commerce hub the caravan pipeline actually uses, projected once by the trade owner. */
+  readonly tradeHub: { x: number; y: number } | null;
   readonly juiceEffectsEnabled: boolean;
   /** Phase B — canvas reads kinematics from transferable buffer when set. */
   readonly renderSoA: RenderSoAReaderV1 | null;
@@ -337,6 +340,7 @@ export function buildRenderSnapshot(
     pendingRaidEvents: world.pendingRaidEvents ?? [],
     pendingOutgoingRaidEvents: world.pendingOutgoingRaidEvents ?? [],
     tradeRoutes: world.tradeRoutes ?? [],
+    tradeHub: getTradeHubCenter(world),
     juiceEffectsEnabled: loadJuiceEffectsEnabled(),
     renderSoA: options.renderSoA ?? null,
     renderMetaBySlot: options.renderMetaBySlot ?? null,

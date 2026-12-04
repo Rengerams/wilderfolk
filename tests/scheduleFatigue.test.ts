@@ -9,7 +9,7 @@ import {
   getScheduleFatigue,
   recordScheduleWorkTick,
   resolveDailyScheduleFatigue,
-} from '../src/game/scheduleFatigue';
+} from '../src/game/workAttendance';
 import { human as settler } from '../src/test/factories';
 
 /**

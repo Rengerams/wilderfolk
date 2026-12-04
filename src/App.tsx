@@ -2083,6 +2083,7 @@ export default function App() {
                   playClickSound();
                   applyGameAction(cmd);
                 }}
+                onEstablishTradeRoute={(routeId) => applyGameAction({ proto: 1, op: 'establishTradeRoute', routeId })}
                 canAssignWorker={canAssignWorkerToBuilding(world, selectedBuilding.id)}
               />
               </>

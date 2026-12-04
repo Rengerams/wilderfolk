@@ -185,9 +185,7 @@ export function tickDailyWorldEvents(state: WorldState, ctx: TickContext, allAli
   // Replenished wildlife reaches the working list and the eco indexes at this point of use.
   mergeNewEntitiesIntoAlive(allAlive, ctx.newEntities);
 
-  // Match production settlement: late shifts still have witnessed hours to earn.
-  state.ecologySettlementPending = state.productionDeferred === true;
-  if (!state.ecologySettlementPending) settleDailyEcology(state, ctx, allAlive);
+  // Ecology settles in the calendar-day close, after every shift has been witnessed.
 
   // Autumn deer migration — herds arrive, graze, and leave with memory
   tickMigration(state, allAlive, ctx);

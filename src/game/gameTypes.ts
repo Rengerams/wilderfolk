@@ -355,7 +355,6 @@ export interface Entity {
   scheduleLastWorkedSiteId?: number;
   scheduleWorkedJobToday?: JobType | null;
   scheduleLastWorkedJob?: JobType | null;
-  scheduleFatigue?: number;
   educated?: boolean;
   /** The one inherited genotype; absent only in a pre-migration/dead/foreign subject. */
   genomeV2?: GenomeV2;
@@ -909,8 +908,6 @@ export interface WorldState {
   pollutionLevel: number;
   /** Immutable baseline inputs for explaining the most recent ecology settlement. */
   settledEcology?: Readonly<EcosystemMetrics>;
-  /** Set only when the evening ecology pass awaits the completed late shift. */
-  ecologySettlementPending?: boolean;
   pendingEcosystemHealthDelta?: number;
   pendingPollutionDelta?: number;
   valleyStage?: ValleyStage;
@@ -933,10 +930,8 @@ export interface WorldState {
   disasters: Disaster[];
   tradeRoutes: TradeRoute[];
   totalBuildingsCompleted: number;
-  /** The 18:00 pass deferred this evening shift until 23:00. */
-  productionDeferred?: boolean;
-  /** Valley stage before the 18:00 ecology transition; only deferred production uses it. */
-  productionValleyStage?: ValleyStage;
+  /** Absolute day whose production already settled; keeps the day close exactly-once across loads. */
+  productionSettledDay?: number;
   lastProcessedCalendarDay?: number;
   villageCanHeat?: boolean;
   worldMap: WorldMap | null;

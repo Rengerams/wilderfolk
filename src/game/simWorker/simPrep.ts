@@ -47,7 +47,6 @@ type SimPrepKeys =
   | 'ecosystemHealth'
   | 'pollutionLevel'
   | 'settledEcology'
-  | 'ecologySettlementPending'
   | 'pendingEcosystemHealthDelta'
   | 'pendingPollutionDelta'
   | 'biodiversityIndex'
@@ -112,8 +111,7 @@ type SimPrepKeys =
   | 'chronicleChapters'
   | 'electionPromiseRecords'
   | 'renffrChatterUntilTick'
-  | 'productionDeferred'
-  | 'productionValleyStage'
+  | 'productionSettledDay'
   | 'lastProcessedCalendarDay'
   | 'lastWildlifeReplenishLogDay'
   | 'storyFlags'
@@ -220,7 +218,6 @@ export function extractSimPrep(state: WorldState): SimPrepPayload {
     ecosystemHealth: state.ecosystemHealth,
     pollutionLevel: state.pollutionLevel,
     settledEcology: state.settledEcology ? { ...state.settledEcology } : undefined,
-    ecologySettlementPending: state.ecologySettlementPending,
     pendingEcosystemHealthDelta: state.pendingEcosystemHealthDelta,
     pendingPollutionDelta: state.pendingPollutionDelta,
     biodiversityIndex: state.biodiversityIndex,
@@ -293,8 +290,7 @@ export function extractSimPrep(state: WorldState): SimPrepPayload {
       ? undefined
       : structuredClone(state.electionPromiseRecords),
     renffrChatterUntilTick: state.renffrChatterUntilTick ?? 0,
-    productionDeferred: state.productionDeferred,
-    productionValleyStage: state.productionValleyStage,
+    productionSettledDay: state.productionSettledDay,
     lastProcessedCalendarDay: state.lastProcessedCalendarDay ?? 0,
     lastWildlifeReplenishLogDay: state.lastWildlifeReplenishLogDay ?? 0,
     storyFlags: { ...(state.storyFlags ?? {}) },
@@ -350,7 +346,6 @@ export function applySimPrep(world: WorldState, prep: SimPrepPayload): void {
   world.ecosystemHealth = prep.ecosystemHealth;
   world.pollutionLevel = prep.pollutionLevel;
   world.settledEcology = prep.settledEcology ? { ...prep.settledEcology } : undefined;
-  world.ecologySettlementPending = prep.ecologySettlementPending;
   world.pendingEcosystemHealthDelta = prep.pendingEcosystemHealthDelta;
   world.pendingPollutionDelta = prep.pendingPollutionDelta;
   world.biodiversityIndex = prep.biodiversityIndex;
@@ -422,8 +417,7 @@ export function applySimPrep(world: WorldState, prep: SimPrepPayload): void {
   if (prep.electionPromiseRecords === undefined) delete world.electionPromiseRecords;
   else world.electionPromiseRecords = prep.electionPromiseRecords;
   world.renffrChatterUntilTick = prep.renffrChatterUntilTick;
-  world.productionDeferred = prep.productionDeferred;
-  world.productionValleyStage = prep.productionValleyStage;
+  world.productionSettledDay = prep.productionSettledDay;
   world.lastProcessedCalendarDay = prep.lastProcessedCalendarDay;
   world.lastWildlifeReplenishLogDay = prep.lastWildlifeReplenishLogDay;
   world.storyFlags = prep.storyFlags;

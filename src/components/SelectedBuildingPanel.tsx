@@ -23,6 +23,7 @@ import { canHostTownFestival, describeTownHallPerks, TOWN_HALL_FESTIVAL_COST, TO
 import { offDutyPrisonGuards, prisonPrisonerCapacity, prisonRoster, prisonShiftsAtHour, vacantPrisonShifts } from '../game/prisonShifts';
 import { prisonGuardIds } from '../game/prisonGuardDuty';
 import { describeHotelRoster, getHotelRoster, isSettlerLodgingAtHotel } from '../game/hotelStay';
+import TradeRoutesPanel from './TradeRoutesPanel';
 
 import { describeHospitalReputation, describeHospitalRoster, getHospitalRoster } from '../game/hospitalCare';
 import { hospitalDoctorRoster, hospitalCoverageSummary, isHospitalDoctorOnDuty, HOSPITAL_SHIFT_WINDOWS } from '../game/hospitalShifts';
@@ -89,12 +90,12 @@ const BUILDING_OUTPUT_HINTS: Partial<Record<BuildingType, string>> = {
   [BuildingType.Quarry]: 'Produces stone — watch Stone in the header.',
   [BuildingType.Mine]: 'Produces iron ore or gold — set the ore below. Stone comes from the Quarry.',
   [BuildingType.Store]: 'Generates passive gold income.',
-  [BuildingType.Market]: 'Trades goods for gold with assigned workers.',
+  [BuildingType.Market]: 'The village’s trade hub — assigned Merchants improve every caravan’s cargo, and trade routes are managed here.',
   [BuildingType.Workshop]: 'Pick a recipe below — crafts every 2 days when staffed and stocked.',
   [BuildingType.Church]: 'Staffed church boosts courtship/morals. Full-moon nights: more priests = higher cure chance vs a Moon Howler; no priest = howler unopposed.',
   [BuildingType.School]: 'Assign up to 2 teachers — 10 pupils each; children earn school days only while a teacher is present.',
   [BuildingType.Hospital]: describeHospitalReputation(),
-  [BuildingType.TownHall]: 'Staff officials — taxes, trade & immigration boost, elections, scandal buffer, host festivals.',
+  [BuildingType.TownHall]: 'Staff officials — taxes, immigration, elections, scandal buffer, petitions, host festivals.',
   [BuildingType.Well]: 'Lowers settler energy drain for the whole village.',
   [BuildingType.Prison]: 'Three guards cover the day in shifts. Caught adulterers may be sentenced here for a few days.',
   [BuildingType.WallGate]: 'Gated wall segment — same defense bonus as straight walls.',
@@ -120,10 +121,11 @@ export interface SelectedBuildingPanelProps {
   onQueueForge?: (orderId: ForgeOrderId) => void;
   canAssignWorker: boolean;
   onTownHallAction?: (cmd: WorkerCommand) => void;
+  onEstablishTradeRoute?: (routeId: string) => void;
 }
 
 export default function SelectedBuildingPanel({
-  building, state, onRepair, onUpgrade, onDemolish, onToggleGate, onSetWorkshopRecipe, onSetHuntingPrey, onSetMineMode, onQueueForge, canAssignWorker, onTownHallAction,
+  building, state, onRepair, onUpgrade, onDemolish, onToggleGate, onSetWorkshopRecipe, onSetHuntingPrey, onSetMineMode, onQueueForge, canAssignWorker, onTownHallAction, onEstablishTradeRoute,
 }: SelectedBuildingPanelProps) {
   // Demolish confirmation is armed for the current building only, so switching
   // to another building automatically resets it (no effect required).
@@ -191,6 +193,12 @@ export default function SelectedBuildingPanel({
   const totalEff = Math.round(terrainMult * adjacencyMult * 100);
   return (
     <div className="rounded-xl border border-amber-600/30 bg-amber-900/20 p-3">
+      {/* The Market is the commerce entrypoint: it hosts the one trade presentation, not a copy. */}
+      {building.completed && building.type === BuildingType.Market && onEstablishTradeRoute && (
+        <section className="mb-3">
+          <TradeRoutesPanel state={state} onEstablishTradeRoute={onEstablishTradeRoute} heading="Market trade" />
+        </section>
+      )}
       {building.type === BuildingType.Graveyard && (
         <section className="mb-3 rounded-lg border border-stone-600 bg-stone-900/70 p-3">
           <h3 className="text-sm font-bold text-stone-100">Graveyard memorial</h3>

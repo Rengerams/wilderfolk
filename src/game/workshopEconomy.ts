@@ -6,18 +6,13 @@ import { getTerrainEfficiencyMultiplier } from './terrainSystems';
 import { getMultiplier } from './simHelpers';
 import { isPlayerHuman } from './playerHuman';
 import { getHumanNeedsWorkMultiplier } from './simulation/humanPhysiology';
-import {
-  getScheduleProductivityMultiplier,
-  getWorkdayAttendance,
-  getWorkplacePresenceShare,
-} from './scheduleFatigue';
+import { getWorkdayAttendance, getWorkplacePresenceShare } from './workAttendance';
 import { TICKS_PER_HOUR } from './dayCycle';
 import {
   getWorkHourProductionMultiplier,
   getWorkSchedule,
   getWorkScheduleHours,
 } from './workSchedule';
-import { getTownHallGovernanceEfficiency } from './townHall';
 
 const WORKSHOP_ECONOMY_CONFIG = {
   FESTIVAL_OUTPUT_MULTIPLIER: 1.5,
@@ -56,8 +51,9 @@ export function estimateWorkshopGold(
   const assignedWorkers = state.entities.filter(
     (entity) => entity.alive && isPlayerHuman(entity) && entity.workerBuildingId === building.id,
   );
+  const buildingById = new Map(state.buildings.map((entry) => [entry.id, entry]));
   const attendingWorkers = assignedWorkers
-    .map((worker) => ({ worker, hours: getWorkdayAttendance(worker).ticks / TICKS_PER_HOUR }))
+    .map((worker) => ({ worker, hours: getWorkdayAttendance(worker, buildingById).ticks / TICKS_PER_HOUR }))
     .filter((entry) => entry.hours > 0);
   const actualWorkers = attendingWorkers.length;
   if (actualWorkers === 0 && !options.previewUnstaffed) {
@@ -79,11 +75,9 @@ export function estimateWorkshopGold(
     : 1.0;
   const goldMultiplier = getMultiplier(state, 'gold_production');
   const globalEfficiencyMultiplier = getMultiplier(state, 'global_efficiency');
-  // The three terms production applies every cycle that the estimate must also apply: schedule
-  // fatigue, attendance share, and the Town Hall's governance efficiency.
-  const fatigueMultiplier = actualWorkers > 0
-    ? attendingWorkers.reduce((sum, entry) => sum + Math.min(
-        getScheduleProductivityMultiplier(entry.worker), getHumanNeedsWorkMultiplier(entry.worker)), 0) / actualWorkers
+  // Physical needs are the only work penalty; the estimate prices the same owner production does.
+  const needsMultiplier = actualWorkers > 0
+    ? attendingWorkers.reduce((sum, entry) => sum + getHumanNeedsWorkMultiplier(entry.worker), 0) / actualWorkers
     : 1.0;
   // Attendance through the same `getWorkplacePresenceShare` rule production uses, so the estimate
   // cannot drift from real output; an unstaffed preview and a world with no settled day report a full shift.
@@ -98,7 +92,6 @@ export function estimateWorkshopGold(
     options.previewUnstaffed === true || actualWorkers > 0,
   );
   const workHourMultiplier = getWorkHourProductionMultiplier(getWorkScheduleHours(schedule));
-  const governanceMultiplier = getTownHallGovernanceEfficiency(state, state.buildings);
 
   const laborScale =
     WORKSHOP_ECONOMY_CONFIG.BASE_WORKER_OUTPUT_FACTOR +
@@ -113,10 +106,9 @@ export function estimateWorkshopGold(
     skillMultiplier *
     goldMultiplier *
     globalEfficiencyMultiplier *
-    fatigueMultiplier *
+    needsMultiplier *
     workHourMultiplier *
-    presenceMultiplier *
-    governanceMultiplier;
+    presenceMultiplier;
 
   return Math.max(1, Math.floor(recipe.baseGold * combinedMultiplier));
 }

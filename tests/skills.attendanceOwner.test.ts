@@ -11,7 +11,7 @@ import { readSkill } from '../src/game/skillRead';
 import {
   recordScheduleWorkTick, recordPresentWorkTick,
   getWorkdayAttendance, getPracticedJobForCompletedDay,
-} from '../src/game/scheduleFatigue';
+} from '../src/game/workAttendance';
 
 describe('skills have one writer and a pure reader', () => {
   it('reading a missing trade is read-only', () => {

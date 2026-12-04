@@ -3,7 +3,7 @@ import type { Entity, WorldState } from '../src/game/gameTypes';
 import { JobType } from '../src/game/gameTypes';
 import { HUMAN_ADULT_MIN_AGE } from '../src/game/daycycleconstants';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../src/game/dayCycle';
-import { resolveDailyVillageScheduleFatigue } from '../src/game/dailyScheduleFatigue';
+import { resolveDailyVillageScheduleFatigue } from '../src/game/dailyWorkAttendance';
 
 function state(): WorldState {
   return {

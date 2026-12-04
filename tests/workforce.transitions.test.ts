@@ -40,7 +40,7 @@ import {
 import { buildConstructionCrewIndex, countWorkingAndIdleSettlers } from '../src/game/workforceSummary';
 import { collectSimulationInvariantErrors } from '../src/game/simulation/simulationInvariants';
 import { setHumanBirthFromAge } from '../src/game/dayCycle';
-import { recordScheduleWorkTick } from '../src/game/scheduleFatigue';
+import { recordScheduleWorkTick } from '../src/game/workAttendance';
 import { createBuilding, createEntity, initGame } from '../src/game/worldGen';
 import { setBuildingStaffingMode } from '../src/game/buildingConfigurationActions';
 import { isWorkerCommand, WORKER_CMD_PROTO } from '../src/game/simWorker/commands';

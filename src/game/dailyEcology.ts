@@ -1,6 +1,6 @@
 import type { Building, WildlifeCounts, WorldState } from './gameTypes';
 import { BuildingType, BUILDING_CONFIGS, MAP_SIZE_DIMENSIONS, MapSize } from './gameTypes';
-import { getWorkdayAttendance } from './scheduleFatigue';
+import { getWorkdayAttendance } from './workAttendance';
 import { TICKS_PER_HOUR } from './dayCycleClock';
 import { getWorkSchedule, getWorkScheduleHours } from './workSchedule';
 import { isPlayerHuman } from './playerHuman';
@@ -148,10 +148,11 @@ export function calculateEcosystemMetrics(
   const habitatArea = mapArea * Math.max(0.05, Math.min(1, buildableFraction));
   const mediumMapScale = Math.min(1, MEDIUM_MAP_AREA / mapArea);
   const shiftHours = Math.max(1, getWorkScheduleHours(getWorkSchedule(state)));
+  const buildingById = new Map(buildings.map((building) => [building.id, building]));
   const workedHoursBySite = new Map<number, number>();
   for (const worker of state.entities ?? []) {
     if (!worker.alive || !isPlayerHuman(worker) || worker.prisonBuildingId != null) continue;
-    const attendance = getWorkdayAttendance(worker);
+    const attendance = getWorkdayAttendance(worker, buildingById);
     if (attendance.siteId == null || attendance.siteId < 0 || attendance.ticks <= 0) continue;
     workedHoursBySite.set(attendance.siteId, (workedHoursBySite.get(attendance.siteId) ?? 0) + attendance.ticks / TICKS_PER_HOUR);
   }
