@@ -186,7 +186,7 @@ function logCompletedBuildings(state: WorldState, completedToday: ReadonlyMap<Bu
   }
 }
 
-/** Construction / repair / winter decay — once at 23:00, after the latest legal shift. */
+/** Construction / repair / winter decay — once at 23:55, after the latest legal shift. */
 export function tickBuildingProgress(state: WorldState, buildingIndex?: ReadonlyMap<number, Building>): void {
   const attendanceBuildingById = buildingIndex ?? new Map(state.buildings.map(b => [b.id, b]));
   const entityById = new Map<number, Entity>();
@@ -381,11 +381,11 @@ function tickBuildingProduction(
   allAlive: Entity[],
 ): void {
   const { updatedBuildings, entityById, byType, roadBuildings } = ctx;
-  // Construction finishes at 23:00, after this production pass, so only sites that
+  // Construction finishes at 23:55, after this production pass, so only sites that
   // completed on an earlier day can supply output, XP and operational bonuses.
   const operationalBuildings = updatedBuildings;
   const wildlifePreserves = getCompletedWildlifePreserves(operationalBuildings);
-  // Production runs at 18:00 or, for evening shifts, 23:00, while isProductionTick is anchored to midnight.
+  // Production runs at 23:55 while isProductionTick is anchored to midnight.
   // Align to the same calendar day's start to preserve weekdays and interval cadence.
   const productionDayTick = state.tick - (state.tick % TICKS_PER_DAY);
   // Preserve the pre-warning ecology stage only for the already-earned evening shift.

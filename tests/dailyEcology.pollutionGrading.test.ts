@@ -71,10 +71,13 @@ describe('pollution grading', () => {
   it('charges only witnessed industry activity and applies forestry research to those emissions', () => {
     const mine = building(1, BuildingType.Mine);
     const workers = Array.from({ length: BUILDING_CONFIGS[BuildingType.Mine].maxOccupants }, (_, index) => {
-      const worker = createEntity(EntityType.Human, 100, 100, index + 10, 300);
+      const worker = createEntity(EntityType.Human, 100, 100, index + 10, 300, false, { ageYears: 30 });
       worker.workerBuildingId = mine.id;
       worker.schedulePresentTicksToday = 9 * TICKS_PER_HOUR;
       worker.schedulePresentSiteIdToday = mine.id;
+      worker.scheduleWorkedSiteIdToday = mine.id;
+      worker.scheduleWorkedTicksToday = 9 * TICKS_PER_HOUR;
+      worker.scheduleWorkedJobToday = JobType.Miner;
       return worker;
     });
     const state = { ...world([mine]), entities: workers };
@@ -87,9 +90,12 @@ describe('pollution grading', () => {
 
   it('explains settled emissions after attendance resets and story adjustments change recorded scores', () => {
     const mine = building(1, BuildingType.Mine);
-    const worker = createEntity(EntityType.Human, 100, 100, 10, 300);
+    const worker = createEntity(EntityType.Human, 100, 100, 10, 300, false, { ageYears: 30 });
     worker.schedulePresentTicksToday = 9 * TICKS_PER_HOUR;
     worker.schedulePresentSiteIdToday = mine.id;
+      worker.scheduleWorkedSiteIdToday = mine.id;
+      worker.scheduleWorkedTicksToday = 9 * TICKS_PER_HOUR;
+      worker.scheduleWorkedJobToday = JobType.Miner;
     const state = { ...world([mine]), entities: [worker] };
     const tally = { ...counts(0), rabbits: 20, visitorHumans: 0, rivalHumans: 0 };
     tickEcosystemMetrics(state, tally, [mine]);

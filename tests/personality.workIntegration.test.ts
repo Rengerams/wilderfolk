@@ -217,7 +217,11 @@ function farmWorld(genomeV2: GenomeV2, skill = MAX_SKILL): { state: WorldState; 
     worker.job = JobType.Farmer;
     worker.genomeV2 = genomeV2;
     worker.skills = { [JobType.Farmer]: skill };
-    worker.scheduleLastWorkedHours = getWorkScheduleHours(getWorkSchedule(state));
+    worker.scheduleWorkedTicksToday = getWorkScheduleHours(getWorkSchedule(state)) * TICKS_PER_HOUR;
+    worker.scheduleWorkedSiteIdToday = SITE_ID;
+    worker.scheduleWorkedJobToday = JobType.Farmer;
+    worker.schedulePresentTicksToday = worker.scheduleWorkedTicksToday;
+    worker.schedulePresentSiteIdToday = SITE_ID;
   }
   farm.occupants = workers.map((worker) => worker.id);
   state.resources.food = START_FOOD;
