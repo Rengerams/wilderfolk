@@ -15,6 +15,7 @@ import {
   HUMAN_MAX_LIFESPAN_YEARS,
   getColonyDay,
   TICKS_PER_DAY,
+  TICKS_PER_HOUR,
   DAYS_PER_YEAR,
   HUMAN_DAILY_ILLNESS_CHANCE,
   HUMAN_DAILY_PREGNANCY_CHANCE_HOME,
@@ -28,7 +29,6 @@ import {
   getFemaleFertility,
   getOldAgeDeathChance,
   ticksForDays,
-  TICKS_PER_HOUR,
 } from '../dayCycle';
 import { hasResidenceAssignment, isNearResidence, isResidenceBuilding, shareResidence } from '../housingModel';
 import { HUMAN_ADULT_MIN_AGE } from '../daycycleconstants';
@@ -37,7 +37,7 @@ import { dissolveMarriage, formatCaughtCheaterDivorceDetail, syncMarriageSurname
 import { dampScandalReputationLoss } from '../townHall';
 import { getLivingEntity, getHousemates } from '../simQueries';
 import { forEachAdaptiveInRadius, socialAdaptiveOptions, SOCIAL_AFFAIR_RADIUS } from '../adaptiveSpatialQuery';
-import { isMarriedOrExpecting, startFeud } from '../relationships';
+import { isMarriedOrExpecting, isMutualMarriage, startFeud } from '../relationships';
 import { logDeath, logEvent } from '../eventLog';
 import { isPlayerHuman } from '../playerHuman';
 import { combinePairFactors, evaluateAptitudeInfluence } from '../personality/traitEvaluation';
@@ -58,7 +58,14 @@ import { addReputation } from '../simHelpers';
 import { allowSocialLifeFor } from '../humanSchedule';
 export const AFFAIR_SPOUSE_BLOCK_RADIUS = 22;
 const AFFAIR_BUILDING_NEAR_RADIUS = 55;
-const AFFAIR_DAILY_TRYST_RADIUS = 95;
+export const AFFAIR_INTIMATE_RADIUS = 22;
+
+/** Actual pair contact, independent of residence selection or permission to pursue. */
+export function isAffairCloseContact(a: Entity, b: Entity): boolean {
+  const dx = a.x - b.x;
+  const dy = a.y - b.y;
+  return dx * dx + dy * dy < AFFAIR_INTIMATE_RADIUS ** 2;
+}
 
 /**
  * The affair-establishment chronicle phrase, written and read through one string so the People
@@ -509,7 +516,7 @@ export function tryDailyAffairGossip(
   entity: Entity,
   entityById: Map<number, Entity>,
   buildings: Building[],
-  buildingById: Map<number, Building>,
+  _buildingById: Map<number, Building>,
   churchStrength: number,
   /** Forwarded to `exposeAffair`; only its `'caught'` path reads it. */
   playerHumans: readonly Entity[],
@@ -520,7 +527,7 @@ export function tryDailyAffairGossip(
   if (!hasAffairPartner(entity, entityById)) return;
   const lover = findAffairLover(entity, entityById, state.tick);
   if (!lover) return;
-  if (!isMarriedOrExpecting(entity) || (isMarriedOrExpecting(lover) && !shouldLeadAffairPair(entity, lover))) return;
+  if (!shouldLeadAffairPair(entity, lover)) return;
   if (onScandalCooldown(entity, state.tick) || onScandalCooldown(lover, state.tick)) return;
 
   // A church does not stop an affair being founded — it scales the daily tryst chance down and makes
@@ -529,11 +536,7 @@ export function tryDailyAffairGossip(
   // Salts stay split by branch so seeding a run does not change which days already gossiped.
   const salt = churchStrength > 0 ? 602 : 601;
   if (personDayRoll(entity.id, state.tick, salt) < chance) {
-    if (isValidAffairTrystSite(entity, lover, entityById, buildingById, AFFAIR_DAILY_TRYST_RADIUS)) {
-      recordAffairTrystSite(entity, lover, state, buildingById, entityById);
-    }
     exposeAffair(state, entity, lover, 'rumor', entityById, buildings, playerHumans);
-    recordRelationshipDiagnostic('scandalExposures');
   }
 }
 
@@ -565,7 +568,6 @@ export function trySchoolyardGossip(
 
     if (rng() < 0.35) {
       exposeAffair(state, parent, lover, 'rumor', entityById, buildings, playerHumans);
-      recordRelationshipDiagnostic('scandalExposures');
       const parentName = citizenFullName(parent);
       addFloatingText(state, child.x, child.y - 22, '🤫 whispered…', '#fbbf24', 'brief');
       logEvent(
@@ -1133,7 +1135,7 @@ export function tryDailyAmicableDivorce(
   if (!hasActiveMarriage) return;
   if (entity.prisonBuildingId != null) return;
   const spouse = getLivingEntity(entity.partnerId!, entityById);
-  if (!spouse || !isPlayerHuman(spouse) || !spouse.alive || spouse.prisonBuildingId != null) return;
+  if (!isMutualMarriage(entity, spouse) || !isPlayerHuman(spouse) || spouse.prisonBuildingId != null) return;
   if (!shouldLeadAffairPair(entity, spouse)) return;
   if (rng() >= MARRIAGE_DAILY_AMICABLE_DIVORCE_CHANCE) return;
 
@@ -1175,7 +1177,7 @@ function tryDivorceOnCaughtCheater(
   const villagers = playerHumans.filter(isPlayerHuman);
   const witnessed = [cheater, paramour].flatMap((offender) => {
     const spouse = getLivingEntity(offender.partnerId, entityById);
-    if (!isMarriedOrExpecting(offender) || !spouse || spouse.partnerId !== offender.id
+    if (!isMutualMarriage(offender, spouse)
       || !isSpouseNearby(offender, entityById, AFFAIR_WALK_IN_RADIUS)) return [];
     return [{ offender, spouse, other: offender === cheater ? paramour : cheater }];
   });
@@ -1252,6 +1254,9 @@ export function tryExposeCaughtAffairForPair(
   establishedAffair: boolean,
   intimate: boolean,
 ): void {
+  // Actual established contact is required, even when the spouse now blocks pursuit.
+  if (!establishedAffair || !intimate || a.affairPartnerId !== b.id || !hasAffairPartner(a, entityById)
+    || !isAffairCloseContact(a, b)) return;
   const { lead, other } = affairPairLead(a, b);
   tryExposeCaughtAffair(
     state,
@@ -1295,6 +1300,7 @@ export function exposeAffair(
     who,
   );
   addNotification(state, 'Scandal', `${who} & ${other} — the village is talking`, 'warning');
+  recordRelationshipDiagnostic('scandalExposures');
 
   if (reason === 'caught') {
     const cheaterOffended = isMarriedScandalOffender(cheater);
@@ -1303,10 +1309,12 @@ export function exposeAffair(
     arrestForScandal(state, cheater, cheaterOffended);
     arrestForScandal(state, paramour, paramourOffended);
   } else {
-    // A rumour reaches the cheated spouse too; they blame the paramour and stay married.
-    const spouse = cheater.partnerId != null ? entityById.get(cheater.partnerId) : undefined;
-    if (spouse?.alive && spouse.id !== paramour.id) {
-      startFeud(state, spouse, paramour, Relationship.SCANDAL_RUMOR_FEUD_SCORE);
+    // Either lover can own the gossip roll, so notify every actual cheated spouse.
+    for (const [offender, otherLover] of [[cheater, paramour], [paramour, cheater]]) {
+      const spouse = getLivingEntity(offender.partnerId, entityById);
+      if (isMutualMarriage(offender, spouse) && spouse.id !== otherLover.id) {
+        startFeud(state, spouse, otherLover, Relationship.SCANDAL_RUMOR_FEUD_SCORE);
+      }
     }
   }
 }
@@ -1599,23 +1607,21 @@ export function canPursueSecretAffair(
   entityById: Map<number, Entity>,
   tick: number,
   workSchedule: WorkSchedule = getWorkSchedule({ workSchedule: undefined }),
+  observingDiscovery = false,
 ): boolean {
   if (onScandalCooldown(entity, tick)) return false;
-  if (isSpouseNearby(entity, entityById, AFFAIR_SPOUSE_BLOCK_RADIUS)) return false;
+  if (!observingDiscovery && isSpouseNearby(entity, entityById, AFFAIR_SPOUSE_BLOCK_RADIUS)) return false;
   // The pre-shift hour belongs to the upcoming commute; the workday belongs to work.
   if (hourOfDay < workSchedule.startHour) return false;
   return allowSocialLifeFor(workSchedule, hourOfDay, workplace != null, tick);
 }
 
-/** One ID-staggered opportunity per game hour for a married adult; no extra scheduler. */
-export function isAffairEncounterPulse(entity: Entity, tick: number): boolean {
-  return entity.alive && isPlayerHuman(entity) && entity.age >= HUMAN_ADULT_MIN_AGE
-    && entity.age < HUMAN_MAX_LIFESPAN_YEARS && entity.prisonBuildingId == null
-    && isMarriedOrExpecting(entity) && entity.partnerId != null
-    && (tick + entity.id) % TICKS_PER_HOUR === 0;
+/** One staggered pulse per game hour, not a population-wide synchronous sweep. */
+export function isAffairEncounterTick(entityId: number, tick: number): boolean {
+  return (tick + entityId) % TICKS_PER_HOUR === 0;
 }
 
-/** Hourly eligible contact and exclusive establishment — owned by humanRelationships. */
+/** The sole affair progress and establishment owner; one opportunity per eligible game hour. */
 export function tryHourlyAffairEncounter(
   state: WorldState,
   entity: Entity,
@@ -1630,7 +1636,7 @@ export function tryHourlyAffairEncounter(
   height?: number,
   canMeet: (person: Entity) => boolean = () => true,
 ): void {
-  if (!isAffairEncounterPulse(entity, state.tick)) return;
+  if (!isAffairEncounterTick(entity.id, state.tick)) return;
   recordRelationshipDiagnostic('affairChecks');
   if (!isPlayerHuman(entity)) return;
   if (entity.prisonBuildingId != null) return;
@@ -1643,46 +1649,44 @@ export function tryHourlyAffairEncounter(
 
   // A home without the spouse is a valid meeting place.
 
+  // A pair must actually be together, and both must be available; proximity to a house alone is not contact.
+  const canEncounter = (candidate: Entity): boolean =>
+    isValidAffairTarget(entity, candidate, state.tick)
+    && (!isMarriedOrExpecting(candidate) || shouldLeadAffairPair(entity, candidate))
+    && isAffairCloseContact(entity, candidate)
+    && getHumanStaminaRatio(candidate) * 100 > Relationship.AFFAIR_MIN_STAMINA
+    && !isSpouseNearby(candidate, entityById, AFFAIR_SPOUSE_BLOCK_RADIUS)
+    && isValidAffairTrystSite(entity, candidate, entityById, buildingById, AFFAIR_INTIMATE_RADIUS)
+    && canMeet(candidate);
+
   if (entity.affairPartnerId != null) {
     const established = getLivingEntity(entity.affairPartnerId, entityById);
-    if (
-      established
-      && established.affairPartnerId === entity.id
-      && shouldLeadAffairPair(entity, established)
-      && isValidAffairTrystSite(entity, established, entityById, buildingById, AFFAIR_DAILY_TRYST_RADIUS)
-    ) {
+    if (established && established.affairPartnerId === entity.id && canEncounter(established)) {
       recordAffairTrystSite(entity, established, state, buildingById, entityById);
     }
+    return;
   }
 
-  let paramour: Entity | undefined;
-  let bestDistSq = 120 * 120;
-  const considerParamour = (candidate: Entity, distSq: number) => {
-    if (!isValidAffairTarget(entity, candidate, state.tick) || !canMeet(candidate)) return;
-    if (isMarriedOrExpecting(candidate) && !shouldLeadAffairPair(entity, candidate)) return;
-    if (!isValidAffairTrystSite(entity, candidate, entityById, buildingById, AFFAIR_DAILY_TRYST_RADIUS)) return;
-    if (distSq >= bestDistSq) return;
-    if (isSpouseNearby(candidate, entityById, AFFAIR_SPOUSE_BLOCK_RADIUS)) return;
-    bestDistSq = distSq;
-    paramour = candidate;
-  };
-  forEachAdaptiveInRadius(
-    humanSocialGrid,
-    playerHumans ?? [],
-    entity.x,
-    entity.y,
-    SOCIAL_AFFAIR_RADIUS,
-    (human, distSq) => {
-      if (human.type !== EntityType.Human || !isPlayerHuman(human)) return;
-      considerParamour(human, distSq);
-    },
-    socialAdaptiveOptions('social', playerHumans?.length ?? 0, width ?? 0, height ?? 0),
-  );
+  // Continue an eligible existing interest before starting another unrelated pair.
+  let paramour = selectPendingAffairMeeting(entity, entityById, state.tick, canEncounter);
+  if (!paramour) {
+    let bestDistSq = AFFAIR_INTIMATE_RADIUS ** 2;
+    forEachAdaptiveInRadius(
+      humanSocialGrid,
+      playerHumans ?? [],
+      entity.x,
+      entity.y,
+      SOCIAL_AFFAIR_RADIUS,
+      (human, distSq) => {
+        if (distSq >= bestDistSq || human.type !== EntityType.Human || !isPlayerHuman(human)
+          || !canEncounter(human)) return;
+        bestDistSq = distSq;
+        paramour = human;
+      },
+      socialAdaptiveOptions('social', playerHumans?.length ?? 0, width ?? 0, height ?? 0),
+    );
+  }
   if (!paramour) return;
-  if (!isValidAffairTrystSite(entity, paramour, entityById, buildingById, AFFAIR_DAILY_TRYST_RADIUS)) return;
-  // The married participant initiates for a single paramour, regardless of entity IDs.
-  // If both are married, the lower ID alone owns this day's attempt.
-  if (isMarriedOrExpecting(paramour) && !shouldLeadAffairPair(entity, paramour)) return;
 
   const R = Relationship;
   const churchPenalty = churchStrength > 0
@@ -1700,22 +1704,19 @@ export function tryHourlyAffairEncounter(
   const baseChance = churchStrength > 0
     ? R.AFFAIR_HOURLY_TRYST_CHANCE_WITH_CHURCH
     : R.AFFAIR_HOURLY_TRYST_CHANCE_NO_CHURCH;
-  const encounterChance = baseChance * churchPenalty * socialMult;
-  if (seededRandomForRun(`affair-encounter:${entity.id}:${state.tick}`) >= encounterChance) return;
+  const hourlyChance = baseChance * churchPenalty * socialMult;
+  if (personDayRoll(entity.id, state.tick, 6100 + hourOfDay) >= hourlyChance) return;
 
   const bump = Math.round(
     (R.AFFAIR_PROGRESS_BUMP_MIN + Math.floor(seededRandomForRun(`affair-bump:${entity.id}:${state.tick}`) * R.AFFAIR_PROGRESS_BUMP_SPAN)) * socialMult,
   );
-  const alreadyEstablished = entity.affairPartnerId === paramour.id && paramour.affairPartnerId === entity.id;
-  const progress = alreadyEstablished ? R.AFFAIR_PROGRESS_MAX
-    : advanceRomanticInterest(entity, paramour, state.tick, bump);
-  if (!alreadyEstablished && progress <= 0) return;
+  const progress = advanceRomanticInterest(entity, paramour, state.tick, bump);
+  if (progress <= 0) return;
   recordRelationshipDiagnostic('affairProgressGains');
   recordAffairTrystSite(entity, paramour, state, buildingById, entityById);
 
-  // An established pair re-ran this block on every later successful roll, re-announcing the same
-  // affair. Establishment is the transition, so only a pair that is not already each other's logs it.
-  if (!alreadyEstablished && progress >= R.AFFAIR_PROGRESS_MAX) {
+  // Established pairs returned above; only the transition announces a new affair.
+  if (progress >= R.AFFAIR_PROGRESS_MAX) {
     clearRomanticCandidates(entity, entityById);
     clearRomanticCandidates(paramour, entityById);
     entity.affairPartnerId = paramour.id;

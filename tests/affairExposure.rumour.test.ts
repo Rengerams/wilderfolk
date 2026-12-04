@@ -157,6 +157,24 @@ describe('affair gossip is a rumour, not an unwitnessed arrest', () => {
     expect(cheater.affairPartnerId).toBeUndefined();
     expect(paramour.affairPartnerId).toBeUndefined();
   });
+
+  it('the lower-ID single lover can expose the married lover and the actual spouse receives the feud', () => {
+    const { state, cheater, paramour, buildings } = makeWorld();
+    cheater.id = PARAMOUR_ID;
+    paramour.id = CHEATER_ID;
+    cheater.affairPartnerId = paramour.id;
+    paramour.affairPartnerId = cheater.id;
+    const spouse = state.entities.find(p => p.id === SPOUSE_ID)!;
+    spouse.partnerId = cheater.id;
+    const byId = new Map(state.entities.map(p => [p.id, p]));
+    tryDailyAffairGossip(state, paramour, byId, buildings, new Map(buildings.map(b => [b.id, b])), 1, state.entities);
+    expect(cheater.affairPartnerId).toBeUndefined();
+    expect(paramour.affairPartnerId).toBeUndefined();
+    expect(spouse.feuds?.[`feud_${paramour.id}`]).toBeGreaterThan(0);
+    expect(paramour.feuds?.[`feud_${spouse.id}`]).toBeGreaterThan(0);
+    expect(cheater.partnerId).toBe(spouse.id);
+    expect(state.eventLog.some(e => e.type === 'divorce')).toBe(false);
+  });
 });
 
 /**
