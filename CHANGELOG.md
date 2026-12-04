@@ -2,6 +2,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (4 Dec 2026):** Grass retirement immediately removes the spatial bucket entry; daily regrowth no longer reindexes unchanged grass or repeats ineffective death synchronization.
+
 - **Fixed (4 Dec 2026):** Spatial buckets use constant-time slot transfers and replacement, remove invalid coordinates, and validate reverse indexes without changing query order or static-grid reconciliation.
 
 - **Added (4 Dec 2026):** Opt-in dense spatial-bucket and long-detour navigation stress measurements, with cold/warm quote verdicts and existing search counters.

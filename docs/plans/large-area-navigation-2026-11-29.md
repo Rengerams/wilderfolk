@@ -357,6 +357,22 @@ A subcheckpoint quantitative guard: use the same harness (1,000 operations per b
 
 Canonical `EntitySpatialGrid` owns the derived cell/slot maps; `insert` handles same-ID replacement and invalid/dead removal; `removeFromBucket` preserves previous swap/pop order and repairs the displaced ID slot. All existing direct callers retain their APIs. `validateInvariant` now checks identity, expected finite membership, correct cell and reverse maps. Rectangle/radius queries reject invalid positions even before synchronization. Realtime still calls `syncEntitySpatialGrid` for mobile/social/grass/tree; `simulationEntities.pushNewEntity` and `syncEntityGrids` retain insertion hooks. `worldRuntimeCaches` strips all four grids on runtime invalidation. Static lifecycle writers, render/worker replacement, full navigation consumer audit, and continuation still require checkout-wide verification; no reconciliation removed. No save schema or gameplay policy change. Added focused lifecycle tests for all four filters, dense swaps/replacements, and brute-force query parity. This is a draft isolated A subcheckpoint, not approval of A0 or A; actual performance, runtime regression, ownership/source/dependency gates NOT RUN. No dependent phase started.
 
+
+#### 10.1.4 Static lifecycle audit and CI follow-up (2026-12-04)
+
+| Source path / owner | Observed lifecycle and boundary |
+| --- | --- |
+| simulation/simulationEntities.ts: pushNewEntity, markGrassDead, syncEntityGrids | Context birth hook syncs grass/mobile/tree; grass retirement now removes its bucket and ID at the same owner call. |
+| dailyGrassEcology.ts: tickGrassDaily; tickLayerSystems.ts: tickWildlife | Age expiry and grazing are the indexed default-branch markGrassDead call sites found by code search; both previously called the alive-only sync afterwards. Stable grass energy/age updates do not change positions. |
+| dailyWorldEvents.ts, groupEvents.ts, worldGen.ts | Context spawns and replenishment use pushNewEntity callbacks; initialization and no-context paths also write the entity collection. |
+| buildingPlacementActions.ts: clearTreesUnderFootprint | Placement and strip placement clone the world, then mark footprint trees dead. Cloned indexes lack class methods; the existing sync detects and rebuilds them. |
+| worldEvents.ts: killEntityInDisaster | Generic disaster retirement uses unindexLivingEntity; affected static membership must be accounted for before dropping reconciliation. |
+| blueberryForaging.ts, worldGen.ts | Generation places trees and blueberry bushes; regrowth changes yield, not position. Ordinary trees are stationary scenery and leisure destinations. Owner confirmed preserving leisure and blueberry behavior. |
+| simWorker/simPrep.ts, simBuffers/simDelta.ts, worldRuntimeCaches.ts, saveLoad.ts | Entity arrays can be replaced; runtime grid invalidation and rehydration remain essential. |
+| simBuffers/renderSoAEntities.ts, renderSnapshot.ts | Separate presentation grid reconciles refreshed grass shims per render tick; do not remove its reconciliation as a simulation optimization. |
+
+CI on 5341f16: source checks and call-graph owner check passed (3,356/3,356 recorded owners); function overlap gate rejected one rectangle/radius pair at similarity 0.821. Added exact fingerprint review and a geometry/early-stop regression: distinct rectangular viewport and circular distance/early-stop contracts, not duplicate decisions. No generic exception. Both Knip jobs and calendar scheduler passed; build stopped at step 3 of 10. New CI verification pending. Static reconcile remains active until remaining lifecycle and replacement proof; no Phase B started.
+
 ### 10.2 A — slot-map and static lifecycle cutover
 
 One membership invariant: each eligible ID appears exactly once in its correct bucket and its reverse slot points at that exact current object. Swap/pop updates the moved ID's slot, and replacement with the same ID replaces the reference even within the same cell. A dead, invalid-coordinate, removed or newly ineligible entity must not remain a query result. Clear/rebuild resets both maps. Check all four grid types, including tree and human-social membership, not merely the existing grass/mobile invariant assertion.

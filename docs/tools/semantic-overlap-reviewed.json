@@ -593,6 +593,14 @@
       "tests": [
         "tests/combatTierEffects.test.ts"
       ]
+    },
+    {
+      "key": "src/game/spatialGrid.ts:236:EntitySpatialGrid.forEachInRect@b5ef26463b178e1a1f03da98987851f3c91b9a825846007f6183a75f8ba91e14 <-> src/game/spatialGrid.ts:286:EntitySpatialGrid.forEachInRadius@955b4fe5f1114be390f19372df93f10a221dab51cd4eb0d1e08873c68a1c9c0e",
+      "reason": "The rectangular viewport query includes square corners and calls a void visitor for every in-bounds candidate; the radius query excludes corners by squared distance, provides that distance, records spatial-query metrics and can terminate immediately when the visitor returns false. Neither writes world state. Both traverse the same indexed buckets, but combining the inner loops would add shape/visitor dispatch to these distinct hot paths. Lifecycle tests cover rectangle versus circle membership and their different visitor termination contracts; the existing adaptive early-stop test covers radius consumers. This review is pinned to the two exact functions, not a blanket exception.",
+      "tests": [
+        "tests/spatialGrid.lifecycle.test.ts",
+        "tests/adaptiveSpatialQuery.earlyStop.test.ts"
+      ]
     }
   ]
 }

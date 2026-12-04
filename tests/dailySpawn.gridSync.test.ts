@@ -7,13 +7,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { EntityType, MapSize, TerrainType } from '../src/game/gameTypes';
 import type { Entity, WorldState } from '../src/game/gameTypes';
 import type { TickContext } from '../src/game/simulation/simulationTypes';
-import { EntitySpatialGrid } from '../src/game/spatialGrid';
+import { EntitySpatialGrid, GRASS_CELL_SIZE, isGrassGridEntity } from '../src/game/spatialGrid';
+import { createEntity } from '../src/game/entityFactory';
 import { gameTick, initGame } from '../src/game/gameEngine';
 import { replenishDepletedWildlife } from '../src/game/worldGen';
 import { HERD_BASE_SIZE, migrationArrivalDay, tickMigration } from '../src/game/migration';
 import { DAYS_PER_YEAR, TICKS_PER_DAY } from '../src/game/dayCycle';
 import { resetSimRng, setSimSeed } from '../src/game/simRng';
-import { pushNewEntity } from '../src/game/simulation/simulationEntities';
+import { markGrassDead, pushNewEntity } from '../src/game/simulation/simulationEntities';
 import { rebakeTerrainGrids, setTileOverride } from '../src/game/terrain/terrainGrid';
 
 const WIDTH = 1200;
@@ -105,6 +106,24 @@ function tickWithYearlyWorldEvent(seed: number): { world: WorldState; before: Se
 }
 
 describe('daily spawns and the spatial grids (S-1/S-2)', () => {
+  it('retires grass from the live index and its bucket immediately, without reconciliation', () => {
+    const { state, ctx } = herdFixture();
+    const grid = new EntitySpatialGrid<Entity>(WIDTH, HEIGHT, GRASS_CELL_SIZE);
+    ctx.grassGrid = grid;
+    const grass = createEntity(EntityType.Grass, 20, 20, state.nextEntityId++);
+    const survivor = createEntity(EntityType.Grass, 22, 20, state.nextEntityId++);
+    pushNewEntity(state, ctx, grass);
+    pushNewEntity(state, ctx, survivor);
+    expect(grid.validateInvariant([grass, survivor], isGrassGridEntity)).toEqual([]);
+    markGrassDead(ctx, grass);
+    markGrassDead(ctx, grass);
+    expect(grass.alive).toBe(false);
+    expect(ctx.entityById.has(grass.id)).toBe(false);
+    expect(grid.validateInvariant([survivor], isGrassGridEntity)).toEqual([]);
+    expect(gridContains(grid, survivor)).toBe(true);
+    expect(gridContains(grid, grass)).toBe(false);
+  });
+
   it('S-1b: every autumn-herd deer reaches mobileGrid and ctx.newEntities in its arrival tick', () => {
     const { state, ctx, allAlive, mobileGrid } = herdFixture();
 

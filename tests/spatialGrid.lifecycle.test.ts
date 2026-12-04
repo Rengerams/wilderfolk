@@ -7,6 +7,25 @@ import {
 } from '../src/game/spatialGrid';
 
 describe('spatial grid membership and slot lifecycle', () => {
+  it('keeps rectangle corner inclusion and radius distance/early-stop contracts distinct', () => {
+    const grid = new EntitySpatialGrid(320, 320, MOBILE_CELL_SIZE);
+    const entities: SpatialGridEntity[] = [
+      { id: 1, type: EntityType.Human, alive: true, x: 100, y: 100, vx: 0, vy: 0 },
+      { id: 2, type: EntityType.Human, alive: true, x: 103, y: 104, vx: 0, vy: 0 },
+      { id: 3, type: EntityType.Human, alive: true, x: 105, y: 105, vx: 0, vy: 0 },
+    ];
+    grid.rebuild(entities);
+    const rectangle: number[] = [];
+    const radius: Array<[number, number]> = [];
+    grid.forEachInRect(95, 95, 105, 105, (entity) => { rectangle.push(entity.id); });
+    grid.forEachInRadius(100, 100, 5, (entity, distanceSq) => { radius.push([entity.id, distanceSq]); });
+    expect(rectangle).toEqual([1, 2, 3]);
+    expect(radius).toEqual([[1, 0], [2, 25]]);
+    const stopped: number[] = [];
+    grid.forEachInRadius(100, 100, 5, (entity) => { stopped.push(entity.id); return false; });
+    expect(stopped).toEqual([1]);
+  });
+
   it('preserves swap/pop ordering, replaces current objects and transfers dense buckets without rebuilding', () => {
     const grid = new EntitySpatialGrid(320, 320, MOBILE_CELL_SIZE);
     const entities: SpatialGridEntity[] = Array.from({ length: 1000 }, (_, i) => ({

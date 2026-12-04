@@ -1,5 +1,7 @@
 # Bug report summary — one line per report
 
+**2026-12-04 — [Grass retirement retains stale spatial membership](../bug_report/2026-12-04-grass-retirement-stale-spatial-membership.md):** investigating; canonical retirement removes the bucket immediately, age/grazing callers no longer issue ineffective duplicate sync; tests added, CI pending.
+
 **2026-12-04 — [Spatial grid invalid coordinate membership](../bug_report/2026-12-04-spatial-grid-invalid-coordinate-membership.md):** investigating; slot-index cutover removes stale non-finite membership and guards queries; regression tests added, execution pending.
 
 **2026-12-04 — [Affair regression helpers missing ownership registrations](../bug_report/2026-12-04-affair-test-helper-ownership.md):** investigating; exact test function owners registered, CI pending.

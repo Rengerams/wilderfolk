@@ -6,7 +6,7 @@ import { GRASS_GROWTH_PER_DAY } from './grassEcology';
 import { SPECIES_CONFIG } from './speciesConfig';
 import { buildGrassPopulationSnapshot, grassPopulationTotal } from './simQueries';
 import { createEntity } from './entityFactory';
-import { getGrassPopulationCap, markGrassDead, pushNewEntity, syncEntityGrids } from './simulation/simulationEntities';
+import { getGrassPopulationCap, markGrassDead, pushNewEntity } from './simulation/simulationEntities';
 import { seededRandomForRun } from './simRng';
 import { deterministicCos, deterministicSin } from './simTrig';
 
@@ -41,7 +41,6 @@ export function tickGrassDaily(
     grass.age++;
     if (grass.age >= grass.maxAge) {
       markGrassDead(ctx, grass);
-      syncEntityGrids(ctx, grass);
       continue;
     }
 
@@ -72,7 +71,6 @@ export function tickGrassDaily(
       allAlive?.push(patch);
     }
 
-    syncEntityGrids(ctx, grass);
   }
 }
 

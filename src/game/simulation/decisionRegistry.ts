@@ -539,15 +539,16 @@ export const SIMULATION_DECISIONS = {
   grassRegrowth: {
     owner: 'dailyGrassEcology.ts — tickGrassDaily; grassEcology.ts — GRASS_GROWTH_PER_DAY, getGrassGrowthMultiplier; ecosystemPressure.ts — getGrazingPressureReport (read-only estimate)',
     cadence: 'daily',
-    cadenceNote: 'One per-colony-day regrowth: GRASS_GROWTH_PER_DAY * season/weather multiplier, applied at 00:00 and priced by the pressure report with the same rule. This is not a per-tick value.',
+    cadenceNote: 'One per-colony-day regrowth: GRASS_GROWTH_PER_DAY * season/weather multiplier, applied at 00:00 and priced by the pressure report with the same rule. This is not a per-tick value. Age expiry uses simulationEntities.markGrassDead for immediate derived grass-grid removal; unchanged-position survivors need no index update.',
     writes: [
       'grass.energy',
       'grass.age',
       'entities (new grass via simulationEntities)',
+      'grass.alive (retirement via simulationEntities.markGrassDead)',
       'nextEntityId',
     ],
     scheduledFrom: 'tickLayerDaily.tickGrassDaily',
-    testFile: 'tests/dailyEconomy.ledgerEcology.test.ts, tests/ecosystemPressure.winterDemand.test.ts',
+    testFile: 'tests/dailyEconomy.ledgerEcology.test.ts, tests/ecosystemPressure.winterDemand.test.ts, tests/dailySpawn.gridSync.test.ts',
   },
   foodLedger: {
     owner: 'economyLedger.ts — recordFoodProduced, recordFoodConsumed, spendFood, rollEconomyLedgerForDay; every stored-food inflow delegates here',
