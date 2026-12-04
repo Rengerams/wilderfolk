@@ -53,6 +53,25 @@ describe('shared navigation route authority — checkpoint A', () => {
     } finally { endNavigationTick(first); }
   });
 
+  it('retargets only the moving subscriber and preserves a second waiter on the same route', () => {
+    const world = { tick: 0, worldMap: testWorldMap({ tilesX: 36, tilesY: 36, seed: 954 }),
+      buildings: [] } as unknown as WorldState;
+    const start = { x: 2, y: 2 };
+    const goal = { x: 30, y: 30 };
+    const newGoal = { x: 3, y: 3 };
+    beginNavigationTick(world, true);
+    try {
+      const map = getCurrentPathGrid()!;
+      getNavigationQuote(map, start, goal, { maxNodes: 1, demand: { lane: 'movement', entityId: 7 } });
+      getNavigationQuote(map, start, goal, { maxNodes: 1, demand: { lane: 'movement', entityId: 8 } });
+      getNavigationQuote(map, start, newGoal, { maxNodes: 1, demand: { lane: 'movement', entityId: 7 } });
+      serviceNavigationTick(world);
+      expect(getNavigationSliceReport(world)?.completed).toBe(2);
+      expect(getNavigationQuote(map, start, goal, { maxNodes: 0 }).status).toBe('priced');
+      expect(getNavigationQuote(map, start, newGoal, { maxNodes: 0 }).status).toBe('priced');
+    } finally { endNavigationTick(world); }
+  });
+
   it('bounds queued admission, and does not let cache-only demand enqueue work', () => {
     const world = { tick: 0, worldMap: testWorldMap({ tilesX: 32, tilesY: 32, seed: 953 }),
       buildings: [] } as unknown as WorldState;

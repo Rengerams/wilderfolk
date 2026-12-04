@@ -1047,6 +1047,7 @@ class WorldNavigationQueue {
   private readonly subscriptions = new Map<string, NavigationSubscription>();
   private readonly active: Partial<Record<NavigationLane, QueuedNavigationRoute>> = {};
   caches = new WeakMap<PathGrid, SharedNavigationCache>();
+  readonly waypoints = new Map<string, CachedPath>();
   private nextLane: NavigationLane = 'movement';
   private tick = 0;
   private report: NavigationSliceReport = {
@@ -1067,6 +1068,7 @@ class WorldNavigationQueue {
     delete this.active.movement;
     delete this.active.policy;
     this.caches = new WeakMap();
+    this.waypoints.clear();
   }
 
   owns(grid: PathGrid): boolean {
@@ -1096,6 +1098,10 @@ class WorldNavigationQueue {
     if (!job) return;
     job.subscribers.delete(subscriber);
     if (job.subscribers.size === 0) this.removeJob(job);
+  }
+
+  cancelWalker(entityId: number): void {
+    this.removeSubscription('walker:' + entityId);
   }
 
   request(grid: PathGrid, cacheKey: string, start: RoutePoint, goal: RoutePoint,
@@ -1232,6 +1238,7 @@ export function endNavigationTick(world: WorldState): void {
 export function resetWorldNavigationContext(world: WorldState): void {
   const context = navigationByWorld.get(world);
   if (currentGrid && context?.owns(currentGrid)) {
+    context.waypoints.clear();
     pathCache.clear();
     currentGrid = null;
   }
@@ -1278,6 +1285,7 @@ export function getNavigationQuote(
   const cacheOnly = !Number.isFinite(limits.maxNodes) || Math.floor(limits.maxNodes) <= 0;
   if (existing) {
     if (!cacheOnly) {
+      if (limits.demand?.lane === 'movement') scheduler?.cancelWalker(limits.demand.entityId);
       cache.entries.delete(key);
       cache.entries.set(key, existing);
     }
@@ -1289,6 +1297,7 @@ export function getNavigationQuote(
 
   let quote: Extract<NavigationQuote, { status: 'priced' | 'unreachable' }>;
   if (start.x === goal.x && start.y === goal.y) {
+    if (limits.demand?.lane === 'movement') scheduler?.cancelWalker(limits.demand.entityId);
     quote = Object.freeze({ status: 'priced' as const, costTiles: 0,
       tiles: Object.freeze([Object.freeze({ x: start.x, y: start.y })]) });
   } else {
@@ -1331,15 +1340,14 @@ export function findRouteCostOutcome(
     && sx >= 0 && sy >= 0 && tx >= 0 && ty >= 0
     && sx < grid.cols && tx < grid.cols && sy < grid.rows && ty < grid.rows
     && grid.blocked[sy * grid.cols + sx] === 0 && grid.blocked[ty * grid.cols + tx] === 0;
-  if (valid || (sx === tx && sy === ty)) {
-    // Identical blocked endpoints cannot be priced by snapping both coordinates to a nearby
-    // tile: that would fabricate a positive-cost trip to the same inaccessible location.
+  // No search or cache publication is needed to price a valid zero-distance leg.
+  // An identical blocked endpoint is not a walkable position.
+  if (sx === tx && sy === ty) return { cost: valid ? 0 : null, budgetExhausted: false };
+  if (valid) {
     const quote = getNavigationQuote(grid, { x: sx, y: sy }, { x: tx, y: ty }, { maxNodes: budget });
     return { cost: quote.status === 'priced' ? quote.costTiles : null,
       budgetExhausted: quote.status === 'pending' };
   }
-  // A blocked single-tile route has no walkable position to price; endpoint recovery would invent a leg.
-  if (sx === tx && sy === ty) return { cost: null, budgetExhausted: false };
   const result = searchRoute(grid, sx, sy, tx, ty, budget, true);
   return { cost: result.cost, budgetExhausted: result.hitNodeCap };
 }
@@ -1557,11 +1565,18 @@ interface CachedPath {
 
 const pathCache = new Map<string, CachedPath>();
 
+/** The active world's walker-local cursor is independent of the synchronous/read-only realm. */
+function currentWalkerPaths(): Map<string, CachedPath> {
+  return activeNavigation?.waypoints ?? pathCache;
+}
+
 /** Discard every route for a stuck walker, including leisure and social destinations. */
 export function invalidateCommutePathsForWalker(entityId: number): void {
-  for (const [key, route] of pathCache) {
-    if (route.walkerId === entityId) pathCache.delete(key);
+  const paths = currentWalkerPaths();
+  for (const [key, route] of paths) {
+    if (route.walkerId === entityId) paths.delete(key);
   }
+  activeNavigation?.cancelWalker(entityId);
 }
 
 
@@ -1617,7 +1632,7 @@ export function getRouteObstruction(
 
 /** Read the movement owner's definitive failure without launching a second search. */
 export function hasUnreachableWalkTarget(entity: Entity, x: number, y: number, cacheKey: string, grid = currentGrid): boolean {
-  const cached = pathCache.get(cacheKey);
+  const cached = currentWalkerPaths().get(cacheKey);
   return !!cached && cached.grid === grid && cached.walkerId === entity.id
     && cached.targetX === x && cached.targetY === y
     && cached.startTileX === Math.floor(entity.x / PATH_CELL)
@@ -1638,24 +1653,30 @@ export function steerWithPath(
   cacheKey: string,
   grid = currentGrid,
 ): 'arrived' | 'path' | 'direct' | 'pending' | 'blocked' {
+  const paths = currentWalkerPaths();
   const dx = targetX - entity.x;
   const dy = targetY - entity.y;
   const dist = Math.hypot(dx, dy) || 1;
   if (![entity.x, entity.y, targetX, targetY, speed].every(Number.isFinite) || speed < 0) {
     entity.vx = 0;
     entity.vy = 0;
-    pathCache.delete(cacheKey);
+    paths.delete(cacheKey);
+    activeNavigation?.cancelWalker(entity.id);
     return 'blocked';
   }
   if (dist <= PATH_ARRIVAL_DISTANCE_PX) {
-    pathCache.delete(cacheKey);
+    paths.delete(cacheKey);
+    activeNavigation?.cancelWalker(entity.id);
     entity.vx = 0;
     entity.vy = 0;
     return 'arrived';
   }
-  if (!grid) return 'direct';
+  if (!grid) {
+    activeNavigation?.cancelWalker(entity.id);
+    return 'direct';
+  }
 
-  const acceptedRoute = pathCache.get(cacheKey);
+  const acceptedRoute = paths.get(cacheKey);
   const continueAcceptedRoute = !!acceptedRoute?.waypoints && acceptedRoute.waypoints.length > 1
     && acceptedRoute.grid === grid && acceptedRoute.walkerId === entity.id
     && acceptedRoute.targetX === targetX && acceptedRoute.targetY === targetY;
@@ -1764,15 +1785,15 @@ export function steerWithPath(
         nextSearchBudget: routePending && !waypoints && !(isScheduledNavigationGrid(grid) && shared)
           ? Math.min(PATH_MAX_WALK_RETRY_NODES, searchBudget * 2) : undefined,
       };
-      pathCache.delete(cacheKey);
-      if (pathCache.size >= PATH_CACHE_LIMIT) {
-        const oldestKey = pathCache.keys().next().value;
-        if (oldestKey !== undefined) pathCache.delete(oldestKey);
+      paths.delete(cacheKey);
+      if (paths.size >= PATH_CACHE_LIMIT) {
+        const oldestKey = paths.keys().next().value;
+        if (oldestKey !== undefined) paths.delete(oldestKey);
       }
-      pathCache.set(cacheKey, cached);
+      paths.set(cacheKey, cached);
     } else {
-      pathCache.delete(cacheKey);
-      pathCache.set(cacheKey, cached);
+      paths.delete(cacheKey);
+      paths.set(cacheKey, cached);
       // A pending null route deliberately throttles retries; it is not a saved waypoint hit.
       if (cached.waypoints !== null || cached.directDetourRejected) recordPathCacheHit();
     }
@@ -1813,10 +1834,12 @@ export function steerWithPath(
     }
   }
   if (directBlocked) {
+    activeNavigation?.cancelWalker(entity.id);
     entity.vx = 0;
     entity.vy = 0;
     return 'blocked';
   }
+  if (!considerRoadDetour) activeNavigation?.cancelWalker(entity.id);
   return 'direct';
 }
 
