@@ -59,16 +59,26 @@
       ],
       "ids": {
         "B-market-bonus": [
-          "tests/tradeImports.iron.test.ts"
+          "tests/tradeImports.iron.test.ts",
+          "tests/tradeCaravan.carrierRetention.test.ts",
+          "tests/tradeRoutes.eligibility.test.ts"
         ],
         "B-shared-hub": [
+          "tests/renderer.humanHotPaths.test.ts",
+          "tests/tradeRoutes.bootstrap.test.ts",
           "tests/tradeImports.iron.test.ts"
         ],
         "B-civic-neutral": [
-          "tests/workshopEconomy.test.ts"
+          "tests/workshopEconomy.test.ts",
+          "tests/production.attendancePacing.test.ts",
+          "tests/tradeRouteRewards.copy.test.ts"
         ],
         "B-trade-lifecycle": [
-          "tests/tradeImports.iron.test.ts"
+          "tests/tradeRoutes.eligibility.test.ts",
+          "tests/tradeRoutes.bootstrap.test.ts",
+          "tests/tradeImports.iron.test.ts",
+          "tests/tradeCaravan.carrierRetention.test.ts",
+          "tests/tradeRouteRewards.copy.test.ts"
         ]
       }
     },

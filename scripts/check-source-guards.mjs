@@ -1587,7 +1587,7 @@ const SOURCE_ROWS = [
   {
     id: "trade-route-ready-label-owner",
     checks: [
-      { file: "src/components/tabPanels/ProgressTabPanel.tsx", contains: "'Ready to establish'", matches: /eligibility\.ok[\s\S]{0,80}'Ready to establish'/ },
+      { file: "src/components/TradeRoutesPanel.tsx", contains: "'Ready to establish'", matches: /eligibility\.ok[\s\S]{0,80}'Ready to establish'/ },
     ],
   },
   {
@@ -1624,7 +1624,22 @@ const SOURCE_ROWS = [
   {
     id: "trade-panel-eligibility-owner",
     checks: [
-      { file: "src/components/tabPanels/ProgressTabPanel.tsx", contains: "canEstablishTradeRoute(state, route.id)", notContains: ["marketOk && repOk", "'Need Market'"] },
+      { file: "src/components/TradeRoutesPanel.tsx", contains: "projectTradeRoutes(state)", notContains: ["marketOk && repOk", "'Need Market'"] },
+      { file: "src/game/tradeCaravans.ts", contains: "eligibility: canEstablishTradeRoute(state, route.id)" },
+    ],
+  },
+  {
+    id: "market-trade-single-owner",
+    checks: [
+      { file: "src/game/townHall.ts", notContains: ["getTownHallTradeMultiplier", "getTownHallGovernanceEfficiency"] },
+      { file: "src/game/dailyBuildingEconomy.ts", notContains: "getTownHallGovernanceEfficiency" },
+      { file: "src/game/workshopEconomy.ts", notContains: "getTownHallGovernanceEfficiency" },
+      { file: "src/game/tradeCaravans.ts", notContains: "getTownHallTradeMultiplier", contains: "function getTradeRouteReward(" },
+      { file: "src/game/renderSnapshot.ts", contains: "getTradeHubCenter(world)" },
+      { file: "src/game/renderer/humans.ts", contains: "const hub = state.tradeHub;" },
+      { file: "src/components/TradeRoutesPanel.tsx", contains: ["formatResourceAmounts(route.resourcesGiven)", "formatResourceAmounts(reward)"] },
+      { file: "src/components/tabPanels/ProgressTabPanel.tsx", contains: "<TradeRoutesPanel", notContains: "Ready to establish" },
+      { file: "src/components/SelectedBuildingPanel.tsx", contains: "onClick={onOpenTrade}" },
     ],
   },
   {

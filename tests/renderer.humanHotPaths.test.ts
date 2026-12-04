@@ -14,8 +14,13 @@ import {
 } from '../src/game/gameTypes';
 import { TICKS_PER_HOUR } from '../src/game/dayCycleClock';
 import { resetEntityCaches, updateCachedEntities } from '../src/game/renderer/entityCache';
-import { drawHumans, resetHumanRenderCaches } from '../src/game/renderer/humans';
-import type { RenderSnapshot } from '../src/game/renderSnapshot';
+import { drawHumans, drawTradeRouteLines, resetHumanRenderCaches } from '../src/game/renderer/humans';
+import { buildRenderSnapshot, type RenderSnapshot } from '../src/game/renderSnapshot';
+import { initGame } from '../src/game/worldGen';
+import { initTradeRoutes } from '../src/game/economy';
+import { createInitialView } from '../src/game/viewState';
+import { buildingAccessPoint } from '../src/game/buildingAccess';
+import { getCaravanMoveTarget } from '../src/game/tradeCaravans';
 
 const CANVAS_W = 1000;
 const CANVAS_H = 800;
@@ -123,5 +128,39 @@ describe('render hot paths — settlers', () => {
     expect(firstFrameReads).toBeGreaterThan(0);
     expect(counter.reads).toBe(0);
     expect(paint).not.toHaveBeenCalled();
+  });
+});
+
+describe('B-shared-hub — real snapshot and rendered caravan geometry', () => {
+  it('draws the inbound target at the first Market, replacement Market, then Store fallback', () => {
+    const world = initGame({ size: 'medium', seed: 4242 });
+    const store = building(901, BuildingType.Store, { x: 100, y: 100 });
+    const hall = building(902, BuildingType.TownHall, { x: 200, y: 100 });
+    const home = building(903, BuildingType.Market, { x: 300, y: 100 });
+    const replacement = building(904, BuildingType.Market, { x: 400, y: 100 });
+    world.buildings = [store, hall, home, replacement];
+    const route = initTradeRoutes()[0];
+    Object.assign(route, { active: true, partnerX: 50, partnerY: 50, caravanLeg: 'inbound', caravanCarrierId: 9001 });
+    world.tradeRoutes = [route];
+    const carrier = human(9001, { faction: 'trade_caravan', groupId: route.id });
+    const view = createInitialView(world.width, world.height, 1);
+    for (const site of [home, replacement, store]) {
+      const expected = buildingAccessPoint(site);
+      const target = getCaravanMoveTarget(world, carrier)!;
+      expect(target).toMatchObject(expected);
+      const snap = buildRenderSnapshot(world, view);
+      expect(snap.tradeHub).toMatchObject(expected);
+      const moveTo = vi.fn();
+      const lineTo = vi.fn();
+      const ctx = new Proxy({}, {
+        get: (_, key) => key === 'moveTo' ? moveTo : key === 'lineTo' ? lineTo : vi.fn(),
+        set: () => true,
+      }) as CanvasRenderingContext2D;
+      drawTradeRouteLines(ctx, snap, CANVAS_W, CANVAS_H);
+      expect(moveTo).toHaveBeenCalledWith(expected.x - view.camera.x + CANVAS_W / 2, expected.y - view.camera.y + CANVAS_H / 2);
+      expect(lineTo).toHaveBeenCalledWith(50 - view.camera.x + CANVAS_W / 2, 50 - view.camera.y + CANVAS_H / 2);
+      world.buildings = world.buildings.filter(b => b.id !== site.id);
+      world.tick++;
+    }
   });
 });

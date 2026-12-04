@@ -45,6 +45,9 @@ export default function TradeRoutesPanel({ state, onEstablishTradeRoute }: {
                     </span>
                   </div>
                   <p className="text-stone-300">
+                    Send: {formatResourceAmounts(route.resourcesGiven)} per round-trip
+                  </p>
+                  <p className="text-stone-300">
                     Receive: +{formatResourceAmounts(reward)} per round-trip (current crew and research)
                   </p>
                   {route.active && (

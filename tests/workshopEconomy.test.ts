@@ -8,6 +8,8 @@ import { estimateWorkshopGold } from '../src/game/workshopEconomy';
 import { gameTick } from '../src/game/gameTick';
 import { DEFAULT_WORKSHOP_RECIPE_ID, getWorkshopRecipe } from '../src/game/workshops';
 import { TICKS_PER_DAY } from '../src/game/dayCycle';
+import { human, finishedBuilding } from '../src/test/factories';
+import { rebuildEntityByIdMap } from '../src/game/entityIndex';
 import { tickAtDailyPhase } from '../src/game/dayCycleClock';
 
 /** `furniture` (baseGold 10) rather than the default `wooden_goods` (4), so the floors are not blunt. */
@@ -26,7 +28,10 @@ function world(): { state: WorldState; shop: Building; worker: Entity } {
   // Assigned to the shop the way production counts it — occupation and occupancy both follow from this.
   worker.workerBuildingId = SHOP_ID;
   // A worker completed the actual scheduled shift; assignment alone earns no output.
-  worker.scheduleLastWorkedHours = 9;
+  worker.job = JobType.Blacksmith;
+  worker.scheduleWorkedJobToday = JobType.Blacksmith;
+  worker.scheduleWorkedSiteIdToday = SHOP_ID;
+  worker.scheduleWorkedTicksToday = 9 * 12;
   worker.schedulePresentTicksToday = 9 * 12;
   worker.schedulePresentSiteIdToday = SHOP_ID;
   const shop: Building = {
@@ -100,7 +105,10 @@ function workshopWorld(gold: number): WorldState {
   // Assigned to the shop the way production counts workers (`workerBuildingId`).
   worker.workerBuildingId = SHOP_ID;
   // A worker completed the actual scheduled shift; assignment alone earns no output.
-  worker.scheduleLastWorkedHours = 9;
+  worker.job = JobType.Blacksmith;
+  worker.scheduleWorkedJobToday = JobType.Blacksmith;
+  worker.scheduleWorkedSiteIdToday = SHOP_ID;
+  worker.scheduleWorkedTicksToday = 9 * 12;
   worker.schedulePresentTicksToday = 9 * 12;
   worker.schedulePresentSiteIdToday = SHOP_ID;
   const shop: Building = {
@@ -225,5 +233,41 @@ describe('estimateWorkshopGold unstaffed preview', () => {
     expect(workshop.occupants).toHaveLength(0);
     expect(estimateWorkshopGold(state, workshop)).toBe(0);
     expect(estimateWorkshopGold(state, workshop, { previewUnstaffed: true })).toBeGreaterThan(0);
+  });
+});
+
+describe('B-civic-neutral — actual and forecast workshop output', () => {
+  it('does not change workshop gold when a fully staffed Town Hall includes the leader', () => {
+    const results = [false, true].map(staffed => {
+      const state = workshopWorld(1000);
+      const shop = state.buildings[0];
+      const hall = finishedBuilding(9001, BuildingType.TownHall, { x: 500, y: 500 });
+      state.buildings.push(hall);
+      if (staffed) {
+        const officials = [9002, 9003, 9004].map(id => human(id, { job: JobType.Official, workerBuildingId: hall.id, skills: { [JobType.Official]: 100 } }));
+        hall.occupants = officials.map(e => e.id);
+        state.entities.push(...officials);
+        state.villageLeaderId = officials[0].id;
+      }
+      rebuildEntityByIdMap(state);
+      state.productionDeferred = true;
+      const forecast = estimateWorkshopGold(state, shop);
+      tickOnce(state);
+      return { forecast, gold: state.resources.gold - 1000 };
+    });
+    expect(results[0].forecast).toBeGreaterThan(0);
+    expect(results[0].gold).toBeGreaterThan(0);
+    expect(results[1]).toEqual(results[0]);
+  });
+
+  it('preserves independent gold and global efficiency research in forecasts', () => {
+    const { state, shop } = world();
+    const baseline = estimateWorkshopGold(state, shop);
+    expect(baseline).toBeGreaterThan(0);
+    state.researchNodes.find(node => node.id === 'trade_1')!.researched = true;
+    const gold = estimateWorkshopGold(state, shop);
+    expect(gold).toBeGreaterThan(baseline);
+    state.researchNodes.find(node => node.id === 'education_2')!.researched = true;
+    expect(estimateWorkshopGold(state, shop)).toBeGreaterThan(gold);
   });
 });

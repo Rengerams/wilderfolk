@@ -91,8 +91,8 @@ export function estimateWorkshopGold(
     ? attendingWorkers.reduce((sum, entry) => sum + entry.hours, 0) / actualWorkers
     : 0;
   const presenceMultiplier = getWorkplacePresenceShare(
-    workedHours,
-    actualWorkers,
+    actualWorkers === 0 && options.previewUnstaffed ? getWorkScheduleHours(schedule) : workedHours,
+    effectiveWorkers,
     getWorkScheduleHours(schedule),
     options.previewUnstaffed === true || actualWorkers > 0,
   );
