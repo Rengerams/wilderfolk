@@ -1,0 +1,40 @@
+# Base44 sandbox environment for Wilderfolk.
+# The app is a client-only React/Vite SPA (Tauri is packaging only). The dev server runs
+# from the bind-mounted source so edits hot-reload without rebuilding an image.
+#
+# Sandbox overrides (all inert outside the sandbox):
+# - `BASE44_PREVIEW_MODE` is passed through untouched; the platform sets it to "1".
+# - `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS` is Vite's own env hook: when set, Vite appends the
+#   preview host to `server.allowedHosts` (Vite >= 6.1). Unset, vite.config.ts keeps its defaults.
+services:
+  web:
+    image: node:22
+    working_dir: /app
+    restart: on-failure
+    ports:
+      - "3000:5173"
+    volumes:
+      - ./:/app
+      - node_modules:/app/node_modules
+    environment:
+      - BASE44_PREVIEW_MODE
+      - __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS
+    command:
+      - sh
+      - -ec
+      - |
+        npm ci --prefer-offline --no-audit --no-fund
+        exec npx vite --host 0.0.0.0 --port 5173
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:5173/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 120s
+
+volumes:
+  node_modules:

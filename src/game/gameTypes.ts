@@ -347,7 +347,6 @@ export interface Entity {
   scheduleLastWorkedSiteId?: number;
   scheduleWorkedJobToday?: JobType | null;
   scheduleLastWorkedJob?: JobType | null;
-  scheduleFatigue?: number;
   educated?: boolean;
   /** The one inherited genotype; absent only in a pre-migration/dead/foreign subject. */
   genomeV2?: GenomeV2;
@@ -923,10 +922,14 @@ export interface WorldState {
   disasters: Disaster[];
   tradeRoutes: TradeRoute[];
   totalBuildingsCompleted: number;
-  /** The 18:00 pass deferred this evening shift until 23:00. */
+  /** Production is pending for this calendar day: captured at 18:00, settled at the day close. */
   productionDeferred?: boolean;
-  /** Valley stage before the 18:00 ecology transition; only deferred production uses it. */
+  /** Valley stage before the 18:00 ecology transition; the day-close production reads it. */
   productionValleyStage?: ValleyStage;
+  /** Absolute calendar day whose production the day close last settled; a day is never paid twice. */
+  productionSettledDay?: number;
+  /** 1 once this save runs the calendar-day close pipeline; older saves finish their day first. */
+  dayCloseVersion?: number;
   lastProcessedCalendarDay?: number;
   villageCanHeat?: boolean;
   worldMap: WorldMap | null;

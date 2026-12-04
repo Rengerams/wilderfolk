@@ -17,6 +17,7 @@ import { getTerrainRevision } from './terrain/terrainGrid';
 import { isPlayerHuman } from './playerHuman';
 import { isAssignableHome, isImprisoned } from './housingModel';
 import { resolveHumanWorkplace } from './workforceSummary';
+import { getTradeHubCenter } from './tradeCaravans';
 
 /**
  * A shared, frozen by-type table for the SoA render path, which never reads `snapshot.entityByType`;
@@ -156,6 +157,11 @@ export interface RenderSnapshot {
   readonly pendingRaidEvents: WorldState['pendingRaidEvents'];
   readonly pendingOutgoingRaidEvents: WorldState['pendingOutgoingRaidEvents'];
   readonly tradeRoutes: WorldState['tradeRoutes'];
+  /**
+   * The canonical trade hub's access point, projected once here so the renderer draws the same hub
+   * the caravans walk to. `null` with no routes, which is the only case that needs no hub.
+   */
+  readonly tradeHub: { x: number; y: number } | null;
   readonly juiceEffectsEnabled: boolean;
   /** Phase B — canvas reads kinematics from transferable buffer when set. */
   readonly renderSoA: RenderSoAReaderV1 | null;
@@ -337,6 +343,7 @@ export function buildRenderSnapshot(
     pendingRaidEvents: world.pendingRaidEvents ?? [],
     pendingOutgoingRaidEvents: world.pendingOutgoingRaidEvents ?? [],
     tradeRoutes: world.tradeRoutes ?? [],
+    tradeHub: (world.tradeRoutes?.length ?? 0) > 0 ? getTradeHubCenter(world) : null,
     juiceEffectsEnabled: loadJuiceEffectsEnabled(),
     renderSoA: options.renderSoA ?? null,
     renderMetaBySlot: options.renderMetaBySlot ?? null,

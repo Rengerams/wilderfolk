@@ -89,12 +89,12 @@ const BUILDING_OUTPUT_HINTS: Partial<Record<BuildingType, string>> = {
   [BuildingType.Quarry]: 'Produces stone — watch Stone in the header.',
   [BuildingType.Mine]: 'Produces iron ore or gold — set the ore below. Stone comes from the Quarry.',
   [BuildingType.Store]: 'Generates passive gold income.',
-  [BuildingType.Market]: 'Trades goods for gold with assigned workers.',
+  [BuildingType.Market]: 'Commerce hub — staff Merchants here to raise caravan returns; opens the trade routes.',
   [BuildingType.Workshop]: 'Pick a recipe below — crafts every 2 days when staffed and stocked.',
   [BuildingType.Church]: 'Staffed church boosts courtship/morals. Full-moon nights: more priests = higher cure chance vs a Moon Howler; no priest = howler unopposed.',
   [BuildingType.School]: 'Assign up to 2 teachers — 10 pupils each; children earn school days only while a teacher is present.',
   [BuildingType.Hospital]: describeHospitalReputation(),
-  [BuildingType.TownHall]: 'Staff officials — taxes, trade & immigration boost, elections, scandal buffer, host festivals.',
+  [BuildingType.TownHall]: 'Staff officials — taxes, immigration boost, elections, scandal buffer, host festivals.',
   [BuildingType.Well]: 'Lowers settler energy drain for the whole village.',
   [BuildingType.Prison]: 'Three guards cover the day in shifts. Caught adulterers may be sentenced here for a few days.',
   [BuildingType.WallGate]: 'Gated wall segment — same defense bonus as straight walls.',
@@ -120,10 +120,12 @@ export interface SelectedBuildingPanelProps {
   onQueueForge?: (orderId: ForgeOrderId) => void;
   canAssignWorker: boolean;
   onTownHallAction?: (cmd: WorkerCommand) => void;
+  /** Open the shared Trade route view; the Market is commerce's entry point. */
+  onOpenTrade?: () => void;
 }
 
 export default function SelectedBuildingPanel({
-  building, state, onRepair, onUpgrade, onDemolish, onToggleGate, onSetWorkshopRecipe, onSetHuntingPrey, onSetMineMode, onQueueForge, canAssignWorker, onTownHallAction,
+  building, state, onRepair, onUpgrade, onDemolish, onToggleGate, onSetWorkshopRecipe, onSetHuntingPrey, onSetMineMode, onQueueForge, canAssignWorker, onTownHallAction, onOpenTrade,
 }: SelectedBuildingPanelProps) {
   // Demolish confirmation is armed for the current building only, so switching
   // to another building automatically resets it (no effect required).
@@ -574,6 +576,21 @@ export default function SelectedBuildingPanel({
                 </>
               );
             })()}
+          </div>
+        )}
+        {building.completed && building.type === BuildingType.Market && onOpenTrade && (
+          <div className="mt-2 space-y-1.5 rounded-lg border border-amber-700/40 bg-amber-950/30 p-2">
+            <p className="text-[11px] text-amber-200">
+              Commerce hub — merchants staffed here raise this Market&apos;s caravan returns.
+              Officials no longer boost trade.
+            </p>
+            <button
+              type="button"
+              onClick={onOpenTrade}
+              className="w-full rounded bg-amber-900 px-2 py-1.5 text-[11px] font-bold text-amber-100 hover:bg-amber-800"
+            >
+              🚚 Trade routes
+            </button>
           </div>
         )}
         {building.completed && building.type === BuildingType.Barracks && building.occupants.length === 0 && (

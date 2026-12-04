@@ -86,19 +86,15 @@ import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
 import { adjustHumanStamina, getHumanNeedsWorkMultiplier } from './simulation/humanPhysiology';
 import { grantHospitalIntervalReputation } from './hospitalCare';
 import {
-  getScheduleProductivityMultiplier,
   getWorkdayAttendance,
   getWorkplacePresenceShare,
-} from './scheduleFatigue';
+} from './workAttendance';
 import {
   getValleyHuntYieldMultiplier,
   getValleyFarmYieldMultiplier,
 } from './ecologyStage';
 import { tickElectionGossip } from './villageLeadership';
-import {
-  getTownHallGovernanceEfficiency,
-  tickTownHallCivic,
-} from './townHall';
+import { tickTownHallCivic } from './townHall';
 import { addHuntVisual } from './huntvisuals';
 import { spawnBuildCompleteParticles } from './juiceEffects';
 import { loadJuiceEffectsEnabled } from './preferences';
@@ -206,6 +202,10 @@ export function tickBuildingProgress(state: WorldState, buildingIndex?: Readonly
   // Fill crews before progress so unfinished sites always get hands on site this day.
   assignMissingWorkers(livingPlayerHumans, state.buildings, state, false, buildingIndex);
 
+  // The attendance verdict resolves recorded sites through an index; reuse the caller's when given.
+  const buildingsById = buildingIndex
+    ?? new Map(state.buildings.map((building) => [building.id, building]));
+
   const isWinter = state.season === Season.Winter;
   const globalMult = getMultiplier(state, 'global_efficiency');
   const ordinaryWorkHours = getWorkScheduleHours(getWorkSchedule(state));
@@ -224,8 +224,8 @@ export function tickBuildingProgress(state: WorldState, buildingIndex?: Readonly
         if (attendedShares.has(id)) continue;
         const worker = entityById.get(id);
         if (!worker || !isPlayerHuman(worker) || worker.age < HUMAN_ADULT_MIN_AGE
-          || worker.prisonBuildingId != null || (worker.schedulePresentTicksToday ?? 0) <= 0) continue;
-        const attendance = getWorkdayAttendance(worker);
+          || worker.prisonBuildingId != null) continue;
+        const attendance = getWorkdayAttendance(worker, buildingsById);
         if (attendance.siteId !== building.id || attendance.ticks <= 0) continue;
         const share = getWorkplacePresenceShare(
           attendance.ticks / TICKS_PER_HOUR, 1, ordinaryWorkHours, true,
@@ -396,9 +396,8 @@ function tickBuildingProduction(
     (b) => b.type === BuildingType.Mill && isCompletedPlayerBuilding(b),
   );
   const millBonus = hasMill ? MILL_FOOD_PRODUCTION_MULT : 1.0;
-  const globalEff =
-    getMultiplier(state, 'global_efficiency') *
-    getTownHallGovernanceEfficiency(state, operationalBuildings);
+  // D7: hall staffing and the leader no longer multiply unrelated production.
+  const globalEff = getMultiplier(state, 'global_efficiency');
   const festivalMult = state.festival?.active ? 1.5 : 1.0;
 
   const playerWorkers = allAlive.filter(isPlayerHuman);
@@ -407,13 +406,13 @@ function tickBuildingProduction(
   // `playerWorkers` (from this tick's `allAlive`) may hold a corpse. Computed lazily and reused.
   let livingPlayerWorkers: Entity[] | undefined;
 
-  // Single-pass building worker count, schedule fatigue, and attendance aggregation.
+  // Single-pass building worker count, needs multiplier and attendance aggregation.
   // A settler parked at home, asleep, or walking the map contributes 0 worked hours.
   const buildingWorkerStats = new Map<
     number,
     {
       count: number;
-      fatigueSum: number;
+      needsSum: number;
       workedHoursSum: number;
       workedCount: number;
       /** Exactly the workers counted as attending; skill and its bonus are paid only to them. */
@@ -426,25 +425,24 @@ function tickBuildingProduction(
     if (!h.alive) continue;
     // A jailed settler keeps the reserved post but feeds no crew: they neither work nor attend.
     if (isImprisoned(h)) continue;
-    const siteBuilding = h.workerBuildingId == null ? undefined : ctx.buildingById.get(h.workerBuildingId);
-    // Hunters are mobile: their shift is the work, not a fixed post. Every other trade is paid for
-    // the ticks it was verified at its post — an unsampled day's schedule credit pays nothing.
-    const attendance = getWorkdayAttendance(h, siteBuilding?.type === BuildingType.HuntingSpot);
-    const lastWorkedHours = attendance.ticks / TICKS_PER_HOUR;
-    if (lastWorkedHours <= 0) continue;
+    // The single attendance verdict: a mobile hunter's field shift or a fixed post's witnessed ticks.
+    const attendance = getWorkdayAttendance(h, ctx.buildingById);
+    const workedHours = attendance.ticks / TICKS_PER_HOUR;
+    if (workedHours <= 0) continue;
     // Attribute the verified hours to the site they were worked at. `-1` means the
     // settler changed sites; crediting that to the current building would be a guess.
-    const siteId = attendance.siteId ?? h.workerBuildingId;
+    const siteId = attendance.siteId;
     if (siteId == null || siteId < 0) continue;
     // Training attendance belongs to the mentor's site but does not occupy a production seat.
     // A real roster member still contributes even if an old apprenticeship pointer survives.
     if (h.apprenticeOfId != null && !ctx.buildingById.get(siteId)?.occupants.includes(h.id)) continue;
 
     const current = buildingWorkerStats.get(siteId)
-      ?? { count: 0, fatigueSum: 0, workedHoursSum: 0, workedCount: 0, workedIds: new Set<number>() };
+      ?? { count: 0, needsSum: 0, workedHoursSum: 0, workedCount: 0, workedIds: new Set<number>() };
     current.count += 1;
-    current.fatigueSum += Math.min(getScheduleProductivityMultiplier(h), getHumanNeedsWorkMultiplier(h));
-    current.workedHoursSum += lastWorkedHours;
+    // The visible needs are the only work penalty; no hidden schedule-fatigue term survives.
+    current.needsSum += getHumanNeedsWorkMultiplier(h);
+    current.workedHoursSum += workedHours;
     current.workedCount += 1;
     current.workedIds.add(h.id);
     buildingWorkerStats.set(siteId, current);
@@ -468,7 +466,7 @@ function tickBuildingProduction(
     const skillMult = getWorkerSkillMultiplier(state, building, entityById, 'production', workedIds);
     const productionJob = getJobForBuilding(building.type);
 
-    const fatigueMult = workers > 0 && stats ? stats.fatigueSum / workers : 1.0;
+    const needsMult = workers > 0 && stats ? stats.needsSum / workers : 1.0;
     // The configured window sets the ceiling; attendance decides how much of it is earned.
     // Shared with the workshop estimate through `getWorkplacePresenceShare`.
     const scheduleHours = getWorkScheduleHours(getWorkSchedule(state));
@@ -486,7 +484,7 @@ function tickBuildingProduction(
       adjacencyMult *
       festivalMult *
       skillMult *
-      fatigueMult *
+      needsMult *
       workHourMult *
       presenceMult;
     const staffed = !BUILDING_JOB_TYPES[building.type] || workers > 0;

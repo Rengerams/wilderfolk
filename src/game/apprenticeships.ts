@@ -10,6 +10,7 @@ import { evaluateWorkerFit } from './careers/workerFit';
 import { advanceCareerProgression } from './careers/careerProgression';
 import { getAbsoluteCalendarDay, TICKS_PER_HOUR } from './dayCycleClock';
 import { getWorkSchedule } from './workSchedule';
+import { getWorkdayAttendance } from './workAttendance';
 import { removeWorkerTransition } from './workforce';
 import { beginCommuteRoutePass, isWithinAssignableCommute } from './commuteReach';
 import { SPECIES_CONFIG } from './speciesConfig';
@@ -98,11 +99,12 @@ export function advanceApprenticeships(
         && currentApprentice.apprenticeOfId === master.id) {
         const schedule = getWorkSchedule(state);
         const requiredTicks = Math.ceil((schedule.endHour - schedule.startHour) * TICKS_PER_HOUR / 2);
-        // A bond is not attendance: apprentice AND master must have worked at this site today.
-        if ((currentApprentice.schedulePresentTicksToday ?? 0) >= requiredTicks
-          && currentApprentice.schedulePresentSiteIdToday === b.id
-          && (master.schedulePresentTicksToday ?? 0) >= requiredTicks
-          && master.schedulePresentSiteIdToday === b.id) {
+        // A bond is not attendance: the canonical verdict must witness apprentice AND master at
+        // this fixed post for the existing half-shift threshold.
+        const studentAttendance = getWorkdayAttendance(currentApprentice, buildingById);
+        const masterAttendance = getWorkdayAttendance(master, buildingById);
+        if (studentAttendance.presentTicks >= requiredTicks && studentAttendance.presentSiteId === b.id
+          && masterAttendance.presentTicks >= requiredTicks && masterAttendance.presentSiteId === b.id) {
           teach(currentApprentice, master, job, state);
         }
         continue;

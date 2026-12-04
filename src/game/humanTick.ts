@@ -152,7 +152,7 @@ import {
 import { flushRelationshipDiagnostics } from './relationshipDiagnostics';
 import { isMarriedOrExpecting } from './relationships';
 import { isHospitalDoctorCommuteTime } from './hospitalShifts';
-import { recordPresentWorkTick, recordScheduleWorkTick } from './scheduleFatigue';
+import { recordPresentWorkTick, recordScheduleWorkTick } from './workAttendance';
 
 import { syncEntityGrids } from './simulation/simulationEntities';
 

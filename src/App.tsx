@@ -2083,6 +2083,7 @@ export default function App() {
                   playClickSound();
                   applyGameAction(cmd);
                 }}
+                onOpenTrade={handleOpenTrade}
                 canAssignWorker={canAssignWorkerToBuilding(world, selectedBuilding.id)}
               />
               </>
