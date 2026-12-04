@@ -147,9 +147,9 @@ describe('B-shared-hub — real snapshot and rendered caravan geometry', () => {
     for (const site of [home, replacement, store]) {
       const expected = buildingAccessPoint(site);
       const target = getCaravanMoveTarget(world, carrier)!;
-      expect(target).toMatchObject(expected);
+      expect(target).toMatchObject({ x: expected.x, y: expected.y });
       const snap = buildRenderSnapshot(world, view);
-      expect(snap.tradeHub).toMatchObject(expected);
+      expect(snap.tradeHub).toMatchObject({ x: expected.x, y: expected.y });
       const moveTo = vi.fn();
       const lineTo = vi.fn();
       const ctx = new Proxy({}, {

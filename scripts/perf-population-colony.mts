@@ -353,9 +353,9 @@ async function main(): Promise<void> {
       measuredCareerBaseline = careerCredits(world) + removedCareerCredits;
     }
 
-    // Poll at most once per in-game hour: career days are credited in the midnight fatigue pass, so
-    // hourly sampling keeps exact worker / job / site evidence without scanning every tick.
-    if (world.tick % TICKS_PER_HOUR === 0) {
+    // Observe the final attendance settlement before midnight can remove credited residents.
+    // Keep hourly sampling for comparisons with pre-cutover benchmark revisions.
+    if (world.tick % TICKS_PER_HOUR === 0 || world.tick % TICKS_PER_DAY === TICKS_PER_DAY - 1) {
       for (const entity of world.entities) {
         if (!entity.careerHistory) continue;
         for (const [job, history] of Object.entries(entity.careerHistory)) {

@@ -10,6 +10,7 @@ import { DEFAULT_WORKSHOP_RECIPE_ID, getWorkshopRecipe } from '../src/game/works
 import { TICKS_PER_DAY } from '../src/game/dayCycle';
 import { human, finishedBuilding } from '../src/test/factories';
 import { rebuildEntityByIdMap } from '../src/game/entityIndex';
+import { updateStorageCaps } from '../src/game/economy';
 import { tickAtDailyPhase } from '../src/game/dayCycleClock';
 
 /** `furniture` (baseGold 10) rather than the default `wooden_goods` (4), so the floors are not blunt. */
@@ -40,6 +41,7 @@ function world(): { state: WorldState; shop: Building; worker: Entity } {
     maxHealth: 100, spriteScale: 1, buildAnimTimer: 0, workshopRecipeId: RECIPE,
   };
   state.entities = [worker];
+  state.villageLeaderId = null;
   state.buildings = [shop];
   return { state, shop, worker };
 }
@@ -129,18 +131,22 @@ function workshopWorld(gold: number): WorldState {
     workshopRecipeId: PARTIAL_GOLD_RECIPE,
   };
   state.entities = [worker];
+  state.villageLeaderId = null;
   state.buildings = [shop];
   state.resources.gold = gold;
   state.resources.wood = 500;
   state.resources.stone = 200;
   // The workshop's interval is two days; land on the tick before a production boundary.
   state.tick = tickAtDailyPhase(2, 'production') - 1;
+  state.productionDeferred = true;
+  rebuildEntityByIdMap(state);
+  updateStorageCaps(state);
   return state;
 }
 
 function tickOnce(state: WorldState): void {
   gameTick(state);
-  expect(state.tick, 'fixture premise: the noon economy layer ran').toBe(tickAtDailyPhase(2, 'production'));
+  expect(state.tick, 'fixture premise: the final daily economy layer ran').toBe(tickAtDailyPhase(2, 'production'));
 }
 
 /**
@@ -248,6 +254,7 @@ describe('B-civic-neutral — actual and forecast workshop output', () => {
         hall.occupants = officials.map(e => e.id);
         state.entities.push(...officials);
         state.villageLeaderId = officials[0].id;
+        officials[0].occupation = 'leader';
       }
       rebuildEntityByIdMap(state);
       state.productionDeferred = true;

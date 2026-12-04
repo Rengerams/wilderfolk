@@ -92,7 +92,7 @@ export function recordPresentWorkTick(
   if (presence === 'post') row.fixedPostTicks += step;
 }
 
-export interface WorkdayAttendanceEntry {
+interface WorkdayAttendanceEntry {
   siteId: number;
   job: JobType | undefined;
   ticks: number;

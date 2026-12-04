@@ -240,6 +240,8 @@ describe('real gameTick calendar integration', () => {
         settler.skills = { [JobType.Miner]: 50 };
         const storedFood = world.resources.food;
 
+        world.tick = tickAtDailyPhase(day - 1, 'workdayClose') - 1;
+        gameTick(world);
         gameTick(world);
 
         expect(world.tick).toBe(day * TICKS_PER_DAY);

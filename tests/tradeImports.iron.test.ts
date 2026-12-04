@@ -153,7 +153,8 @@ describe('Market-owned trade rewards and hub', () => {
     rebuildEntityByIdMap(state);
     const hub = getTradeHubCenter(state);
     expect(hub.building?.id).toBe(home.id);
-    expect({ x: hub.x, y: hub.y }).toEqual(buildingAccessPoint(home));
+    const { x, y } = buildingAccessPoint(home);
+    expect({ x: hub.x, y: hub.y }).toEqual({ x, y });
     const reward = projectTradeRoutes(state).find(entry => entry.route.id === 'trade_3')!.reward;
     expect(reward.gold).toBe(36);
     expect(reward.iron).toBe(18);

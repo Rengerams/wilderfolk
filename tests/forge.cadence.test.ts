@@ -1,5 +1,5 @@
 /**
- * S-01 regression: the 18:00 production pass is the forge's only clock. A queued order advances on
+ * S-01 regression: the 23:55 production pass is the forge's only clock. A queued order advances on
  * forge production days (every FORGE_PACE_INTERVAL_TICKS), never at the midnight day boundary, and
  * finishes at the pace its own constants declare.
  */
@@ -51,32 +51,36 @@ describe('village forge cadence', () => {
 
     // Day 0 shares the canonical startup guard: its anchor is tick 0, which isProductionTick rejects,
     // so the first forge tick is the first even production day — the same rule every producer has.
+    queued.productionDeferred = true;
     queued.tick = tickAtDailyPhase(0, 'production') - 1;
     gameTick(queued);
     expect(queued.villageForge?.progress).toBe(0);
 
     // Day 8, midnight: the day-boundary pass must not move the order.
-    queued.tick = tickAtDailyPhase(firstDay, 'fatigue') - 1;
+    queued.tick = tickAtDailyPhase(firstDay, 'midnight') - 1;
     gameTick(queued);
     expect(queued.villageForge?.progress).toBe(0);
 
-    // Day 8, 18:00: the production pass delivers exactly one declared pace.
+    // Day 8, 23:55: the production pass delivers exactly one declared pace.
+    queued.productionDeferred = true;
     queued.tick = tickAtDailyPhase(firstDay, 'production') - 1;
     gameTick(queued);
     expect(queued.villageForge?.progress).toBe(order.progressPerTick);
 
-    // Day 9 is off the forge interval: neither its midnight nor its 18:00 pass adds progress.
-    queued.tick = tickAtDailyPhase(firstDay + 1, 'fatigue') - 1;
+    // Day 9 is off the forge interval: neither its midnight nor its 23:55 pass adds progress.
+    queued.tick = tickAtDailyPhase(firstDay + 1, 'midnight') - 1;
     gameTick(queued);
     expect(queued.villageForge?.progress).toBe(order.progressPerTick);
+    queued.productionDeferred = true;
     queued.tick = tickAtDailyPhase(firstDay + 1, 'production') - 1;
     gameTick(queued);
     expect(queued.villageForge?.progress).toBe(order.progressPerTick);
 
-    // Day 10, midnight: still no progress; the evening pass delivers the second pace.
-    queued.tick = tickAtDailyPhase(firstDay + intervalDays, 'fatigue') - 1;
+    // Day 10, midnight: still no progress; the day-close pass delivers the second pace.
+    queued.tick = tickAtDailyPhase(firstDay + intervalDays, 'midnight') - 1;
     gameTick(queued);
     expect(queued.villageForge?.progress).toBe(order.progressPerTick);
+    queued.productionDeferred = true;
     queued.tick = tickAtDailyPhase(firstDay + intervalDays, 'production') - 1;
     gameTick(queued);
     expect(queued.villageForge?.progress).toBe(2 * order.progressPerTick);
@@ -86,14 +90,15 @@ describe('village forge cadence', () => {
     expect(queued.villageForge?.completed.iron_spears).toBeUndefined();
 
     // Day 11 is off the interval again.
-    queued.tick = tickAtDailyPhase(firstDay + intervalDays + 1, 'fatigue') - 1;
+    queued.tick = tickAtDailyPhase(firstDay + intervalDays + 1, 'midnight') - 1;
     gameTick(queued);
     expect(queued.villageForge?.progress).toBe(2 * order.progressPerTick);
 
-    // Day 12, midnight: the boundary still does nothing; the third evening pass completes the order.
-    queued.tick = tickAtDailyPhase(firstDay + intervalDays * 2, 'fatigue') - 1;
+    // Day 12, midnight: the boundary still does nothing; the third day-close pass completes the order.
+    queued.tick = tickAtDailyPhase(firstDay + intervalDays * 2, 'midnight') - 1;
     gameTick(queued);
     expect(queued.villageForge?.progress).toBe(2 * order.progressPerTick);
+    queued.productionDeferred = true;
     queued.tick = tickAtDailyPhase(firstDay + intervalDays * 2, 'production') - 1;
     gameTick(queued);
     expect(queued.villageForge?.progress).toBe(0);
