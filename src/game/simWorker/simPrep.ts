@@ -152,6 +152,7 @@ export function extractSimPrep(state: WorldState): SimPrepPayload {
     entities: profileSection('rollback.entities', () => (state.entities ?? []).map((e) => ({
       ...e,
       scheduleWorkSegmentsToday: e.scheduleWorkSegmentsToday?.map(row => ({ ...row })),
+      hospitalDutyCommitment: e.hospitalDutyCommitment ? { ...e.hospitalDutyCommitment, previous: e.hospitalDutyCommitment.previous ? { ...e.hospitalDutyCommitment.previous } : undefined } : undefined,
       battleLeadershipAwards: e.battleLeadershipAwards ? { ...e.battleLeadershipAwards } : undefined,
       skills: e.skills ? { ...e.skills } : e.skills,
       careerHistory: e.careerHistory
@@ -186,6 +187,7 @@ export function extractSimPrep(state: WorldState): SimPrepPayload {
     buildings: profileSection('rollback.buildings', () => (state.buildings ?? []).map((b) => ({
       ...b,
       occupants: [...(b.occupants ?? [])],
+      hospitalDutyPlan: b.hospitalDutyPlan ? { ...b.hospitalDutyPlan, slots: [...b.hospitalDutyPlan.slots] } : undefined,
     }))),
 
     // Copy the elements, not just the arrays: the realtime layer decays these in place, so a

@@ -12,11 +12,9 @@ import {
   HOSPITAL_SHIFT_HOURS,
   HOSPITAL_SHIFT_WINDOWS,
   doctorHospitalDuty,
-  doctorHospitalShift,
   hospitalCoverageSummary,
   hospitalDoctorRoster,
   hospitalDutyWindow,
-  isHospitalDoctorOnDuty,
   reconcileHospitalDutyPlan,
 } from '../src/game/hospitalShifts';
 
@@ -87,7 +85,7 @@ describe('A2 stable hospital rotation (D1/D2)', () => {
     const capacity = Math.min(size, 3);
     for (let day = 0; day < size * 2; day++) {
       // The pure projection (no plan yet for this day) already applies the +1 rule.
-      expect(hospitalDoctorRoster(ward, day).map((shift) => shift.doctorId)).toEqual(
+      expect(hospitalDoctorRoster(at(day, 0, ward, doctors), ward).map((shift) => shift.doctorId)).toEqual(
         Array.from({ length: capacity }, (_, slot) => ward.occupants[(day + slot) % size]),
       );
       const plan = planForDay(ward, doctors, day);
@@ -137,16 +135,20 @@ describe('A2 stable hospital rotation (D1/D2)', () => {
     expect(planForDay(one.ward, one.doctors, 0)?.slots).toEqual([1, null, null]);
     const two = stableRoster(2);
     expect(planForDay(two.ward, two.doctors, 0)?.slots).toEqual([1, 2, null]);
-    expect(hospitalDoctorRoster(hospital([]), 0)).toEqual([]);
-    expect(hospitalCoverageSummary(hospital([]))).toContain('0 of 3');
+    const empty = hospital([]);
+    const roster = hospitalDoctorRoster(at(0, 0, empty, []), empty);
+    expect(roster).toEqual([]);
+    expect(hospitalCoverageSummary(roster)).toContain('0 of 3');
   });
 
   it('reports the committed coverage in the inspector, including real gaps', () => {
     const { ward, doctors } = stableRoster(3);
-    expect(hospitalCoverageSummary(ward)).toContain('24-hour coverage scheduled');
+    expect(hospitalCoverageSummary(hospitalDoctorRoster(at(0, 0, ward, doctors), ward))).toContain('24-hour coverage scheduled');
     planForDay(ward, doctors, 0);
     ward.hospitalDutyPlan = { day: 0, slots: [1, null, 3] };
-    expect(hospitalCoverageSummary(ward)).toContain('2 of 3');
+    expect(hospitalCoverageSummary(hospitalDoctorRoster(at(0, 0, ward, doctors), ward))).toContain('2 of 3');
+    doctors[0].prisonBuildingId = 99;
+    expect(hospitalCoverageSummary(hospitalDoctorRoster(at(0, 0, ward, doctors), ward))).toContain('1 of 3');
   });
 });
 
@@ -267,6 +269,25 @@ describe('A2 roster transition safety', () => {
     expect(x.hospitalDutyCommitment?.hospitalId).toBe(43);
   });
 
+  it('retains yesterday’s rest when an unstarted reservation is cancelled during transfer', () => {
+    const { ward, doctors } = stableRoster(3);
+    planForDay(ward, doctors, 0);
+    const eveningDoctor = doctors[2];
+    planForDay(ward, doctors, 1);
+    expect(eveningDoctor.hospitalDutyCommitment?.previous?.endTick).toBe(TICKS_PER_DAY);
+    const newWard = hospital([eveningDoctor.id], 43);
+    const state = at(1, 0, ward, doctors);
+    state.buildings.push(newWard);
+    eveningDoctor.workerBuildingId = newWard.id;
+    ward.occupants = ward.occupants.filter(id => id !== eveningDoctor.id);
+    // Reconcile the destination first: building order must not bypass the prior rest interval.
+    reconcileHospitalDutyPlan(state, newWard);
+    reconcileHospitalDutyPlan(state, ward);
+    expect(newWard.hospitalDutyPlan?.slots).toEqual([null, null, null]);
+    expect(eveningDoctor.hospitalDutyCommitment?.endTick).toBe(TICKS_PER_DAY);
+    expect(doctorHospitalDuty(state, newWard, eveningDoctor).current).toBeNull();
+  });
+
   it('rotates safely across the cycle wrap with eight hours between day-6 and day-7 shifts', () => {
     const { ward, doctors } = stableRoster(3);
     expect(planForDay(ward, doctors, 6)?.slots).toEqual([1, 2, 3]);
@@ -327,19 +348,19 @@ describe('A2 persistence and cold start', () => {
     const { ward, doctors } = stableRoster(3);
     const state = at(0, 9, ward, doctors);
     reconcileHospitalDutyPlan(state, ward);
-    expect(isHospitalDoctorOnDuty(state, ward, doctors[1])).toBe(true);
-    expect(isHospitalDoctorOnDuty(state, ward, doctors[0])).toBe(false);
+    expect((doctorHospitalDuty(state, ward, doctors[1]).current != null)).toBe(true);
+    expect((doctorHospitalDuty(state, ward, doctors[0]).current != null)).toBe(false);
     doctors[1].workerBuildingId = 99;
-    expect(isHospitalDoctorOnDuty(state, ward, doctors[1])).toBe(false);
+    expect((doctorHospitalDuty(state, ward, doctors[1]).current != null)).toBe(false);
   });
 
   it('keeps the ward-round projection on the committed slot', () => {
     const { ward, doctors } = stableRoster(3);
     const state = at(0, 9, ward, doctors);
-    expect(doctorHospitalShift(state, ward, doctors[1])).toEqual({
-      doctorId: 2, startHour: 8, endHour: 16,
+    expect(doctorHospitalDuty(state, ward, doctors[1]).current).toEqual({
+      startTick: 8 * TICKS_PER_HOUR, endTick: 16 * TICKS_PER_HOUR,
     });
-    expect(doctorHospitalShift(state, ward, doctors[2])).toBeUndefined();
+    expect(doctorHospitalDuty(state, ward, doctors[2]).current).toBeNull();
   });
 });
 
@@ -373,11 +394,13 @@ describe('A2 upcoming duty', () => {
     };
     const state = at(0, 20, ward, doctors);
     const upcoming = doctorHospitalDuty(state, ward, b, true).upcoming;
-    // The stable projection would put index 1 on tomorrow's night shift (00:00), which is 0h rest.
-    expect(upcoming).toEqual({
-      startTick: 2 * TICKS_PER_DAY + 16 * TICKS_PER_HOUR,
-      endTick: 2 * TICKS_PER_DAY + 24 * TICKS_PER_HOUR,
-    });
+    // Tomorrow's preferred night shift has no rest. The forecast must match the safe allocator.
+    expect(upcoming).not.toBeNull();
+    expect(upcoming!.startTick).toBeGreaterThanOrEqual(TICKS_PER_DAY + 8 * TICKS_PER_HOUR);
+    const future = at(getAbsoluteCalendarDay(upcoming!.startTick), 0, ward, doctors);
+    reconcileHospitalDutyPlan(future, ward);
+    future.tick = upcoming!.startTick;
+    expect(doctorHospitalDuty(future, ward, b).current).toEqual(upcoming);
   });
 
   it('does not search a future calendar unless lookahead is requested', () => {

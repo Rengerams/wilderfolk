@@ -176,7 +176,7 @@ export function gameTick(state: WorldState, focus?: SimulationFocus): WorldState
     else if (b.type === BuildingType.Well) hasWell = true;
     else if (b.type === BuildingType.Hospital) {
       hasHospital = true;
-      if (b.occupants.length > 0 || b.hospitalDutyPlan) reconcileHospitalDutyPlan(state, b);
+      reconcileHospitalDutyPlan(state, b);
     }
   }
 

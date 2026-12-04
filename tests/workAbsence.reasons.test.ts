@@ -313,7 +313,6 @@ describe('the reason a settler is not at their post', () => {
   it('reports a doctor commuting at 23:00 instead of sleeping at home', () => {
     const hospital = building(10, BuildingType.Hospital, { occupants: [1, 2, 3, 4, 5] });
     const house = building(11, BuildingType.House, { x: 320, y: 320 });
-    const nightDoctorId = hospitalDoctorRoster(hospital, 1)[0].doctorId;
     const doctors = [1, 2, 3, 4, 5].map((id) => settler(id, {
       job: JobType.Doctor,
       workerBuildingId: hospital.id,
@@ -321,6 +320,7 @@ describe('the reason a settler is not at their post', () => {
       x: house.x + house.width / 2,
       y: house.y + house.height / 2,
     }));
+    const nightDoctorId = hospitalDoctorRoster(world(TICKS_PER_DAY, { buildings: [hospital, house], entities: doctors }), hospital)[0].doctorId;
     const doctor = doctors.find((settlerEntity) => settlerEntity.id === nightDoctorId)!;
     const state = world(23 * TICKS_PER_HOUR, { buildings: [hospital, house], entities: doctors });
     expect(getSettlerWorkReason(state, doctor)).toEqual({

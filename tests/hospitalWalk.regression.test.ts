@@ -12,9 +12,9 @@ import {
   shouldAttemptHospitalTreatment,
 } from '../src/game/humanHospitalBehavior';
 import { isPregnancyHospitalDue } from '../src/game/simulation/humanLifecycle';
-import { doctorHospitalShift, HOSPITAL_SHIFT_HOURS } from '../src/game/hospitalShifts';
+import { doctorHospitalDuty, HOSPITAL_SHIFT_HOURS } from '../src/game/hospitalShifts';
 import { personDayRoll } from '../src/game/simRng';
-import { PREGNANCY_TICKS, TICKS_PER_DAY, TICKS_PER_HOUR, getTickOfDay } from '../src/game/dayCycle';
+import { PREGNANCY_TICKS, TICKS_PER_DAY, TICKS_PER_HOUR } from '../src/game/dayCycle';
 import { BuildingType, JobType } from '../src/game/gameTypes';
 import type { Building, Entity, WorldState } from '../src/game/gameTypes';
 
@@ -258,10 +258,10 @@ describe('doctor duty under the one pregnancy rule', () => {
     }))];
     for (let tick = 1; tick <= 6 * TICKS_PER_DAY; tick++) {
       const shiftState = { tick, entities: wardDoctors, buildings: [ward] } as unknown as WorldState;
-      const shift = doctorHospitalShift(shiftState, ward, doctor);
+      const shift = doctorHospitalDuty(shiftState, ward, doctor).current;
       if (!shift) continue;
-      const roundTick = shift.startHour * TICKS_PER_HOUR + (doctor.id % (HOSPITAL_SHIFT_HOURS * TICKS_PER_HOUR));
-      if (getTickOfDay(tick) !== roundTick) continue;
+      const roundTick = shift.startTick + (doctor.id % (HOSPITAL_SHIFT_HOURS * TICKS_PER_HOUR));
+      if (tick !== roundTick) continue;
       const patientId = treatablePatientId(doctor.id, tick);
       if (patientId == null) continue;
       const patient = entity(hx, hy, {

@@ -25,8 +25,7 @@ import { prisonGuardIds } from '../game/prisonGuardDuty';
 import { describeHotelRoster, getHotelRoster, isSettlerLodgingAtHotel } from '../game/hotelStay';
 
 import { describeHospitalReputation, describeHospitalRoster, getHospitalRoster } from '../game/hospitalCare';
-import { hospitalDoctorRoster, hospitalCoverageSummary, isHospitalDoctorOnDuty, HOSPITAL_SHIFT_WINDOWS } from '../game/hospitalShifts';
-import { getAbsoluteCalendarDay } from '../game/dayCycleClock';
+import { hospitalDoctorRoster, hospitalCoverageSummary, doctorHospitalDuty, HOSPITAL_SHIFT_WINDOWS } from '../game/hospitalShifts';
 import { displayedConstructionProgress } from '../game/buildingProgressDisplay';
 import { HUNTING_SPOT_PREY_OPTIONS } from '../game/gameTypes';
 import type { HuntingSpotPrey } from '../game/gameTypes';
@@ -498,15 +497,15 @@ export default function SelectedBuildingPanel({
           );
         })()}
         {building.completed && building.type === BuildingType.Hospital && (() => {
-          const roster = hospitalDoctorRoster(building, getAbsoluteCalendarDay(state.tick));
+          const roster = hospitalDoctorRoster(state, building);
           return (
             <div className="mt-2 space-y-1 rounded-lg border border-sky-700/40 bg-sky-950/30 p-2">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-sky-300">Hospital shifts — 24/7</p>
-              <p className="text-[11px] text-stone-300">{hospitalCoverageSummary(building)}</p>
+              <p className="text-[11px] text-stone-300">{hospitalCoverageSummary(roster)}</p>
               {HOSPITAL_SHIFT_WINDOWS.map((shift) => {
                 const assigned = roster.find((row) => row.startHour === shift.startHour);
                 const doctor = assigned ? state.entities.find((person) => person.id === assigned.doctorId) : undefined;
-                const onDuty = doctor ? isHospitalDoctorOnDuty(state, building, doctor) : false;
+                const onDuty = doctor ? doctorHospitalDuty(state, building, doctor).current != null : false;
                 return (
                   <p key={shift.label} className="text-[11px] text-stone-300">
                     <span className="font-semibold text-stone-100">{shift.label}</span>

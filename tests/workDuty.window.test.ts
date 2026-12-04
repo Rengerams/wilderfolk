@@ -145,11 +145,11 @@ describe('A1 canonical duty windows', () => {
 
   it('gives a doctor the actual hospital window and the next midnight shift, not ordinary hours', () => {
     const ward = building(42, BuildingType.Hospital, { occupants: [1, 2, 3, 4, 5] });
-    const nightDoctorId = hospitalDoctorRoster(ward, 1)[0].doctorId;
     const doctors = [1, 2, 3, 4, 5].map((id) => settler(id, {
       job: JobType.Doctor,
       workerBuildingId: ward.id,
     }));
+    const nightDoctorId = hospitalDoctorRoster(world(TICKS_PER_DAY, { entities: doctors, buildings: [ward] }), ward)[0].doctorId;
     const doctor = doctors.find((settlerEntity) => settlerEntity.id === nightDoctorId)!;
 
     const beforeMidnight = world(23 * TICKS_PER_HOUR, { entities: doctors, buildings: [ward] });
@@ -192,7 +192,6 @@ describe('A1 canonical duty windows', () => {
   it('shows the actual duty interval in the inspector instead of the ordinary schedule', () => {
     const ward = building(42, BuildingType.Hospital, { occupants: [1, 2, 3, 4, 5] });
     const house = building(43, BuildingType.House);
-    const dayDoctorId = hospitalDoctorRoster(ward, 1)[1].doctorId;
     const access = buildingAccessPoint(ward);
     const doctors = [1, 2, 3, 4, 5].map((id) => settler(id, {
       job: JobType.Doctor,
@@ -202,6 +201,7 @@ describe('A1 canonical duty windows', () => {
       x: access.x,
       y: access.y,
     }));
+    const dayDoctorId = hospitalDoctorRoster(world(TICKS_PER_DAY, { entities: doctors, buildings: [ward] }), ward)[1].doctorId;
     const doctor = doctors.find((settlerEntity) => settlerEntity.id === dayDoctorId)!;
     const state = world(TICKS_PER_DAY + 10 * TICKS_PER_HOUR, { entities: doctors, buildings: [ward, house] });
 
