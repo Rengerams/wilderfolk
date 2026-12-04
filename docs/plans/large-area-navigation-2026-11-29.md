@@ -335,7 +335,27 @@ PR branch synchronized to main `d18b0c52e2a56458e87c6363aee9af9f5cc42f0a` by mer
 
 **Predeclared ordinary-colony guard:** compare medians of three matching runs; mean, p95 and p99 at 50/100 must not worsen by more than 20% (covers the observed p95 variation of approximately 17% peak-to-peak); use 20% as an ordinary workload non-regression guard at all tiers, not as evidence of improvement. At 2,000, p95 range is 41.88–47.18 ms (about 12% of the median); require at least 15% lower median p95 and p99 to claim a material ordinary-colony tail improvement. The navigation-specific workload has separate benefit/limit gates to declare after measuring its baseline and before changing runtime; no arbitrary node/byte allowance chosen yet.
 
-**A0 follow-up harness:** extend existing `scripts/perf-at-pop.ts` with opt-in `PERF_NAVIGATION=1` to measure dense 1,000-entity bucket transfers, same-ID replacements and removals, plus 32 directed long-detour quote requests on one 300×300 fine grid. Three repetitions, low-cap cold, exact-cap cold, exact-cap warm, actual verdict and existing pathfinder counters; process memory snapshots are not exact navigation retained bytes. These are isolated owner-level benchmarks, not gameTick or arrival/assignment tests. They do not prove scheduler fairness or save parity. Run in PowerShell: `$env:PERF_NAVIGATION = '1'; $env:PERF_REPORT = 'tmp/navigation-stress-baseline.json'; npx tsx scripts/perf-at-pop.ts`. Unset PERF_NAVIGATION before ordinary runs. Harness execution NOT RUN in API-only environment; no local checkout (Linux Git cannot resolve github.com). Additional tracked-source call/lifecycle audit, warm-pending continuation and real arrival stress remain required.
+**A0 follow-up harness:** extend existing `scripts/perf-at-pop.ts` with opt-in `PERF_NAVIGATION=1` to measure dense 1,000-entity bucket transfers, same-ID replacements and removals, plus 32 directed long-detour quote requests on one 300×300 fine grid. Three repetitions, low-cap cold, exact-cap cold, exact-cap warm, actual verdict and existing pathfinder counters; process memory snapshots are not exact navigation retained bytes. These are isolated owner-level benchmarks, not gameTick or arrival/assignment tests. They do not prove scheduler fairness or save parity. Run in PowerShell: `$env:PERF_NAVIGATION = '1'; $env:PERF_REPORT = 'tmp/navigation-stress-baseline.json'; npx tsx scripts/perf-at-pop.ts`. Unset PERF_NAVIGATION before ordinary runs. Harness execution completed by owner; see §10.1.2. No local checkout (Linux Git cannot resolve github.com). Additional tracked-source call/lifecycle audit, warm-pending continuation and real arrival stress remain required.
+
+
+#### 10.1.2 Owner-level stress baseline — measured 2026-12-04
+
+Owner report `navigation-stress-baseline.json` from the existing harness on Windows x64, Node v26.13.1. Three repetitions in one process (JIT effects remain). All 32 limited quotes pending, 384,000 expansions per run; all 32 high-cap quotes priced, 1,843,549 expansions per run (57,610.90625 per call). All complete and warm cost arrays identical across runs; warm requests use zero expansions. No real simulation ticks or arrivals measured. The metric's flush counts activity batches, not real ticks; cacheHitRate counts waypoint-cache activity, not shared quote reuse.
+
+| Measurement | Run 1 | Run 2 | Run 3 |
+| --- | ---: | ---: | ---: |
+| Limited burst total ms | 325.158 | 314.086 | 324.136 |
+| Complete burst total ms | 1634.606 | 1619.140 | 1733.496 |
+| Warm burst total ms | 0.694 | 0.669 | 0.563 |
+| Transfer median ms / 1,000 | 0.2785 | 0.2846 | 0.2845 |
+| Replacement median ms / 1,000 | 0.5308 | 0.5249 | 0.5250 |
+| Removal median ms / 1,000 | 0.2800 | 0.2787 | 0.2786 |
+
+A subcheckpoint quantitative guard: use the same harness (1,000 operations per batch, 100 batches, three repetitions), compare medians of batch medians; require at least 20% improvement for dense transfer/removal/replacement to claim performance benefit. Ordinary colony guards in §10.1.1 remain binding. Dense P95 is JIT-sensitive; report without claiming improvement from warmup alone. Test invariants without inter-batch rebuilds. Exact quotes, costs and expansions must not change in A. The 2–5 ms navigation slice and <200 ms complete burst discussed with owner are provisional goals for B/C, not acceptance gates or elapsed-time scheduling rules. B–D require integrated workload, declared deterministic budget/memory limits, and full source audit before starting.
+
+#### 10.1.3 A slot subcheckpoint — draft implementation
+
+Canonical `EntitySpatialGrid` owns the derived cell/slot maps; `insert` handles same-ID replacement and invalid/dead removal; `removeFromBucket` preserves previous swap/pop order and repairs the displaced ID slot. All existing direct callers retain their APIs. `validateInvariant` now checks identity, expected finite membership, correct cell and reverse maps. Rectangle/radius queries reject invalid positions even before synchronization. Realtime still calls `syncEntitySpatialGrid` for mobile/social/grass/tree; `simulationEntities.pushNewEntity` and `syncEntityGrids` retain insertion hooks. `worldRuntimeCaches` strips all four grids on runtime invalidation. Static lifecycle writers, render/worker replacement, full navigation consumer audit, and continuation still require checkout-wide verification; no reconciliation removed. No save schema or gameplay policy change. Added focused lifecycle tests for all four filters, dense swaps/replacements, and brute-force query parity. This is a draft isolated A subcheckpoint, not approval of A0 or A; actual performance, runtime regression, ownership/source/dependency gates NOT RUN. No dependent phase started.
 
 ### 10.2 A — slot-map and static lifecycle cutover
 
@@ -379,8 +399,8 @@ Use existing tests/workerMainThread.parity.test.ts, workerHandoff.state.test.ts,
 
 | Checkpoint | Status | Required evidence before advancing |
 | --- | --- | --- |
-| A0 | PARTIAL — ordinary-colony baseline measured; stress harness added, NOT RUN | complete inventory, stress baseline, remaining declared limits and benchmark commands |
-| A | NOT STARTED | slot invariants, lifecycle proof, parity, scan/timing evidence |
+| A0 | PARTIAL — ordinary and owner-level stress baseline measured | full inventory, integrated demand/arrival baseline, remaining declared limits |
+| A | DRAFT — slot subcheckpoint coded; static reconciliation retained | regression execution, lifecycle proof, parity, post-change timings; A0 remains partial |
 | B | NOT STARTED | aggregate accounting, end-to-end pending semantics, reset/worker/save contract, measured limits |
 | C | NOT STARTED | exact reference comparison, invalidation and measured net benefit |
 | D | NOT STARTED | shared field correctness, bounded memory, completed arrivals and net benefit |

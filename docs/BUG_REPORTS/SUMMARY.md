@@ -1,5 +1,7 @@
 # Bug report summary — one line per report
 
+**2026-12-04 — [Spatial grid invalid coordinate membership](../bug_report/2026-12-04-spatial-grid-invalid-coordinate-membership.md):** investigating; slot-index cutover removes stale non-finite membership and guards queries; regression tests added, execution pending.
+
 **2026-12-04 — [Affair regression helpers missing ownership registrations](../bug_report/2026-12-04-affair-test-helper-ownership.md):** investigating; exact test function owners registered, CI pending.
 
 **2026-12-02 — [Headless colony dialogue session isolation](../bug_report/2026-12-02-headless-colony-dialogue-session-isolation.md):** investigating; the vocational observation parity gate found identical RNG positions but divergent persisted courtship chat history. Fresh headless colonies now adopt the existing dialogue-session world boundary; CI verification pending.

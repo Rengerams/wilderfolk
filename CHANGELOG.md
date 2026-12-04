@@ -2,6 +2,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (4 Dec 2026):** Spatial buckets use constant-time slot transfers and replacement, remove invalid coordinates, and validate reverse indexes without changing query order or static-grid reconciliation.
+
 - **Added (4 Dec 2026):** Opt-in dense spatial-bucket and long-detour navigation stress measurements, with cold/warm quote verdicts and existing search counters.
 
 - **Fixed (4 Dec 2026):** Affair pursuit continues until actual close contact, even near the same home; a spouse can discover established overnight trysts without either lover being awake or eligible to pursue.
