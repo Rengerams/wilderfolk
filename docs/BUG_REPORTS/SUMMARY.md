@@ -1,5 +1,7 @@
 # Bug report summary — one line per report
 
+**2026-12-04 — [Duty and hospital test helper ownership omissions](../bug_report/2026-12-04-duty-helper-ownership-omissions.md):** resolved by exact-name registration of duty conversion and test fixtures under their existing owners; fresh ownership gate pending.
+
 **2026-12-04 — [Moon Howler earned work lost at close](../bug_report/2026-12-04-moon-howler-earned-work-lost-at-close.md):** resolved; witnessed farm output, skill, career and reset match human control after transformation; 365 phase tests and all nine workflows pass on fd28a48.
 
 **2026-12-04 — [Career audit misses final-tick credit](../bug_report/2026-12-04-career-audit-misses-final-tick.md):** resolved; strict large-tier audit passes with 4,074 credits on fd28a48.
