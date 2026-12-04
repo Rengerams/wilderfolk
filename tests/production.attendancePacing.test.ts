@@ -31,6 +31,7 @@ import { invalidateCachedEntityByType } from '../src/game/entityTypeCache';
 import { resetSimRng, setSimSeed } from '../src/game/simRng';
 import { jobBuildingPriorityForPolicy } from '../src/game/workforcePolicy';
 import { getWorkdayAttendance } from '../src/game/workAttendance';
+import { transformToWerewolfForm } from '../src/game/moonHowler';
 import { getValleyFarmYieldMultiplier, getValleyHuntYieldMultiplier } from '../src/game/ecologyStage';
 import { getWorkScheduleHours, getWorkSchedule } from '../src/game/workSchedule';
 import { ensureEntitySkills, SKILL_IDLE_DECAY_PER_DAY } from '../src/game/skills';
@@ -233,6 +234,45 @@ describe('production pays only witnessed attendance (W-136)', () => {
     invalidateCachedEntityByType(state);
     return { state, farm, worker };
   }
+
+  it('settles earned human farm output, skill and career credit after a Moon Howler transformation exactly once', () => {
+    const run = (transformed: boolean, witnessed: boolean) => {
+      const { state, worker, farm } = farmDay(false);
+      worker.needs = { nutrition: 100, rest: 100, stamina: 100, severeHungerTicks: 0 };
+      worker.skills = { [JobType.Farmer]: 30 };
+      state.tick = tickAtDailyPhase(1, 'workdayClose') - 1;
+      state.productionDeferred = true;
+      if (witnessed) witnessSiteShift(worker, farm, 108, JobType.Farmer);
+      if (transformed) {
+        worker.moonHowlerCursed = true;
+        transformToWerewolfForm(worker, state.buildings);
+        expect(worker.type).toBe(EntityType.Werewolf);
+        expect(worker.workerBuildingId).toBeUndefined();
+        expect(farm.occupants).not.toContain(worker.id);
+        expect(getWorkdayAttendance(worker, new Map([[farm.id, farm]])).ticks).toBe(witnessed ? 108 : 0);
+        invalidateCachedEntityByType(state);
+      }
+      setSimSeed(TEST_SEED);
+      gameTick(state, ON_SCREEN);
+      const output = state.economyLedger?.produced.farms ?? 0;
+      const skill = readSkill(worker, JobType.Farmer);
+      const career = worker.careerHistory?.[JobType.Farmer]?.days ?? 0;
+      expect(getWorkdayAttendance(worker, new Map([[farm.id, farm]])).ticks).toBe(0);
+      gameTick(state, ON_SCREEN);
+      expect(readSkill(worker, JobType.Farmer)).toBe(skill);
+      expect(worker.careerHistory?.[JobType.Farmer]?.days ?? 0).toBe(career);
+      return { output, skill, career };
+    };
+    const human = run(false, true);
+    expect(human.output).toBeGreaterThan(0);
+    expect(human.skill).toBeGreaterThan(30);
+    expect(human.career).toBe(1);
+    expect(run(true, true)).toEqual(human);
+    const absent = run(true, false);
+    expect(absent.output).toBe(0);
+    expect(absent.skill).toBeLessThanOrEqual(30);
+    expect(absent.career).toBe(0);
+  });
 
   it('does not pay a deployed production leader from yesterday\'s nine-hour shift', () => {
     const deployed = farmDay(false);

@@ -4,7 +4,7 @@ import { getWorkerSkillMultiplier, getJobForBuilding } from './skills';
 import { ensureAdjacencyIndex, getAdjacencyMultiplierFromIndex } from './adjacencyIndex';
 import { getTerrainEfficiencyMultiplier } from './terrainSystems';
 import { getMultiplier } from './simHelpers';
-import { isPlayerHuman } from './playerHuman';
+import { isPlayerHumanShiftOwner } from './playerHuman';
 import { getHumanNeedsWorkMultiplier } from './simulation/humanPhysiology';
 import {
   getWorkdayAttendance,
@@ -51,7 +51,7 @@ export function estimateWorkshopGold(
 
   const buildingById = new Map(state.buildings.map(b => [b.id, b]));
   const attendingWorkers = state.entities
-    .filter(worker => worker.alive && isPlayerHuman(worker)
+    .filter(worker => worker.alive && isPlayerHumanShiftOwner(worker)
       && (worker.apprenticeOfId == null || building.occupants.includes(worker.id)))
     .map(worker => ({
       worker,

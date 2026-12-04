@@ -347,7 +347,7 @@ export const SIMULATION_DECISIONS = {
   construction: {
     owner: 'buildingStaffingActions.assignBuilderToBuilding + workforce.assignBuilderInPlace (crew membership); dailyBuildingEconomy.tickBuildingProgress (progress advance at the final daily tick after the latest legal work shift)',
     cadence: 'work',
-    cadenceNote: 'The existing construction owner closes at 23:55, consuming every permitted shift before midnight clears the witness counters; attendance and site attribution still come solely from workAttendance; assignment alone never proves work. Passive sites retain their uncrewed pace, while unattended staffable sites crawl at 0.22x. Individual fractional shifts add monotonically to construction progress, retaining the 0.35 full-worker bonus; skill and DNA are evaluated once per worker using the sole skills owner. One proportional Builder skill credit is paid, never skill in the future production profession. Any new completion refreshes storage caps and Silo spoilage through economy.updateStorageCaps, before overnight resource arrivals.',
+    cadenceNote: 'The existing construction owner closes at 23:55, consuming every permitted shift before midnight clears the witness counters; attendance and site attribution still come solely from workAttendance; assignment alone never proves work. Construction indexes earned attendance by recorded site, including temporary Moon Howler forms after roster removal. Passive sites retain their uncrewed pace, while unattended staffable sites crawl at 0.22x. Individual fractional shifts add monotonically to construction progress, retaining the 0.35 full-worker bonus; skill and DNA are evaluated once per worker using the sole skills owner. One proportional Builder skill credit is paid, never skill in the future production profession. Any new completion refreshes storage caps and Silo spoilage through economy.updateStorageCaps, before overnight resource arrivals.',
     writes: [
       'building.constructionProgress',
       'building.occupants (construction crew)',
@@ -377,7 +377,7 @@ export const SIMULATION_DECISIONS = {
   production: {
     owner: 'dailyBuildingEconomy.tickBuildingProduction; workAttendance.getWorkdayAttendance (the one presence verdict); forge.tickVillageForge (forge orders, gated on the production-day anchor); economy.ts — addResource, applyFoodSpoilage, updateStorageCaps, computeStorageMax; the crew term this decision multiplies is skills.getWorkerSkillMultiplier; the read-only weather yield modifier is worldEvents.getWeatherFarmMultiplier',
     cadence: 'daily',
-    cadenceNote: 'At 18:00 arm the final-tick production and retain the valley stage. At 23:55 settle actual witnessed work exactly once before ecology, construction and reset. Native needs alone price productivity; stale historical hours cannot produce or award XP. Existing interval gates and storage caps remain.',
+    cadenceNote: 'At 18:00 arm the final-tick production and retain the valley stage. At 23:55 settle actual witnessed work exactly once before ecology, construction and reset. Native needs alone price productivity; temporary Moon Howler forms retain earned attendance, skill pricing and XP using their saved human reserves, while live service staffing stays human-only. Workshop estimates consume the same shift-owner and needs verdict. Stale historical hours cannot produce or award XP. Existing interval gates and storage caps remain.',
     writes: [
       'productionDeferred',
       'productionValleyStage',
@@ -427,7 +427,7 @@ export const SIMULATION_DECISIONS = {
   ecosystemMetrics: {
     owner: 'dailyEcology.ts — calculateEcosystemMetrics, tickEcosystemMetrics; ecologyStage.ts — tickValleyEcologyStage',
     cadence: 'daily',
-    cadenceNote: 'Weighted occupied buildable land replaces building-count penalties. Industrial emissions use witnessed work attendance and industrial type; pollution scales with map area and forestry research. Completed preserve bonuses are capped; immutable settled inputs explain the recorded score. Settlement runs at 23:55 after production and before construction; the stage owner consumes those same metrics once. Save hydration initializes missing legacy stage fields but never advances a valid persisted stage.',
+    cadenceNote: 'Weighted occupied buildable land replaces building-count penalties. Industrial emissions use witnessed work attendance (including temporary human shift owners) and industrial type; pollution scales with map area and forestry research. Completed preserve bonuses are capped; immutable settled inputs explain the recorded score. Settlement runs at 23:55 after production and before construction; the stage owner consumes those same metrics once. Save hydration initializes missing legacy stage fields but never advances a valid persisted stage.',
     writes: ['ecosystemHealth', 'pollutionLevel', 'biodiversityIndex', 'settledEcology', 'ecologySettlementPending', 'pendingEcosystemHealthDelta', 'pendingPollutionDelta', 'valleyStage', 'valleyStageSinceDay', 'valleyRawStressStreakDays', 'valleyRawCalmStreakDays', 'valleyLastStageNotifyDay', 'eventLog', 'notifications', 'bigNews'],
     scheduledFrom: 'tickLayerDaily → dailyWorldEvents.settleDailyEcology (23:55) → tickEcosystemMetrics / tickValleyEcologyStage',
     testFile: 'tests/dailyEcology.pollutionGrading.test.ts, tests/ecologyStoryDelta.survivesRecompute.test.ts, tests/production.attendancePacing.test.ts, tests/ecologyStage.test.ts, tests/saveMigration.roundtrip.test.ts',
@@ -586,7 +586,7 @@ export const SIMULATION_DECISIONS = {
   idleSkillDecay: {
     owner: 'skills.ts — decayIdleSkills; sole non-active trade-skill decay writer',
     cadence: 'daily',
-    cadenceNote: 'Exactly once at 23:55, during attendance settlement, living adult player humans decay skills that were not practiced. Unemployment is not a trade; the skills owner ignores its awards and reads and removes obsolete saved scores. Only the witnessed, site-attributed trade from that day is exempt; a held job alone is not. No-op decay does not dirty the entity profile revision. Required CI: calendar-scheduler gameTick regression.',
+    cadenceNote: 'Exactly once at 23:55, during attendance settlement, living adult player human shift owners, including temporary Moon Howler forms, decay skills that were not practiced. Unemployment is not a trade; the skills owner ignores its awards and reads and removes obsolete saved scores. Only the witnessed, site-attributed trade from that day is exempt; a held job alone is not. No-op decay does not dirty the entity profile revision. Required CI: calendar-scheduler gameTick regression.',
     writes: ['human.skills', 'human.profileRevision'],
     scheduledFrom: 'gameTick.ts → tickLayerDaily.ts 23:55 → dailyWorkAttendance → skills.decayIdleSkills',
     testFile: 'tests/dayCycle.cadence.test.ts, tests/skills.attendanceOwner.test.ts',

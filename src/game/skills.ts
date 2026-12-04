@@ -5,7 +5,7 @@ import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
 import { evaluateWorkerFit } from './careers/workerFit';
 import { readSkill } from './skillRead';
 import { PROFILE_REVISION, bumpRevision } from './entityRevision';
-import { isPlayerHuman } from './playerHuman';
+import { isPlayerHuman, isPlayerHumanShiftOwner } from './playerHuman';
 
 export function getOccupationForBuilding(type: BuildingType): string {
   const job = BUILDING_JOB_TYPES[type];
@@ -61,7 +61,7 @@ export const WORK_SKILL_BUILDING_TYPES: ReadonlySet<BuildingType> = new Set<Buil
 /** Single skill writer: earned practice is priced once by the job's inherited aptitude.
  * Fixed completion awards are already final amounts, not practice. */
 export function increaseEntitySkill(entity: Entity, job: JobType | null | undefined, amount: number, fixedAward = false): void {
-  if (!isJobType(job) || !isPlayerHuman(entity) || !entity.alive || entity.age < HUMAN_ADULT_MIN_AGE
+  if (!isJobType(job) || !isPlayerHumanShiftOwner(entity) || !entity.alive || entity.age < HUMAN_ADULT_MIN_AGE
     || !Number.isFinite(amount) || amount <= 0) return;
   const before = readSkill(entity, job);
   const aptitudeFactor = fixedAward ? null : evaluateWorkerFit(entity, job).aptitudeFactor;
@@ -86,7 +86,7 @@ export function gainSkill(
 
 /** Apply a small decay to non-active job skills on calendar day rollover. */
 export function decayIdleSkills(entity: Entity, activeJob?: JobType, amount = SKILL_IDLE_DECAY_PER_DAY): void {
-  if (!isPlayerHuman(entity) || !entity.alive || entity.age < HUMAN_ADULT_MIN_AGE
+  if (!isPlayerHumanShiftOwner(entity) || !entity.alive || entity.age < HUMAN_ADULT_MIN_AGE
     || !Number.isFinite(amount) || amount <= 0 || !entity.skills) return;
   let changed = Object.hasOwn(entity.skills, 'settler') || Object.hasOwn(entity.skills, 'unemployed');
   if (changed) ensureEntitySkills(entity);
@@ -159,7 +159,7 @@ export function getWorkerSkillMultiplier(
     seen.add(id);
     // A supplied index is authoritative; stale, dead, underage and foreign occupants do not count.
     const h = entityById ? entityById.get(id) : state.entities.find((e) => e.id === id);
-    if (!h || !isPlayerHuman(h) || !h.alive || h.age < HUMAN_ADULT_MIN_AGE
+    if (!h || !(workedIds ? isPlayerHumanShiftOwner(h) : isPlayerHuman(h)) || !h.alive || h.age < HUMAN_ADULT_MIN_AGE
       || h.prisonBuildingId != null) continue;
     const fit = evaluateWorkerFit(h, skillJob);
     total += fit.skill;

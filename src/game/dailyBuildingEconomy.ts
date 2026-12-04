@@ -80,9 +80,7 @@ import {
 } from './skills';
 import { readSkill } from './skillRead';
 import { assignMissingWorkers, getSmithBonus } from './workforce';
-import { isImprisoned } from './housingModel';
-import { isPlayerHuman } from './playerHuman';
-import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
+import { isPlayerHuman, isPlayerHumanShiftOwner } from './playerHuman';
 import { adjustHumanStamina, getHumanNeedsWorkMultiplier } from './simulation/humanPhysiology';
 import { grantHospitalIntervalReputation } from './hospitalCare';
 import {
@@ -191,6 +189,7 @@ export function tickBuildingProgress(state: WorldState, buildingIndex?: Readonly
   const attendanceBuildingById = buildingIndex ?? new Map(state.buildings.map(b => [b.id, b]));
   const entityById = new Map<number, Entity>();
   const livingPlayerHumans: Entity[] = [];
+  const buildersBySite = new Map<number, Map<number, number>>();
 
   for (let i = 0; i < state.entities.length; i++) {
     const e = state.entities[i];
@@ -198,6 +197,14 @@ export function tickBuildingProgress(state: WorldState, buildingIndex?: Readonly
       entityById.set(e.id, e);
       if (isPlayerHuman(e)) {
         livingPlayerHumans.push(e);
+      }
+      if (!isPlayerHumanShiftOwner(e)) continue;
+      for (const entry of getWorkdayAttendance(e, attendanceBuildingById).entries) {
+        const site = attendanceBuildingById.get(entry.siteId);
+        if (!site || site.completed || (entry.job != null && entry.job !== JobType.Builder) || entry.fixedPostTicks <= 0) continue;
+        const shares = buildersBySite.get(site.id) ?? new Map<number, number>();
+        shares.set(e.id, (shares.get(e.id) ?? 0) + entry.fixedPostTicks);
+        buildersBySite.set(site.id, shares);
       }
     }
   }
@@ -219,15 +226,7 @@ export function tickBuildingProgress(state: WorldState, buildingIndex?: Readonly
       // Only witnessed attendance at this site counts; no previous-day hours fallback.
       // Builders have no ordinary workerBuildingId, but the attendance owner knows their site.
       const attendedShares = new Map<number, number>();
-      for (const id of building.occupants) {
-        if (attendedShares.has(id)) continue;
-        const worker = entityById.get(id);
-        if (!worker || !isPlayerHuman(worker) || worker.age < HUMAN_ADULT_MIN_AGE
-          || worker.prisonBuildingId != null) continue;
-        const fixedTicks = getWorkdayAttendance(worker, attendanceBuildingById).entries
-          .filter(entry => entry.siteId === building.id && (entry.job == null || entry.job === JobType.Builder))
-          .reduce((sum, entry) => sum + entry.fixedPostTicks, 0);
-        if (fixedTicks <= 0) continue;
+      for (const [id, fixedTicks] of buildersBySite.get(building.id) ?? []) {
         const share = getWorkplacePresenceShare(
           fixedTicks / TICKS_PER_HOUR, 1, ordinaryWorkHours, true,
         );
@@ -405,7 +404,7 @@ function tickBuildingProduction(
   // `playerWorkers` (from this tick's `allAlive`) may hold a corpse. Computed lazily and reused.
   let livingPlayerWorkers: Entity[] | undefined;
 
-  // Single-pass building worker count, schedule fatigue, and attendance aggregation.
+  // Single-pass current-day attendance and needs aggregation.
   // A settler parked at home, asleep, or walking the map contributes 0 worked hours.
   const buildingWorkerStats = new Map<
     number,
@@ -418,12 +417,11 @@ function tickBuildingProduction(
       workedIds: Set<number>;
     }
   >();
-  for (let i = 0; i < playerWorkers.length; i++) {
-    const h = playerWorkers[i];
-    // `playerWorkers` already applies the colony-human owner's rule; do not re-test `h.faction`.
-    if (!h.alive) continue;
-    // A jailed settler keeps the reserved post but feeds no crew: they neither work nor attend.
-    if (isImprisoned(h)) continue;
+  // A temporary form change may remove the current job, but not already witnessed human work.
+  // Keep the live-human list above for services and smith staffing; it is not the earned-shift set.
+  for (let i = 0; i < allAlive.length; i++) {
+    const h = allAlive[i];
+    if (!isPlayerHumanShiftOwner(h)) continue;
     const attendance = getWorkdayAttendance(h, ctx.buildingById);
     for (const entry of attendance.entries) {
       const siteId = entry.siteId;

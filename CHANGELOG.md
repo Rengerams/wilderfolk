@@ -4,6 +4,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (4 Dec 2026):** Work already witnessed before a Moon Howler transformation still contributes production, construction, ecology, skill and career credit at day close; the saved human needs price the earned shift.
+
 - **Fixed (4 Dec 2026):** The population benchmark observes career credits immediately at final-tick settlement, before the next midnight can remove credited residents; strict history-to-event accounting remains intact.
 
 - **Changed (4 Dec 2026):** Market merchants and research determine caravan rewards; the Market opens the shared trade panel, route lines follow the actual hub door, and Town Hall staffing no longer multiplies unrelated production or trade.
