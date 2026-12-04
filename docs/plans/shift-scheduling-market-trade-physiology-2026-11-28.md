@@ -567,6 +567,8 @@ Update OWNERSHIP_OVERVIEW.md with every named new/moved/changed/removed function
 
 ### Independent audit follow-up
 
+A1 now leaves construction and active prison watches on current-only duty. Regressions cover booked hospital-rest provenance through a cancelled-reservation rollback, and saved witnessed work crossing the closing tick and midnight on the real worker and main-thread paths.
+
 The follow-up validates hospital plans before save hydration reaches worker snapshots, reserves rest when legacy shift history is unknown, and skips repeated failed vacancy allocations until their inputs change. Movement and status share one doctor departure predicate. Save hydration closes a legacy day already past the final sample without rerunning production. Witnessed work survives later custody or deployment, while new samples remain blocked. Real ticks assert 96 evening hospital ticks and 12/96 prison night-watch ticks across the weekly boundary. Classification of each earlier merge gate remains tied to its recorded evidence.
 
 ## 9. Final review gate

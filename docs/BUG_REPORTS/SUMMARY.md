@@ -1,5 +1,7 @@
 # Bug report summary — one line per report
 
+**2026-12-04 — [Unused realtime duty lookahead](../bug_report/2026-12-04-unused-realtime-duty-lookahead.md):** resolved; construction and active prison watches stay current-only.
+
 **2026-12-04 — [Legacy attendance crosses midnight](../bug_report/2026-12-04-legacy-attendance-crosses-midnight.md):** follow-up fix included in PR #266.
 
 **2026-12-04 — [Hospital duty can start before legacy rest is proven](../bug_report/2026-12-04-hospital-legacy-rest-unproven.md):** follow-up fix included in PR #266.

@@ -568,12 +568,21 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
     }
 
     const { workplace, trainingSite: apprenticeSite } = resolveHumanWorkplace(entity, updatedBuildings, allHumans, workplaceOpts);
-    const isInnkeeper =
-      entity.job === JobType.Innkeeper && workplace?.type === BuildingType.Tavern && workplace.completed;
-
-    const shift = resolveShift(state, entity, workplace, true);
+    const isInnkeeper = entity.job === JobType.Innkeeper
+      && workplace?.type === BuildingType.Tavern && workplace.completed;
+    const isHotelier = entity.job === JobType.Hotelier
+      && workplace?.type === BuildingType.Hotel && workplace.completed;
     const isHospitalDoctor = entity.job === JobType.Doctor
       && workplace?.type === BuildingType.Hospital && workplace.completed;
+    const isPrisonGuardAtPost = entity.job === JobType.PrisonGuard
+      && workplace?.type === BuildingType.Prison && workplace.completed;
+    const hasVenueSeat = (isInnkeeper || isHotelier) && workplace.occupants.includes(entity.id);
+    const needsUpcomingDuty = !isPrisonGuardAtPost && (isHospitalDoctor || hasVenueSeat
+      || (workplace?.completed === true && isPlayerHuman(entity)));
+    const currentDuty = resolveShift(state, entity, workplace, needsUpcomingDuty);
+    const shift = isPrisonGuardAtPost && !currentDuty.onShift
+      ? resolveShift(state, entity, workplace, true)
+      : currentDuty;
     const onHospitalShift = isHospitalDoctor && shift.onShift;
     const commuteLeadHours = workplace
       ? commuteLeadHoursFor(commuteDistanceToBuilding(entity, workplace), config.speed)
@@ -585,14 +594,9 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
       entity, schoolTarget, schoolResidence, state.tick, hourOfDay, config.speed,
     );
     const onDayJobShift = (goWorkTime && shift.current?.kind === 'day' && shift.onShift) || onSchoolShift;
-    const venueWorkerIndex = workplace ? workplace.occupants.indexOf(entity.id) : -1;
     const onTavernShift = isInnkeeper && shift.onShift;
-    const isHotelier =
-      entity.job === JobType.Hotelier && workplace?.type === BuildingType.Hotel && workplace.completed;
     const onHotelShift = isHotelier && shift.onShift;
     const onMoonPriestShift = shift.moonPriestDuty === true;
-    const isPrisonGuardAtPost =
-      entity.job === JobType.PrisonGuard && workplace?.type === BuildingType.Prison && workplace.completed;
     const prisonDuty = shift.prisonDuty ?? null;
     const prisonShift = prisonDuty?.shift ?? null;
     const onPrisonShift = prisonDuty?.onShift === true;
@@ -634,7 +638,7 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
     } else if (isHospitalDoctor) {
       // A midnight doctor shift belongs to tomorrow's roster even tonight.
       if (shift.upcoming) nextShiftStartTick = shift.upcoming.startTick;
-    } else if ((isInnkeeper || isHotelier) && workplace && venueWorkerIndex >= 0) {
+    } else if (hasVenueSeat) {
       if (shift.upcoming) nextShiftStartTick = shift.upcoming.startTick;
     } else if (workplace?.completed && isPlayerHuman(entity)) {
       if (shift.upcoming) nextShiftStartTick = shift.upcoming.startTick;

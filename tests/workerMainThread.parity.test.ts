@@ -3,15 +3,16 @@
  * main thread. `vi.resetModules()` gives the worker its own registry, so the two `simRng` are distinct.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { initGame } from '../src/game/worldGen';
+import { createBuilding, initGame } from '../src/game/worldGen';
 import { gameTick } from '../src/game/gameTick';
-import { TICKS_PER_DAY } from '../src/game/dayCycleClock';
-import { buildSaveData } from '../src/game/saveLoad';
+import { TICKS_PER_DAY, WORKDAY_CLOSE_TICK } from '../src/game/dayCycleClock';
+import { buildSaveData, loadGameFromParsedOutcome } from '../src/game/saveLoad';
 import { createInitialView } from '../src/game/viewState';
 import { loadNames } from '../src/game/nameLoader';
 import { resetSimRng, snapshotSimRng, type SimRngSnapshot } from '../src/game/simRng';
 import { WORKER_PROTO, type WorkerRequest, type WorkerResponse } from '../src/game/simWorker/protocol';
-import type { WorldState } from '../src/game/gameTypes';
+import { BuildingType, EntityType, JobType, type WorldState } from '../src/game/gameTypes';
+import { recordPresentWorkTick, recordScheduleWorkTick } from '../src/game/workAttendance';
 
 const SEED = 4242;
 const TICKS = TICKS_PER_DAY * 2; // Two full 24-hour days, including both midnight boundaries
@@ -39,15 +40,36 @@ function installWorkerSelf(): { self: WorkerSelf; posted: WorkerResponse[] } {
 }
 
 describe('seeded worker versus main-thread parity', () => {
-  it('persists the same colony whether the ticks ran in the worker or on the main thread', async () => {
+  it.each([
+    { boundary: 'two calendar days', ticks: TICKS, closeFixture: false },
+    { boundary: 'the witnessed workday close', ticks: 1, closeFixture: true },
+    { boundary: 'the witnessed workday close and midnight', ticks: 2, closeFixture: true },
+  ])('persists the same colony across $boundary on the worker and main thread', async ({ ticks, closeFixture }) => {
     // ---- Main thread: the path `GameLoop.frame` takes with the worker unavailable. ----
     await loadNames().catch(() => {});
     resetSimRng();
-    const mainThread = initGame({ skipTerrain: true, seed: SEED });
+    let mainThread = initGame({ skipTerrain: true, seed: SEED });
+    const farmer = mainThread.entities.find(entity => entity.type === EntityType.Human && entity.age >= 18)!;
+    if (closeFixture) {
+      const farm = createBuilding(BuildingType.Farm, farmer.x, farmer.y, mainThread.nextEntityId++);
+      Object.assign(farm, { completed: true, constructionProgress: 1, occupants: [farmer.id], staffingMode: 'manual' });
+      mainThread.buildings.push(farm);
+      Object.assign(farmer, { job: JobType.Farmer, workerBuildingId: farm.id });
+      recordScheduleWorkTick(farmer, 108, farm.id, JobType.Farmer);
+      recordPresentWorkTick(farmer, 48, farm.id);
+      mainThread.tick = TICKS_PER_DAY + WORKDAY_CLOSE_TICK - 1;
+      mainThread.productionDeferred = true;
+      mainThread.constructionSettlementPending = true;
+      mainThread.lastWorkdaySettlementDay = 0;
+      const saved = buildSaveData(mainThread, createInitialView(mainThread.width, mainThread.height));
+      const loaded = loadGameFromParsedOutcome(JSON.parse(JSON.stringify(saved)));
+      if (!loaded.ok) throw new Error(loaded.detail);
+      mainThread = loaded.world;
+    }
     // Both engines must start from the very same generated world, as a real host upload does.
     const initialWorld = structuredClone(mainThread);
     initialWorld.simRng = snapshotSimRng();
-    for (let i = 0; i < TICKS; i++) gameTick(mainThread);
+    for (let i = 0; i < ticks; i++) gameTick(mainThread);
     const mainThreadRng = snapshotSimRng();
     const mainThreadPayload = buildSaveData(
       mainThread,
@@ -70,7 +92,7 @@ describe('seeded worker versus main-thread parity', () => {
     const seedWorldRng: SimRngSnapshot | undefined = seedWorld.simRng;
 
     await send({ data: { type: 'init', proto: WORKER_PROTO, world: seedWorld, features: [], headless: true } });
-    for (let i = 0; i < TICKS; i++) await send({ data: { type: 'tick', proto: WORKER_PROTO } });
+    for (let i = 0; i < ticks; i++) await send({ data: { type: 'tick', proto: WORKER_PROTO } });
     await send({ data: { type: 'exportSave', proto: WORKER_PROTO } });
 
     const exported = posted.filter(
@@ -85,9 +107,9 @@ describe('seeded worker versus main-thread parity', () => {
 
     // Guard the fixture: the run must have actually moved the colony, or equality proves little.
     expect(seedWorldRng, 'the hand-off must carry RNG positions').toBeDefined();
-    expect(mainThread.tick).toBeGreaterThan(TICKS);
+    expect(mainThread.tick).toBe(initialWorld.tick + ticks);
     expect(Math.floor(mainThread.tick / TICKS_PER_DAY)).toBe(
-      Math.floor(initialWorld.tick / TICKS_PER_DAY) + 2,
+      Math.floor(initialWorld.tick / TICKS_PER_DAY) + (closeFixture ? ticks - 1 : 2),
     );
     expect(mainThread.entities.length).toBeGreaterThan(2);
     expect(workerWorld.tick).toBe(mainThread.tick);
@@ -130,6 +152,17 @@ describe('seeded worker versus main-thread parity', () => {
     }
     const mismatches = differences(workerSaved, mainSaved);
     expect(mismatches, `First ${mismatches.length} divergent saved fields:\\n${mismatches.join('\\n')}`).toEqual([]);
+
+    if (closeFixture) {
+      const loaded = loadGameFromParsedOutcome(JSON.parse(JSON.stringify(workerPayload)));
+      if (!loaded.ok) throw new Error(loaded.detail);
+      const restored = loaded.world.entities.find(entity => entity.id === farmer.id)!;
+      expect(loaded.world.lastWorkdaySettlementDay).toBe(1);
+      expect(restored.schedulePresentTicksToday).toBe(0);
+      expect(restored.scheduleLastWorkedHours).toBe(4);
+      expect(restored.careerHistory?.[JobType.Farmer]?.days).toBe(1);
+      if (ticks === 1) expect(workerWorld.economyLedger?.produced.farms).toBeGreaterThan(0);
+    }
 
   });
 });

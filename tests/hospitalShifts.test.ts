@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import type { Building, Entity, WorldState } from '../src/game/gameTypes';
 import { BuildingType, EntityType, JobType } from '../src/game/gameTypes';
 import { TICKS_PER_DAY, TICKS_PER_HOUR, getAbsoluteCalendarDay } from '../src/game/dayCycleClock';
+import { applySimPrep, extractSimPrep } from '../src/game/simWorker/simPrep';
 import { invalidateEntityByIdMap } from '../src/game/entityIndex';
 import {
   HOSPITAL_MIN_REST_HOURS,
@@ -286,6 +287,24 @@ describe('A2 roster transition safety', () => {
     expect(newWard.hospitalDutyPlan?.slots).toEqual([null, null, null]);
     expect(eveningDoctor.hospitalDutyCommitment?.endTick).toBe(TICKS_PER_DAY);
     expect(doctorHospitalDuty(state, newWard, eveningDoctor).current).toBeNull();
+  });
+
+  it('restores a cancelled reservation and its previous rest interval on rollback', () => {
+    const { ward, doctors } = stableRoster(3);
+    planForDay(ward, doctors, 0);
+    planForDay(ward, doctors, 1);
+    const doctor = doctors[2];
+    const state = at(1, 0, ward, doctors);
+    const backup = extractSimPrep(state);
+    const commitment = structuredClone(doctor.hospitalDutyCommitment);
+    const plan = structuredClone(ward.hospitalDutyPlan);
+    doctor.raidDeploymentId = 'outgoing_test';
+    reconcileHospitalDutyPlan(state, ward);
+    expect(doctor.hospitalDutyCommitment).toEqual(commitment?.previous);
+    applySimPrep(state, backup);
+    expect(state.buildings[0].hospitalDutyPlan).toEqual(plan);
+    expect(state.entities[2].hospitalDutyCommitment).toEqual(commitment);
+    expect(state.entities[2].raidDeploymentId).toBeUndefined();
   });
 
   it('rotates safely across the cycle wrap with eight hours between day-6 and day-7 shifts', () => {

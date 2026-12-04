@@ -5,7 +5,7 @@
  * - a site no crew can be posted to finishes in its advertised days (S-18),
  * - the Defense preset raises barracks guards before the trades (W-09).
  */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { gameTick } from '../src/game/gameEngine';
 import { createBuilding, createEntity, initGame } from '../src/game/worldGen';
 import { blockedColumn, testWorldMap } from '../src/test/worldMapFixtures';
@@ -36,6 +36,7 @@ import { getValleyFarmYieldMultiplier, getValleyHuntYieldMultiplier } from '../s
 import { getWorkScheduleHours, getWorkSchedule } from '../src/game/workSchedule';
 import { ensureEntitySkills, SKILL_IDLE_DECAY_PER_DAY } from '../src/game/skills';
 import { readSkill } from '../src/game/skillRead';
+import * as workDuty from '../src/game/workDuty';
 import { evaluateWorkerFit } from '../src/game/careers/workerFit';
 
 const TEST_SEED = 20_261_112;
@@ -652,9 +653,17 @@ describe('construction and production attendance are separate (PR #166 reviews)'
     rebuildEntityByIdMap(state);
     invalidateCachedEntityByType(state);
 
-    // A real work tick, not a manually stamped attendance record.
+    // The attendance caller must stay current-only at unfinished sites.
     state.tick = TICKS_PER_DAY + (getWorkSchedule(state).startHour + 1) * TICKS_PER_HOUR - 1;
-    gameTick(state, ON_SCREEN);
+    const duty = vi.spyOn(workDuty, 'resolveShift');
+    try {
+      gameTick(state, ON_SCREEN);
+      const siteQueries = duty.mock.calls.filter(([, person, workplace]) => person.id === worker.id && workplace?.id === site.id);
+      expect(siteQueries.length).toBeGreaterThan(0);
+      expect(siteQueries.every(([, , , includeUpcoming]) => !includeUpcoming)).toBe(true);
+    } finally {
+      duty.mockRestore();
+    }
     expect(worker.scheduleWorkedSiteIdToday).toBe(site.id);
     expect(worker.schedulePresentSiteIdToday).toBe(site.id);
     expect(worker.schedulePresentTicksToday).toBeGreaterThan(0);

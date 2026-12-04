@@ -4,6 +4,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (4 Dec 2026):** Construction crews and active prison watches skip unused future-duty searches while retaining their current shift and witnessed attendance.
+
 - **Fixed (4 Dec 2026):** Legacy saves clear already-accounted work at midnight and restore hospital rosters safely. Work witnessed before custody or deployment still counts, and doctor departure uses one shared decision.
 
 - **Fixed (4 Dec 2026):** Work already witnessed before a Moon Howler transformation still contributes production, construction, ecology, skill and career credit at day close; the saved human needs price the earned shift.
