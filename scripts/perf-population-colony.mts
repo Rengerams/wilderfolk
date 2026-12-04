@@ -13,6 +13,7 @@ import { assignWorkerTransition, syncJobBuildingOccupants } from '../src/game/wo
 import { buildingAccessPoints } from '../src/game/buildingAccess';
 import { beginCommuteRoutePass, isWithinAssignableCommute, quoteBuildingCommute, MAX_ASSIGNABLE_COMMUTE_HOURS } from '../src/game/commuteReach';
 import { getCurrentPathGrid, getReadOnlyPathGrid, isGroundWalkableAt, setCurrentPathMap } from '../src/game/pathfinding';
+import { getPathfinderReport, resetPathfinderSession, setPathfindingMetricsEnabled } from '../src/game/pathfindingMetrics';
 import { SPECIES_CONFIG } from '../src/game/speciesConfig';
 import { createBuilding } from '../src/game/worldGen';
 import { updateStorageCaps } from '../src/game/economy';
@@ -20,7 +21,7 @@ import { preloadDialogueBank } from '../src/game/dialogueTrees';
 import { loadNames } from '../src/game/nameLoader';
 import { getSimFocus } from './simFocus';
 import { shouldVirtualPlayerAct } from '../src/hooks/useVirtualPlayer';
-import { prepareColonyWorld, createCompletedBuilding, findDryBenchmarkStart, applyColonyBotAction, collectInvariantErrors } from './colonyHealth';
+import { prepareColonyWorld, createCompletedBuilding, findDryBenchmarkStart, applyColonyBotAction, collectInvariantErrors, createColonyObserver } from './colonyHealth';
 
 // The same real gameTick + hourly VirtualPlayer command route used by run-full-year.mts.
 // The setup is a one-time seeded, staffed colony: no free births, resources or buildings during measurement.
@@ -30,6 +31,7 @@ const SEED = Number(process.env.PERF_SEED ?? '12345');
 const WARMUP = Number(process.env.PERF_WARMUP ?? '12');
 const REPORT = process.env.PERF_REPORT;
 const EXPECT_CAREER = process.env.PERF_EXPECT_CAREER === '1';
+const NAVIGATION_METRICS = process.env.PERF_NAVIGATION_METRICS === '1';
 
 if (!Number.isSafeInteger(POPULATION) || POPULATION < 24 || POPULATION > 5000 ||
     !Number.isSafeInteger(DAYS) || DAYS < 1 || DAYS > 180 ||
@@ -247,6 +249,24 @@ async function main(): Promise<void> {
   const wallTicks: number[] = [];
   const cpuTicks: number[] = [];
   const botTicks: number[] = [];
+  let movementObserver: ReturnType<typeof createColonyObserver> | undefined;
+  let navigationPrevious: ReturnType<typeof getPathfinderReport> | undefined;
+  let navigationMemoryBefore: NodeJS.MemoryUsage | undefined;
+  const navigationNodes: number[] = [];
+  const navigationSearches: number[] = [];
+  const navigationExhaustions: number[] = [];
+  let navigationWindowTicks = 0;
+  const navigationDays: Array<{
+    dayStart: number;
+    sampledTicks: number;
+    completeCalendarDay: boolean;
+    observedAssignedSettlers: number;
+    observedShiftArrivals: number;
+    arrivalP50TickOfDay: number | null;
+    arrivalP95TickOfDay: number | null;
+    travellingTicks: number;
+    idleTicks: number;
+  }> = [];
   const dailySnapshots: Array<{
     day: number;
     calendarDay: number;
@@ -308,11 +328,44 @@ async function main(): Promise<void> {
   }
 
   for (let step = 1; step <= WARMUP + measuredTicks; step++) {
+    if (NAVIGATION_METRICS && step === WARMUP + 1) {
+      resetPathfinderSession();
+      navigationPrevious = getPathfinderReport();
+      navigationMemoryBefore = process.memoryUsage();
+      movementObserver = createColonyObserver(world);
+    }
+    if (movementObserver) setPathfindingMetricsEnabled(true);
     const cpuStart = process.cpuUsage();
     const started = performance.now();
     const entitiesBeforeTick = world.entities;
     world = gameTick(world, focus);
     const simMs = performance.now() - started;
+    if (movementObserver && navigationPrevious) {
+      const current = getPathfinderReport();
+      setPathfindingMetricsEnabled(false);
+      navigationNodes.push(current.session.nodesExpanded - navigationPrevious.session.nodesExpanded);
+      navigationSearches.push(current.session.findPathCalls - navigationPrevious.session.findPathCalls);
+      navigationExhaustions.push(current.session.maxNodesExceeded - navigationPrevious.session.maxNodesExceeded);
+      navigationPrevious = current;
+      movementObserver.sampleMovement();
+      navigationWindowTicks++;
+      if (world.tick % TICKS_PER_DAY === 0 || step === WARMUP + measuredTicks) {
+        const movement = movementObserver.snapshotMovement();
+        const assigned = movement.settlers.filter((sample) => sample.workplaceId != null);
+        const arrivals = assigned.flatMap((sample) =>
+          sample.firstShiftArrivalTick == null ? [] : [sample.firstShiftArrivalTick]);
+        navigationDays.push({
+          dayStart: movement.dayStart, sampledTicks: navigationWindowTicks,
+          completeCalendarDay: navigationWindowTicks === TICKS_PER_DAY,
+          observedAssignedSettlers: assigned.length, observedShiftArrivals: arrivals.length,
+          arrivalP50TickOfDay: arrivals.length ? percentile(arrivals, 0.5) : null,
+          arrivalP95TickOfDay: arrivals.length ? percentile(arrivals, 0.95) : null,
+          travellingTicks: movement.settlers.reduce((total, sample) => total + sample.travelling, 0),
+          idleTicks: movement.settlers.reduce((total, sample) => total + sample.idle, 0),
+        });
+        navigationWindowTicks = 0;
+      }
+    }
     const botStart = performance.now();
     const events: Record<string, unknown>[] = [];
 
@@ -473,6 +526,20 @@ async function main(): Promise<void> {
     ticksPerSecond: wallTicks.length * 1000 / (totalWall + totalBot),
     averageBotMs: totalBot / botTicks.length,
     daySnapshots: dailySnapshots,
+    navigation: NAVIGATION_METRICS ? {
+      scope: 'gameTick only; observer and bot outside measured wall time',
+      measuredTicks: navigationNodes.length,
+      pathfinder: navigationPrevious,
+      nodesPerTick: { p50: percentile(navigationNodes, 0.5), p95: percentile(navigationNodes, 0.95),
+        p99: percentile(navigationNodes, 0.99), max: Math.max(0, ...navigationNodes) },
+      searchesPerTick: { p95: percentile(navigationSearches, 0.95), p99: percentile(navigationSearches, 0.99),
+        max: Math.max(0, ...navigationSearches) },
+      exhaustedSearchesPerTick: { p95: percentile(navigationExhaustions, 0.95),
+        max: Math.max(0, ...navigationExhaustions) },
+      pendingRouteAge: null,
+      observedMovement: navigationDays,
+      memoryBefore: navigationMemoryBefore, memoryAfter: process.memoryUsage(),
+    } : null,
   };
   writeEvents([{
     kind: 'finish', tick: world.tick, finalPopulation: report.finalPopulation,

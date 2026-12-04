@@ -2,6 +2,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Developer (4 Dec 2026):** Two-day population CI benchmarks record real tick navigation demand and observed workplace arrivals; the small tier also captures identical base/head isolated navigation stress workloads.
+
 - **Optimized (4 Dec 2026):** Stationary tree and grass grids skip redundant full reconciliation when the existing live-roster pass proves current membership, refreshing stale references and changed cells when needed.
 
 - **Fixed (4 Dec 2026):** Grass retirement immediately removes the spatial bucket entry; daily regrowth no longer reindexes unchanged grass or repeats ineffective death synchronization.
