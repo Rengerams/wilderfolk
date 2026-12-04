@@ -2,6 +2,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Developer (4 Dec 2026):** Blocked walking destinations use sparse stand bands and retained endpoint searches in the opt-in navigation queue; farther bands are tried only after definitive exhaustion.
+
 - **Developer (4 Dec 2026):** Added an opt-in world-scoped exact-route queue with bounded admission, resumable search quanta, shared results and geometry/rollback invalidation; default navigation is unchanged.
 
 - **Developer (4 Dec 2026):** The existing A* search uses a retained frontier with deterministic sliced heap advancement and unchanged synchronous routing, preparing the aggregate navigation scheduler.

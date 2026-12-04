@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { BuildingType, PATH_CELL, type WorldState } from '../src/game/gameTypes';
+import { BuildingType, PATH_CELL, TerrainType, type WorldState } from '../src/game/gameTypes';
 import { testWorldMap } from '../src/test/worldMapFixtures';
-import { building } from '../src/test/factories';
+import { building, human } from '../src/test/factories';
 import { buildingAccessPoints } from '../src/game/buildingAccess';
 import { quoteBuildingCommute, quoteCommute } from '../src/game/commuteReach';
-import { findRouteCostOutcome, getNavigationQuote, resetPathGridCaches, RouteSearchFrontier, beginNavigationTick, serviceNavigationTick, endNavigationTick, getNavigationSliceReport, getCurrentPathGrid, resetWorldNavigationContext, type PathGrid } from '../src/game/pathfinding';
+import { findRouteCostOutcome, getNavigationQuote, resetPathGridCaches, RouteSearchFrontier, beginNavigationTick, serviceNavigationTick, endNavigationTick, getNavigationSliceReport, getCurrentPathGrid, resetWorldNavigationContext, steerWithPath, lineCrossesBlocked, type PathGrid } from '../src/game/pathfinding';
 import {
   flushPathfinderTickToSession, getPathfinderReport, resetPathfinderSession,
   resetPathfinderTickMetrics, setPathfindingMetricsEnabled,
@@ -51,6 +51,35 @@ describe('shared navigation route authority — checkpoint A', () => {
     try {
       expect(getNavigationQuote(getCurrentPathGrid(), start, goal, { maxNodes: 0 }).status).toBe('pending');
     } finally { endNavigationTick(first); }
+  });
+
+  it('retains a blocked destination stand search across ticks without publishing unreachable on a slice cap', () => {
+    const map = testWorldMap({ tilesX: 48, tilesY: 48, seed: 955,
+      tileType: (x, y) => (x === 24 && y < 44) || (x === 8 && y === 8) ? TerrainType.River : undefined });
+    const world = { tick: 0, worldMap: map, buildings: [] } as unknown as WorldState;
+    const walker = human(7, { x: 405, y: 85 });
+    const goal = { x: 85, y: 85 };
+    let verdict: ReturnType<typeof steerWithPath> = 'pending';
+    let sawPending = false;
+    for (let tick = 0; tick < 100 && verdict !== 'path'; tick++) {
+      world.tick = tick;
+      beginNavigationTick(world, true);
+      try {
+        expect(lineCrossesBlocked(getCurrentPathGrid()!, walker.x, walker.y, goal.x, goal.y)).toBe(true);
+        verdict = steerWithPath(walker, goal.x, goal.y, 3, 'stand-search');
+        expect(verdict).not.toBe('blocked');
+        if (verdict === 'pending') {
+          sawPending = true;
+          expect(walker.vx).toBe(0);
+          expect(walker.vy).toBe(0);
+        }
+        serviceNavigationTick(world);
+        expect(getNavigationSliceReport(world)!.chargedPops).toBeLessThanOrEqual(1024);
+      } finally { endNavigationTick(world); }
+    }
+    expect(sawPending).toBe(true);
+    expect(verdict).toBe('path');
+    expect(Math.hypot(walker.vx, walker.vy)).toBeGreaterThan(0);
   });
 
   it('retargets only the moving subscriber and preserves a second waiter on the same route', () => {

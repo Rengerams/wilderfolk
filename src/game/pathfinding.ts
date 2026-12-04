@@ -314,45 +314,103 @@ export function getReadOnlyPathGrid(map: WorldMap, buildings?: Building[]): Path
  * keep looking while a future ring can still contain a *closer* centre than the best so far.
  * This shared owner also lets A* recover from a blocked endpoint more than three tiles deep.
  */
+/** Resumable nearest-tile ring scan. The synchronous recovery API consumes the same cursor. */
+class NearestWalkableSearch {
+  private readonly grid: PathGrid;
+  private readonly startX: number;
+  private readonly startY: number;
+  private readonly worldX: number;
+  private readonly worldY: number;
+  private readonly additionalBlocked?: (tx: number, ty: number) => boolean;
+  private readonly maxRadius: number;
+  private readonly worldInsideStart: boolean;
+  private radius = 1;
+  private ringStarted = false;
+  private minX = 0;
+  private maxX = 0;
+  private minY = 0;
+  private maxY = 0;
+  private tx = 0;
+  private ty = 0;
+  private best: { x: number; y: number } | null = null;
+  private bestDistanceSq = Infinity;
+  private done = false;
+  private steps = 0;
+
+  constructor(grid: PathGrid, startX: number, startY: number, worldX: number, worldY: number,
+    additionalBlocked?: (tx: number, ty: number) => boolean) {
+    this.grid = grid;
+    this.startX = startX;
+    this.startY = startY;
+    this.worldX = worldX;
+    this.worldY = worldY;
+    this.additionalBlocked = additionalBlocked;
+    this.maxRadius = Math.max(grid.cols, grid.rows);
+    this.worldInsideStart = worldX >= startX * PATH_CELL && worldX < (startX + 1) * PATH_CELL
+      && worldY >= startY * PATH_CELL && worldY < (startY + 1) * PATH_CELL;
+  }
+
+  get work(): number { return this.steps; }
+
+  get result(): { x: number; y: number } | null { return this.done ? this.best : null; }
+
+  advance(allowance: number): boolean {
+    const { cols, rows, blocked } = this.grid;
+    while (!this.done && allowance > 0) {
+      allowance--;
+      this.steps++;
+      if (!this.ringStarted) {
+        if (this.radius > this.maxRadius) {
+          this.done = true;
+          break;
+        }
+        this.minX = Math.max(0, this.startX - this.radius);
+        this.maxX = Math.min(cols - 1, this.startX + this.radius);
+        this.minY = Math.max(0, this.startY - this.radius);
+        this.maxY = Math.min(rows - 1, this.startY + this.radius);
+        this.tx = this.minX;
+        this.ty = this.minY;
+        this.ringStarted = true;
+        continue;
+      }
+      if (this.ty > this.maxY) {
+        if (this.best && this.worldInsideStart
+          && this.bestDistanceSq <= ((this.radius + 0.5) * PATH_CELL) ** 2) {
+          this.done = true;
+          break;
+        }
+        this.radius++;
+        this.ringStarted = false;
+        continue;
+      }
+      if (this.tx > this.maxX) {
+        this.ty++;
+        this.tx = this.minX;
+        continue;
+      }
+      const tx = this.tx;
+      const ty = this.ty;
+      const onEdgeRow = ty === this.minY || ty === this.maxY;
+      this.tx += onEdgeRow ? 1 : Math.max(1, this.maxX - this.minX);
+      if (blocked[ty * cols + tx] !== 0 || this.additionalBlocked?.(tx, ty)) continue;
+      const dx = (tx + 0.5) * PATH_CELL - this.worldX;
+      const dy = (ty + 0.5) * PATH_CELL - this.worldY;
+      const distanceSq = dx * dx + dy * dy;
+      if (distanceSq >= this.bestDistanceSq) continue;
+      this.bestDistanceSq = distanceSq;
+      this.best = { x: tx, y: ty };
+    }
+    return this.done;
+  }
+}
+
 function nearestWalkableTile(
-  grid: PathGrid,
-  startX: number,
-  startY: number,
-  worldX: number,
-  worldY: number,
+  grid: PathGrid, startX: number, startY: number, worldX: number, worldY: number,
   additionalBlocked?: (tx: number, ty: number) => boolean,
 ): { x: number; y: number } | null {
-  const { cols, rows, blocked } = grid;
-  let best: { x: number; y: number } | null = null;
-  let bestDistanceSq = Infinity;
-  const maxRadius = Math.max(cols, rows);
-  const worldInsideStart = worldX >= startX * PATH_CELL && worldX < (startX + 1) * PATH_CELL
-    && worldY >= startY * PATH_CELL && worldY < (startY + 1) * PATH_CELL;
-  for (let radius = 1; radius <= maxRadius; radius++) {
-    const minX = Math.max(0, startX - radius);
-    const maxX = Math.min(cols - 1, startX + radius);
-    const minY = Math.max(0, startY - radius);
-    const maxY = Math.min(rows - 1, startY + radius);
-    for (let ty = minY; ty <= maxY; ty++) {
-      const onEdgeRow = ty === minY || ty === maxY;
-      // Interior rows only contribute their two endpoints. Jump over their interior
-      // rather than visiting every cell of the square to discard it.
-      const stride = onEdgeRow ? 1 : Math.max(1, maxX - minX);
-      for (let tx = minX; tx <= maxX; tx += stride) {
-        if (blocked[ty * cols + tx] !== 0 || additionalBlocked?.(tx, ty)) continue;
-        const dx = (tx + 0.5) * PATH_CELL - worldX;
-        const dy = (ty + 0.5) * PATH_CELL - worldY;
-        const distanceSq = dx * dx + dy * dy;
-        if (distanceSq >= bestDistanceSq) continue;
-        bestDistanceSq = distanceSq;
-        best = { x: tx, y: ty };
-      }
-    }
-    // Any as-yet-unvisited ring is at least (radius + 0.5) tile widths away.
-    // Outside-map recovery scans all rings; its origin need not be in the start cell.
-    if (best && worldInsideStart && bestDistanceSq <= ((radius + 0.5) * PATH_CELL) ** 2) break;
-  }
-  return best;
+  const scan = new NearestWalkableSearch(grid, startX, startY, worldX, worldY, additionalBlocked);
+  scan.advance(Infinity);
+  return scan.result;
 }
 
 /** Rings scanned around a blocked destination for a stand point the walker can actually reach. */
@@ -400,6 +458,12 @@ function standTilesForWalker(
   return [...bands.entries()].sort(([a], [b]) => a - b).map(([, tiles]) => tiles);
 }
 
+/** Sparse stand targets retain the existing nearest-band order and avoid raster-sized masks. */
+function standTargetBands(grid: PathGrid, goalX: number, goalY: number, sx: number, sy: number): Set<number>[] {
+  return standTilesForWalker(grid, goalX, goalY, sx, sy)
+    .map(band => new Set(band.map(tile => tile.y * grid.cols + tile.x)));
+}
+
 /**
  * Route to a destination the walker cannot stand on. Stand tiles are searched nearest the walker
  * first, so the walk ends at the closest reachable one instead of a far ring around the obstacle; a
@@ -414,15 +478,20 @@ function routeToBlockedGoal(
   goalBlocked: boolean,
   collectMetrics = true,
   maxNodes?: number,
-): RouteSearchResult {
+  demand?: NavigationDemand,
+): RouteSearchResult<readonly Readonly<{ x: number; y: number }>[]> {
   const budget = maxNodes ?? searchNodeBudget(sx, sy, goalX, goalY);
+  if (collectMetrics && isScheduledNavigationGrid(grid)) {
+    const quote = getNavigationQuote(grid, { x: sx, y: sy }, { x: goalX, y: goalY },
+      { maxNodes: budget, demand, endpointPolicy: 'walker' });
+    return { path: quote.status === 'priced' ? quote.tiles : null,
+      cost: quote.status === 'priced' ? quote.costTiles : null,
+      hitNodeCap: quote.status === 'pending' };
+  }
   if (!goalBlocked) {
     return walkRoute(grid, sx, sy, goalX, goalY, budget, collectMetrics);
   }
-  const targets = new Uint8Array(grid.cols * grid.rows);
-  for (const band of standTilesForWalker(grid, goalX, goalY, sx, sy)) {
-    targets.fill(0);
-    for (const tile of band) targets[tile.y * grid.cols + tile.x] = 1;
+  for (const targets of standTargetBands(grid, goalX, goalY, sx, sy)) {
     const result = walkRoute(grid, sx, sy, goalX, goalY, budget, collectMetrics, targets);
     // A spent node budget proves nothing about the farther bands: report it as pending.
     if (result.path || result.hitNodeCap) return result;
@@ -497,12 +566,16 @@ function beginPathSearch(cellCount: number): PathSearchWorkspace {
   if (!searchWorkspace || searchWorkspace.scores.length !== cellCount) {
     searchWorkspace = allocatePathSearchWorkspace(cellCount);
   }
-  searchWorkspace.generation = (searchWorkspace.generation + 1) >>> 0;
-  if (searchWorkspace.generation === 0) {
-    searchWorkspace.stamps.fill(0);
-    searchWorkspace.generation = 1;
+  return nextPathSearchGeneration(searchWorkspace);
+}
+
+function nextPathSearchGeneration(workspace: PathSearchWorkspace): PathSearchWorkspace {
+  workspace.generation = (workspace.generation + 1) >>> 0;
+  if (workspace.generation === 0) {
+    workspace.stamps.fill(0);
+    workspace.generation = 1;
   }
-  return searchWorkspace;
+  return workspace;
 }
 
 const DIR_COUNT = 8;
@@ -634,8 +707,8 @@ function hasLineOfSight(grid: PathGrid, x0: number, y0: number, x1: number, y1: 
 }
 
 /** A route search's verdict; `hitNodeCap` separates a spent node budget from a finished no-route search. */
-interface RouteSearchResult {
-  path: { x: number; y: number }[] | null;
+interface RouteSearchResult<Path extends readonly Readonly<{ x: number; y: number }>[] = { x: number; y: number }[]> {
+  path: Path | null;
   cost: number | null;
   hitNodeCap: boolean;
 }
@@ -671,7 +744,7 @@ export class RouteSearchFrontier {
   private readonly actualSy: number;
   private readonly actualTx: number;
   private readonly actualTy: number;
-  private readonly targets?: Uint8Array;
+  private readonly targets?: ReadonlySet<number>;
 
   constructor(
     grid: PathGrid,
@@ -680,7 +753,7 @@ export class RouteSearchFrontier {
     actualTx: number,
     actualTy: number,
     scaleHeuristicForRoadCost = true,
-    targets?: Uint8Array,
+    targets?: ReadonlySet<number>,
     workspace?: PathSearchWorkspace,
     open?: OpenSetMinHeap,
   ) {
@@ -704,7 +777,7 @@ export class RouteSearchFrontier {
   }
 
   private isTarget(index: number): boolean {
-    return this.targets ? this.targets[index] === 1 : index === this.actualTy * this.grid.cols + this.actualTx;
+    return this.targets ? this.targets.has(index) : index === this.actualTy * this.grid.cols + this.actualTx;
   }
 
   private heuristic(x: number, y: number): number {
@@ -719,6 +792,10 @@ export class RouteSearchFrontier {
 
   get hitComplexityLimit(): boolean {
     return this.complexityLimited;
+  }
+
+  get hitExpansionLimit(): boolean {
+    return this.heldNode >= 0;
   }
 
   /** maxPops is the additional pop allowance; maxNodes is the historical cumulative expansion cap.
@@ -838,6 +915,26 @@ export class RouteSearchFrontier {
   }
 }
 
+/** Special case shared by snapped movement and the synchronous search. */
+function snappedEndpointOutcome(grid: PathGrid, sx: number, sy: number,
+  actualSx: number, actualSy: number, actualTx: number, actualTy: number,
+  targets?: ReadonlySet<number>): RouteSearchResult | undefined {
+  const start = actualSy * grid.cols + actualSx;
+  if (!(targets ? targets.has(start) : start === actualTy * grid.cols + actualTx)) return undefined;
+  const escaped = (sx !== actualSx || sy !== actualSy)
+    && !segmentCrossesBlocked(grid,
+      (sx + 0.5) * PATH_CELL, (sy + 0.5) * PATH_CELL,
+      (actualSx + 0.5) * PATH_CELL, (actualSy + 0.5) * PATH_CELL, true);
+  if (!escaped) {
+    if (targets && sx === actualSx && sy === actualSy) {
+      return { path: [{ x: actualSx, y: actualSy }], cost: 0, hitNodeCap: false };
+    }
+    return { path: null, cost: null, hitNodeCap: false };
+  }
+  return { path: [{ x: sx, y: sy }, { x: actualSx, y: actualSy }],
+    cost: Math.hypot(actualSx - sx, actualSy - sy), hitNodeCap: false };
+}
+
 /** The A* core: the cheapest route's tile path (start..goal inclusive) and its cost, or null. */
 function searchRoute(
   grid: PathGrid,
@@ -849,7 +946,7 @@ function searchRoute(
   scaleHeuristicForRoadCost: boolean,
   keepFullPath = false,
   collectMetrics = true,
-  targets?: Uint8Array,
+  targets?: ReadonlySet<number>,
 ): RouteSearchResult {
   const pathProfileStart = collectMetrics ? profileStart() : 0;
   try {
@@ -880,28 +977,10 @@ function searchRoute(
   const actualSy = startPt.y;
   const actualTx = goalPt ? goalPt.x : tx;
   const actualTy = goalPt ? goalPt.y : ty;
-  const start = actualSy * cols + actualSx;
-  const isTarget = targets
-    ? (index: number) => targets[index] === 1
-    : (index: number) => index === actualTy * cols + actualTx;
-
-  if (isTarget(start)) {
-    // A restored walker inside a blocked tile must be able to escape to the
-    // neighbouring snapped endpoint, rather than receiving a false no-route.
-    const escaped = (sx !== actualSx || sy !== actualSy)
-      && !segmentCrossesBlocked(grid,
-        (sx + 0.5) * PATH_CELL, (sy + 0.5) * PATH_CELL,
-        (actualSx + 0.5) * PATH_CELL, (actualSy + 0.5) * PATH_CELL, true);
-    if (!escaped) {
-      // Already standing on a stand point of the target set: nothing left to walk.
-      if (targets && sx === actualSx && sy === actualSy) {
-        return { path: [{ x: actualSx, y: actualSy }], cost: 0, hitNodeCap: false };
-      }
-      if (collectMetrics) recordPathEarlyReject();
-      return rejected;
-    }
-    return { path: [{ x: sx, y: sy }, { x: actualSx, y: actualSy }],
-      cost: Math.hypot(actualSx - sx, actualSy - sy), hitNodeCap: false };
+  const sameEndpoint = snappedEndpointOutcome(grid, sx, sy, actualSx, actualSy, actualTx, actualTy, targets);
+  if (sameEndpoint) {
+    if (!sameEndpoint.path && collectMetrics) recordPathEarlyReject();
+    return sameEndpoint;
   }
 
   const frontier = new RouteSearchFrontier(grid, actualSx, actualSy, actualTx, actualTy,
@@ -931,7 +1010,7 @@ function walkRoute(
   ty: number,
   maxNodes: number,
   collectMetrics = true,
-  targets?: Uint8Array,
+  targets?: ReadonlySet<number>,
 ): RouteSearchResult {
   const optimal = searchRoute(grid, sx, sy, tx, ty, maxNodes, true, false, collectMetrics, targets);
   if (optimal.path || !optimal.hitNodeCap || !pricedRoadMask(grid)) return optimal;
@@ -1016,6 +1095,14 @@ interface QueuedNavigationRoute {
   lane: NavigationLane;
   subscribers: Set<string>;
   createdTick: number;
+  endpointPolicy: 'exact' | 'walker';
+  actualStart?: RoutePoint;
+  startSearch?: NearestWalkableSearch;
+  bands?: (ReadonlySet<number> | undefined)[];
+  bandIndex: number;
+  nodesInPriorBands: number;
+  workspace?: PathSearchWorkspace;
+  heap?: OpenSetMinHeap;
   frontier?: RouteSearchFrontier;
   complexityLimited: boolean;
 }
@@ -1031,6 +1118,8 @@ interface NavigationSliceReport {
   expandedNodes: number;
   neighborChecks: number;
   relaxations: number;
+  endpointSteps: number;
+  standBands: number;
   admitted: number;
   completed: number;
   backpressure: number;
@@ -1052,7 +1141,7 @@ class WorldNavigationQueue {
   private tick = 0;
   private report: NavigationSliceReport = {
     tick: 0, chargedPops: 0, actualPops: 0, expandedNodes: 0, neighborChecks: 0,
-    relaxations: 0, admitted: 0, completed: 0, backpressure: 0, complexityLimited: 0,
+    relaxations: 0, endpointSteps: 0, standBands: 0, admitted: 0, completed: 0, backpressure: 0, complexityLimited: 0,
     maxPendingAge: 0, queued: 0, active: 0,
   };
 
@@ -1079,7 +1168,7 @@ class WorldNavigationQueue {
     this.tick = tick;
     this.report = {
       tick, chargedPops: 0, actualPops: 0, expandedNodes: 0, neighborChecks: 0,
-      relaxations: 0, admitted: 0, completed: 0, backpressure: 0, complexityLimited: 0,
+      relaxations: 0, endpointSteps: 0, standBands: 0, admitted: 0, completed: 0, backpressure: 0, complexityLimited: 0,
       maxPendingAge: 0, queued: 0, active: 0,
     };
   }
@@ -1105,7 +1194,7 @@ class WorldNavigationQueue {
   }
 
   request(grid: PathGrid, cacheKey: string, start: RoutePoint, goal: RoutePoint,
-    demand?: NavigationDemand): NavigationQuote {
+    demand?: NavigationDemand, endpointPolicy: 'exact' | 'walker' = 'exact'): NavigationQuote {
     const key = (grid === this.grid ? 'human:' : 'wildlife:') + cacheKey;
     const subscriber = demand?.lane === 'movement' ? 'walker:' + demand.entityId
       : 'policy:' + (demand?.subscriber ?? key);
@@ -1124,7 +1213,7 @@ class WorldNavigationQueue {
     if (!job) {
       job = { key, cacheKey, grid, start: { ...start }, goal: { ...goal },
         lane: demand?.lane ?? 'policy', subscribers: new Set(), createdTick: this.tick,
-        complexityLimited: false };
+        endpointPolicy, bandIndex: 0, nodesInPriorBands: 0, complexityLimited: false };
       this.jobs.set(key, job);
     }
     job.subscribers.add(subscriber);
@@ -1139,14 +1228,106 @@ class WorldNavigationQueue {
     if (this.report.admitted >= 2) return undefined;
     for (const job of this.jobs.values()) {
       if (job.lane !== lane || job.complexityLimited || !this.owns(job.grid)) continue;
-      job.frontier = new RouteSearchFrontier(job.grid, job.start.x, job.start.y, job.goal.x, job.goal.y,
-        true, undefined, undefined, new OpenSetMinHeap(NAVIGATION_HEAP_ENTRIES, NAVIGATION_HEAP_ENTRIES));
       this.active[lane] = job;
       this.report.admitted++;
       recordFindPathCall();
       return job;
     }
     return undefined;
+  }
+
+  private finishJob(job: QueuedNavigationRoute, result: RouteSearchResult): void {
+    const cache = this.caches.get(job.grid);
+    if (cache && this.owns(job.grid)) {
+      const quote = completeNavigationQuote(result);
+      publishNavigationQuote(cache, job.cacheKey, quote);
+      if (quote.status === 'priced') recordPathFound();
+      else recordPathFailed();
+      this.report.completed++;
+    }
+    this.removeJob(job);
+  }
+
+  private limitJob(job: QueuedNavigationRoute): void {
+    job.complexityLimited = true;
+    job.frontier = undefined;
+    job.workspace = undefined;
+    job.heap = undefined;
+    job.startSearch = undefined;
+    delete this.active[job.lane];
+    this.report.complexityLimited++;
+    recordPathMaxNodesExceeded();
+  }
+
+  private advanceJob(job: QueuedNavigationRoute, allowance: number): void {
+    const grid = job.grid;
+    if (!job.actualStart) {
+      if (tileBlockedForWalker(grid, job.start.x, job.start.y)) {
+        const scan = job.startSearch ??= new NearestWalkableSearch(grid, job.start.x, job.start.y,
+          (job.start.x + 0.5) * PATH_CELL, (job.start.y + 0.5) * PATH_CELL);
+        const before = scan.work;
+        const done = scan.advance(allowance);
+        this.report.endpointSteps += scan.work - before;
+        if (!done) return;
+        if (!scan.result) {
+          this.finishJob(job, { path: null, cost: null, hitNodeCap: false });
+          return;
+        }
+        job.actualStart = scan.result;
+        job.startSearch = undefined;
+        return;
+      }
+      job.actualStart = job.start;
+    }
+    if (!job.bands) {
+      const blockedGoal = job.endpointPolicy === 'walker' && tileBlockedForWalker(grid, job.goal.x, job.goal.y);
+      job.bands = blockedGoal
+        ? standTargetBands(grid, job.goal.x, job.goal.y, job.start.x, job.start.y)
+        : [undefined];
+      this.report.standBands += blockedGoal ? job.bands.length : 0;
+      // Stand-band collection is bounded by four rings, but its precise work is not yet metered.
+      if (blockedGoal && job.bands.length > 0) return;
+    }
+    if (job.bandIndex >= job.bands.length) {
+      this.finishJob(job, { path: null, cost: null, hitNodeCap: false });
+      return;
+    }
+    const targets = job.bands[job.bandIndex];
+    if (!job.frontier) {
+      const same = snappedEndpointOutcome(grid, job.start.x, job.start.y,
+        job.actualStart.x, job.actualStart.y, job.goal.x, job.goal.y, targets);
+      if (same) {
+        if (same.path || job.bandIndex + 1 >= job.bands.length) this.finishJob(job, same);
+        else job.bandIndex++;
+        return;
+      }
+      const workspace = job.workspace ??= allocatePathSearchWorkspace(grid.cols * grid.rows);
+      const heap = job.heap ??= new OpenSetMinHeap(NAVIGATION_HEAP_ENTRIES, NAVIGATION_HEAP_ENTRIES);
+      job.frontier = new RouteSearchFrontier(grid, job.actualStart.x, job.actualStart.y,
+        job.goal.x, job.goal.y, true, targets, nextPathSearchGeneration(workspace), heap);
+    }
+    const frontier = job.frontier;
+    const before = frontier.work;
+    const status = frontier.advance(allowance, SHARED_ROUTE_NODE_LIMIT - job.nodesInPriorBands);
+    const after = frontier.work;
+    this.report.actualPops += after.pops - before.pops;
+    this.report.expandedNodes += after.nodes - before.nodes;
+    this.report.neighborChecks += after.neighbors - before.neighbors;
+    this.report.relaxations += after.relaxations - before.relaxations;
+    recordPathNodes(after.nodes - before.nodes);
+    if (status === 'pending') {
+      if (frontier.hitComplexityLimit || frontier.hitExpansionLimit) this.limitJob(job);
+      return;
+    }
+    if (status === 'unreachable' && job.bandIndex + 1 < job.bands.length) {
+      // Only a proved exhausted band permits trying the next closest legal stand.
+      job.nodesInPriorBands += after.nodes;
+      job.bandIndex++;
+      job.frontier = undefined;
+      if (job.nodesInPriorBands >= SHARED_ROUTE_NODE_LIMIT) this.limitJob(job);
+      return;
+    }
+    this.finishJob(job, frontier.finish(true));
   }
 
   service(): void {
@@ -1159,39 +1340,10 @@ class WorldNavigationQueue {
       const lane = this.nextLane;
       this.nextLane = lane === 'movement' ? 'policy' : 'movement';
       const job = this.take(lane) ?? this.take(this.nextLane);
-      if (!job?.frontier) break;
-      const frontier = job.frontier;
+      if (!job) break;
       const allowance = Math.min(NAVIGATION_QUANTUM_POPS, NAVIGATION_SLICE_POPS - this.report.chargedPops);
-      const before = frontier.work;
-      const status = frontier.advance(allowance, SHARED_ROUTE_NODE_LIMIT);
-      const after = frontier.work;
-      // Charge the full quantum, including early exit; no route gets an extra unmetered slice.
       this.report.chargedPops += allowance;
-      this.report.actualPops += after.pops - before.pops;
-      this.report.expandedNodes += after.nodes - before.nodes;
-      this.report.neighborChecks += after.neighbors - before.neighbors;
-      this.report.relaxations += after.relaxations - before.relaxations;
-      recordPathNodes(after.nodes - before.nodes);
-      if (status === 'pending') {
-        if (frontier.hitComplexityLimit || after.nodes >= SHARED_ROUTE_NODE_LIMIT) {
-          job.complexityLimited = true;
-          job.frontier = undefined;
-          delete this.active[job.lane];
-          this.report.complexityLimited++;
-          recordPathMaxNodesExceeded();
-        }
-        continue;
-      }
-      const cache = this.caches.get(job.grid);
-      if (cache && this.owns(job.grid)) {
-        // Exact full path only. Reconstruction/publication still needs its own metered phase.
-        const quote = completeNavigationQuote(frontier.finish(true));
-        publishNavigationQuote(cache, job.cacheKey, quote);
-        if (quote.status === 'priced') recordPathFound();
-        else recordPathFailed();
-        this.report.completed++;
-      }
-      this.removeJob(job);
+      this.advanceJob(job, allowance);
     }
     this.report.queued = this.jobs.size;
     this.report.active = Number(this.active.movement !== undefined) + Number(this.active.policy !== undefined);
@@ -1259,18 +1411,19 @@ export function getNavigationQuote(
   grid: PathGrid | null,
   start: Readonly<{ x: number; y: number }>,
   goal: Readonly<{ x: number; y: number }>,
-  limits: Readonly<{ maxNodes: number; demand?: NavigationDemand }>,
+  limits: Readonly<{ maxNodes: number; demand?: NavigationDemand; endpointPolicy?: 'exact' | 'walker' }>,
 ): NavigationQuote {
   if (!grid) return { status: 'pending', reason: 'no-grid' };
+  const scheduler = activeNavigation?.owns(grid) ? activeNavigation : undefined;
+  const walker = scheduler !== undefined && limits.endpointPolicy === 'walker';
   const { cols, rows, blocked } = grid;
   if (![start.x, start.y, goal.x, goal.y].every(Number.isInteger)
     || start.x < 0 || start.y < 0 || goal.x < 0 || goal.y < 0
     || start.x >= cols || goal.x >= cols || start.y >= rows || goal.y >= rows
-    || blocked[start.y * cols + start.x] !== 0
-    || blocked[goal.y * cols + goal.x] !== 0) {
+    || (!walker && (blocked[start.y * cols + start.x] !== 0
+      || blocked[goal.y * cols + goal.x] !== 0))) {
     return { status: 'unreachable' };
   }
-  const scheduler = activeNavigation?.owns(grid) ? activeNavigation : undefined;
   const cacheStore = scheduler?.caches ?? sharedRouteCaches;
   let cache = cacheStore.get(grid);
   if (!cache && (!Number.isFinite(limits.maxNodes) || Math.floor(limits.maxNodes) <= 0)) {
@@ -1280,7 +1433,7 @@ export function getNavigationQuote(
     cache = { entries: new Map(), tileCount: 0 };
     cacheStore.set(grid, cache);
   }
-  const key = `${start.x},${start.y}>${goal.x},${goal.y}`;
+  const key = (walker ? 'walker:' : '') + `${start.x},${start.y}>${goal.x},${goal.y}`;
   const existing = cache.entries.get(key);
   const cacheOnly = !Number.isFinite(limits.maxNodes) || Math.floor(limits.maxNodes) <= 0;
   if (existing) {
@@ -1296,12 +1449,12 @@ export function getNavigationQuote(
   }
 
   let quote: Extract<NavigationQuote, { status: 'priced' | 'unreachable' }>;
-  if (start.x === goal.x && start.y === goal.y) {
+  if (!walker && start.x === goal.x && start.y === goal.y) {
     if (limits.demand?.lane === 'movement') scheduler?.cancelWalker(limits.demand.entityId);
     quote = Object.freeze({ status: 'priced' as const, costTiles: 0,
       tiles: Object.freeze([Object.freeze({ x: start.x, y: start.y })]) });
   } else {
-    if (scheduler) return scheduler.request(grid, key, start, goal, limits.demand);
+    if (scheduler) return scheduler.request(grid, key, start, goal, limits.demand, walker ? 'walker' : 'exact');
     const maxNodes = Math.min(SHARED_ROUTE_NODE_LIMIT, Math.floor(limits.maxNodes));
     const found = searchRoute(grid, start.x, start.y, goal.x, goal.y, maxNodes, true, true);
     if (found.hitNodeCap) {
@@ -1740,7 +1893,8 @@ export function steerWithPath(
         { x: startTx, y: startTy }, { x: goalTx, y: goalTy },
         { maxNodes: searchBudget, demand: { lane: 'movement', entityId: entity.id } });
       const fallback = startBlocked || goalBlocked
-        ? routeToBlockedGoal(grid, startTx, startTy, goalTx, goalTy, goalBlocked, true, searchBudget)
+        ? routeToBlockedGoal(grid, startTx, startTy, goalTx, goalTy, goalBlocked, true, searchBudget,
+          { lane: 'movement', entityId: entity.id })
         : shared?.status === 'pending' && hasPricedRoad && !isScheduledNavigationGrid(grid)
           ? searchRoute(grid, startTx, startTy, goalTx, goalTy, searchBudget, false, true)
           : null;
@@ -1779,10 +1933,10 @@ export function steerWithPath(
         targetX, targetY, startTileX: startTx, startTileY: startTy,
         directDetourRejected: !directBlocked && !savesTime,
         retryAfter: routePending && !waypoints
-          ? (isScheduledNavigationGrid(grid) && shared ? 1 : searchBudget >= PATH_MAX_WALK_RETRY_NODES
+          ? (isScheduledNavigationGrid(grid) ? 1 : searchBudget >= PATH_MAX_WALK_RETRY_NODES
             ? PATH_PENDING_CAP_RETRY_DECISIONS : PATH_PENDING_RETRY_DECISIONS)
           : undefined,
-        nextSearchBudget: routePending && !waypoints && !(isScheduledNavigationGrid(grid) && shared)
+        nextSearchBudget: routePending && !waypoints && !isScheduledNavigationGrid(grid)
           ? Math.min(PATH_MAX_WALK_RETRY_NODES, searchBudget * 2) : undefined,
       };
       paths.delete(cacheKey);
