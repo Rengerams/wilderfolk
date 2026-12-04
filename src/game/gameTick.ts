@@ -51,6 +51,7 @@ import { tickPrisonPresence } from './prisonGuardDuty';
 import { tickWinterHeating } from './dailyBuildingEconomy';
 import {
   USE_SPATIAL_GRID,
+  EntitySpatialGrid,
   buildRoadAvoidanceIndex,
   computeRoadLayoutStamp,
   assertSpatialGridInvariants,
@@ -146,13 +147,35 @@ export function gameTick(state: WorldState, focus?: SimulationFocus): WorldState
   }
   const aliveEntities = state.entities.filter((e) => e.alive && !e.departedAlive);
 
+  let byType = getCachedEntityByType(state, aliveEntities);
+  const grassGrid = state.grassGrid instanceof EntitySpatialGrid ? state.grassGrid : undefined;
+  const treeGrid = state.treeGrid instanceof EntitySpatialGrid ? state.treeGrid : undefined;
+  let grassMembershipVerified = USE_SPATIAL_GRID && grassGrid !== undefined;
+  let treeMembershipVerified = USE_SPATIAL_GRID && treeGrid !== undefined;
+  let grassCount = 0;
+  let treeCount = 0;
+  let staticRosterMatches = true;
   for (const entity of aliveEntities) {
+    if (entity.type === EntityType.Grass) {
+      if (byType[EntityType.Grass][grassCount++] !== entity) staticRosterMatches = false;
+      if (grassMembershipVerified && !grassGrid!.hasCurrentMember(entity)) grassMembershipVerified = false;
+    } else if (entity.type === EntityType.Tree) {
+      if (byType[EntityType.Tree][treeCount++] !== entity) staticRosterMatches = false;
+      if (treeMembershipVerified && !treeGrid!.hasCurrentMember(entity)) treeMembershipVerified = false;
+    }
     if (entity.moonHowlerCursed && entity.type === EntityType.Human) {
       syncHumanAgeFromCalendar(entity, state);
     }
   }
-
-  const byType = getCachedEntityByType(state, aliveEntities);
+  if (!staticRosterMatches || grassCount !== byType[EntityType.Grass].length
+      || treeCount !== byType[EntityType.Tree].length) {
+    invalidateCachedEntityByType(state);
+    byType = getCachedEntityByType(state, aliveEntities);
+  }
+  const staticGridMembership = {
+    grass: grassMembershipVerified && grassGrid?.memberCount === grassCount,
+    tree: treeMembershipVerified && treeGrid?.memberCount === treeCount,
+  };
   const hourOfDay = getHourOfDay(state.tick);
   const updatedBuildings = state.buildings;
   const playerHumans = byType[EntityType.Human].filter(isPlayerHuman);
@@ -209,6 +232,7 @@ export function gameTick(state: WorldState, focus?: SimulationFocus): WorldState
     entityById,
     buildingById,
     predators,
+    staticGridMembership,
     grassGrid: undefined,
     mobileGrid: undefined,
     treeGrid: undefined,

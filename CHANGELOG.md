@@ -2,6 +2,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Optimized (4 Dec 2026):** Stationary tree and grass grids skip redundant full reconciliation when the existing live-roster pass proves current membership, refreshing stale references and changed cells when needed.
+
 - **Fixed (4 Dec 2026):** Grass retirement immediately removes the spatial bucket entry; daily regrowth no longer reindexes unchanged grass or repeats ineffective death synchronization.
 
 - **Fixed (4 Dec 2026):** Spatial buckets use constant-time slot transfers and replacement, remove invalid coordinates, and validate reverse indexes without changing query order or static-grid reconciliation.

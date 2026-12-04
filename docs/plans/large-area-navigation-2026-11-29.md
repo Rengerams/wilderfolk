@@ -373,6 +373,13 @@ Canonical `EntitySpatialGrid` owns the derived cell/slot maps; `insert` handles 
 
 CI on 5341f16: source checks and call-graph owner check passed (3,356/3,356 recorded owners); function overlap gate rejected one rectangle/radius pair at similarity 0.821. Added exact fingerprint review and a geometry/early-stop regression: distinct rectangular viewport and circular distance/early-stop contracts, not duplicate decisions. No generic exception. Both Knip jobs and calendar scheduler passed; build stopped at step 3 of 10. New CI verification pending. Static reconcile remains active until remaining lifecycle and replacement proof; no Phase B started.
 
+
+#### 10.1.5 A stationary reconciliation cutover — conservative current-roster proof
+
+The previous A commit 0694abc passed its CI build (10 steps, 238 files / 2,281 tests including the seven spatial lifecycle and four daily spawn tests), three benchmark comparisons, both Knip checks, calendar and render-worker stress. Producer-parity job skipped by its CI condition.
+
+The current tick already walks its authoritative alive roster for calendar age sync. Fold stationary verification into that walk: check the exact grass/tree bucket reference sequence and count, refresh the existing type cache on disagreement, and use EntitySpatialGrid.hasCurrentMember plus memberCount to prove that each stationary grid already holds the correct current object and cell. Only a proven current membership skips reconcile; a layout mismatch rebuilds as before, and missing/invalid members, replacements or stale IDs use the existing reconcile. No separate per-tick static scan, no new generation map, periodic reconcile, or alternate spatial owner. Render SoA uses the unchanged default sync, as do calls without a proof. This is intentionally a conservative cutover, not an assertion that all stationary validation work is O(1): the existing live pass now performs constant-time membership checks per stationary entity and counts them. A future event-only fast path requires full writer proof and measured benefit. New tests cover stable real ticks, same-count replacement, moved objects, exact current reference and invalid coordinates. No new persistent state or gameplay decision. Run post-change stress, colony and parity gates before accepting A; B–D remain unimplemented pending these gates.
+
 ### 10.2 A — slot-map and static lifecycle cutover
 
 One membership invariant: each eligible ID appears exactly once in its correct bucket and its reverse slot points at that exact current object. Swap/pop updates the moved ID's slot, and replacement with the same ID replaces the reference even within the same cell. A dead, invalid-coordinate, removed or newly ineligible entity must not remain a query result. Clear/rebuild resets both maps. Check all four grid types, including tree and human-social membership, not merely the existing grass/mobile invariant assertion.
@@ -416,7 +423,7 @@ Use existing tests/workerMainThread.parity.test.ts, workerHandoff.state.test.ts,
 | Checkpoint | Status | Required evidence before advancing |
 | --- | --- | --- |
 | A0 | PARTIAL — ordinary and owner-level stress baseline measured | full inventory, integrated demand/arrival baseline, remaining declared limits |
-| A | DRAFT — slot subcheckpoint coded; static reconciliation retained | regression execution, lifecycle proof, parity, post-change timings; A0 remains partial |
+| A | DRAFT — slot checkpoint CI passed; stationary full reconciliation skipped only on exact current-roster proof | new integration regression execution, post-change timings, remaining full writer audit and parity; A0 remains partial |
 | B | NOT STARTED | aggregate accounting, end-to-end pending semantics, reset/worker/save contract, measured limits |
 | C | NOT STARTED | exact reference comparison, invalidation and measured net benefit |
 | D | NOT STARTED | shared field correctness, bounded memory, completed arrivals and net benefit |

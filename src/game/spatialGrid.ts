@@ -109,6 +109,21 @@ export class EntitySpatialGrid<T extends SpatialGridEntity = SpatialGridEntity> 
     this.cells = Array.from({ length: this.cols * this.rows }, () => []);
   }
 
+  get memberCount(): number {
+    return this.entityCell.size;
+  }
+
+  /** Exact membership proof for an existing authoritative roster traversal. */
+  hasCurrentMember(entity: T): boolean {
+    if (!entity.alive || !Number.isFinite(entity.x) || !Number.isFinite(entity.y)) return false;
+    const col = gridCellAxis(entity.x, this.cellSize, this.cols);
+    const row = gridCellAxis(entity.y, this.cellSize, this.rows);
+    const cellIdx = row * this.cols + col;
+    if (this.entityCell.get(entity.id) !== cellIdx) return false;
+    const slot = this.entitySlot.get(entity.id);
+    return slot !== undefined && this.cells[cellIdx][slot] === entity;
+  }
+
   get gridCols(): number {
     return this.cols;
   }
@@ -435,11 +450,12 @@ export function syncEntitySpatialGrid<T extends SpatialGridEntity>(
   entities: Iterable<T>,
   cellSize: number,
   isGridEntity: (entity: T) => boolean,
+  verifiedMembership = false,
 ): EntitySpatialGrid<T> | undefined {
   if (!USE_SPATIAL_GRID) return undefined;
   const grid = resolveSpatialGrid<T>(existing, mapWidth, mapHeight, cellSize);
   if (grid !== existing) grid.rebuild(entities, isGridEntity);
-  else grid.reconcile(entities, isGridEntity);
+  else if (!verifiedMembership) grid.reconcile(entities, isGridEntity);
   return grid;
 }
 

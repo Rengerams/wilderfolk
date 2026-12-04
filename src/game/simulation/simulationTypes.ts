@@ -47,6 +47,8 @@ export interface TickContext {
   predators: Entity[];
 
   // ── Spatial Grids (Partitioned for query performance) ──
+  /** Proof from the tick-start authoritative live roster, not a population-count heuristic. */
+  staticGridMembership?: { grass: boolean; tree: boolean };
   grassGrid?: EntitySpatialGrid<Entity>;
   mobileGrid?: EntitySpatialGrid<Entity>;
   /** Living humans only — social, greeting, and courtship queries avoid wildlife. */

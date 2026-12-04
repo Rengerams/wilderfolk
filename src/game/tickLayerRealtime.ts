@@ -163,13 +163,14 @@ export function tickLayerRealtime(state: WorldState, ctx: TickContext): void {
 
   const grassGrid = syncEntitySpatialGrid(
     state.grassGrid, width, height, ctx.byType[EntityType.Grass] ?? [], GRASS_CELL_SIZE,
-    isGrassGridEntity,
+    isGrassGridEntity, ctx.staticGridMembership?.grass === true,
   );
   state.grassGrid = grassGrid ?? undefined;
   ctx.grassGrid = grassGrid;
 
   const treeGrid = syncEntitySpatialGrid(
     state.treeGrid, width, height, ctx.byType[EntityType.Tree] ?? [], TREE_CELL_SIZE, isTreeGridEntity,
+    ctx.staticGridMembership?.tree === true,
   );
   state.treeGrid = treeGrid;
   ctx.treeGrid = treeGrid;

@@ -3,11 +3,11 @@ import { tickAtDailyPhase } from '../src/game/dayCycleClock';
  * Daily-layer spawns must route through `pushNewEntity`, or they stay invisible to the spatial grids
  * for the tick; the yearly world-event case remains red until its lane migrates.
  */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EntityType, MapSize, TerrainType } from '../src/game/gameTypes';
 import type { Entity, WorldState } from '../src/game/gameTypes';
 import type { TickContext } from '../src/game/simulation/simulationTypes';
-import { EntitySpatialGrid, GRASS_CELL_SIZE, isGrassGridEntity } from '../src/game/spatialGrid';
+import { EntitySpatialGrid, GRASS_CELL_SIZE, isGrassGridEntity, isTreeGridEntity } from '../src/game/spatialGrid';
 import { createEntity } from '../src/game/entityFactory';
 import { gameTick, initGame } from '../src/game/gameEngine';
 import { replenishDepletedWildlife } from '../src/game/worldGen';
@@ -106,6 +106,33 @@ function tickWithYearlyWorldEvent(seed: number): { world: WorldState; before: Se
 }
 
 describe('daily spawns and the spatial grids (S-1/S-2)', () => {
+  it('skips proven stationary reconciliation and refreshes a same-count replacement and moved tree', () => {
+    const world = initGame({ size: MapSize.Medium, seed: 33 });
+    world.paused = false;
+    gameTick(world);
+    const treeGrid = world.treeGrid!;
+    expect(treeGrid).toBeInstanceOf(EntitySpatialGrid);
+    const trees = world.entities.filter(isTreeGridEntity);
+    expect(trees.length).toBeGreaterThan(1);
+    const original = trees[0];
+    const moved = trees[1];
+    const reconcile = vi.spyOn(treeGrid, 'reconcile');
+    gameTick(world);
+    expect(world.treeGrid).toBe(treeGrid);
+    expect(reconcile).not.toHaveBeenCalled();
+    const replacement = { ...original };
+    world.entities = world.entities.map(entity => entity.id === original.id ? replacement : entity);
+    moved.x = moved.x < world.width / 2 ? world.width - 1 : 1;
+    gameTick(world);
+    expect(world.treeGrid).toBe(treeGrid);
+    expect(reconcile).toHaveBeenCalledTimes(1);
+    expect(treeGrid.hasCurrentMember(replacement)).toBe(true);
+    expect(treeGrid.hasCurrentMember(original)).toBe(false);
+    expect(treeGrid.hasCurrentMember(moved)).toBe(true);
+    expect(treeGrid.validateInvariant(world.entities, isTreeGridEntity)).toEqual([]);
+    reconcile.mockRestore();
+  });
+
   it('retires grass from the live index and its bucket immediately, without reconciliation', () => {
     const { state, ctx } = herdFixture();
     const grid = new EntitySpatialGrid<Entity>(WIDTH, HEIGHT, GRASS_CELL_SIZE);

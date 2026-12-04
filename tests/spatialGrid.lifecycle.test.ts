@@ -7,6 +7,23 @@ import {
 } from '../src/game/spatialGrid';
 
 describe('spatial grid membership and slot lifecycle', () => {
+  it('only accepts exact membership, including the current reference and cell', () => {
+    const grid = new EntitySpatialGrid(320, 320, MOBILE_CELL_SIZE);
+    const entity: SpatialGridEntity = { id: 1, type: EntityType.Tree, alive: true, x: 20, y: 20, vx: 0, vy: 0 };
+    grid.update(entity);
+    expect(grid.memberCount).toBe(1);
+    expect(grid.hasCurrentMember(entity)).toBe(true);
+    expect(grid.hasCurrentMember({ ...entity })).toBe(false);
+    entity.x = 100;
+    expect(grid.hasCurrentMember(entity)).toBe(false);
+    grid.update(entity);
+    expect(grid.hasCurrentMember(entity)).toBe(true);
+    entity.x = NaN;
+    expect(grid.hasCurrentMember(entity)).toBe(false);
+    grid.update(entity);
+    expect(grid.memberCount).toBe(0);
+  });
+
   it('keeps rectangle corner inclusion and radius distance/early-stop contracts distinct', () => {
     const grid = new EntitySpatialGrid(320, 320, MOBILE_CELL_SIZE);
     const entities: SpatialGridEntity[] = [
