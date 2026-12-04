@@ -20,24 +20,20 @@ describe('road-aware search budgets', () => {
     const side = 300;
     const grid: PathGrid = {
       cols: side, rows: side, blocked: new Uint8Array(side * side),
-      road: new Uint8Array(side * side),
     };
-    grid.road![0] = 1;
-    for (let y = 0; y < 200; y++) grid.blocked[y * side + 150] = 1;
+    for (let y = 0; y < side; y++) grid.blocked[y * side + 150] = 1;
     const walker = human(1, { x: 205, y: 205, vx: 4, vy: 0 });
     const targetX = 2805;
     const targetY = 205;
     const key = 'pending-detour';
     const result = steerWithPath(walker, targetX, targetY, 6, key, grid);
-    // This fixture's exact search is expensive; either a legal route already
-    // exists under the distance budget or the explicitly unresolved leg stops.
-    expect(['pending', 'path']).toContain(result);
+    // The accessible half contains 45,000 tiles, more than the 30,000-node
+    // initial budget. No road heuristic fallback can prove disconnection early.
+    expect(result).toBe('pending');
     expect(hasUnreachableWalkTarget(walker, targetX, targetY, key, grid)).toBe(false);
-    if (result === 'pending') {
-      expect(walker.vx).toBe(0);
-      expect(walker.vy).toBe(0);
-      expect(steerWithPath(walker, targetX, targetY, 6, key, grid)).toBe('pending');
-    }
+    expect(walker.vx).toBe(0);
+    expect(walker.vy).toBe(0);
+    expect(steerWithPath(walker, targetX, targetY, 6, key, grid)).toBe('pending');
     const disconnected: PathGrid = { cols: 12, rows: 12, blocked: new Uint8Array(144) };
     for (let y = 0; y < 12; y++) disconnected.blocked[y * 12 + 6] = 1;
     const stopped = human(2, { x: 25, y: 25, vx: 4, vy: 0 });

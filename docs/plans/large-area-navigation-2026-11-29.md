@@ -394,6 +394,11 @@ Small two-day CI additionally runs the exact same head `perf-at-pop.ts` stress h
 
 B implementation begins with the explicit pending movement verdict, preserving the existing command/facade for stopped unresolved legs and retaining safe direct movement. Current direct steering callers in humanTick and tickLayerSystems branch on direct vs other outcomes; leisure uses definitive-only hasUnreachableWalkTarget, inspector already distinguishes pending. The zero-node shared quote now observes existing entries without recency changes, allocations or same-tile publication. Existing restart limits remain until the scheduler cutover. No aggregate budget or continuation claim yet.
 
+
+#### 10.1.8 B retained A* frontier subcheckpoint
+
+`RouteSearchFrontier` now owns the existing search heap, workspace, target predicate, heuristic, held node and cumulative work counters. The existing `searchRoute` still resolves endpoints, lends its reusable synchronous workspace and heap, advances the same kernel to the legacy node cap, reconstructs the existing geometry and records legacy metrics. A retained instance owns its workspace/heap. No second edge loop or search authority. The held non-goal at a cumulative expansion cap is preserved across advances; stale heap pops consume the same slice allowance. A slice of P pop/held-node operations probes at most 8P neighbors; successful relaxations, actual pops and expansions are observable. The exact same road/elevation/diagonal legality and tie comparator remain. Reconstruction, allocation, heap growth, endpoint work and topology are not yet sliceable/accounted; this is a frontier subcheckpoint, not the aggregate ledger. No retained frontier is yet scheduled by the simulation. Tests compare tiny-slice routes and costs with the exact synchronous owner, interleave independent frontiers, and require definitive disconnection only after exhaustion. CI pending.
+
 ### 10.2 A — slot-map and static lifecycle cutover
 
 One membership invariant: each eligible ID appears exactly once in its correct bucket and its reverse slot points at that exact current object. Swap/pop updates the moved ID's slot, and replacement with the same ID replaces the reference even within the same cell. A dead, invalid-coordinate, removed or newly ineligible entity must not remain a query result. Clear/rebuild resets both maps. Check all four grid types, including tree and human-social membership, not merely the existing grass/mobile invariant assertion.
@@ -438,7 +443,7 @@ Use existing tests/workerMainThread.parity.test.ts, workerHandoff.state.test.ts,
 | --- | --- | --- |
 | A0 | PARTIAL — ordinary and owner-level stress baseline measured | full inventory, integrated demand/arrival baseline, remaining declared limits |
 | A | DRAFT — slot checkpoint CI passed; stationary full reconciliation skipped only on exact current-roster proof | new integration regression execution, post-change timings, remaining full writer audit and parity; A0 remains partial |
-| B | IN PROGRESS — pending steering contract drafted | aggregate accounting, resumable frontier, end-to-end pending semantics, reset/worker/save contract, measured limits |
+| B | IN PROGRESS — pending steering contract and retained frontier coded | aggregate accounting, scheduler integration, end-to-end pending semantics, reset/worker/save contract, measured limits |
 | C | NOT STARTED | exact reference comparison, invalidation and measured net benefit |
 | D | NOT STARTED | shared field correctness, bounded memory, completed arrivals and net benefit |
 | Final | NOT STARTED | full CI, registers, changelog, no obsolete active path, final review |

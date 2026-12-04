@@ -3,7 +3,7 @@ import { BuildingType, PATH_CELL } from '../src/game/gameTypes';
 import { building } from '../src/test/factories';
 import { buildingAccessPoints } from '../src/game/buildingAccess';
 import { quoteBuildingCommute, quoteCommute } from '../src/game/commuteReach';
-import { findRouteCostOutcome, getNavigationQuote, resetPathGridCaches, type PathGrid } from '../src/game/pathfinding';
+import { findRouteCostOutcome, getNavigationQuote, resetPathGridCaches, RouteSearchFrontier, type PathGrid } from '../src/game/pathfinding';
 import {
   flushPathfinderTickToSession, getPathfinderReport, resetPathfinderSession,
   resetPathfinderTickMetrics, setPathfindingMetricsEnabled,
@@ -14,6 +14,51 @@ function grid(cols = 12, rows = 12): PathGrid {
 }
 
 describe('shared navigation route authority — checkpoint A', () => {
+  it('resumes the same exact frontier at tiny slices without losing capped or stale pops', () => {
+    const map = grid(28, 24);
+    map.road = new Uint8Array(map.cols * map.rows);
+    map.elevation = new Float32Array(map.cols * map.rows);
+    for (let y = 0; y < 19; y++) map.blocked[y * map.cols + 14] = 1;
+    for (let x = 1; x < 27; x++) map.road[19 * map.cols + x] = 1;
+    for (let y = 0; y < map.rows; y++) for (let x = 0; x < map.cols; x++) {
+      map.elevation[y * map.cols + x] = x * 0.75;
+    }
+    const exact = getNavigationQuote(map, { x: 2, y: 2 }, { x: 25, y: 3 }, { maxNodes: 4000 });
+    expect(exact.status).toBe('priced');
+    const frontier = new RouteSearchFrontier(map, 2, 2, 25, 3);
+    expect(frontier.advance(0, 0)).toBe('pending');
+    expect(frontier.work.pops).toBe(0);
+    expect(frontier.advance(1, 0)).toBe('pending');
+    expect(frontier.work.pops).toBe(1);
+    expect(frontier.work.nodes).toBe(0);
+    let status: ReturnType<RouteSearchFrontier['advance']> = 'pending';
+    for (let slice = 0; slice < 10000 && status === 'pending'; slice++) {
+      const before = frontier.work;
+      status = frontier.advance(3, 4000);
+      expect(frontier.work.pops - before.pops).toBeLessThanOrEqual(3);
+      expect(frontier.work.neighbors - before.neighbors).toBeLessThanOrEqual(24);
+    }
+    expect(status).toBe('found');
+    const result = frontier.finish(true);
+    if (exact.status === 'priced') {
+      expect(result.cost).toBe(exact.costTiles);
+      expect(result.path).toEqual(exact.tiles);
+    }
+  });
+
+  it('keeps independently retained frontiers isolated and proves unreachable only after exhaustion', () => {
+    const map = grid(20, 20);
+    for (let y = 0; y < 20; y++) map.blocked[y * 20 + 10] = 1;
+    const blocked = new RouteSearchFrontier(map, 2, 2, 17, 17);
+    const local = new RouteSearchFrontier(map, 2, 2, 7, 7);
+    expect(blocked.advance(1, 4000)).toBe('pending');
+    expect(blocked.finish().hitNodeCap).toBe(true);
+    expect(local.advance(Infinity, 4000)).toBe('found');
+    expect(local.finish(true).path?.at(-1)).toEqual({ x: 7, y: 7 });
+    expect(blocked.advance(Infinity, 4000)).toBe('unreachable');
+    expect(blocked.finish()).toEqual({ path: null, cost: null, hitNodeCap: false });
+  });
+
   beforeEach(() => {
     resetPathGridCaches();
     setPathfindingMetricsEnabled(false);

@@ -480,15 +480,19 @@ let searchWorkspace: PathSearchWorkspace | undefined;
 /** Searches are synchronous, so one open set serves every route on this realm. */
 let searchOpenSet: OpenSetMinHeap | undefined;
 
-/** Searches are synchronous; one bounded workspace serves the active grid in each realm. */
+function allocatePathSearchWorkspace(cellCount: number): PathSearchWorkspace {
+  return {
+    scores: new Float64Array(cellCount),
+    parents: new Int32Array(cellCount),
+    stamps: new Uint32Array(cellCount),
+    generation: 0,
+  };
+}
+
+/** Synchronous callers reuse storage; retained frontiers own their allocation. */
 function beginPathSearch(cellCount: number): PathSearchWorkspace {
   if (!searchWorkspace || searchWorkspace.scores.length !== cellCount) {
-    searchWorkspace = {
-      scores: new Float64Array(cellCount),
-      parents: new Int32Array(cellCount),
-      stamps: new Uint32Array(cellCount),
-      generation: 0,
-    };
+    searchWorkspace = allocatePathSearchWorkspace(cellCount);
   }
   searchWorkspace.generation = (searchWorkspace.generation + 1) >>> 0;
   if (searchWorkspace.generation === 0) {
@@ -634,6 +638,178 @@ function pricedRoadMask(grid: PathGrid): Uint8Array | undefined {
   return grid.roadCost ?? (grid.roadSurfaces ? undefined : grid.road);
 }
 
+/** A retained, single-owner frontier. A slice limits heap pops (including stale entries)
+ * and may stop before expanding a popped non-goal. That entry remains held, not lost.
+ * Each admitted frontier owns its storage; synchronous callers lend their reusable workspace.
+ * Endpoint resolution, allocation, reconstruction and heap growth are not yet ledger-metered.
+ */
+export class RouteSearchFrontier {
+  private readonly workspace: PathSearchWorkspace;
+  private readonly open: OpenSetMinHeap;
+  private readonly start: number;
+  private readonly pricedRoad: Uint8Array | undefined;
+  private readonly cheapestStep: number;
+  private readonly anchorSlack: number;
+  private heldNode = -1;
+  private goalNode = -1;
+  private exhausted = false;
+  private expanded = 0;
+  private popped = 0;
+  private neighbors = 0;
+  private relaxed = 0;
+
+  constructor(
+    private readonly grid: PathGrid,
+    private readonly actualSx: number,
+    private readonly actualSy: number,
+    private readonly actualTx: number,
+    private readonly actualTy: number,
+    scaleHeuristicForRoadCost = true,
+    private readonly targets?: Uint8Array,
+    workspace?: PathSearchWorkspace,
+    open?: OpenSetMinHeap,
+  ) {
+    this.workspace = workspace ?? allocatePathSearchWorkspace(grid.cols * grid.rows);
+    if (!workspace) this.workspace.generation = 1;
+    this.open = open ?? new OpenSetMinHeap();
+    this.open.reset();
+    this.start = actualSy * grid.cols + actualSx;
+    this.pricedRoad = pricedRoadMask(grid);
+    this.cheapestStep = scaleHeuristicForRoadCost && this.pricedRoad ? ROAD_STEP_COST : 1;
+    this.anchorSlack = targets ? GOAL_STAND_RINGS : 0;
+    this.workspace.scores[this.start] = 0;
+    this.workspace.stamps[this.start] = this.workspace.generation;
+    this.open.push(this.start, 0, this.heuristic(actualSx, actualSy));
+  }
+
+  private isTarget(index: number): boolean {
+    return this.targets ? this.targets[index] === 1 : index === this.actualTy * this.grid.cols + this.actualTx;
+  }
+
+  private heuristic(x: number, y: number): number {
+    const adx = Math.abs(x - this.actualTx);
+    const ady = Math.abs(y - this.actualTy);
+    return Math.max(0, Math.max(adx, ady) + 0.4142 * Math.min(adx, ady) - this.anchorSlack) * this.cheapestStep;
+  }
+
+  get work(): Readonly<{ pops: number; nodes: number; neighbors: number; relaxations: number }> {
+    return { pops: this.popped, nodes: this.expanded, neighbors: this.neighbors, relaxations: this.relaxed };
+  }
+
+  /** maxPops is the additional pop allowance; maxNodes is the historical cumulative expansion cap.
+   * Each pop can execute at most eight neighbor probes. A held non-goal is charged to the slice
+   * that expands it, even though its actual pop happened in an earlier slice.
+   */
+  advance(maxPops: number, maxNodes: number): 'found' | 'pending' | 'unreachable' {
+    if (this.goalNode >= 0) return 'found';
+    if (this.exhausted) return 'unreachable';
+    if (maxPops <= 0) return 'pending';
+    const grid = this.grid;
+    const { cols, rows, blocked, elevation } = grid;
+    const { scores, parents, stamps, generation } = this.workspace;
+    const pricedRoad = this.pricedRoad;
+    const open = this.open;
+    let remaining = maxPops;
+    while ((this.heldNode >= 0 || open.length > 0) && remaining > 0) {
+      let cur = this.heldNode;
+      if (cur >= 0) {
+        this.heldNode = -1;
+      } else {
+        open.pop();
+        this.popped++;
+        cur = open.lastNode;
+        if (cur < 0) break;
+        if (open.lastCost !== scores[cur]) {
+          remaining--;
+          continue;
+        }
+      }
+      remaining--;
+      if (!this.isTarget(cur) && this.expanded >= maxNodes) {
+        this.heldNode = cur;
+        return 'pending';
+      }
+      this.expanded++;
+      if (this.isTarget(cur)) {
+        this.goalNode = cur;
+        return 'found';
+      }
+        const cx = cur % cols;
+        const cy = (cur / cols) | 0;
+        const curElev = elevation ? elevation[cur] : 0;
+    
+        for (let dir = 0; dir < DIR_COUNT; dir++) {
+          this.neighbors++;
+          const dx = DIR_DX[dir]!;
+          const dy = DIR_DY[dir]!;
+          const nx = cx + dx;
+          const ny = cy + dy;
+          if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+          const nIdx = ny * cols + nx;
+          if (blocked[nIdx]) continue;
+          let step = dx !== 0 && dy !== 0 ? 1.4142 : 1;
+          // A built road is cheaper than open ground, so the route follows the player's own paths.
+          if (pricedRoad?.[nIdx]) step *= ROAD_STEP_COST;
+          if (elevation) {
+            const nextElev = elevation[nIdx];
+            const delta = nextElev - curElev;
+            // An impassable cliff: a single-tile elevation jump too steep to climb.
+            if (Math.abs(delta) > CLIFF_STEP && !grid.bridge?.[cur] && !grid.bridge?.[nIdx]) continue;
+            step += delta > 0 ? delta * SLOPE_UP_COST : -delta * SLOPE_DOWN_COST;
+          }
+    
+          const ng = scores[cur] + step;
+          if (ng < (stamps[nIdx] === generation ? scores[nIdx] : Infinity)) {
+            // Only a cost-improving edge can change the route. Keep the same exact
+            // diagonal corner, cliff and body-clearance verdict before relaxing it.
+            if (dx !== 0 && dy !== 0 && segmentCrossesBlocked(grid,
+              (cx + 0.5) * PATH_CELL, (cy + 0.5) * PATH_CELL,
+              (nx + 0.5) * PATH_CELL, (ny + 0.5) * PATH_CELL, false, true)) continue;
+            scores[nIdx] = ng;
+            parents[nIdx] = cur;
+            stamps[nIdx] = generation;
+            open.push(nIdx, ng, ng + this.heuristic(nx, ny));
+            this.relaxed++;
+          }
+        }
+    }
+    if (this.heldNode >= 0 || open.length > 0) return 'pending';
+    this.exhausted = true;
+    return 'unreachable';
+  }
+
+  /** Reconstruct the existing exact tile geometry; legacy unweighted callers may smooth. */
+  finish(keepFullPath = false): RouteSearchResult {
+    if (this.goalNode < 0) return { path: null, cost: null, hitNodeCap: !this.exhausted };
+    const grid = this.grid;
+    const { cols, elevation } = grid;
+    const { start, actualSx, actualSy, pricedRoad } = this;
+    const path: { x: number; y: number }[] = [];
+    let c = this.goalNode;
+    while (c !== start && c >= 0) {
+      path.push({ x: c % cols, y: (c / cols) | 0 });
+      c = this.workspace.parents[c];
+    }
+    path.push({ x: actualSx, y: actualSy });
+    path.reverse();
+
+    // Preserve road tiles: line-of-sight smoothing can erase the faster road detour.
+    // Slope-weighted A* costs must not be invalidated by geometrical LOS smoothing.
+    if (pricedRoad || keepFullPath || elevation) {
+      return { path, cost: this.workspace.scores[this.goalNode], hitNodeCap: false };
+    }
+    const simplified: { x: number; y: number }[] = [path[0]];
+    for (let i = 1; i < path.length - 1; i++) {
+      const last = simplified[simplified.length - 1];
+      if (!hasLineOfSight(grid, last.x, last.y, path[i + 1].x, path[i + 1].y)) {
+        simplified.push(path[i]);
+      }
+    }
+    simplified.push(path[path.length - 1]);
+    return { path: simplified, cost: this.workspace.scores[this.goalNode], hitNodeCap: false };
+  }
+}
+
 /** The A* core: the cheapest route's tile path (start..goal inclusive) and its cost, or null. */
 function searchRoute(
   grid: PathGrid,
@@ -649,10 +825,7 @@ function searchRoute(
 ): RouteSearchResult {
   const pathProfileStart = collectMetrics ? profileStart() : 0;
   try {
-  const { cols, rows, blocked, elevation } = grid;
-  // Generated grids distinguish partial footprint coverage from tile-centre speed
-  // eligibility. Older test grids without surface geometry retain their road mask.
-  const pricedRoad = pricedRoadMask(grid);
+  const { cols, rows } = grid;
   if (collectMetrics) recordFindPathCall();
   const rejected: RouteSearchResult = { path: null, cost: null, hitNodeCap: false };
   if (![sx, sy, tx, ty].every(Number.isInteger) || !Number.isFinite(maxNodes) || maxNodes < 0
@@ -703,113 +876,19 @@ function searchRoute(
       cost: Math.hypot(actualSx - sx, actualSy - sy), hitNodeCap: false };
   }
 
-  const { scores, parents, stamps, generation } = beginPathSearch(cols * rows);
-
-  // Cost searches need the discounted road heuristic for optimality. Bounded movement searches
-  // use the stronger unscaled heuristic to avoid exhausting their node budget on remote roads.
-  const cheapestStep = scaleHeuristicForRoadCost && pricedRoad ? ROAD_STEP_COST : 1;
-  // A target set lies within GOAL_STAND_RINGS of the blocked goal; subtracting that radius keeps the
-  // heuristic admissible for every candidate while still steering the search toward the goal.
-  const anchorSlack = targets ? GOAL_STAND_RINGS : 0;
-  const h = (x: number, y: number) => {
-    const adx = Math.abs(x - actualTx);
-    const ady = Math.abs(y - actualTy);
-    return Math.max(0, Math.max(adx, ady) + 0.4142 * Math.min(adx, ady) - anchorSlack) * cheapestStep;
-  };
-
-  const open = searchOpenSet ??= new OpenSetMinHeap();
-  open.reset();
-  scores[start] = 0;
-  stamps[start] = generation;
-  open.push(start, 0, h(actualSx, actualSy));
-  let nodes = 0;
-  let hitNodeCap = false;
-
-  while (open.length > 0) {
-    open.pop();
-    const cur = open.lastNode;
-    if (cur < 0) break;
-    if (open.lastCost !== scores[cur]) continue;
-    // A popped goal needs no further expansion even at the node budget.
-    if (!isTarget(cur) && nodes >= maxNodes) {
-      hitNodeCap = true;
-      break;
-    }
-    nodes++;
-
-    if (isTarget(cur)) {
-      const path: { x: number; y: number }[] = [];
-      let c = cur;
-      while (c !== start && c >= 0) {
-        path.push({ x: c % cols, y: (c / cols) | 0 });
-        c = parents[c];
-      }
-      path.push({ x: actualSx, y: actualSy });
-      path.reverse();
-
-      // Preserve road tiles: line-of-sight smoothing can erase the faster road detour.
-      // Slope-weighted A* costs must not be invalidated by geometrical LOS smoothing.
-      if (pricedRoad || keepFullPath || elevation) {
-        if (collectMetrics) recordPathNodes(nodes);
-        if (collectMetrics) recordPathFound();
-        return { path, cost: scores[cur], hitNodeCap: false };
-      }
-      const simplified: { x: number; y: number }[] = [path[0]];
-      for (let i = 1; i < path.length - 1; i++) {
-        const last = simplified[simplified.length - 1];
-        if (!hasLineOfSight(grid, last.x, last.y, path[i + 1].x, path[i + 1].y)) {
-          simplified.push(path[i]);
-        }
-      }
-      simplified.push(path[path.length - 1]);
-
-      if (collectMetrics) recordPathNodes(nodes);
-      if (collectMetrics) recordPathFound();
-      return { path: simplified, cost: scores[cur], hitNodeCap: false };
-    }
-
-    const cx = cur % cols;
-    const cy = (cur / cols) | 0;
-    const curElev = elevation ? elevation[cur] : 0;
-
-    for (let dir = 0; dir < DIR_COUNT; dir++) {
-      const dx = DIR_DX[dir]!;
-      const dy = DIR_DY[dir]!;
-      const nx = cx + dx;
-      const ny = cy + dy;
-      if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
-      const nIdx = ny * cols + nx;
-      if (blocked[nIdx]) continue;
-      let step = dx !== 0 && dy !== 0 ? 1.4142 : 1;
-      // A built road is cheaper than open ground, so the route follows the player's own paths.
-      if (pricedRoad?.[nIdx]) step *= ROAD_STEP_COST;
-      if (elevation) {
-        const nextElev = elevation[nIdx];
-        const delta = nextElev - curElev;
-        // An impassable cliff: a single-tile elevation jump too steep to climb.
-        if (Math.abs(delta) > CLIFF_STEP && !grid.bridge?.[cur] && !grid.bridge?.[nIdx]) continue;
-        step += delta > 0 ? delta * SLOPE_UP_COST : -delta * SLOPE_DOWN_COST;
-      }
-
-      const ng = scores[cur] + step;
-      if (ng < (stamps[nIdx] === generation ? scores[nIdx] : Infinity)) {
-        // Only a cost-improving edge can change the route. Keep the same exact
-        // diagonal corner, cliff and body-clearance verdict before relaxing it.
-        if (dx !== 0 && dy !== 0 && segmentCrossesBlocked(grid,
-          (cx + 0.5) * PATH_CELL, (cy + 0.5) * PATH_CELL,
-          (nx + 0.5) * PATH_CELL, (ny + 0.5) * PATH_CELL, false, true)) continue;
-        scores[nIdx] = ng;
-        parents[nIdx] = cur;
-        stamps[nIdx] = generation;
-        open.push(nIdx, ng, ng + h(nx, ny));
-      }
+  const frontier = new RouteSearchFrontier(grid, actualSx, actualSy, actualTx, actualTy,
+    scaleHeuristicForRoadCost, targets, beginPathSearch(cols * rows), searchOpenSet ??= new OpenSetMinHeap());
+  const verdict = frontier.advance(Infinity, maxNodes);
+  const result = frontier.finish(keepFullPath);
+  if (collectMetrics) {
+    recordPathNodes(frontier.work.nodes);
+    if (verdict === 'found') recordPathFound();
+    else {
+      recordPathFailed();
+      if (verdict === 'pending') recordPathMaxNodesExceeded();
     }
   }
-
-  if (collectMetrics) recordPathNodes(nodes);
-  if (collectMetrics) recordPathFailed();
-  if (hitNodeCap) if (collectMetrics) recordPathMaxNodesExceeded();
-  return { path: null, cost: null, hitNodeCap };
+  return result;
   } finally {
     if (collectMetrics) profileEnd('pathfinding.findPath', pathProfileStart);
   }

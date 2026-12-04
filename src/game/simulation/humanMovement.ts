@@ -525,7 +525,6 @@ export function commuteHumanToBuilding(
     entity.vy = 0;
     return false;
   }
-  if (handled === 'arrived') return false;
 
   if (dist > COMMUTE_CONFIG.LONG_RANGE_DIST
     || (building.type === BuildingType.School && !building.occupants.includes(entity.id))) {
