@@ -1,6 +1,6 @@
 {
  "generatedFrom": "src/**/*.{ts,tsx} + decisionRegistry.ts + OWNERSHIP_OVERVIEW.md",
- "generatedAt": "2026-12-04T00:44:42.303Z",
+ "generatedAt": "2026-12-04T00:55:57.433Z",
  "stats": {
   "files": 403,
   "functions": 3352,
@@ -1071,7 +1071,7 @@
    "owner": "worldEvents.ts — updateWeather",
    "cadence": "daily",
    "cadenceNote": "One seeded roll at 00:00 after completed-day weather effects and grass settlement; 36% reroll chance retains the former mean reroll interval. The legacy weatherTimer is not a scheduler.",
-   "scheduledFrom": "tickLayerDaily.ts — DAILY_PHASE_HOURS.fatigue",
+   "scheduledFrom": "tickLayerDaily.tickLayerDaily — DAILY_PHASE_HOURS.dayStart (00:00), after the completed day\\",
    "writes": [
     "weather",
     "eventLog (through logEvent)"

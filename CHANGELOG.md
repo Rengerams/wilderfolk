@@ -2,6 +2,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Changed (4 Dec 2026):** Trade settles through one Market-owned hub rule shared by the renderer and the simulation; the inspector and the progress tab read the same trade-route panel.
+- **Changed (4 Dec 2026):** Retire schedule fatigue. Work penalties come only from visible needs, and witnessed attendance settles once at the 23:55 day close instead of accumulating per shift.
 - **Fixed (2 Dec 2026):** Randomize eligible married adoptive households using the simulation seed; remove dependent-count and low-ID preference while preserving custody, bed capacity and placement retries.
 
 - **Performance (2 Dec 2026):** Select weather once per colony day, preserve average reroll frequency, cache static weather and daylight tints, and cap weather particle updates at 30 Hz while drawing each frame.

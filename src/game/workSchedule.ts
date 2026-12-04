@@ -27,7 +27,7 @@ function isWholeClockHour(value: unknown): value is number {
 
 /**
  * Validates candidate start and end hours. There is deliberately no length restriction: a longer
- * window simply scales production and carries more fatigue.
+ * window simply scales production by the hours actually witnessed on site.
  */
 export function validateWorkSchedule(
   startHour: unknown,

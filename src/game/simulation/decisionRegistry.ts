@@ -533,7 +533,7 @@ export const SIMULATION_DECISIONS = {
     cadence: 'daily',
     cadenceNote: 'One seeded roll at 00:00 after completed-day weather effects and grass settlement; 36% reroll chance retains the former mean reroll interval. The legacy weatherTimer is not a scheduler.',
     writes: ['weather', 'eventLog (through logEvent)'],
-    scheduledFrom: 'tickLayerDaily.ts — DAILY_PHASE_HOURS.fatigue',
+    scheduledFrom: 'tickLayerDaily.tickLayerDaily — DAILY_PHASE_HOURS.dayStart (00:00), after the completed day\'s weather effects and grass settlement',
     testFile: 'tests/weatherConsequences.test.ts',
   },
   grassRegrowth: {
