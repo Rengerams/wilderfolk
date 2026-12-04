@@ -34,9 +34,9 @@ describe('shared navigation route authority — checkpoint A', () => {
       const report = getNavigationSliceReport(first)!;
       expect(report.admitted).toBe(2);
       expect(report.completed).toBe(2);
-      expect(report.chargedPops).toBeLessThanOrEqual(1024);
-      expect(report.actualPops).toBeLessThanOrEqual(report.chargedPops);
-      expect(report.neighborChecks).toBeLessThanOrEqual(report.chargedPops * 8);
+      expect(report.chargedTickets).toBeLessThanOrEqual(1024);
+      expect(report.actualPops).toBeLessThanOrEqual(report.chargedTickets);
+      expect(report.neighborChecks).toBeLessThanOrEqual(report.chargedTickets * 8);
       expect(getNavigationQuote(liveGrid, start, goal, { maxNodes: 0 }).status).toBe('priced');
       expect(getNavigationQuote(liveGrid, goal, start, { maxNodes: 0 }).status).toBe('priced');
     } finally { endNavigationTick(first); }
@@ -61,6 +61,8 @@ describe('shared navigation route authority — checkpoint A', () => {
     const goal = { x: 85, y: 85 };
     let verdict: ReturnType<typeof steerWithPath> = 'pending';
     let sawPending = false;
+    let reconstructionSteps = 0;
+    let publicationSteps = 0;
     for (let tick = 0; tick < 100 && verdict !== 'path'; tick++) {
       world.tick = tick;
       beginNavigationTick(world, true);
@@ -74,10 +76,15 @@ describe('shared navigation route authority — checkpoint A', () => {
           expect(walker.vy).toBe(0);
         }
         serviceNavigationTick(world);
-        expect(getNavigationSliceReport(world)!.chargedPops).toBeLessThanOrEqual(1024);
+        const report = getNavigationSliceReport(world)!;
+        expect(report.chargedTickets).toBeLessThanOrEqual(1024);
+        reconstructionSteps += report.reconstructionSteps;
+        publicationSteps += report.publicationSteps;
       } finally { endNavigationTick(world); }
     }
     expect(sawPending).toBe(true);
+    expect(reconstructionSteps).toBeGreaterThan(0);
+    expect(publicationSteps).toBeGreaterThan(0);
     expect(verdict).toBe('path');
     expect(Math.hypot(walker.vx, walker.vy)).toBeGreaterThan(0);
   });
@@ -118,7 +125,7 @@ describe('shared navigation route authority — checkpoint A', () => {
       expect(report.queued).toBeLessThanOrEqual(128);
       expect(report.active).toBeLessThanOrEqual(2);
       expect(report.admitted).toBeLessThanOrEqual(2);
-      expect(report.chargedPops).toBeLessThanOrEqual(1024);
+      expect(report.chargedTickets).toBeLessThanOrEqual(1024);
     } finally { endNavigationTick(world); }
   });
 
@@ -147,6 +154,14 @@ describe('shared navigation route authority — checkpoint A', () => {
       expect(frontier.work.neighbors - before.neighbors).toBeLessThanOrEqual(24);
     }
     expect(status).toBe('found');
+    expect(frontier.advanceReconstruction(1)).toBe('pending');
+    let reconstruction: ReturnType<RouteSearchFrontier['advanceReconstruction']> = 'pending';
+    for (let slice = 0; slice < 1000 && reconstruction === 'pending'; slice++) {
+      const before = frontier.work.reconstruction;
+      reconstruction = frontier.advanceReconstruction(3);
+      expect(frontier.work.reconstruction - before).toBeLessThanOrEqual(3);
+    }
+    expect(reconstruction).toBe('ready');
     const result = frontier.finish(true);
     if (exact.status === 'priced') {
       expect(result.cost).toBe(exact.costTiles);

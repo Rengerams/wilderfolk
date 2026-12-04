@@ -738,6 +738,9 @@ export class RouteSearchFrontier {
   private popped = 0;
   private neighbors = 0;
   private relaxed = 0;
+  private reconstruction?: { path: { x: number; y: number }[]; cursor: number; left: number;
+    phase: 'collect' | 'reverse' | 'ready' };
+  private reconstructionSteps = 0;
 
   private readonly grid: PathGrid;
   private readonly actualSx: number;
@@ -786,8 +789,9 @@ export class RouteSearchFrontier {
     return Math.max(0, Math.max(adx, ady) + 0.4142 * Math.min(adx, ady) - this.anchorSlack) * this.cheapestStep;
   }
 
-  get work(): Readonly<{ pops: number; nodes: number; neighbors: number; relaxations: number }> {
-    return { pops: this.popped, nodes: this.expanded, neighbors: this.neighbors, relaxations: this.relaxed };
+  get work(): Readonly<{ pops: number; nodes: number; neighbors: number; relaxations: number; reconstruction: number }> {
+    return { pops: this.popped, nodes: this.expanded, neighbors: this.neighbors,
+      relaxations: this.relaxed, reconstruction: this.reconstructionSteps };
   }
 
   get hitComplexityLimit(): boolean {
@@ -883,20 +887,48 @@ export class RouteSearchFrontier {
     return 'unreachable';
   }
 
+  /** Collect parent links and reverse their order incrementally. A slice cannot expose a partial path. */
+  advanceReconstruction(allowance: number, maxTiles = Infinity): 'ready' | 'pending' | 'complexity-cap' {
+    if (this.goalNode < 0) return 'pending';
+    const state = this.reconstruction ??= {
+      path: [], cursor: this.goalNode, left: 0, phase: 'collect',
+    };
+    const cols = this.grid.cols;
+    while (allowance > 0 && state.phase !== 'ready') {
+      allowance--;
+      this.reconstructionSteps++;
+      if (state.phase === 'collect') {
+        if (state.path.length >= maxTiles) return 'complexity-cap';
+        const c = state.cursor;
+        if (c === this.start || c < 0) {
+          state.path.push({ x: this.actualSx, y: this.actualSy });
+          state.phase = 'reverse';
+        } else {
+          state.path.push({ x: c % cols, y: (c / cols) | 0 });
+          state.cursor = this.workspace.parents[c];
+        }
+      } else {
+        const right = state.path.length - 1 - state.left;
+        if (state.left >= right) {
+          state.phase = 'ready';
+        } else {
+          const point = state.path[state.left];
+          state.path[state.left++] = state.path[right];
+          state.path[right] = point;
+        }
+      }
+    }
+    return state.phase === 'ready' ? 'ready' : 'pending';
+  }
+
   /** Reconstruct the existing exact tile geometry; legacy unweighted callers may smooth. */
   finish(keepFullPath = false): RouteSearchResult {
     if (this.goalNode < 0) return { path: null, cost: null, hitNodeCap: !this.exhausted };
+    this.advanceReconstruction(Infinity);
+    const path = this.reconstruction!.path;
     const grid = this.grid;
-    const { cols, elevation } = grid;
-    const { start, actualSx, actualSy, pricedRoad } = this;
-    const path: { x: number; y: number }[] = [];
-    let c = this.goalNode;
-    while (c !== start && c >= 0) {
-      path.push({ x: c % cols, y: (c / cols) | 0 });
-      c = this.workspace.parents[c];
-    }
-    path.push({ x: actualSx, y: actualSy });
-    path.reverse();
+    const { elevation } = grid;
+    const pricedRoad = this.pricedRoad;
 
     // Preserve road tiles: line-of-sight smoothing can erase the faster road detour.
     // Slope-weighted A* costs must not be invalidated by geometrical LOS smoothing.
@@ -1047,27 +1079,72 @@ let sharedRouteCaches = new WeakMap<PathGrid, SharedNavigationCache>();
 
 type CompletedNavigationQuote = Extract<NavigationQuote, { status: 'priced' | 'unreachable' }>;
 
-function completeNavigationQuote(found: RouteSearchResult): CompletedNavigationQuote {
-  return found.path && found.cost !== null
-    ? Object.freeze({ status: 'priced' as const, costTiles: found.cost,
-        tiles: Object.freeze(found.path.map((point) => Object.freeze(point))) })
-    : Object.freeze({ status: 'unreachable' as const });
+/** Freeze the owned exact route incrementally. Array freeze is atomic but earns one ticket
+ * per slot first, and scheduled routes have a hard length cap. No second path copy.
+ */
+class NavigationQuotePublication {
+  private readonly found: RouteSearchResult;
+  private index = 0;
+  private arrayCredit = 0;
+  private steps = 0;
+  private completed?: CompletedNavigationQuote;
+
+  constructor(found: RouteSearchResult) {
+    this.found = found;
+  }
+
+  get value(): CompletedNavigationQuote | undefined { return this.completed; }
+  get work(): number { return this.steps; }
+
+  advance(allowance: number): void {
+    if (this.completed || allowance <= 0) return;
+    const { path, cost } = this.found;
+    if (!path || cost === null) {
+      this.completed = Object.freeze({ status: 'unreachable' as const });
+      this.steps++;
+      return;
+    }
+    while (allowance > 0 && this.index < path.length) {
+      Object.freeze(path[this.index++]);
+      this.steps++;
+      allowance--;
+    }
+    if (this.index < path.length) return;
+    const credit = Math.min(allowance, path.length + 1 - this.arrayCredit);
+    this.arrayCredit += credit;
+    this.steps += credit;
+    if (this.arrayCredit === path.length + 1) {
+      this.completed = Object.freeze({ status: 'priced' as const, costTiles: cost, tiles: Object.freeze(path) });
+    }
+  }
 }
 
-function publishNavigationQuote(cache: SharedNavigationCache, key: string, quote: CompletedNavigationQuote): void {
+function completeNavigationQuote(found: RouteSearchResult): CompletedNavigationQuote {
+  const publication = new NavigationQuotePublication(found);
+  publication.advance(Infinity);
+  return publication.value!;
+}
+
+/** Cache eviction and insertion share the same operation owner for synchronous and scheduled routes. */
+function publishNavigationQuote(cache: SharedNavigationCache, key: string, quote: CompletedNavigationQuote,
+  allowance = Infinity): { done: boolean; operations: number } {
   const tiles = quote.status === 'priced' ? quote.tiles.length : 0;
-  if (tiles <= SHARED_ROUTE_TILE_LIMIT) {
-    while (cache.entries.size >= SHARED_ROUTE_CACHE_LIMIT
-      || cache.tileCount + tiles > SHARED_ROUTE_TILE_LIMIT) {
-      const oldest = cache.entries.keys().next().value;
-      if (oldest === undefined) break;
-      const removed = cache.entries.get(oldest)!;
-      cache.tileCount -= removed.status === 'priced' ? removed.tiles.length : 0;
-      cache.entries.delete(oldest);
-    }
-    cache.entries.set(key, quote);
-    cache.tileCount += tiles;
+  let operations = 0;
+  if (tiles > SHARED_ROUTE_TILE_LIMIT) return { done: true, operations };
+  if (cache.entries.has(key)) return { done: true, operations: 1 };
+  while (cache.entries.size >= SHARED_ROUTE_CACHE_LIMIT || cache.tileCount + tiles > SHARED_ROUTE_TILE_LIMIT) {
+    if (operations >= allowance) return { done: false, operations };
+    const oldest = cache.entries.keys().next().value;
+    if (oldest === undefined) break;
+    const removed = cache.entries.get(oldest)!;
+    cache.tileCount -= removed.status === 'priced' ? removed.tiles.length : 0;
+    cache.entries.delete(oldest);
+    operations++;
   }
+  if (operations >= allowance) return { done: false, operations };
+  cache.entries.set(key, quote);
+  cache.tileCount += tiles;
+  return { done: true, operations: operations + 1 };
 }
 
 /** Experimental retained exact-route queue. Limits are provisional and only bound the frontier
@@ -1075,11 +1152,12 @@ function publishNavigationQuote(cache: SharedNavigationCache, key: string, quote
  */
 const SLICED_NAVIGATION = envFlagOn('SLICED_NAVIGATION',
   typeof import.meta !== 'undefined' ? import.meta.env?.VITE_SLICED_NAVIGATION : undefined);
-const NAVIGATION_SLICE_POPS = 1024;
-const NAVIGATION_QUANTUM_POPS = 64;
+const NAVIGATION_SLICE_TICKETS = 1024;
+const NAVIGATION_QUANTUM_TICKETS = 64;
 const NAVIGATION_MAX_JOBS = 128;
 const NAVIGATION_MAX_SUBSCRIBERS = 512;
 const NAVIGATION_MAX_CELLS = 1_000_000;
+const NAVIGATION_MAX_RESULT_TILES = 4096;
 const NAVIGATION_HEAP_ENTRIES = 65_536;
 const NAVIGATION_SUBSCRIBER_TTL = 576;
 
@@ -1104,6 +1182,8 @@ interface QueuedNavigationRoute {
   workspace?: PathSearchWorkspace;
   heap?: OpenSetMinHeap;
   frontier?: RouteSearchFrontier;
+  reconstructing?: boolean;
+  publication?: NavigationQuotePublication;
   complexityLimited: boolean;
 }
 interface NavigationSubscription {
@@ -1113,12 +1193,14 @@ interface NavigationSubscription {
 }
 interface NavigationSliceReport {
   tick: number;
-  chargedPops: number;
+  chargedTickets: number;
   actualPops: number;
   expandedNodes: number;
   neighborChecks: number;
   relaxations: number;
   endpointSteps: number;
+  reconstructionSteps: number;
+  publicationSteps: number;
   standBands: number;
   admitted: number;
   completed: number;
@@ -1140,8 +1222,8 @@ class WorldNavigationQueue {
   private nextLane: NavigationLane = 'movement';
   private tick = 0;
   private report: NavigationSliceReport = {
-    tick: 0, chargedPops: 0, actualPops: 0, expandedNodes: 0, neighborChecks: 0,
-    relaxations: 0, endpointSteps: 0, standBands: 0, admitted: 0, completed: 0, backpressure: 0, complexityLimited: 0,
+    tick: 0, chargedTickets: 0, actualPops: 0, expandedNodes: 0, neighborChecks: 0,
+    relaxations: 0, endpointSteps: 0, reconstructionSteps: 0, publicationSteps: 0, standBands: 0, admitted: 0, completed: 0, backpressure: 0, complexityLimited: 0,
     maxPendingAge: 0, queued: 0, active: 0,
   };
 
@@ -1167,8 +1249,8 @@ class WorldNavigationQueue {
   begin(tick: number): void {
     this.tick = tick;
     this.report = {
-      tick, chargedPops: 0, actualPops: 0, expandedNodes: 0, neighborChecks: 0,
-      relaxations: 0, endpointSteps: 0, standBands: 0, admitted: 0, completed: 0, backpressure: 0, complexityLimited: 0,
+      tick, chargedTickets: 0, actualPops: 0, expandedNodes: 0, neighborChecks: 0,
+      relaxations: 0, endpointSteps: 0, reconstructionSteps: 0, publicationSteps: 0, standBands: 0, admitted: 0, completed: 0, backpressure: 0, complexityLimited: 0,
       maxPendingAge: 0, queued: 0, active: 0,
     };
   }
@@ -1236,15 +1318,39 @@ class WorldNavigationQueue {
     return undefined;
   }
 
-  private finishJob(job: QueuedNavigationRoute, result: RouteSearchResult): void {
-    const cache = this.caches.get(job.grid);
-    if (cache && this.owns(job.grid)) {
-      const quote = completeNavigationQuote(result);
-      publishNavigationQuote(cache, job.cacheKey, quote);
-      if (quote.status === 'priced') recordPathFound();
-      else recordPathFailed();
-      this.report.completed++;
+  private stageJobResult(job: QueuedNavigationRoute, result: RouteSearchResult): void {
+    if (result.path && result.path.length > NAVIGATION_MAX_RESULT_TILES) {
+      this.limitJob(job);
+      return;
     }
+    job.publication = new NavigationQuotePublication(result);
+    job.frontier = undefined;
+    job.workspace = undefined;
+    job.heap = undefined;
+    job.startSearch = undefined;
+    job.reconstructing = false;
+  }
+
+  private publishJob(job: QueuedNavigationRoute, allowance: number): void {
+    const publication = job.publication!;
+    if (!publication.value) {
+      const before = publication.work;
+      publication.advance(allowance);
+      this.report.publicationSteps += publication.work - before;
+      return;
+    }
+    const cache = this.caches.get(job.grid);
+    if (!cache || !this.owns(job.grid)) {
+      this.removeJob(job);
+      return;
+    }
+    const quote = publication.value;
+    const outcome = publishNavigationQuote(cache, job.cacheKey, quote, allowance);
+    this.report.publicationSteps += outcome.operations;
+    if (!outcome.done) return;
+    if (quote.status === 'priced') recordPathFound();
+    else recordPathFailed();
+    this.report.completed++;
     this.removeJob(job);
   }
 
@@ -1254,12 +1360,27 @@ class WorldNavigationQueue {
     job.workspace = undefined;
     job.heap = undefined;
     job.startSearch = undefined;
+    job.publication = undefined;
+    job.reconstructing = false;
     delete this.active[job.lane];
     this.report.complexityLimited++;
     recordPathMaxNodesExceeded();
   }
 
   private advanceJob(job: QueuedNavigationRoute, allowance: number): void {
+    if (job.publication) {
+      this.publishJob(job, allowance);
+      return;
+    }
+    if (job.reconstructing && job.frontier) {
+      const frontier = job.frontier;
+      const before = frontier.work.reconstruction;
+      const status = frontier.advanceReconstruction(allowance, NAVIGATION_MAX_RESULT_TILES);
+      this.report.reconstructionSteps += frontier.work.reconstruction - before;
+      if (status === 'complexity-cap') this.limitJob(job);
+      else if (status === 'ready') this.stageJobResult(job, frontier.finish(true));
+      return;
+    }
     const grid = job.grid;
     if (!job.actualStart) {
       if (tileBlockedForWalker(grid, job.start.x, job.start.y)) {
@@ -1270,7 +1391,7 @@ class WorldNavigationQueue {
         this.report.endpointSteps += scan.work - before;
         if (!done) return;
         if (!scan.result) {
-          this.finishJob(job, { path: null, cost: null, hitNodeCap: false });
+          this.stageJobResult(job, { path: null, cost: null, hitNodeCap: false });
           return;
         }
         job.actualStart = scan.result;
@@ -1289,7 +1410,7 @@ class WorldNavigationQueue {
       if (blockedGoal && job.bands.length > 0) return;
     }
     if (job.bandIndex >= job.bands.length) {
-      this.finishJob(job, { path: null, cost: null, hitNodeCap: false });
+      this.stageJobResult(job, { path: null, cost: null, hitNodeCap: false });
       return;
     }
     const targets = job.bands[job.bandIndex];
@@ -1297,7 +1418,7 @@ class WorldNavigationQueue {
       const same = snappedEndpointOutcome(grid, job.start.x, job.start.y,
         job.actualStart.x, job.actualStart.y, job.goal.x, job.goal.y, targets);
       if (same) {
-        if (same.path || job.bandIndex + 1 >= job.bands.length) this.finishJob(job, same);
+        if (same.path || job.bandIndex + 1 >= job.bands.length) this.stageJobResult(job, same);
         else job.bandIndex++;
         return;
       }
@@ -1327,7 +1448,8 @@ class WorldNavigationQueue {
       if (job.nodesInPriorBands >= SHARED_ROUTE_NODE_LIMIT) this.limitJob(job);
       return;
     }
-    this.finishJob(job, frontier.finish(true));
+    if (status === 'found') job.reconstructing = true;
+    else this.stageJobResult(job, frontier.finish(true));
   }
 
   service(): void {
@@ -1336,13 +1458,13 @@ class WorldNavigationQueue {
         && this.world.entityById !== undefined && !this.world.entityById.get(subscription.entityId)?.alive;
       if (dead || this.tick - subscription.seenTick > NAVIGATION_SUBSCRIBER_TTL) this.removeSubscription(subscriber);
     }
-    while (this.report.chargedPops < NAVIGATION_SLICE_POPS) {
+    while (this.report.chargedTickets < NAVIGATION_SLICE_TICKETS) {
       const lane = this.nextLane;
       this.nextLane = lane === 'movement' ? 'policy' : 'movement';
       const job = this.take(lane) ?? this.take(this.nextLane);
       if (!job) break;
-      const allowance = Math.min(NAVIGATION_QUANTUM_POPS, NAVIGATION_SLICE_POPS - this.report.chargedPops);
-      this.report.chargedPops += allowance;
+      const allowance = Math.min(NAVIGATION_QUANTUM_TICKETS, NAVIGATION_SLICE_TICKETS - this.report.chargedTickets);
+      this.report.chargedTickets += allowance;
       this.advanceJob(job, allowance);
     }
     this.report.queued = this.jobs.size;
