@@ -1288,7 +1288,7 @@ function worldScalarRules(): readonly ElementFieldRule[] {
     { field: 'pendingElectionYear', isValid: isFiniteNumberOrNull },
     // The same `null` is "nothing to notify", and an infinite one raises the notice every year.
     { field: 'electionBuildupNotifiedYear', isValid: isFiniteNumberOrNull },
-    // Both reach the renderer and the roll counter: a NaN timer can never satisfy its modulo.
+    // Weather reaches the renderer; the legacy counter remains validated for save compatibility.
     { field: 'weather', isValid: isMemberOf(WEATHER_TYPE_VALUES) },
     { field: 'weatherTimer', isValid: isFiniteNumber },
   ];
