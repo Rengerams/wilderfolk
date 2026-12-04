@@ -4,7 +4,7 @@ export const Social = {
 } as const;
 
 /**
- * Affair tryst tuning (owner: `simulation/humanRelationships.ts`, hourly off-duty cadence).
+ * Affair tryst tuning (owner: `simulation/humanRelationships.ts`, hourly eligible-contact cadence).
  * The base chance is per eligible pair; only establishment can produce a scandal.
  */
 export const Relationship = {

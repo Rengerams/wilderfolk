@@ -8,7 +8,7 @@ import { BuildingType, EntityType, Season, WeatherType } from '../src/game/gameT
 import type { Entity, WorldState } from '../src/game/gameTypes';
 import { gameTick } from '../src/game/gameTick';
 import { createBuilding } from '../src/game/worldGen';
-import { getPendingAffairs, selectPendingAffairMeeting, isValidAffairTarget, reconcileAffairPartner, tryHourlyAffairEncounter } from '../src/game/simulation/humanRelationships';
+import { getPendingAffairs, isAffairEncounterTick, selectPendingAffairMeeting, isValidAffairTarget, reconcileAffairPartner, tryHourlyAffairEncounter } from '../src/game/simulation/humanRelationships';
 
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../src/game/dayCycleClock';
 import { collectSimulationInvariantErrors } from '../src/game/simulation/simulationInvariants';
@@ -135,6 +135,31 @@ afterAll(() => {
 });
 
 describe('affair cadence (Objective 9)', () => {
+  it('can establish at a later off-duty contact in the same day after an earlier blocked opportunity', () => {
+    const { state, wife, husband, paramour } = affairFixture();
+    const byId = new Map(state.entities.map(person => [person.id, person]));
+    let later = 0;
+    for (let day = 0; day < 2000 && !later; day++) {
+      const tick = day * TICKS_PER_DAY + 19 * TICKS_PER_HOUR + TICKS_PER_HOUR - wife.id;
+      if (personDayRoll(wife.id, tick, 6119) < 0.01) later = tick;
+    }
+    expect(later).toBeGreaterThan(0);
+    const day = Math.floor(later / TICKS_PER_DAY);
+    wife.affairCandidates![3].lastEncounterDay = day;
+    paramour.affairCandidates![1].lastEncounterDay = day;
+    state.tick = later - TICKS_PER_HOUR;
+    expect(isAffairEncounterTick(wife.id, state.tick)).toBe(true);
+    tryHourlyAffairEncounter(state, wife, byId, [], new Map(), 0, 18, undefined,
+      [husband, paramour], 400, 300, () => false);
+    expect(wife.affairPartnerId).toBeUndefined();
+    state.tick = later;
+    expect(isAffairEncounterTick(wife.id, state.tick)).toBe(true);
+    tryHourlyAffairEncounter(state, wife, byId, [], new Map(), 0, 19, undefined,
+      [husband, paramour], 400, 300, () => true);
+    expect(wife.affairPartnerId).toBe(paramour.id);
+    expect(paramour.affairPartnerId).toBe(wife.id);
+  });
+
   it('realtime pursuit between hourly encounter pulses never advances or establishes a pair', () => {
     const { state, wife, paramour } = affairFixture();
     // Begin immediately after settler 1's staggered pulse; the next is a full hour away.
