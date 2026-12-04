@@ -1086,7 +1086,6 @@ class NavigationQuotePublication {
   private readonly found: RouteSearchResult;
   private index = 0;
   private arrayCredit = 0;
-  private steps = 0;
   private completed?: CompletedNavigationQuote;
 
   constructor(found: RouteSearchResult) {
@@ -1094,28 +1093,28 @@ class NavigationQuotePublication {
   }
 
   get value(): CompletedNavigationQuote | undefined { return this.completed; }
-  get work(): number { return this.steps; }
 
-  advance(allowance: number): void {
-    if (this.completed || allowance <= 0) return;
+  advance(allowance: number): number {
+    if (this.completed || allowance <= 0) return 0;
+    let consumed = 0;
     const { path, cost } = this.found;
     if (!path || cost === null) {
       this.completed = Object.freeze({ status: 'unreachable' as const });
-      this.steps++;
-      return;
+      return 1;
     }
     while (allowance > 0 && this.index < path.length) {
       Object.freeze(path[this.index++]);
-      this.steps++;
+      consumed++;
       allowance--;
     }
-    if (this.index < path.length) return;
+    if (this.index < path.length) return consumed;
     const credit = Math.min(allowance, path.length + 1 - this.arrayCredit);
     this.arrayCredit += credit;
-    this.steps += credit;
+    consumed += credit;
     if (this.arrayCredit === path.length + 1) {
       this.completed = Object.freeze({ status: 'priced' as const, costTiles: cost, tiles: Object.freeze(path) });
     }
+    return consumed;
   }
 }
 
@@ -1334,9 +1333,7 @@ class WorldNavigationQueue {
   private publishJob(job: QueuedNavigationRoute, allowance: number): void {
     const publication = job.publication!;
     if (!publication.value) {
-      const before = publication.work;
-      publication.advance(allowance);
-      this.report.publicationSteps += publication.work - before;
+      this.report.publicationSteps += publication.advance(allowance);
       return;
     }
     const cache = this.caches.get(job.grid);

@@ -12,7 +12,8 @@ import { moveResident, syncResidenceOccupants } from '../src/game/housingPipelin
 import { assignWorkerTransition, syncJobBuildingOccupants } from '../src/game/workforce';
 import { buildingAccessPoints } from '../src/game/buildingAccess';
 import { beginCommuteRoutePass, isWithinAssignableCommute, quoteBuildingCommute, MAX_ASSIGNABLE_COMMUTE_HOURS } from '../src/game/commuteReach';
-import { getCurrentPathGrid, getReadOnlyPathGrid, isGroundWalkableAt, setCurrentPathMap } from '../src/game/pathfinding';
+import * as navigationOwner from '../src/game/pathfinding';
+const { getCurrentPathGrid, getReadOnlyPathGrid, isGroundWalkableAt, setCurrentPathMap } = navigationOwner;
 import { getPathfinderReport, resetPathfinderSession, setPathfindingMetricsEnabled } from '../src/game/pathfindingMetrics';
 import { SPECIES_CONFIG } from '../src/game/speciesConfig';
 import { createBuilding } from '../src/game/worldGen';
@@ -253,6 +254,7 @@ async function main(): Promise<void> {
   let navigationPrevious: ReturnType<typeof getPathfinderReport> | undefined;
   let navigationMemoryBefore: NodeJS.MemoryUsage | undefined;
   const navigationNodes: number[] = [];
+  const navigationSlices: NonNullable<ReturnType<typeof navigationOwner.getNavigationSliceReport>>[] = [];
   const navigationSearches: number[] = [];
   const navigationExhaustions: number[] = [];
   let navigationWindowTicks = 0;
@@ -342,6 +344,9 @@ async function main(): Promise<void> {
     const simMs = performance.now() - started;
     if (movementObserver && navigationPrevious) {
       const current = getPathfinderReport();
+      // This harness is also copied to older baseline revisions without a retained queue.
+      const slice = navigationOwner.getNavigationSliceReport?.(world);
+      if (slice?.tick === world.tick) navigationSlices.push(slice);
       setPathfindingMetricsEnabled(false);
       navigationNodes.push(current.session.nodesExpanded - navigationPrevious.session.nodesExpanded);
       navigationSearches.push(current.session.findPathCalls - navigationPrevious.session.findPathCalls);
@@ -536,7 +541,28 @@ async function main(): Promise<void> {
         max: Math.max(0, ...navigationSearches) },
       exhaustedSearchesPerTick: { p95: percentile(navigationExhaustions, 0.95),
         max: Math.max(0, ...navigationExhaustions) },
-      pendingRouteAge: null,
+      pendingRouteAge: navigationSlices.length ? {
+        maxObservedTicks: navigationSlices.reduce((max, slice) => Math.max(max, slice.maxPendingAge), 0),
+        p95TickMaxAge: percentile(navigationSlices.map(slice => slice.maxPendingAge), 0.95),
+      } : null,
+      scheduler: navigationSlices.length ? {
+        measuredTicks: navigationSlices.length,
+        ticketsPerTick: { p95: percentile(navigationSlices.map(slice => slice.chargedTickets), 0.95),
+          p99: percentile(navigationSlices.map(slice => slice.chargedTickets), 0.99),
+          max: navigationSlices.reduce((max, slice) => Math.max(max, slice.chargedTickets), 0) },
+        totals: navigationSlices.reduce((totals, slice) => ({
+          admitted: totals.admitted + slice.admitted, completed: totals.completed + slice.completed,
+          backpressure: totals.backpressure + slice.backpressure,
+          complexityLimited: totals.complexityLimited + slice.complexityLimited,
+          endpointSteps: totals.endpointSteps + slice.endpointSteps,
+          reconstructionSteps: totals.reconstructionSteps + slice.reconstructionSteps,
+          publicationSteps: totals.publicationSteps + slice.publicationSteps,
+        }), { admitted: 0, completed: 0, backpressure: 0, complexityLimited: 0,
+          endpointSteps: 0, reconstructionSteps: 0, publicationSteps: 0 }),
+        peakQueued: navigationSlices.reduce((max, slice) => Math.max(max, slice.queued), 0),
+        peakActive: navigationSlices.reduce((max, slice) => Math.max(max, slice.active), 0),
+        slices: navigationSlices,
+      } : null,
       observedMovement: navigationDays,
       memoryBefore: navigationMemoryBefore, memoryAfter: process.memoryUsage(),
     } : null,

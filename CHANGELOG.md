@@ -2,6 +2,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Developer (4 Dec 2026):** The existing population benchmark captures optional retained navigation ticket, queue, stage and pending-age observations, with baseline compatibility.
+
 - **Developer (4 Dec 2026):** Retained route jobs share their tick tickets with parent-link reconstruction, immutable quote preparation and bounded cache eviction/publication.
 
 - **Developer (4 Dec 2026):** Blocked walking destinations use sparse stand bands and retained endpoint searches in the opt-in navigation queue; farther bands are tried only after definitive exhaustion.
