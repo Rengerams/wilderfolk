@@ -111,7 +111,7 @@ Nothing is placed here — repair and placement are different decisions.
 ### 3. Guardianship
 
 Every minor without a **free** parent gets custody resolved once for the whole sibling set
-(`ensureOrphanAdoption`: living relative, then grandparent of either gender, then a suitable couple, then a
+(`ensureOrphanAdoption`: living relative, then grandparent of either gender, then a randomly selected suitable married couple, then a
 single guardian), and the guardian's household is placed as one. A child is never seated alone before this
 runs, and the Leader's House is never a guardianship destination.
 
