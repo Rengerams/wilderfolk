@@ -53,6 +53,7 @@ const STEP = {
   /** Strict twin of `cycles`: a runtime import cycle exits 1 instead of warning. */
   cyclesStrict: 'node scripts/check-import-cycles.mjs --strict',
   /** Separate required check: validate the phase manifest and run its stable acceptance proof. */
+  phaseManifest: 'node scripts/check-phase-compliance.mjs --self-test',
   phase: 'node scripts/check-phase-compliance.mjs',
   owners: 'node scripts/build-call-graph.mjs --json-only --verify-owners',
   semantic: 'node --test scripts/check-function-overlap.test.mjs scripts/check-function-overlap.integration.test.mjs && node scripts/check-function-overlap.mjs',
@@ -91,7 +92,7 @@ const ALIAS = {
   'scripts-types': ['scriptsTypes'],
   knip: ['knip'],
   cycles: ['cycles'],
-  phase: ['phase'],
+  phase: ['phaseManifest', 'phase'],
   owners: ['owners'],
   semantic: ['owners', 'semantic'],
   'semantic-dup': ['owners', 'semantic', 'semanticDup'],

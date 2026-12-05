@@ -111,7 +111,8 @@ export function tickLayerDaily(
   if (getTickOfDay(state.tick) === WORKDAY_CLOSE_TICK) {
     const day = getAbsoluteCalendarDay(state.tick);
     if (state.lastWorkdaySettlementDay === day) return;
-    if (state.productionDeferred !== false) tickDailyBuildingEconomy(state, ctx, allAlive);
+    const settleEarnedWork = state.productionDeferred !== false;
+    if (settleEarnedWork) tickDailyBuildingEconomy(state, ctx, allAlive);
     state.productionDeferred = false;
     state.productionValleyStage = undefined;
     if (state.ecologySettlementPending !== false) settleDailyEcology(state, ctx, allAlive);
@@ -120,7 +121,9 @@ export function tickLayerDaily(
       tickBuildingProgress(state, ctx.buildingById);
     }
     state.constructionSettlementPending = false;
-    settleDailyVillageWorkAttendance(state, ctx.playerHumans, ctx.buildingById, ctx.byType[EntityType.Werewolf]);
+    settleDailyVillageWorkAttendance(
+      state, ctx.playerHumans, ctx.buildingById, ctx.byType[EntityType.Werewolf], settleEarnedWork ? 'settle' : 'history-only',
+    );
     state.lastWorkdaySettlementDay = day;
   }
 

@@ -4,6 +4,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (5 Dec 2026):** Loading an already-paid legacy workday preserves its attendance history without awarding another career day or applying idle skill decay.
+
 - **Fixed (5 Dec 2026):** The duty owner no longer forecasts ordinary shifts for visitors. Prison and venue travel use the shared departure time without changing routes or committed watches.
 
 - **Fixed (5 Dec 2026):** The hospital inspector counts only distinct, eligible doctors as off duty. Duplicate, missing and ineligible roster entries no longer look like resting doctors.

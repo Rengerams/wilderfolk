@@ -1473,6 +1473,10 @@ export function loadGameFromParsedOutcome(parsed: Record<string, unknown>): Save
       || source._ticksPerDay === 72
       ? source._ticksPerDay
       : TICKS_PER_DAY;
+    const savedSettlementDay = worldData.lastWorkdaySettlementDay;
+    const lastWorkdaySettlementDay = typeof savedSettlementDay === 'number' && Number.isSafeInteger(savedSettlementDay)
+      && savedSettlementDay >= 0 && savedSettlementDay <= Math.floor(loadedTick / savedTicksPerDay)
+      ? savedSettlementDay : undefined;
     const autoSave = typeof worldData.autoSave === 'boolean'
       ? worldData.autoSave
       : loadAutoSavePreference();
@@ -1513,8 +1517,7 @@ export function loadGameFromParsedOutcome(parsed: Record<string, unknown>): Save
       productionDeferred: worldData.productionDeferred === true,
       constructionSettlementPending: typeof worldData.constructionSettlementPending === 'boolean'
         ? worldData.constructionSettlementPending : (loadedTick % savedTicksPerDay) < savedTicksPerDay * 23 / 24,
-      lastWorkdaySettlementDay: Number.isSafeInteger(worldData.lastWorkdaySettlementDay)
-        ? worldData.lastWorkdaySettlementDay as number : undefined,
+      lastWorkdaySettlementDay,
       productionValleyStage: worldData.productionDeferred === true
         && typeof worldData.productionValleyStage === 'string'
         && valleyStageIndex(worldData.productionValleyStage as NonNullable<WorldState['valleyStage']>) >= 0
@@ -1817,7 +1820,7 @@ export function loadGameFromParsedOutcome(parsed: Record<string, unknown>): Save
       const byId = new Map(world.buildings.map(building => [building.id, building]));
       const humans = world.entities.filter(entity => entity.type === EntityType.Human);
       const moonHowlers = world.entities.filter(entity => entity.type === EntityType.Werewolf);
-      settleDailyVillageWorkAttendance(world, humans, byId, moonHowlers);
+      settleDailyVillageWorkAttendance(world, humans, byId, moonHowlers, 'history-only');
       world.lastWorkdaySettlementDay = getAbsoluteCalendarDay(world.tick);
     }
     return { ok: true, world, view };

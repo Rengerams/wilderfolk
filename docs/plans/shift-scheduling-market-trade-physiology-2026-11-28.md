@@ -514,6 +514,20 @@ Re-read main AGENTS.md, OWNERSHIP_OVERVIEW.md and decisionRegistry.ts, and inspe
 
 Before editing each stacked phase, search by behavior and symbol again on actual base/head, check both registers, actual declarations, imports, callers and lifecycle writers. Compare proposed helper to all related functions; reuse → improve → generalize → create only for genuinely distinct responsibility. Record exact retained/replaced/removed names and evidence in the phase PR, including private helpers and test infrastructure. Run real existing overlap, duplicate, import-cycle, ownership, Knip and source self-tests on the implementation diff; do not suppress a failure or claim these checks ran during planning. The four draft PRs must link directly to main AGENTS.md and follow it even if this document becomes stale.
 
+### 6.0.1 Implemented responsibility audit
+
+The preceding table was recorded before implementation. This recheck compares main at `eafb12b0` with the combined PR; it does not rewrite the pre-cutover inventory.
+
+| Responsibility | Actual owner and proof |
+| --- | --- |
+| Duty and physical presence | `workDuty.resolveShift` exposes current and opt-in upcoming windows; `workAbsence.resolveWorkPresence` alone supplies physical workplace presence. `workforceSummary.resolveHumanWorkplace` still chooses the post. No `workAbsence` re-export. |
+| Hospital | `hospitalShifts.doctorHospitalDuty`, the shared committed plan, and its roster/coverage projections. Obsolete hospital shift/commute exports are absent from runtime source. There is no separate rota in `workDuty`. |
+| Market and hub | One private `tradeCaravans.tradeMultiplier` uses Merchant eligibility, raw skill, research and the existing entity index. Movement and render snapshots call the same hub selector. No civic compatibility multiplier or renderer-owned hub choice. |
+| Trade UI | One `TradeRoutesPanel`, mounted by Progress; Market, header and alerts navigate to it. `projectTradeRoutes` is read-only and the typed establish command reaches the original lifecycle. |
+| Attendance | `workAttendance.getWorkdayAttendance` owns the recorded-site and job verdict; `dailyWorkAttendance.settleDailyVillageWorkAttendance` is the only village close. Removed fatigue-module paths are absent; legacy field references strip the field rather than pricing work. |
+| Calendar and career | `tickLayerDaily` calls production once, at 23:55, before attendance is cleared. The audit found the legacy tail-day migration could also grant a career day and reduce an idle skill. Paid legacy saves at 23:50 and 23:55 now use the same attendance owner in history-only mode: no second award or decay, and the next day resumes normal settlement. The save boundary narrows the day marker without a type cast, accepting only a safe integer between colony day zero and the saved calendar day. No new clock, save field or career writer. |
+| Verification | `npm run test:phase` and GitHub now use the same two steps in the existing test runner: manifest self-test and named phase proof. Existing source overlays, overlap/duplicate, ownership and calendar gates remain in place. |
+
 ### 6.1 Stable acceptance IDs and named automated proof (binding)
 
 A phase cannot pass on a test count, a proposed filename or a green generic build alone. The following IDs remain stable across refactors; verify current file names and bind each ID to actual executable test cases and/or source rule IDs in the one CI manifest. Planned proofs are NOT RUN. Every ID is required for its phase; update the mapping and both architecture registers in the same code PR. Source rules prove structural invariants only; actual behavior requires executable tests with concrete assertions.

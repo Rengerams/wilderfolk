@@ -14,10 +14,10 @@ import { createEmptyLifetimeStats } from '../src/game/stats';
 import { addBigNews } from '../src/game/simEffects';
 import { logEvent, EVENT_LOG_MAX_ENTRIES } from '../src/game/eventLog';
 import { gameTick } from '../src/game/gameTick';
-import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../src/game/dayCycleClock';
+import { TICKS_PER_DAY, TICKS_PER_HOUR, tickAtDailyPhase } from '../src/game/dayCycleClock';
 import { extractSimPrep } from '../src/game/simWorker/simPrep';
 import { doctorHospitalDuty, reconcileHospitalDutyPlan } from '../src/game/hospitalShifts';
-import { getWorkdayAttendance } from '../src/game/workAttendance';
+import { getWorkdayAttendance, recordScheduleWorkTick, recordPresentWorkTick } from '../src/game/workAttendance';
 
 let initialPayload: Record<string, unknown> | undefined;
 
@@ -650,9 +650,11 @@ describe('workday and hospital duty save boundaries', () => {
     if (excess) expect(restored.scheduleWorkSegmentsToday).toEqual([]);
   });
 
-  it('clears already paid legacy attendance before the next midnight sample', () => {
+  it.each([1, 2])('clears already paid legacy attendance before midnight without replaying career or idle decay (ticks before midnight: %i)', ticksBeforeMidnight => {
     const payload = realPayload();
-    payload.tick = 2 * TICKS_PER_DAY - 1;
+    payload.tick = 2 * TICKS_PER_DAY - ticksBeforeMidnight;
+    delete payload.constructionSettlementPending;
+    delete payload.lastWorkdaySettlementDay;
     payload.productionDeferred = false;
     const adults = payload.entities as WorldState['entities'];
     const worker = adults.find(entity => entity.type === EntityType.Human && entity.age >= 18)!;
@@ -662,15 +664,38 @@ describe('workday and hospital duty save boundaries', () => {
     payload.nextEntityId = site.id + 1;
     Object.assign(worker, { job: JobType.Farmer, workerBuildingId: site.id, scheduleWorkedTicksToday: 108,
       scheduleWorkedSiteIdToday: site.id, scheduleWorkedJobToday: JobType.Farmer,
-      schedulePresentTicksToday: 48, schedulePresentSiteIdToday: site.id });
+      schedulePresentTicksToday: 48, schedulePresentSiteIdToday: site.id,
+      careerHistory: { [JobType.Farmer]: { days: 1, lastDay: 0 } },
+      skills: { [JobType.Farmer]: 30, [JobType.Builder]: 70 } });
     const world = buildWorld(payload)!;
     const restored = world.entities.find(entity => entity.id === worker.id)!;
+    if (ticksBeforeMidnight === 2) gameTick(world);
     expect(restored.scheduleLastWorkedHours).toBe(4);
+    expect(restored.careerHistory?.[JobType.Farmer]).toEqual({ days: 1, lastDay: 0 });
+    expect(restored.skills?.[JobType.Builder]).toBe(70);
     expect(world.lastWorkdaySettlementDay).toBe(1);
     gameTick(world);
     expect(world.tick).toBe(2 * TICKS_PER_DAY);
     expect(restored.schedulePresentTicksToday).toBe(0);
     expect(world.lastWorkdaySettlementDay).toBe(1);
+
+    // The following, genuinely worked day re-arms normal settlement and awards exactly one day.
+    world.tick = tickAtDailyPhase(2, 'evening') - 1;
+    gameTick(world);
+    expect(world.productionDeferred).toBe(true);
+    recordScheduleWorkTick(restored, 4 * TICKS_PER_HOUR, site.id, JobType.Farmer);
+    recordPresentWorkTick(restored, 4 * TICKS_PER_HOUR, site.id);
+    world.tick = tickAtDailyPhase(2, 'workdayClose') - 1;
+    gameTick(world);
+    expect(world.lastWorkdaySettlementDay).toBe(2);
+    expect(restored.careerHistory?.[JobType.Farmer]).toEqual({ days: 2, lastDay: 2 });
+  });
+
+  it.each([-1, 2, '1'])('rejects invalid serialized workday settlement markers (%j)', marker => {
+    const payload = realPayload();
+    payload.tick = TICKS_PER_DAY + 6 * TICKS_PER_HOUR;
+    payload.lastWorkdaySettlementDay = marker;
+    expect(buildWorld(payload)?.lastWorkdaySettlementDay).toBeUndefined();
   });
 
   it.each(['destination first', 'source first'])('preserves prior hospital rest through a real save and transfer (%s)', order => {
