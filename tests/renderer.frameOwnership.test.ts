@@ -9,6 +9,9 @@ import { createBuildGhost, createInitialView, type ViewState } from '../src/game
 import { fitCanvasToDpr } from '../src/game/canvasLayer';
 import {
   drawMiniMapFrame,
+  invalidateMiniMapFrame,
+  shouldPaintMiniMap,
+  type MiniMapPaintKey,
   registerMiniMapFrameDraw,
   shouldRepaintMiniMap,
 } from '../src/game/renderer/miniMapFrame';
@@ -78,6 +81,38 @@ describe('the mini-map is driven by the main render loop', () => {
     registerMiniMapFrameDraw(null);
     drawMiniMapFrame();
     expect(paints).toBe(2);
+  });
+
+  it('skips unchanged scenes but repaints tick, camera, command, terrain and pixel-ratio changes', () => {
+    const scene: MiniMapPaintKey = {
+      world: {}, map: {}, tick: 20, revision: 3, terrainRevision: 10, dpr: 1,
+      viewport: { x: 10, y: 11, width: 30, height: 40 }, pulse: 2,
+    };
+    expect(shouldPaintMiniMap(undefined, scene, false)).toBe(true);
+    expect(shouldPaintMiniMap(scene, { ...scene, viewport: { ...scene.viewport } }, false)).toBe(false);
+    for (const change of [
+      { world: {} }, { map: {} }, { tick: 21 }, { revision: 4 }, { terrainRevision: 11 }, { dpr: 2 },
+      { viewport: { ...scene.viewport, x: 11 } }, { viewport: { ...scene.viewport, width: 60 } },
+    ]) {
+      expect(shouldPaintMiniMap(scene, { ...scene, ...change }, false)).toBe(true);
+    }
+    const pulsed = { ...scene, pulse: 3 };
+    expect(shouldPaintMiniMap(scene, pulsed, false)).toBe(false);
+    expect(shouldPaintMiniMap(scene, pulsed, true)).toBe(true);
+  });
+
+  it('notifies the registered mini-map that a same-tick scene edit invalidated it', () => {
+    const edits: number[] = [];
+    registerMiniMapFrameDraw((revision) => { edits.push(revision); });
+    try {
+      drawMiniMapFrame();
+      drawMiniMapFrame();
+      invalidateMiniMapFrame();
+      drawMiniMapFrame();
+      expect(edits).toEqual([edits[0], edits[0], edits[0]! + 1]);
+    } finally {
+      registerMiniMapFrameDraw(null);
+    }
   });
 
 });

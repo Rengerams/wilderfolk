@@ -94,9 +94,7 @@ export function renderGame(
   }
 
   // The mini-map paints on this frame, from the registration its panel makes on mount.
-  const renderminimapStart = profileStart();
   drawMiniMapFrame();
-  profileEnd('render.minimap', renderminimapStart);
   } finally {
     setSpotlightPresentationFrame(null);
   }
