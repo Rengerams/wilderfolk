@@ -44,9 +44,10 @@ import { tickLayerRealtime, rebuildPredators } from './tickLayerRealtime';
 import { tickLayerSystems, LAYER_SYSTEMS_INTERVAL } from './tickLayerSystems';
 import { tickLayerAssign, LAYER_ASSIGN_INTERVAL, LAYER_ASSIGN_PHASE_TICK } from './tickLayerAssign';
 import { tickLayerDaily } from './tickLayerDaily';
+import { reconcileHospitalDutyPlan } from './hospitalShifts';
 import { isSettlementDestroyed, tickRaidRecovery } from './raidAftermath';
 import { tickPendingRaidEvents, tickPendingOutgoingRaidEvents } from './frontierCombat';
-import { DAILY_PHASE_HOURS, TICKS_PER_HOUR, isStartOfClockHour } from './dayCycleClock';
+import { getTickOfDay, WORKDAY_CLOSE_TICK, isStartOfClockHour } from './dayCycleClock';
 import { tickPrisonPresence } from './prisonGuardDuty';
 import { tickWinterHeating } from './dailyBuildingEconomy';
 import {
@@ -70,6 +71,7 @@ import {
   isPathfindingMetricsEnabled,
   resetPathfinderTickMetrics,
 } from './pathfindingMetrics';
+import { advanceNavigationTick, beginNavigationTick, endNavigationTick } from './pathfinding';
 import { assertSimInvariants } from './simulation/simInvariants';
 import { assertSimulationInvariants } from './simulation/simulationInvariants';
 import { profileEnd, profileSimulationTick, profileStart } from './performanceProfiler';
@@ -77,6 +79,17 @@ import { stampHousingRelocationClock } from './housingRelocationMonitor';
 
 export function gameTick(state: WorldState, focus?: SimulationFocus): WorldState {
   if (state.paused || isSettlementDestroyed(state)) return state;
+  // One navigation allowance per running tick: route demand registers jobs, and the ledger closes
+  // here even when a destroyed settlement returns early or a layer throws.
+  beginNavigationTick(state.tick);
+  try {
+    return runWorldTick(state, focus);
+  } finally {
+    endNavigationTick();
+  }
+}
+
+function runWorldTick(state: WorldState, focus?: SimulationFocus): WorldState {
   const { width, height } = state;
 
   if (isSpatialQueryMetricsEnabled()) {
@@ -173,7 +186,10 @@ export function gameTick(state: WorldState, focus?: SimulationFocus): WorldState
     // Roads + bridges grant the walk-speed bonus
     if (b.type === BuildingType.Road || b.type === BuildingType.Bridge) roadBuildings.push(b);
     else if (b.type === BuildingType.Well) hasWell = true;
-    else if (b.type === BuildingType.Hospital) hasHospital = true;
+    else if (b.type === BuildingType.Hospital) {
+      hasHospital = true;
+      reconcileHospitalDutyPlan(state, b);
+    }
   }
 
   // Predators — one roster owner shared with the Moon Howler form change.
@@ -272,16 +288,15 @@ export function gameTick(state: WorldState, focus?: SimulationFocus): WorldState
     if (e.alive) allAlive.push(e);
   }
 
-  assertSpatialGridInvariants(ctx.grassGrid, ctx.mobileGrid, allAlive);
+  assertSpatialGridInvariants(ctx.grassGrid, ctx.mobileGrid, ctx.treeGrid, allAlive);
   const counts = computePopulationCounts(allAlive);
   // Keep denormalized wildlife counts fresh before daily ecology stage
   state.wildlifeCounts = wildlifeCountsFromPopulation(counts);
   state.humanPopulation = counts.humans;
 
-  // Keep a single daily layer: the quarter-day phases plus the 23:00 construction close.
-  // 12:00 remains an empty phase; late shifts are fully witnessed before midnight reset.
+  // One daily layer: the existing service pulses and the last realtime sample of each day.
   const dailyLayerRan = state.tick % (TICKS_PER_DAY / 4) === 0
-    || state.tick % TICKS_PER_DAY === DAILY_PHASE_HOURS.construction * TICKS_PER_HOUR;
+    || getTickOfDay(state.tick) === WORKDAY_CLOSE_TICK;
   if (dailyLayerRan) {
     const dailyStart = profileStart();
     tickLayerDaily(state, ctx, allAlive);
@@ -372,6 +387,9 @@ export function gameTick(state: WorldState, focus?: SimulationFocus): WorldState
   const residencesStart = profileStart();
   syncResidenceOccupants(allAlive, updatedBuildings);
   profileEnd('sim.residences', residencesStart);
+  // Demand is collected; spend the tick's bounded navigation allowance before metrics flush so the
+  // ledger's work is attributed to this tick and results are visible to the next consumer.
+  advanceNavigationTick();
   if (isSpatialQueryMetricsEnabled()) flushSpatialQueryTickToSession();
   if (isPathfindingMetricsEnabled()) flushPathfinderTickToSession();
 

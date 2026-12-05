@@ -85,7 +85,16 @@ export function profileStart(): number {
 /** The label is a static call-site name; stages can contain other stages. */
 export function profileEnd(name: string, start: number): void {
   if (!enabled || start < 0) return;
-  const elapsed = Math.max(0, performance.now() - start);
+  recordSection(name, Math.max(0, performance.now() - start));
+}
+
+/** Records work already timed across several call sites as one section row. */
+export function profileDuration(name: string, elapsedMs: number): void {
+  if (!enabled) return;
+  recordSection(name, Math.max(0, elapsedMs));
+}
+
+function recordSection(name: string, elapsed: number): void {
   let row = sections.get(name);
   if (!row) {
     row = {

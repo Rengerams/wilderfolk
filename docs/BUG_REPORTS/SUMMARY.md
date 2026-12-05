@@ -1,5 +1,47 @@
 # Bug report summary — one line per report
 
+**2026-12-05 — [Phase gate mistakes shared integration for a phase branch](../bug_report/2026-12-05-phase-gate-shared-integration.md):** resolved by replaying the complete shipped proof after verifying the main base and every phase cutover.
+
+**2026-12-05 — [Stale carrier identity can mutate the wrong actor](../bug_report/2026-12-05-stale-carrier-identity.md):** resolved by validating the live carrier identity before movement, delivery or timeout.
+
+**2026-12-05 — [Prison guard lookup can choose another post](../bug_report/2026-12-05-prison-guard-lookup-chooses-another-post.md):** resolved by using the assigned prison directly.
+
+**2026-12-05 — [Known phase ignores base and change scope](../bug_report/2026-12-05-known-phase-ignores-base-and-change-scope.md):** resolved by explicit scope, cutover ancestry and combined-PR checks.
+
+**2026-12-05 — [Phase gate accepts an absent named proof](../bug_report/2026-12-05-phase-gate-accepts-absent-named-proof.md):** resolved by required acceptance IDs and exact executed-case verification.
+
+**2026-12-05 — [Phase gate rejects unrelated PRs](../bug_report/2026-12-05-phase-gate-rejects-unrelated-prs.md):** resolved by a verified merge-base diff, with fail-closed checks for ambiguous scope.
+
+**2026-12-04 — [Township hint lists a retired Town Hall trade perk](../bug_report/2026-12-04-township-hint-stale-trade-perk.md):** resolved; the focus hint describes current civic roles.
+
+**2026-12-04 — [Unused realtime duty lookahead](../bug_report/2026-12-04-unused-realtime-duty-lookahead.md):** resolved; construction and active prison watches stay current-only.
+
+**2026-12-04 — [Legacy attendance crosses midnight](../bug_report/2026-12-04-legacy-attendance-crosses-midnight.md):** follow-up fix included in PR #266.
+
+**2026-12-04 — [Hospital duty can start before legacy rest is proven](../bug_report/2026-12-04-hospital-legacy-rest-unproven.md):** follow-up fix included in PR #266.
+
+**2026-12-04 — [Malformed hospital plan breaks rollback capture](../bug_report/2026-12-04-hospital-plan-breaks-rollback.md):** follow-up fix included in PR #266.
+
+**2026-12-04 — [Witnessed shift lost after deployment or custody](../bug_report/2026-12-04-interrupted-work-lost-at-close.md):** follow-up fix included in PR #266.
+
+**2026-12-04 — [Duplicate doctor departure decision](../bug_report/2026-12-04-duplicate-doctor-departure-decision.md):** follow-up fix included in PR #266.
+
+**2026-12-04 — [Hospital retries unchanged vacant slots every tick](../bug_report/2026-12-04-hospital-vacancy-retries-unchanged.md):** follow-up fix included in PR #266.
+
+**2026-12-04 — [Duty and hospital test helper ownership omissions](../bug_report/2026-12-04-duty-helper-ownership-omissions.md):** resolved by exact-name registration of duty conversion and test fixtures under their existing owners; fresh ownership gate pending.
+
+**2026-12-04 — [Moon Howler earned work lost at close](../bug_report/2026-12-04-moon-howler-earned-work-lost-at-close.md):** resolved; witnessed farm output, skill, career and reset match human control after transformation; 365 phase tests and all nine workflows pass on fd28a48.
+
+**2026-12-04 — [Career audit misses final-tick credit](../bug_report/2026-12-04-career-audit-misses-final-tick.md):** resolved; strict large-tier audit passes with 4,074 credits on fd28a48.
+
+**2026-12-04 — [Trade overlay hub divergence](../bug_report/2026-12-04-trade-overlay-hub-divergence.md):** resolved in automated geometry regression; cumulative CI passes on fd28a48; browser inspection not run.
+
+**2026-12-04 — [Phase compliance omits prerequisite proof](../bug_report/2026-12-04-phase-compliance-misses-prerequisite-proof.md):** resolved for cumulative proof selection; 28 files / 365 tests and self-test pass on fd28a48; complete criterion audit remains open.
+
+**2026-12-02 — [Hospital rota never rotates with three doctors](../bug_report/2026-12-02-hospital-rota-three-doctor-no-rotation.md):** resolved; committed rotation and previous-rest preservation across cancelled reservations; CI passes on fd28a48.
+
+**2026-12-02 — [Inspector shows ordinary work hours for hospital and prison workers](../bug_report/2026-12-02-duty-inspector-ordinary-hours.md):** resolved; the inspector label now displays canonical shift hours, and simulation still owns rota commitments.
+
 **2026-12-04 — [Affair regression helpers missing ownership registrations](../bug_report/2026-12-04-affair-test-helper-ownership.md):** investigating; exact test function owners registered, CI pending.
 
 **2026-12-02 — [Headless colony dialogue session isolation](../bug_report/2026-12-02-headless-colony-dialogue-session-isolation.md):** investigating; the vocational observation parity gate found identical RNG positions but divergent persisted courtship chat history. Fresh headless colonies now adopt the existing dialogue-session world boundary; CI verification pending.

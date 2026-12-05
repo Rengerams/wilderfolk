@@ -1,5 +1,6 @@
 /** A deferred route is not a completed staffing decision.
- * The next scheduled assignment pulse must retry with a fresh search budget.
+ * The next scheduled assignment pulse must retry the same leg; the resumable navigation job keeps
+ * its own frontier, so the pass never re-searches from zero and never records a false no-route.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { BuildingType } from '../src/game/gameTypes';
@@ -34,6 +35,7 @@ describe('budget-deferred workforce commute', () => {
     route.deferred = true;
     route.searches = 0;
     route.budgets = [];
+    route.grid = { cols: 128, rows: 128 };
     const worker = human(1, { x: 0, y: 0 });
     const farm = building(2, BuildingType.Farm, { x: 120, y: 0 });
     const world = {
@@ -49,11 +51,12 @@ describe('budget-deferred workforce commute', () => {
     expect(route.searches).toBeGreaterThan(0);
     const firstSearches = route.searches;
 
-    // Same people, buildings, policy and tick: only the route budget recovers.
+    // Same people, buildings, policy and tick: only the route verdict recovers.
     route.deferred = false;
     assignMissingWorkers(world.entities, world.buildings, world);
     expect(route.searches).toBeGreaterThan(firstSearches);
-    expect(route.budgets).toEqual([4000, 8000]);
+    // One strategy, one budget: the pass asks the same owner again instead of escalating from zero.
+    expect(route.budgets).toEqual([4000, 4000]);
     expect(worker.workerBuildingId).toBe(farm.id);
     expect(farm.occupants).toContain(worker.id);
 
@@ -62,7 +65,8 @@ describe('budget-deferred workforce commute', () => {
     assignMissingWorkers(world.entities, world.buildings, world);
     expect(route.searches).toBe(completedSearches);
   });
-  it('increases the node limit across pulses, then stops after the bounded terminal verdict', () => {
+
+  it('keeps an exhausted route pending across pulses instead of a false no-route', () => {
     route.deferred = true;
     route.searches = 0;
     route.budgets = [];
@@ -75,15 +79,14 @@ describe('budget-deferred workforce commute', () => {
       workforcePolicy: 'balanced',
     } as unknown as WorldState;
 
-    // Every request exhausts its node allowance. A 32×32 grid caps the search at 4,096
-    // nodes, so the second search ends the retry sequence.
+    // Every request stays unresolved. The colony keeps asking, never invents a no-route and never
+    // assigns the worker, so a resumable search can still finish on a later pulse.
     assignMissingWorkers(world.entities, world.buildings, world);
     expect(route.budgets).toEqual([4000]);
     assignMissingWorkers(world.entities, world.buildings, world);
-    expect(route.budgets).toEqual([4000, 4096]);
+    expect(route.budgets).toEqual([4000, 4000]);
     assignMissingWorkers(world.entities, world.buildings, world);
-    expect(route.budgets).toEqual([4000, 4096]);
+    expect(route.budgets).toEqual([4000, 4000, 4000]);
     expect(worker.workerBuildingId).toBeUndefined();
   });
-
 });

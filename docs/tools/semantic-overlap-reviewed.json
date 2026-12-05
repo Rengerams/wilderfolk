@@ -1,6 +1,14 @@
 {
   "approvals": [
     {
+      "key": "src/game/simWorker/gameWorker.ts:271:installWorkerMessageHandlers@104b3a9dbccfc725b8d40c040c6f3d5b054740b1815f964ee28b6aa695712908 <-> src/game/simWorker/gameWorker.ts:284:onmessage@3e1c9d78bc01331241a64a7f5e3e35cad5db8758ba9e587f6377f2b2314484b7",
+      "reason": "The installer registers one receiver and global error hooks; only the receiver dispatches work after the shared name-pool gate. The source matcher includes the nested receiver in the installer fingerprint. The upload test checks that validation rejects disk payloads before replacing the session, while the dispatch-gate test still checks that messages wait for initialization.",
+      "tests": [
+        "tests/gameWorker.seed.test.ts",
+        "tests/gameWorker.namePool.dispatchGate.test.ts"
+      ]
+    },
+    {
       "key": "src/game/simWorker/gameWorker.ts:239:installWorkerMessageHandlers@644700dc885fd2cb9c388bd90790a78c17ac5eafbece81427659e075155d25a5 <-> src/game/simWorker/gameWorker.ts:252:onmessage@21e44015d152cd19b594542833c4c43a91462cbefc01a1663dab0a81ec9448ff",
       "reason": "The installer binds error hooks and the one worker message receiver on the active self shim, including a fresh test realm; it does not execute requests. The receiver alone validates protocol and requested features, awaits the shared census gate, then synchronously dispatches the request and classifies failures by source. Folding them into one entry would remove the explicit reinstallation seam needed by existing worker tests or duplicate registration. They have distinct call/timing responsibilities and a single implementation of each in the same owner module.",
       "tests": [

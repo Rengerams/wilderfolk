@@ -32,8 +32,7 @@ vi.mock('../src/game/simulation/simulationEntities', async (importOriginal) => {
   };
 });
 
-import { TICKS_PER_DAY } from '../src/game/dayCycle';
-import { DAILY_PHASE_HOURS, TICKS_PER_HOUR } from '../src/game/dayCycleClock';
+import { tickAtDailyPhase } from '../src/game/dayCycleClock';
 
 /**
  * These fixtures are ticked by the real `gameTick`: `tickWildlife` reads `maxAge` for
@@ -66,7 +65,11 @@ function human(id: number, overrides: Partial<Entity> = {}): Entity {
     generation: 0,
     isJuvenile: false,
     job: JobType.Hunter,
-    scheduleLastWorkedHours: 8,
+    scheduleWorkedTicksToday: 96,
+    scheduleWorkedSiteIdToday: 10,
+    scheduleWorkedJobToday: JobType.Hunter,
+    schedulePresentTicksToday: 96,
+    schedulePresentSiteIdToday: 10,
     ...overrides,
   } as Entity;
 }
@@ -229,7 +232,7 @@ describe('Hunting Spot wildlife cleanup', () => {
     wolf.x = hunter.x + 150;
     spot.huntingSpotPrey = 'wolf';
     spot.huntingSpotTargetId = 999;
-    state.tick = TICKS_PER_DAY + DAILY_PHASE_HOURS.production * TICKS_PER_HOUR - 1;
+    state.tick = tickAtDailyPhase(1, 'production') - 1;
     spot.huntingSpotInReachTick = state.tick;
     const after = gameTick(state);
     expect(spot.huntingSpotTargetId).toBe(wolf.id);
@@ -253,7 +256,8 @@ describe('Hunting Spot wildlife cleanup', () => {
         // Isolate the assigned hunting spot from famine-driven free hunting.
         const hunter = state.entities.find((entity) => entity.id === 1)!;
         hunter.needs = { nutrition: 100, rest: 100, stamina: 100 };
-        state.tick = day * TICKS_PER_DAY + DAILY_PHASE_HOURS.production * TICKS_PER_HOUR - 1;
+        state.tick = tickAtDailyPhase(day, 'production') - 1;
+        state.productionDeferred = true;
         const after = gameTick(state);
         if (!after.entities.some((entity) => entity.id === 2)) {
           success = { state, after, huntTick: state.tick };

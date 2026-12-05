@@ -238,7 +238,7 @@ export function pickSocialImpulse(
     hall &&
     hall.occupants.length > 0 &&
     hour >= 9 &&
-    getTickOfDay(tick) <= DAILY_PHASE_HOURS.production * TICKS_PER_HOUR &&
+    getTickOfDay(tick) <= DAILY_PHASE_HOURS.evening * TICKS_PER_HOUR &&
     personDayRoll(entity.id, tick, 730) < 0.32
   ) {
     const foodAid = isFoodAlert(state);

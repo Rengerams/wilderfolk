@@ -165,7 +165,7 @@ describe('an on-duty prison guard is not walked off his post by his marriage', (
 });
 
 describe('legacy prison crews are reduced to the closest stable watch crew', () => {
-  it('keeps the closest three guards when a save exceeds the current four-post cap', () => {
+  it('keeps the three guards closest to the actual post when legacy prison rosters overlap', () => {
     const prison = building(PRISON_ID, BuildingType.Prison, PRISON_X, PRISON_Y, [1, 2, 3, 4, 5]);
     const guards = [
       human(1, { job: JobType.PrisonGuard, workerBuildingId: PRISON_ID, x: 800, y: 800 }),
@@ -174,8 +174,9 @@ describe('legacy prison crews are reduced to the closest stable watch crew', () 
       human(4, { job: JobType.PrisonGuard, workerBuildingId: PRISON_ID, x: PRISON_X + 46, y: PRISON_Y + 25 }),
       human(5, { job: JobType.PrisonGuard, workerBuildingId: PRISON_ID, x: PRISON_X + 56, y: PRISON_Y + 25 }),
     ];
-    const state = worldState(guards, [prison], 0);
+    const otherPrison = building(99, BuildingType.Prison, 800, 800, [2]);
+    const state = worldState(guards, [otherPrison, prison], 0);
 
-    expect(prisonGuardIds(state, prison.occupants)).toEqual([2, 3, 4]);
+    expect(prisonGuardIds(state, prison)).toEqual([2, 3, 4]);
   });
 });

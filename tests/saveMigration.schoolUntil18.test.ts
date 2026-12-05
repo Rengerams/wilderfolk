@@ -12,14 +12,13 @@ function human(id: number, age: number, name = 'Settler') {
 }
 
 describe('older saves: schooling and adulthood begin/end at the correct ages', () => {
-  it('clears legacy child work counters and fatigue without erasing school progress', () => {
+  it('clears legacy child work counters without erasing school progress', () => {
     const state = initGame({ seed: 4242, skipTerrain: true });
     const child = human(90009, 12);
     Object.assign(child, {
       isJuvenile: false, job: undefined,
       scheduleWorkedTicksToday: 27,
       scheduleLastWorkedHours: 9,
-      scheduleFatigue: 40,
       schoolDays: 11, schoolTicksToday: 5, educated: false,
     });
     state.entities.push(child);
@@ -27,7 +26,6 @@ describe('older saves: schooling and adulthood begin/end at the correct ages', (
     expect(child.isJuvenile).toBe(true);
     expect(child.scheduleWorkedTicksToday).toBe(0);
     expect(child.scheduleLastWorkedHours).toBe(0);
-    expect(child.scheduleFatigue).toBe(0);
     expect(child.schoolDays).toBe(11);
     expect(child.schoolTicksToday).toBe(5);
   });

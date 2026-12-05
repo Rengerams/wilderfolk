@@ -5,8 +5,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { WORKER_PROTO, type WorkerRequest, type WorkerResponse } from '../src/game/simWorker/protocol';
 import { initGame } from '../src/game/gameEngine';
+import { buildSaveData, loadGameFromFileTextOutcome } from '../src/game/saveLoad';
+import { createInitialView } from '../src/game/viewState';
+import { TICKS_PER_DAY, WORKDAY_CLOSE_TICK } from '../src/game/dayCycleClock';
+import { createBuilding } from '../src/game/worldGen';
 import { createSeededRng, getSimRng, getSimSeed, resetSimRng } from '../src/game/simRng';
-import { MapSize } from '../src/game/gameTypes';
+import { BuildingType, MapSize, type WorldState } from '../src/game/gameTypes';
 
 interface SelfShim {
   onmessage: ((event: { data: WorkerRequest }) => void) | null;
@@ -83,6 +87,49 @@ describe('sim worker realm adopts the world seed', () => {
   });
 });
 describe('worker copy boundaries', () => {
+  it('refuses raw saves and invalid attendance or hospital data on all upload paths', async () => {
+    const { shim, posted } = await workerWithSelfShim();
+    const world = initGame({ seed: 51, skipTerrain: true });
+    const startingTick = world.tick;
+    const send = async (data: WorkerRequest) => shim.onmessage!({ data });
+    await send({ type: 'init', proto: WORKER_PROTO, world, features: [], headless: true });
+    const snapshot = buildSaveData(world, createInitialView(world.width, world.height));
+    await send({ type: 'importSave', proto: WORKER_PROTO, world: snapshot as unknown as WorldState, uploadId: 1 });
+    expect(posted.at(-1)).toMatchObject({ type: 'error', message: expect.stringContaining('save-load boundary') });
+
+    const malformed = structuredClone(world);
+    const worker = malformed.entities.find(entity => entity.type === 'human')!;
+    worker.scheduleWorkSegmentsToday = [{ siteId: 1, job: null, scheduledTicks: 1, witnessedTicks: TICKS_PER_DAY + 1, fixedPostTicks: 0 }];
+    await send({ type: 'syncWorld', proto: WORKER_PROTO, world: malformed, uploadId: 2 });
+    expect(posted.at(-1)).toMatchObject({ type: 'error', message: expect.stringContaining('attendance ledger') });
+
+    const badHospital = structuredClone(world);
+    const hospital = createBuilding(BuildingType.Hospital, 100, 100, badHospital.nextEntityId++);
+    Object.assign(hospital, { completed: true, hospitalDutyPlan: { day: 0, slots: [1, 1, null] } });
+    badHospital.buildings.push(hospital);
+    await send({ type: 'init', proto: WORKER_PROTO, world: badHospital, features: [], headless: true });
+    expect(posted.at(-1)).toMatchObject({ type: 'error', message: expect.stringContaining('hospital duty') });
+
+    const premature = structuredClone(world);
+    premature.lastWorkdaySettlementDay = 0;
+    await send({ type: 'syncWorld', proto: WORKER_PROTO, world: premature, uploadId: 3 });
+    expect(posted.at(-1)).toMatchObject({ type: 'error', message: expect.stringContaining('settlement day') });
+
+    const pending = structuredClone(world);
+    pending.tick = WORKDAY_CLOSE_TICK;
+    pending.constructionSettlementPending = true;
+    await send({ type: 'syncWorld', proto: WORKER_PROTO, world: pending, uploadId: 4 });
+    expect(posted.at(-1)).toMatchObject({ type: 'error', message: expect.stringContaining('unfinished workday') });
+
+    await send({ type: 'tick', proto: WORKER_PROTO });
+    expect(world.tick).toBe(startingTick + 1); // The rejected replacements never displaced the live session.
+    const decoded = loadGameFromFileTextOutcome(JSON.stringify(snapshot));
+    expect(decoded.ok).toBe(true);
+    if (!decoded.ok) throw new Error('test save must pass canonical load');
+    await send({ type: 'importSave', proto: WORKER_PROTO, world: decoded.world, uploadId: 5 });
+    expect(posted.at(-1)).toMatchObject({ type: 'worldUploaded', uploadId: 5 });
+  });
+
   it('does not commit delta baselines when posting fails and resets them on upload', async () => {
     const { shim } = await workerWithSelfShim();
     const world = initGame({ size: MapSize.Medium, seed: 71 });

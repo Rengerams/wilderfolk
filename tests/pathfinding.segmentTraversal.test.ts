@@ -161,14 +161,16 @@ describe('one authoritative movement walkability verdict', () => {
       .toEqual({ x: center(7), y: center(5) });
   });
 
-  it('keeps a bounded-out search pending instead of claiming the destination is unreachable', () => {
+  it('proves a full-width river disconnect in one exact preview search', () => {
     const map = testWorldMap({
       tilesX: 220, tilesY: 220, seed: 2712,
       tileType: (x) => x === 110 ? TerrainType.River : undefined,
     });
+    // The single exact search runs to its complexity ceiling, so a complete legal graph that
+    // cannot reach the goal is a proven disconnect, not an exhausted-budget 'pending'.
     expect(getRouteObstruction(map, [],
       { x: center(10), y: center(110) }, { x: center(200), y: center(110) }))
-      .toBe('pending');
+      .toBe('blocked');
   });
 
   it('reports a proven disconnect as blocked', () => {
@@ -385,10 +387,10 @@ describe('one authoritative movement walkability verdict', () => {
   });
 
   for (const goalBlocked of [false, true]) {
-    it(`retries a long detour above the distance-based search budget (${goalBlocked ? 'blocked' : 'open'} goal)`, () => {
-      // The default budget for this 180-tile leg is 22,000 nodes. Its only river gap
-      // forces more expansions; the second walking decision budget must find the detour.
-      // A blocked goal also exercises the stand-point fallback and its pending verdict.
+    it(`finds a long detour in one exact search (${goalBlocked ? 'blocked' : 'open'} goal)`, () => {
+      // The old escalation ladder retried from zero at larger node limits. The single exact search
+      // now runs to the complexity ceiling, so the first walking decision already holds the detour.
+      // A blocked goal exercises the same search through its stand bands.
       const map = testWorldMap({
         tilesX: 240, tilesY: 240, seed: goalBlocked ? 2724 : 2723,
         tileType: (x, y) => (x === 120 && y !== 239)
@@ -399,13 +401,10 @@ describe('one authoritative movement walkability verdict', () => {
       try {
         const walker = human(goalBlocked ? 2724 : 2723, { x: center(210), y: center(100) });
         const goalX = center(30), goalY = center(100);
-        expect(getRouteObstruction(map, [], walker, { x: goalX, y: goalY })).toBe('pending');
+        // The read-only preview proves the detour with the same ceiling, never a second engine.
+        expect(getRouteObstruction(map, [], walker, { x: goalX, y: goalY })).toBe('rerouting');
         const key = goalBlocked ? 'blocked-long-detour' : 'open-long-detour';
-        let result = steerWithPath(walker, goalX, goalY, 2, key);
-        expect(result).toBe('blocked');
-        for (let pulse = 0; pulse < 16 && result !== 'path'; pulse++) {
-          result = steerWithPath(walker, goalX, goalY, 2, key);
-        }
+        const result = steerWithPath(walker, goalX, goalY, 2, key);
         expect(result).toBe('path');
         expect(Math.hypot(walker.vx, walker.vy)).toBeGreaterThan(0);
         expect(Math.floor(walker.x / PATH_CELL)).toBeGreaterThan(120);

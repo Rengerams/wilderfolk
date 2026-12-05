@@ -63,12 +63,8 @@ export function quoteCommute(
 /** Route searches one housing sweep may run before legs fall back to the straight line. */
 export const MAX_COMMUTE_ROUTE_SEARCHES_PER_PASS = 256;
 
-/** Node cap per search: past it the leg keeps the straight-line estimate. */
+/** Node cap for a synchronous preview search; in-tick pricing is bounded by the navigation ledger. */
 const MAX_COMMUTE_ROUTE_SEARCH_NODES = 4000;
-/** A single advanced search per pass prevents large colonies from multiplying expensive A* retries. */
-const ADVANCED_ROUTE_SEARCHES_PER_PASS = 1;
-/** Absolute terminal complexity bound for one commute; never spin indefinitely on one route. */
-const MAX_PROGRESSIVE_COMMUTE_ROUTE_NODES = 131072;
 
 /** Route hours cached per grid generation; the cap bounds memory on a long-lived map. */
 const COMMUTE_ROUTE_CACHE_LIMIT = 4096;
@@ -154,21 +150,15 @@ function straightRouteCost(
 
 /** Searches left in the housing sweep's budget; a cached leg costs nothing. */
 let routeSearchesLeft = MAX_COMMUTE_ROUTE_SEARCHES_PER_PASS;
-let advancedRouteSearchesLeft = ADVANCED_ROUTE_SEARCHES_PER_PASS;
-/** Unpriced routes due to this pass's search/node budget are still pending. */
+/** Unpriced routes due to this pass's search budget are still pending. */
 let commuteRouteChecksDeferred = false;
 /** Each unresolved leg is attempted at most once per assignment pulse. */
 let attemptedRoutesThisPass = new WeakMap<PathGrid, Set<string>>();
 const routeCostCache = new WeakMap<PathGrid, Map<string, number>>();
-/** Next A* node limit per unresolved leg; scoped to its grid generation and bounded in size. */
-const pendingNodeBudgets = new WeakMap<PathGrid, Map<string, number>>();
-/** Terminal budget exhaustion stays unknown, not a proven disconnected route. */
-const terminalRouteBudgets = new WeakMap<PathGrid, Set<string>>();
 
 /** Opens a housing sweep's route-search budget. */
 export function beginCommuteRoutePass(): void {
   routeSearchesLeft = MAX_COMMUTE_ROUTE_SEARCHES_PER_PASS;
-  advancedRouteSearchesLeft = ADVANCED_ROUTE_SEARCHES_PER_PASS;
   commuteRouteChecksDeferred = false;
   attemptedRoutesThisPass = new WeakMap<PathGrid, Set<string>>();
 }
@@ -197,68 +187,39 @@ function routeCommuteCost(fromWorldX: number, fromWorldY: number, toWorldX: numb
   if (cached !== undefined) return cached;
   if (gridOverride) {
     // Read-only preview never consumes the live search budget or caches timed-out routes.
-    const preview = findRouteCostOutcome(grid, fromX, fromY, toX, toY, MAX_COMMUTE_ROUTE_SEARCH_NODES);
+    const preview = findRouteCostOutcome(grid, fromX, fromY, toX, toY,
+      MAX_COMMUTE_ROUTE_SEARCH_NODES, true);
     if (preview.budgetExhausted) return null;
     const cost = preview.cost ?? Infinity;
     if (cache.size >= COMMUTE_ROUTE_CACHE_LIMIT) cache.clear();
     cache.set(key, cost);
     return cost;
   }
-  // A bounded terminal timeout never becomes an authoritative no-route verdict.
-  if (terminalRouteBudgets.get(grid)?.has(key)) {
-    commuteRouteChecksDeferred = true;
-    return null;
-  }
   const attempted = attemptedRoutesThisPass.get(grid);
   if (attempted?.has(key)) {
     commuteRouteChecksDeferred = true;
     return null;
   }
-  const retries = pendingNodeBudgets.get(grid);
-  const nextBudget = retries?.get(key) ?? MAX_COMMUTE_ROUTE_SEARCH_NODES;
-  if (routeSearchesLeft <= 0 || (nextBudget > MAX_COMMUTE_ROUTE_SEARCH_NODES && advancedRouteSearchesLeft <= 0)) {
+  if (routeSearchesLeft <= 0) {
     commuteRouteChecksDeferred = true;
     return null;
   }
   routeSearchesLeft--;
-  if (nextBudget > MAX_COMMUTE_ROUTE_SEARCH_NODES) advancedRouteSearchesLeft--;
   const routes = attempted ?? new Set<string>();
   routes.add(key);
   attemptedRoutesThisPass.set(grid, routes);
-  const search = findRouteCostOutcome(grid, fromX, fromY, toX, toY, nextBudget);
+  // The resumable navigation ledger owns the node budget; this pass only bounds how many legs it
+  // asks about, so an unresolved leg stays pending instead of re-searching the same tiles.
+  const search = findRouteCostOutcome(grid, fromX, fromY, toX, toY, MAX_COMMUTE_ROUTE_SEARCH_NODES);
   if (search.cost === null) {
     if (search.budgetExhausted) {
-      // Repeating the same search makes no progress: double the bound for the next pulse, and let
-      // at most one expensive advanced search run per pass.
-      const terminalBudget = Math.min(MAX_PROGRESSIVE_COMMUTE_ROUTE_NODES,
-        Math.max(MAX_COMMUTE_ROUTE_SEARCH_NODES, grid.cols * grid.rows * 4));
-      if (nextBudget < terminalBudget) {
-        let pending = retries;
-        if (!pending) {
-          pending = new Map<string, number>();
-          pendingNodeBudgets.set(grid, pending);
-        }
-        if (pending.size >= COMMUTE_ROUTE_CACHE_LIMIT) pending.clear();
-        pending.set(key, Math.min(terminalBudget, nextBudget * 2));
-        commuteRouteChecksDeferred = true;
-        return null;
-      }
-      let terminal = terminalRouteBudgets.get(grid);
-      if (!terminal) {
-        terminal = new Set<string>();
-        terminalRouteBudgets.set(grid, terminal);
-      }
-      if (terminal.size >= COMMUTE_ROUTE_CACHE_LIMIT) terminal.clear();
-      terminal.add(key);
       commuteRouteChecksDeferred = true;
       return null;
     }
-    retries?.delete(key);
     if (cache.size >= COMMUTE_ROUTE_CACHE_LIMIT) cache.clear();
     cache.set(key, Infinity);
     return Infinity;
   }
-  retries?.delete(key);
   if (cache.size >= COMMUTE_ROUTE_CACHE_LIMIT) cache.clear();
   cache.set(key, search.cost);
   return search.cost;

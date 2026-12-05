@@ -4,20 +4,20 @@ import { Time } from './gameConstants';
 export const TICKS_PER_HOUR = Time.TICKS_PER_HOUR;
 export const TICKS_PER_DAY = Time.HOURS_PER_DAY * TICKS_PER_HOUR;
 export const LEGACY_TICKS_PER_DAY = 24;
-/** Named daily phases: 00:00, 06:00, 18:00 and 23:00; 12:00 has no phase. */
+/** Clock-hour service phases; attendance settlement has its own final-tick offset. */
 export const DAILY_PHASE_HOURS = {
-  fatigue: 0,
+  midnight: 0,
   relationships: 6,
-  // Established 18:00 production; construction closes after the last legal shift at 23:00.
-  production: 18,
+  evening: 18,
   worldEvents: 18,
-  // Construction closes after the latest permitted work shift and before midnight settlement.
-  construction: 23,
 } as const;
+export const WORKDAY_CLOSE_TICK = TICKS_PER_DAY - 1;
 
-/** Tick at which a named daily phase begins on absolute colony day `day`. */
-export function tickAtDailyPhase(day: number, phase: keyof typeof DAILY_PHASE_HOURS): number {
-  return day * TICKS_PER_DAY + DAILY_PHASE_HOURS[phase] * TICKS_PER_HOUR;
+/** Tick at which a named service phase or final attendance close occurs. */
+export function tickAtDailyPhase(day: number, phase: keyof typeof DAILY_PHASE_HOURS | 'production' | 'construction' | 'workdayClose'): number {
+  const offset = phase === 'production' || phase === 'construction' || phase === 'workdayClose'
+    ? WORKDAY_CLOSE_TICK : DAILY_PHASE_HOURS[phase] * TICKS_PER_HOUR;
+  return day * TICKS_PER_DAY + offset;
 }
 
 export const DAYS_PER_YEAR = Time.DAYS_PER_YEAR;
@@ -44,6 +44,13 @@ export function getCalendarDay(tick: number): number {
 
 export function getAbsoluteCalendarDay(tick: number): number {
   return Math.floor(tick / TICKS_PER_DAY);
+}
+
+/** A receipt can only name a day whose final sample has already elapsed. */
+export function normalizeWorkdaySettlementDay(value: unknown, tick: number, finalOffset = WORKDAY_CLOSE_TICK): number | undefined {
+  const latest = getAbsoluteCalendarDay(tick) - (getTickOfDay(tick) < finalOffset ? 1 : 0);
+  if (typeof value !== 'number' || !Number.isSafeInteger(value)) return undefined;
+  return value >= 0 && value <= latest ? value : undefined;
 }
 
 export function getWeekday(tick: number): number {

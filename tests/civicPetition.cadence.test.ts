@@ -177,13 +177,13 @@ describe('civic petitions resolve at the daily cadence only', () => {
     const { state, hall, official, petitioner } = makeWorld();
     let day = 3;
     for (; day < 5000; day += 3) {
-      const tick = tickAtDailyPhase(day, 'production');
+      const tick = tickAtDailyPhase(day, 'evening');
       if (personDayRoll(PETITIONER_ID, tick, 821 + day) <= 0.4 && personDayRoll(PETITIONER_ID, tick, 823) < 0.55
         && personDayRoll(PETITIONER_ID, tick, 730) < 0.32) break;
     }
     expect(day).toBeLessThan(5000);
     state.tick = day * TICKS_PER_DAY + 10 * TICKS_PER_HOUR;
-    petitioner.scandalCooldownUntilTick = tickAtDailyPhase(day, 'production') + TICKS_PER_HOUR;
+    petitioner.scandalCooldownUntilTick = tickAtDailyPhase(day, 'evening') + TICKS_PER_HOUR;
     petitioner.indoorBuildingId = hall.id;
     official.workerBuildingId = hall.id;
     official.schedulePresentSiteIdToday = hall.id;
@@ -195,7 +195,7 @@ describe('civic petitions resolve at the daily cadence only', () => {
     officialHandlePetitioners(state, official, hall, [official, petitioner]);
     tickScheduledTownHallAudiences(state, [hall], [official, petitioner]);
     expect(petitioner.civicPetitionResolvedDay).toBeUndefined();
-    state.tick = tickAtDailyPhase(day, 'production');
+    state.tick = tickAtDailyPhase(day, 'evening');
     expect(pickSocialImpulse(petitioner, state, [hall], []).motive).toBe('civic_petition');
     tickScheduledTownHallAudiences(state, [hall], [official, petitioner]);
     expect(petitioner.civicPetitionResolvedDay).toBe(day);

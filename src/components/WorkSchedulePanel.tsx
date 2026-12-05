@@ -1,8 +1,6 @@
 import { useState } from 'react';
 import type { WorldState } from '../game/gameTypes';
 import { HOURS_PER_DAY } from '../game/gameConstants';
-import { readVillageFatigue } from '../game/dailyScheduleFatigue';
-import { MIN_SCHEDULE_PRODUCTIVITY } from '../game/scheduleFatigue';
 import { getScheduleImpactPreview } from '../game/scheduleFeedback';
 import {
   getWorkSchedule,
@@ -57,11 +55,6 @@ export default function WorkSchedulePanel({ state, onApply }: Props) {
     endHour: current.endHour,
   });
   const currentHours = getWorkScheduleHours(current);
-  
-  // The mean and its band come from the fatigue owner (`readVillageFatigue`); the panel only displays them.
-  const fatigue = readVillageFatigue(state);
-  const fatigueLabel = fatigue.label;
-  const outputMultiplier = fatigue.outputShare;
   
   // Preview the impact of the chosen window; derived each render because the
   // WorldState prop is mutated in place and cannot key a memo.
@@ -127,29 +120,7 @@ export default function WorkSchedulePanel({ state, onApply }: Props) {
       >
         Apply ordinary work hours
       </button>
-      <div className="rounded border border-stone-700/70 bg-stone-900/40 px-2.5 py-2 text-xs">
-        <div className="flex items-center justify-between">
-          <span>Colony schedule fatigue</span>
-          <strong
-            className={
-              // The tone follows the owner's band label, so the colour and the word beside it cannot
-              // disagree about the same reading.
-              fatigueLabel === 'high'
-                ? 'text-red-300'
-                : fatigueLabel === 'building'
-                  ? 'text-amber-300'
-                  : 'text-emerald-300'
-            }
-          >
-            {fatigueLabel}
-          </strong>
-        </div>
-        <p className="mt-1 text-stone-500">
-          A longer shift leaves the crew tired, so they work slower tomorrow: output
-          {' '}×{outputMultiplier.toFixed(2)}, never below ×{MIN_SCHEDULE_PRODUCTIVITY.toFixed(2)}.
-          Rest and shorter shifts recover it.
-        </p>
-      </div>
+      <p className="text-xs text-stone-400">Actual attendance earns work output; low nutrition, stamina or rest reduces productivity.</p>
       <p className="text-[11px] leading-relaxed text-stone-500">
         School, church, and Town Hall schedules remain fixed. Tavern and Hotel use the separate service windows below.
       </p>

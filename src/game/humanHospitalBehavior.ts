@@ -3,7 +3,7 @@ import type { Building, Entity, WorldState } from './gameTypes';
 import { BuildingType, JobType } from './gameTypes';
 import { isPlayerHuman } from './playerHuman';
 import { TICKS_PER_DAY, getTickOfDay } from './dayCycle';
-import { doctorHospitalShift, HOSPITAL_SHIFT_HOURS } from './hospitalShifts';
+import { doctorHospitalDuty, HOSPITAL_SHIFT_HOURS } from './hospitalShifts';
 import { TICKS_PER_HOUR } from './dayCycleClock';
 import { isPregnancyHospitalDue } from './simulation/humanLifecycle';
 import { enterHumanBuilding, steerHumanToward } from './simulation/humanMovement';
@@ -75,11 +75,11 @@ export function tickHumanDoctorHospitalService({
   // At the pregnancy threshold a doctor with a ward to go to is a patient, not a carer.
   if (isPregnancyHospitalPriority(entity, staffedHospitals.length > 0)) return;
   const ward = isDoctorAtHospital(entity, updatedBuildings);
-  const shift = ward ? doctorHospitalShift(ward, state.tick, entity.id) : undefined;
+  const shift = ward ? doctorHospitalDuty(state, ward, entity).current : null;
   if (!ward || !shift) return;
   // Exactly one ward round in this doctor's own 8h shift, even on weekends and
   // overnight. The old day-only stagger fell outside many rotating shifts.
-  const tickOfShift = getTickOfDay(state.tick) - shift.startHour * TICKS_PER_HOUR;
+  const tickOfShift = state.tick - shift.startTick;
   if (tickOfShift === entity.id % (HOSPITAL_SHIFT_HOURS * TICKS_PER_HOUR)) {
     doctorTreatNearby(state, entity, ward, allHumans);
   }

@@ -54,6 +54,14 @@
         "tests/movementSteering.validity.test.ts",
         "tests/renderer.motionAndHover.test.ts"
       ]
+    },
+    {
+      "hash": "a54a21bd504a22490108848cecef4e33e17e0ffb",
+      "status": "distinct",
+      "reason": "relaxGoal relaxes the macro A* virtual goal with a proven lower-bound cost; pushType appends a combat type to a realtime event list. Different inputs, state and consumers.",
+      "tests": [
+        "tests/navigation.portalGraph.test.ts"
+      ]
     }
   ]
 }
