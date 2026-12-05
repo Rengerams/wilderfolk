@@ -178,7 +178,8 @@
               "A2 stable hospital rotation (D1/D2) rotates every doctor through one night, one day and one evening shift over a full cycle",
               "A2 stable hospital rotation (D1/D2) covers each hour and exact handover on weekdays and weekends with five doctors",
               "A2 stable hospital rotation (D1/D2) keeps the uncovered clock slots for one and two posted doctors",
-              "A2 stable hospital rotation (D1/D2) reports the committed coverage in the inspector, including real gaps"
+              "A2 stable hospital rotation (D1/D2) reports the committed coverage in the inspector, including real gaps",
+              "A2 stable hospital rotation (D1/D2) shows only distinct eligible off-duty doctors in the hospital inspector"
             ]
           }
         },
@@ -246,7 +247,8 @@
             ],
             "tests/workerMainThread.parity.test.ts": [
               "seeded worker versus main-thread parity persists the same colony across two calendar days on the worker and main thread",
-              "seeded worker versus main-thread parity persists the same colony across a reloaded hospital rota at midnight on the worker and main thread"
+              "seeded worker versus main-thread parity persists the same colony across a reloaded hospital rota at midnight on the worker and main thread",
+              "seeded worker versus main-thread parity persists the same colony across a reloaded two-ward transfer at 08:00 on the worker and main thread"
             ]
           }
         },

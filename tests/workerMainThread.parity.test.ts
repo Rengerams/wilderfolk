@@ -17,6 +17,7 @@ import { readSkill } from '../src/game/skillRead';
 import { createEntity, finalizeSettlerAge } from '../src/game/entityFactory';
 import { rebuildEntityByIdMap } from '../src/game/entityIndex';
 import { doctorHospitalDuty, reconcileHospitalDutyPlan } from '../src/game/hospitalShifts';
+import { transferWorkerBetweenBuildings } from '../src/game/workforce';
 
 const SEED = 4242;
 const TICKS = TICKS_PER_DAY * 2; // Two full 24-hour days, including both midnight boundaries
@@ -51,6 +52,7 @@ describe('seeded worker versus main-thread parity', () => {
     { boundary: 'reloaded close at midnight', ticks: 1, closeFixture: true, alreadySettled: true, midnights: 1 },
     { boundary: 'reloaded close at 00:05', ticks: 2, closeFixture: true, alreadySettled: true, midnights: 1 },
     { boundary: 'a reloaded hospital rota at midnight', ticks: 1, closeFixture: false, alreadySettled: false, midnights: 1 },
+    { boundary: 'a reloaded two-ward transfer at 08:00', ticks: 1, closeFixture: false, alreadySettled: false, midnights: 0 },
   ])('persists the same colony across $boundary on the worker and main thread',
     async ({ boundary, ticks, closeFixture, alreadySettled, midnights }) => {
     // ---- Main thread: the path `GameLoop.frame` takes with the worker unavailable. ----
@@ -88,11 +90,13 @@ describe('seeded worker versus main-thread parity', () => {
       expect(mainThread.entities.find(entity => entity.id === farmer.id)?.schedulePresentTicksToday).toBe(alreadySettled ? 0 : 48);
     }
     let hospitalBoundary: { wardId: number; expectedNightDoctorId: number; previousEveningDoctorId: number } | undefined;
-    if (boundary === 'a reloaded hospital rota at midnight') {
-      // Keep exactly three eligible doctors through the load-time assignment sweep.
+    let transferBoundary: { previousWardId: number; newWardId: number; transferredDoctorId: number; replacementDoctorId: number } | undefined;
+    if (boundary === 'a reloaded hospital rota at midnight' || boundary === 'a reloaded two-ward transfer at 08:00') {
+      const transfer = boundary === 'a reloaded two-ward transfer at 08:00';
+      // Restrict the fixture to the specified doctors through the load-time assignment sweep.
       mainThread.entities = mainThread.entities.filter(entity => entity.type !== EntityType.Human);
       const ward = createBuilding(BuildingType.Hospital, farmer.x, farmer.y, mainThread.nextEntityId++);
-      const doctors = Array.from({ length: 3 }, (_, i) => {
+      const doctors = Array.from({ length: transfer ? 5 : 3 }, (_, i) => {
         const doctor = createEntity(EntityType.Human, farmer.x, farmer.y, mainThread.nextEntityId++, 100, false, {
           name: `Handoff doctor ${i + 1}`, ageYears: 30,
         });
@@ -100,21 +104,37 @@ describe('seeded worker versus main-thread parity', () => {
         finalizeSettlerAge(doctor, mainThread);
         Object.assign(doctor, { job: JobType.Doctor, workerBuildingId: ward.id });
         mainThread.entities.push(doctor);
-        return doctor.id;
+        return doctor;
       });
-      Object.assign(ward, { completed: true, constructionProgress: 1, occupants: doctors, staffingMode: 'manual' });
+      const ids = doctors.slice(0, transfer ? 4 : 3).map(doctor => doctor.id);
+      Object.assign(ward, { completed: true, constructionProgress: 1, occupants: ids, staffingMode: 'manual' });
       mainThread.buildings.push(ward);
       rebuildEntityByIdMap(mainThread);
       mainThread.tick = 0;
       reconcileHospitalDutyPlan(mainThread, ward);
-      expect(ward.hospitalDutyPlan?.slots).toEqual(doctors);
-      mainThread.tick = TICKS_PER_DAY - 1;
+      expect(ward.hospitalDutyPlan?.slots).toEqual(ids.slice(0, 3));
+      if (transfer) {
+        const destination = createBuilding(BuildingType.Hospital, farmer.x + 150, farmer.y, mainThread.nextEntityId++);
+        Object.assign(destination, {
+          completed: true, constructionProgress: 1, occupants: [doctors[4].id], staffingMode: 'manual',
+        });
+        doctors[4].workerBuildingId = destination.id;
+        // Reconcile the receiving ward first when the first real tick samples 08:00.
+        mainThread.buildings.unshift(destination);
+        reconcileHospitalDutyPlan(mainThread, destination);
+        mainThread.tick = 8 * TICKS_PER_HOUR - 1;
+        transferWorkerBetweenBuildings(doctors[1], ward, destination, mainThread.tick);
+        transferBoundary = { previousWardId: ward.id, newWardId: destination.id,
+          transferredDoctorId: doctors[1].id, replacementDoctorId: doctors[3].id };
+      } else {
+        mainThread.tick = TICKS_PER_DAY - 1;
+        hospitalBoundary = { wardId: ward.id, expectedNightDoctorId: doctors[1].id, previousEveningDoctorId: doctors[2].id };
+      }
       const saved = buildSaveData(mainThread, createInitialView(mainThread.width, mainThread.height));
       const loaded = loadGameFromParsedOutcome(JSON.parse(JSON.stringify(saved)));
       if (!loaded.ok) throw new Error(loaded.detail);
       mainThread = loaded.world;
-      expect(mainThread.buildings.find(building => building.id === ward.id)?.occupants).toEqual(doctors);
-      hospitalBoundary = { wardId: ward.id, expectedNightDoctorId: doctors[1], previousEveningDoctorId: doctors[2] };
+      expect(mainThread.buildings.find(building => building.id === ward.id)?.occupants).toEqual(ward.occupants);
     }
 
     // Both engines must start from the very same generated world, as a real host upload does.
@@ -219,6 +239,22 @@ describe('seeded worker versus main-thread parity', () => {
       expect(doctorHospitalDuty(restored.world, ward, previousEveningDoctor).current).toBeNull();
       expect(previousEveningDoctor.hospitalDutyCommitment?.previous?.endTick).toBe(TICKS_PER_DAY);
       expect(previousEveningDoctor.hospitalDutyCommitment?.startTick).toBe(TICKS_PER_DAY + 8 * TICKS_PER_HOUR);
+    }
+
+    if (transferBoundary) {
+      const { previousWardId, newWardId, transferredDoctorId, replacementDoctorId } = transferBoundary;
+      const restored = loadGameFromParsedOutcome(JSON.parse(JSON.stringify(workerPayload)));
+      if (!restored.ok) throw new Error(restored.detail);
+      const former = restored.world.buildings.find(building => building.id === previousWardId)!;
+      const current = restored.world.buildings.find(building => building.id === newWardId)!;
+      const transferred = restored.world.entities.find(entity => entity.id === transferredDoctorId)!;
+      const replacement = restored.world.entities.find(entity => entity.id === replacementDoctorId)!;
+      expect(former.hospitalDutyPlan?.slots[1]).toBe(replacement.id);
+      expect(current.hospitalDutyPlan?.slots[1]).toBe(transferred.id);
+      expect(doctorHospitalDuty(restored.world, former, transferred).current).toBeNull();
+      const shift = { startTick: 8 * TICKS_PER_HOUR, endTick: 16 * TICKS_PER_HOUR };
+      expect(doctorHospitalDuty(restored.world, current, transferred).current).toEqual(shift);
+      expect(doctorHospitalDuty(restored.world, former, replacement).current).toEqual(shift);
     }
 
     if (closeFixture) {

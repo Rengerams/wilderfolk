@@ -329,6 +329,16 @@ export function hospitalDoctorRoster(state: WorldState, hospital: Building): Hos
   return roster;
 }
 
+/** Count eligible posted doctors outside the ward's committed coverage, not stale roster rows. */
+export function countHospitalRestingDoctors(
+  state: WorldState, hospital: Building, roster: readonly HospitalDoctorShift[],
+): number {
+  const entities = ensureEntityByIdMap(state);
+  return uniqueRoster(hospital.occupants).filter(id =>
+    isEligibleHospitalDoctor(hospital, entities.get(id)) && !roster.some(shift => shift.doctorId === id),
+  ).length;
+}
+
 /** Forecast the same safe allocation over a bounded roster cycle, without mutating commitments. */
 function projectUpcomingShift(
   state: WorldState,

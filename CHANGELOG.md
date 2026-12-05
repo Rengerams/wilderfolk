@@ -4,6 +4,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (5 Dec 2026):** The hospital inspector counts only distinct, eligible doctors as off duty. Duplicate, missing and ineligible roster entries no longer look like resting doctors.
+
 - **Fixed (5 Dec 2026):** The Trade panel no longer shows a caravan in transit when a stale carrier ID names a different settler.
 
 - **Fixed (5 Dec 2026):** Forge orders and the Blacksmith production bonus now use the same actually worked hours as other jobs. Assigned but absent smiths no longer contribute.

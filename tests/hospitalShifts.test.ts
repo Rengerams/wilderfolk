@@ -3,6 +3,9 @@
  * minimum rest and the cold-start/save contract. The committed plan is the only duty source.
  */
 import { describe, expect, it } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import SelectedBuildingPanel from '../src/components/SelectedBuildingPanel';
 import type { Building, Entity, WorldState } from '../src/game/gameTypes';
 import { BuildingType, EntityType, JobType } from '../src/game/gameTypes';
 import { TICKS_PER_DAY, TICKS_PER_HOUR, getAbsoluteCalendarDay } from '../src/game/dayCycleClock';
@@ -175,6 +178,34 @@ describe('A2 stable hospital rotation (D1/D2)', () => {
     expect(hospitalCoverageSummary(hospitalDoctorRoster(at(0, 0, ward, doctors), ward))).toContain('2 of 3');
     doctors[0].prisonBuildingId = 99;
     expect(hospitalCoverageSummary(hospitalDoctorRoster(at(0, 0, ward, doctors), ward))).toContain('1 of 3');
+  });
+
+  it('shows only distinct eligible off-duty doctors in the hospital inspector', () => {
+    const state = initGame({ seed: 4242, skipTerrain: true });
+    const ward = createBuilding(BuildingType.Hospital, 100, 100, WARD_ID);
+    const doctors = Array.from({ length: 5 }, (_, i) => {
+      const entity = createEntity(EntityType.Human, 100, 100, 90001 + i, 100, false, {
+        name: `Inspector doctor ${i + 1}`, ageYears: 30,
+      });
+      return Object.assign(entity, { age: 30, isJuvenile: false, job: JobType.Doctor, workerBuildingId: ward.id });
+    });
+    doctors[4].prisonBuildingId = 9999;
+    Object.assign(ward, {
+      completed: true, constructionProgress: 100, occupants: [...doctors.map(e => e.id), doctors[3].id, 99999],
+    });
+    state.entities = doctors;
+    state.buildings = [ward];
+    state.villageLeaderId = null;
+    state.tick = 0;
+    invalidateEntityByIdMap(state);
+    reconcileHospitalDutyPlan(state, ward);
+
+    const markup = renderToStaticMarkup(createElement(SelectedBuildingPanel, {
+      state, building: ward, canAssignWorker: false, onRepair: () => {}, onUpgrade: () => {}, onDemolish: () => {},
+    }));
+    expect(markup).toContain('24-hour coverage scheduled');
+    expect(markup).toContain('>1 doctor(s) off duty today');
+    expect(markup).not.toContain('>4 doctor(s) off duty today');
   });
 });
 
