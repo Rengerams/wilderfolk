@@ -108,6 +108,18 @@ describe('A1 canonical duty windows', () => {
     expect(resolveShift(state, worker, undefined, true)).toEqual({ onShift: false, current: null, upcoming: null });
   });
 
+  it('keeps ordinary next-shift lookahead player-only without changing current ordinary duty', () => {
+    const farm = building(1, BuildingType.Farm, { occupants: [11, 12] });
+    const visitingWorker = settler(11, { faction: 'visitor', job: JobType.Farmer, workerBuildingId: farm.id });
+    const resident = settler(12, { job: JobType.Farmer, workerBuildingId: farm.id });
+    const state = world(10 * TICKS_PER_HOUR, { entities: [visitingWorker, resident], buildings: [farm] });
+    const visitingDuty = resolveShift(state, visitingWorker, farm, true);
+    expect(visitingDuty.onShift).toBe(true);
+    expect(visitingDuty.current).toEqual(resolveShift(state, resident, farm).current);
+    expect(visitingDuty.upcoming).toBeNull();
+    expect(resolveShift(state, resident, farm, true).upcoming?.startTick).toBe(TICKS_PER_DAY + 7 * TICKS_PER_HOUR);
+  });
+
   it('does not advertise a venue shift with no eligible clock hour', () => {
     const tavern = building(1, BuildingType.Tavern, { occupants: [11, 12] });
     const first = settler(11, { job: JobType.Innkeeper, workerBuildingId: tavern.id });
@@ -239,22 +251,22 @@ describe('A1 canonical duty windows', () => {
     });
   });
 
-  it('keeps the prior-night prison watch current across midnight', () => {
+  it('keeps the prior-night prison watch current across the weekly midnight rotation', () => {
     const crew = [11, 22, 33];
     const prison = building(7, BuildingType.Prison, { occupants: crew });
     const guards = crew.map((id) => settler(id, { job: JobType.PrisonGuard, workerBuildingId: prison.id }));
-    const nightGuardId = prisonRoster(crew, 0).find((entry) => entry.shift.key === 'night')!.guardId!;
+    const nightGuardId = prisonRoster(crew, 6 * TICKS_PER_DAY).find((entry) => entry.shift.key === 'night')!.guardId!;
     const nightGuard = guards.find((guard) => guard.id === nightGuardId)!;
 
-    const sundayNight = world(23 * TICKS_PER_HOUR, { entities: guards, buildings: [prison] });
+    const sundayNight = world(6 * TICKS_PER_DAY + 23 * TICKS_PER_HOUR, { entities: guards, buildings: [prison] });
     const first = resolveShift(sundayNight, nightGuard, prison);
     expect(first.current).toEqual({
-      startTick: 23 * TICKS_PER_HOUR,
-      endTick: TICKS_PER_DAY + 8 * TICKS_PER_HOUR,
+      startTick: 6 * TICKS_PER_DAY + 23 * TICKS_PER_HOUR,
+      endTick: 7 * TICKS_PER_DAY + 8 * TICKS_PER_HOUR,
       kind: 'prison',
     });
 
-    const mondayMidnight = world(TICKS_PER_DAY, { entities: guards, buildings: [prison] });
+    const mondayMidnight = world(7 * TICKS_PER_DAY, { entities: guards, buildings: [prison] });
     expect(resolveShift(mondayMidnight, nightGuard, prison).current).toEqual(first.current);
     expect(getHumanActivityProjection(mondayMidnight, nightGuard).schedule.label).toBe('Prison watch · 23:00–08:00');
   });

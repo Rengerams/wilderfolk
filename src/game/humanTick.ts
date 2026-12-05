@@ -600,7 +600,6 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
     const prisonDuty = shift.prisonDuty ?? null;
     const prisonShift = prisonDuty?.shift ?? null;
     const onPrisonShift = prisonDuty?.onShift === true;
-    const prisonShiftStartHour = prisonShift?.startHour ?? workSchedule.startHour;
     // Absolute shift starts preserve last night's watch through midnight and let a new
     // week's morning guard depart on Sunday. Quoted detours use the same commute owner
     // as work/school, rather than planning an unrealistically short straight-line walk.
@@ -618,9 +617,7 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
     // the replacement must reach the post before its own start, not rely on overlap.
     const prisonCommuteLeadHours = Math.min(MAX_COMMUTE_LEAD_HOURS, estimatedPrisonHours + 2);
     const prisonCommuteDue = prisonDuty != null && (
-      onPrisonShift || alreadyDeparted
-      || (state.tick < prisonDuty.startTick
-        && state.tick >= prisonDuty.startTick - prisonCommuteLeadHours * TICKS_PER_HOUR)
+      alreadyDeparted || isDutyCommuteDue(shift, state.tick, prisonCommuteLeadHours)
     );
     if (!prisonCommuteDue || onPrisonShift || prisonDuty == null) {
       prisonGuardCommuteStarted.delete(entity);
@@ -663,16 +660,14 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
     // Attendance is a schedule fact, not a viewport one: crediting it above the off-screen throttle
     // is what stops a workplace's output from tracking where the camera happens to be.
     const onJobShift = shift.onShift || onSchoolShift;
-    const commuteStartHour = isPrisonGuardAtPost ? prisonShiftStartHour : workSchedule.startHour;
     const venueWork = (isInnkeeper || isHotelier) && workplace != null;
-    const venueCommuteDue = venueWork && nextShiftStartTick != null
-      && state.tick >= nextShiftStartTick - commuteLeadHours * TICKS_PER_HOUR;
-    const workCommuteDue = shift.patrolAssignment ? false : venueWork ? onTavernShift || onHotelShift || venueCommuteDue
+    const venueCommuteDue = venueWork && !shift.onShift && isDutyCommuteDue(shift, state.tick, commuteLeadHours);
+    const workCommuteDue = shift.patrolAssignment ? false : venueWork ? shift.onShift || venueCommuteDue
       : isHospitalDoctor ? hospitalCommuteDue
       : isPrisonGuardAtPost ? prisonCommuteDue : workplace != null
         && isWorkDay(state.tick)
         && (goWorkTime || onWorkCommuteHours
-          || isWithinWorkCommuteLead(state.tick, commuteStartHour, commuteLeadHours));
+          || isWithinWorkCommuteLead(state.tick, workSchedule.startHour, commuteLeadHours));
 
     // Work wins over revelry: the festival gathering is the free-time case (see `isFestivalGatherer`).
     const recoveringSleep = (entity.needs?.sleepRecoveryUntilTick ?? 0) > state.tick;

@@ -63,13 +63,13 @@ function venueWindow(startHour: number, endHour: number, tick: number): DutyWind
 }
 
 /** The next assigned start, bounded by the ordinary workweek even for priests. */
-function upcomingDayWindow(schedule: WorkSchedule, tick: number, includeMoonDuty = false): DutyWindow | null {
+function upcomingDayWindow(schedule: WorkSchedule, tick: number, includeMoonDuty: boolean, includeOrdinary: boolean): DutyWindow | null {
   const dayStart = getAbsoluteCalendarDay(tick) * TICKS_PER_DAY;
   const duration = Math.max(0, schedule.endHour - schedule.startHour);
   for (let offset = 0; offset <= 8; offset++) {
     const day = dayStart + offset * TICKS_PER_DAY;
     const start = day + schedule.startHour * TICKS_PER_HOUR;
-    const eligible = start > tick && isWorkDay(start);
+    const eligible = includeOrdinary && start > tick && isWorkDay(start);
     if (includeMoonDuty) {
       const moonStart = day + MOON_HOWLER_NIGHT_START * TICKS_PER_HOUR;
       if (moonStart > tick && (!eligible || moonStart < start) && isOnMoonHowlerNightShift(moonStart)) {
@@ -202,10 +202,16 @@ export function resolveShift(
       ? moonDutyWindow(tick)
       : dayWindow(schedule.startHour, schedule.endHour, tick, 'day'))
     : null;
+  let upcoming: DutyWindow | null = null;
+  if (includeUpcoming) {
+    const ordinary = isPlayerHuman(entity) && (ordinaryWorkplace || patrolAssignment || isPriest
+      || (entity.job === JobType.Official && workplace.type === BuildingType.TownHall && completed));
+    if (ordinary || isPriest) upcoming = upcomingDayWindow(schedule, tick, isPriest, ordinary);
+  }
   return {
     onShift,
     current,
-    ...(includeUpcoming ? { upcoming: ordinaryWorkplace || patrolAssignment || isPriest || (entity.job === JobType.Official && workplace.type === BuildingType.TownHall && completed) ? upcomingDayWindow(schedule, tick, isPriest) : null } : {}),
+    ...(includeUpcoming ? { upcoming } : {}),
     ...(moonPriestDuty ? { moonPriestDuty } : {}),
     ...(patrolAssignment ? { patrolAssignment } : {}),
   };

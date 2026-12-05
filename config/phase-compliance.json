@@ -60,6 +60,7 @@
             "tests/workDuty.window.test.ts": [
               "A1 canonical duty windows returns the exact ordinary current window and no lookahead unless requested",
               "A1 canonical duty windows does not invent a future shift for an unassigned worker",
+              "A1 canonical duty windows keeps ordinary next-shift lookahead player-only without changing current ordinary duty",
               "A1 canonical duty windows does not turn tavern opening hours into an unrostered worker shift",
               "A1 canonical duty windows does not turn hotel opening hours into an unrostered worker shift",
               "A1 canonical duty windows does not advertise a venue shift with no eligible clock hour",
@@ -84,7 +85,7 @@
           "cases": {
             "tests/workDuty.window.test.ts": [
               "A1 canonical duty windows shows the actual duty interval in the inspector instead of the ordinary schedule",
-              "A1 canonical duty windows keeps the prior-night prison watch current across midnight"
+              "A1 canonical duty windows keeps the prior-night prison watch current across the weekly midnight rotation"
             ],
             "tests/workAbsence.reasons.test.ts": [
               "the reason a settler is not at their post reports a doctor commuting at 23:00 instead of sleeping at home"
