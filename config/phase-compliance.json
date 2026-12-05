@@ -472,6 +472,7 @@
               "daily attendance settlement preserves the full historical tuple on a weekend with no work"
             ],
             "tests/production.attendancePacing.test.ts": [
+              "production pays only witnessed attendance (W-136) keeps mobile attendance at the recorded Hunting Spot after reassignment without paying the new farm rota",
               "production pays only witnessed attendance (W-136) does not pay a deployed production leader from yesterday's nine-hour shift",
               "production pays only witnessed attendance (W-136) prices and teaches only the workers who attended, never an absent roster member"
             ],

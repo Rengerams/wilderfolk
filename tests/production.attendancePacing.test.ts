@@ -215,6 +215,23 @@ describe('production pays only witnessed attendance (W-136)', () => {
     expect(getWorkdayAttendance(settler, new Map([[site.id, site]])).ticks).toBe(ticks);
   });
 
+  it('keeps mobile attendance at the recorded Hunting Spot after reassignment without paying the new farm rota', () => {
+    const hunt = completedBuilding(BuildingType.HuntingSpot, 100, 100, 9101);
+    const farm = completedBuilding(BuildingType.Farm, 200, 200, 9102);
+    const worker = createEntity(EntityType.Human, 100, 100, 9001, 100, false, { name: 'Worker', ageYears: 30 });
+    Object.assign(worker, { age: 30, alive: true, isJuvenile: false, job: JobType.Hunter, workerBuildingId: hunt.id });
+    const sites = new Map([[hunt.id, hunt], [farm.id, farm]]);
+    recordScheduleWorkTick(worker, 3 * TICKS_PER_HOUR);
+    Object.assign(worker, { job: JobType.Farmer, workerBuildingId: farm.id });
+    recordScheduleWorkTick(worker, 4 * TICKS_PER_HOUR);
+    const attendance = getWorkdayAttendance(worker, sites);
+    expect(attendance.ticks).toBe(3 * TICKS_PER_HOUR);
+    expect(attendance.entries).toEqual([
+      { siteId: hunt.id, job: JobType.Hunter, ticks: 3 * TICKS_PER_HOUR, fixedPostTicks: 0 },
+    ]);
+    expect(getWorkdayAttendance(worker, new Map([[farm.id, farm]])).ticks).toBe(0);
+  });
+
   /** One farm, one assigned farmer and their starting position; the day runs 07:00 → final daily production. */
   function farmDay(blocked: boolean): { state: WorldState; farm: Building; worker: Entity } {
     const state = isolatedWorld(blocked);
