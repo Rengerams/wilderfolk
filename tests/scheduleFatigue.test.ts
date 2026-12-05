@@ -20,6 +20,9 @@ describe('current-day attendance', () => {
     const worker = human(1, { age: 30, job: JobType.Farmer, workerBuildingId: site.id, prisonBuildingId: 99, scheduleLastWorkedHours: 9 });
     recordScheduleWorkTick(worker, 3);
     recordPresentWorkTick(worker, 3);
+    expect(worker.scheduleWorkedTicksToday).toBeUndefined();
+    expect(worker.schedulePresentTicksToday).toBeUndefined();
+    expect(worker.scheduleWorkSegmentsToday).toBeUndefined();
     expect(getWorkdayAttendance(worker, sites).ticks).toBe(0);
   });
 });

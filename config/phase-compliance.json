@@ -176,6 +176,7 @@
               "A2 stable hospital rotation (D1/D2) commits exactly min(n,3) distinct slots for a stable roster of 4",
               "A2 stable hospital rotation (D1/D2) commits exactly min(n,3) distinct slots for a stable roster of 5",
               "A2 stable hospital rotation (D1/D2) rotates every doctor through one night, one day and one evening shift over a full cycle",
+              "A2 stable hospital rotation (D1/D2) covers each hour and exact handover on weekdays and weekends with five doctors",
               "A2 stable hospital rotation (D1/D2) keeps the uncovered clock slots for one and two posted doctors",
               "A2 stable hospital rotation (D1/D2) reports the committed coverage in the inspector, including real gaps"
             ]

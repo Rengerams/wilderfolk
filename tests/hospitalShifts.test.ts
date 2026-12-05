@@ -105,6 +105,26 @@ describe('A2 stable hospital rotation (D1/D2)', () => {
     }
   });
 
+  it('covers each hour and exact handover on weekdays and weekends with five doctors', () => {
+    const { ward, doctors } = stableRoster(5);
+    expect(HOSPITAL_SHIFT_WINDOWS.map(({ label, startHour, endHour }) => [label, startHour, endHour]))
+      .toEqual([['Night', 0, 8], ['Day', 8, 16], ['Evening', 16, 24]]);
+    for (let day = 0; day < 14; day++) {
+      const plan = planForDay(ward, doctors, day)!;
+      const state = at(day, 0, ward, doctors);
+      const roster = hospitalDoctorRoster(state, ward);
+      expect(roster.map(({ doctorId, startHour, endHour }) => [doctorId, startHour, endHour])).toEqual([
+        [plan.slots[0], 0, 8], [plan.slots[1], 8, 16], [plan.slots[2], 16, 24],
+      ]);
+      for (let hour = 0; hour < 24; hour++) {
+        state.tick = day * TICKS_PER_DAY + hour * TICKS_PER_HOUR;
+        const activeIds = doctors.filter(doctor => doctorHospitalDuty(state, ward, doctor).current !== null)
+          .map(doctor => doctor.id);
+        expect(activeIds, `day ${day}, hour ${hour}`).toEqual([plan.slots[Math.floor(hour / 8)]]);
+      }
+    }
+  });
+
   it('rotates every doctor through one night, one day and one evening shift over a full cycle', () => {
     for (const size of [3, 4, 5]) {
       const { ward, doctors } = stableRoster(size);
