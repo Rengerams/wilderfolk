@@ -446,6 +446,12 @@ Matched two-day colony simulations used seed 12345, 12 warmup ticks, 576 measure
 
 All four runs recorded zero invariant errors, a maximum of 1,024 tickets per tick and maximum pending age of 190 ticks. The updated runs charged 1,749 and 1,898 admission checks respectively. Peak waiting-list occupancy reached 128. A single shared waiting list in the initial 250-resident trial recorded 76 complete-day shift arrivals and let policy exhaust the waiting space. Separate lists provide each class a reservation under this load. Throughput and larger-colony arrivals remain open performance gates. Timing was measured under concurrent local workloads and cannot establish a speedup. The complete navigation ledger, policy caller lifetime, command migration and warm-pending continuation remain open before default activation or C/D.
 
+#### 10.1.14 B — direct selection of runnable jobs
+
+Previously each lane selection could visit every job, including another lane's jobs and requests parked at a complexity cap. The queue now indexes each runnable job once under its existing lane. Admission takes the oldest entry directly. Cancellation removes its entry, selection transfers it to the active slot, and a geometry change clears both indexes. The index holds at most 128 references to the existing jobs. It has no separate budget, request identity or route state.
+
+Compared with 4f1bb47, the 250- and 750-resident runs each produced 576 identical per-tick scheduler reports, identical observed arrival windows and credited workdays, and zero reported invariant errors. The change removes the full-job scan from lane selection. Expiry and age reporting still visit bounded collections during tick service.
+
 ### 10.2 A — slot-map and static lifecycle cutover
 
 One membership invariant: each eligible ID appears exactly once in its correct bucket and its reverse slot points at that exact current object. Swap/pop updates the moved ID's slot, and replacement with the same ID replaces the reference even within the same cell. A dead, invalid-coordinate, removed or newly ineligible entity must not remain a query result. Clear/rebuild resets both maps. Check all four grid types, including tree and human-social membership, not merely the existing grass/mobile invariant assertion.

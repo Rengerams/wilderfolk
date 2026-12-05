@@ -1223,6 +1223,9 @@ class WorldNavigationQueue {
   private grid: PathGrid | null = null;
   private readonly jobs = new Map<string, QueuedNavigationRoute>();
   private readonly subscriptions = new Map<string, NavigationSubscription>();
+  private readonly ready: Record<NavigationLane, Set<QueuedNavigationRoute>> = {
+    movement: new Set(), policy: new Set(),
+  };
   private readonly waiting: Record<NavigationLane, Map<string, { route: NavigationRouteRequest; subscription: NavigationSubscription }>> = {
     movement: new Map(), policy: new Map(),
   };
@@ -1245,6 +1248,8 @@ class WorldNavigationQueue {
   selectGrid(grid: PathGrid | null): void {
     if (this.grid === grid) return;
     this.grid = grid;
+    this.ready.movement.clear();
+    this.ready.policy.clear();
     this.waiting.movement.clear();
     this.waiting.policy.clear();
     this.nextAdmissionLane = 'movement';
@@ -1270,6 +1275,7 @@ class WorldNavigationQueue {
   }
 
   private removeJob(job: QueuedNavigationRoute): void {
+    this.ready[job.lane].delete(job);
     for (const subscriber of job.subscribers) this.subscriptions.delete(subscriber);
     if (this.active[job.lane] === job) delete this.active[job.lane];
     this.jobs.delete(job.key);
@@ -1338,6 +1344,7 @@ class WorldNavigationQueue {
     if (!job) {
       job = { ...route, subscribers: new Set(), bandIndex: 0, nodesInPriorBands: 0, complexityLimited: false };
       this.jobs.set(route.key, job);
+      this.ready[route.lane].add(job);
     }
     job.subscribers.add(subscriber);
     this.subscriptions.set(subscriber, subscription);
@@ -1380,14 +1387,14 @@ class WorldNavigationQueue {
   private take(lane: NavigationLane): QueuedNavigationRoute | undefined {
     if (this.active[lane]) return this.active[lane];
     if (this.report.admitted >= 2) return undefined;
-    for (const job of this.jobs.values()) {
-      if (job.lane !== lane || job.complexityLimited || !this.owns(job.grid)) continue;
-      this.active[lane] = job;
-      this.report.admitted++;
-      recordFindPathCall();
-      return job;
-    }
-    return undefined;
+    const ready = this.ready[lane];
+    const job = ready.values().next().value;
+    if (!job) return undefined;
+    ready.delete(job);
+    this.active[lane] = job;
+    this.report.admitted++;
+    recordFindPathCall();
+    return job;
   }
 
   private stageJobResult(job: QueuedNavigationRoute, result: RouteSearchResult): void {
