@@ -256,9 +256,9 @@ No new full-population scan, wall-clock scheduling decision or RNG call. Fixed s
 
 | Scenario | Before | After | Method / gate |
 | --- | --- | --- | --- |
-| 100 / 500 / 1,000 / 2,000 residents, ordinary daily travel | measured §11.4 (250/750) | NOT RUN | equivalent seeded tick workload; p50/p95/p99/max tick time, heap, completed routes, stationary/pending age |
+| 100 / 500 / 1,000 / 2,000 residents, ordinary daily travel | measured §11.4 (250/750) | measured §15.1 (100/500/1,000/2,000) | equivalent seeded tick workload; p50/p95/p99/max tick time, heap, completed routes, stationary/pending age |
 | Dense 80px bucket, 1,000 entities | measured §11.4 | measured §11.4 | moves/removals + query correctness and allocations |
-| Long river detour, many unrelated concurrent goals | NOT RUN | NOT RUN | bounded per-tick total work, eventual service, legal bridge crossing |
+| Long river detour, many unrelated concurrent goals | NOT RUN | measured §15.1 (420×420 walled burst) | bounded per-tick total work, eventual service, legal bridge crossing |
 | 100+ common goals vs distinct goals | NOT RUN | NOT RUN | node expansions, sharing, cache/field memory and arrival |
 | Terrain/building edit, load, worker/fallback, replay | NOT RUN | NOT RUN | legal paths, reset, deterministic outcomes, unchanged RNG |
 
@@ -272,7 +272,8 @@ Proposed acceptance: no aggregate cap overrun, no starvation under bounded admit
 | Aggregate work and fairness | proposed tests/navigation.tickBudget.test.ts | cap, pending progress, dedup, cancellation and reset | B |
 | Current route semantics | existing tests/pathfinding.test.ts, pathfinding.segmentTraversal.test.ts, pathfinding.roadBudget.test.ts, navigation.sharedRoutes.test.ts | preserve existing expectations | B–D |
 | Domain integration | existing tests/navigation.domainIntegration.test.ts, humanMovement.test.ts, humanHunting.ledger.test.ts | safe motion and eligibility | B–D |
-| Hierarchy | proposed tests/navigation.portalGraph.test.ts; existing pathfinding.terrainRevision.test.ts | disconnected portals, exact legality and revision | C |
+| Hierarchy | tests/navigation.portalGraph.test.ts; existing pathfinding.terrainRevision.test.ts | disconnected portals, exact legality, revision, and the activation guard at the largest preset size | C — PASSING |
+| Long-detour burst | tests/navigation.longDetourBurst.test.ts | 200 simultaneous requests, one allowance per tick, exact reference prices, no stall | B/C — PASSING |
 | Shared fields | proposed tests/navigation.destinationField.test.ts | compatible sharing and weighted legal successor | D |
 | Worker/metrics/registry | existing tests/gameWorker.transport.test.ts, pathfindingMetrics.test.ts, simulation.decisionRegistry.test.ts | parity, metric lifecycle and ownership | A–D — PASSING for A |
 
@@ -291,11 +292,11 @@ Planning checkpoint: new document only, source reconnaissance completed to the e
 - [x] Feature contract, AS-IS, TO-BE, migration and phase order recorded.
 - [x] A0: implementation-entry call-site/lifecycle/reset audit against current HEAD (§11).
 - [x] A: proximity slot-map cutover verified (§12). Static reconciliation deliberately retained.
-- [ ] B: one deterministic bounded, resumable route authority verified.
-- [ ] C: hierarchy legality, exact pricing and invalidation verified.
+- [x] B: one deterministic bounded, resumable route authority verified (§14, burst in §15.1).
+- [x] C: hierarchy legality, exact pricing and invalidation verified (§15). Measured net work is 6–9× the fine search on the real Huge map and the corridor never certifies, so C is **not accepted for the active pipeline** and stays behind its gate.
 - [ ] D: shared destination reuse and memory limits verified.
 - [x] Both registers, changelog and applicable bug reports updated for A (no bug report: no user-visible defect proven).
-- [x] Targeted tests, types/lint for A recorded; full seeded performance evidence for B–D still open.
+- [x] Targeted tests, types/lint for A recorded; seeded performance evidence now measured for B and C (§15.1), D still open.
 - [x] No duplicate pipeline, new import cycle, stale cache or unapproved gameplay policy change.
 - [ ] Final review and merge acceptance.
 
@@ -369,8 +370,8 @@ Use existing tests/workerMainThread.parity.test.ts, workerHandoff.state.test.ts,
 | --- | --- | --- |
 | A0 | DONE (§11) | complete inventory, current base, baseline, declared limits and benchmark commands |
 | A | DONE — slot map (§12) | slot invariants, lifecycle proof, parity, scan/timing evidence |
-| B | NOT STARTED | aggregate accounting, end-to-end pending semantics, reset/worker/save contract, measured limits |
-| C | NOT STARTED | exact reference comparison, invalidation and measured net benefit |
+| B | DONE (§14, §15.1) | aggregate accounting, end-to-end pending semantics, reset/worker/save contract, measured limits |
+| C | IMPLEMENTED — NOT ACCEPTED (§15) | exact reference comparison and invalidation pass; measured net benefit fails (6–9× fine work, no certification), so the hierarchy stays gated off |
 | D | NOT STARTED | shared field correctness, bounded memory, completed arrivals and net benefit |
 | Final | NOT STARTED | full CI, registers, changelog, no obsolete active path, final review |
 
@@ -534,4 +535,40 @@ Each §9 gate and §10.7 checkpoint was re-checked against the tree at `68c461e`
 
 **Verification.** `tsc -p tsconfig.app.json` clean; `npm test -- owners` and `check-ownership-changed.mjs` pass (0 missing owners); `check-function-overlap.mjs` 0 unresolved matches; `check-semantic-duplicates.mjs` 0 new/unreviewed groups (`PortalGraph.relaxGoal` reviewed distinct from `tickLayerRealtime.pushType`); `check-duplicate-code.mjs`, `check-source-guards.mjs`, `check-comments.mjs` and the strict import-cycle gate pass; `oxlint` clean; the full unit suite (486 files, 3,678 tests) passes, including the five new portal cases: lower bound never exceeds the exact cost (open and walled), a corridor is certified and used on open ground, a walled corridor falls back to the exact price, a sealed room stays unreachable, and a replaced grid drops the hierarchy.
 
-**Still open for C's acceptance:** the §9 long-detour burst and the 1,000/2,000 population tiers, and a benchmark that justifies lowering the activation gate.
+**C's acceptance is now closed in §15.1:** the long-detour burst and the 1,000/2,000 population tiers are measured, and the benchmark that would justify lowering the activation gate was run and came out against the hierarchy, so the gate stays.
+
+### 15.1 C acceptance measurements and verdict (2026-12-05)
+
+Scratch harnesses under `tmp/` (gitignored, not committed), `npx tsx`, seed 12345.
+
+**Hierarchy versus the one fine kernel on the real map.** Prepared Huge colony (Meadows, connected start), grid 615×461 = 283,515 cells; `getNavigationQuote` driven through the ledger with `setPortalRouteForced(true)` and the charged work read from `getNavigationTickWorkUsed`.
+
+| Trip | Fine expansions | Fine ms | Corridor work (chunks) | Corridor ms | Certified | Ratio |
+| --- | --- | --- | --- | --- | --- | --- |
+| (30,30) → (575,421) | 25,334 | 57.2 | 155,264 (42) | 116.4 | no | 6.1× |
+| (60,60) → (475,321) | 16,090 | 35.0 | 146,048 (24) | 80.0 | no | 9.1× |
+
+Both priced exactly as the fine reference (713.12 and 536.64) because neither corridor certified, so the request paid the macro search *and* the unrestricted fine search. With the earlier 420×420 walled fixture the ratio was 17×. The cost is structural, not a tuning miss: a corridor of `c` chunks costs about nine work units per corridor cell to build, while the fine kernel explores a small multiple of the corridor's own area; and certification needs an octile lower bound within `ε` of the true optimum, which a sum of per-chunk octile bounds cannot reach once a detour exists. **C therefore fails its measured benefit gate and is not accepted into the active pipeline.** It stays behind the 400,000-cell activation gate, above every preset, and `tests/navigation.portalGraph.test.ts` now asserts that a Huge-sized grid records zero portal chunks and zero corridor routes.
+
+**Long-detour burst** (`tests/navigation.longDetourBurst.test.ts`, 420×420 map whose only crossing is a 420-tile detour; 180 neighbourhood trips and 20 cross-wall detours requested in the same tick and re-asked every tick):
+
+| Measure | Result |
+| --- | --- |
+| Requests priced | 200 / 200, every cost equal to the synchronous reference |
+| Cheap trips | p95 in their own tick, worst case 1 tick |
+| Long detours | p50 42 ticks, max 64 ticks (≈2.2 in-game hours) |
+| Work per tick | max 12,000 = the allowance, zero overruns; 759,072 nodes total |
+| Concurrent jobs | 20 |
+
+**Population tiers** — `PERF_TICKS=40 PERF_WARMUP=8 PERF_SEED=12345 PERF_POPS=<tier> npx tsx scripts/perf-at-pop.ts`, current code (B applied, C gated off):
+
+| Tier | Humans | Alive | avg | p50 | p95 | max | Throughput |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| City 100 | 100 | 1,404 | 14.17 ms | 13.08 ms | 26.26 ms | 31.66 ms | 70.6 ticks/s |
+| City 500 | 500 | 1,806 | 15.28 ms | 12.91 ms | 43.79 ms | 46.09 ms | 65.5 ticks/s |
+| City 1,000 | 1,000 | 2,305 | 27.97 ms | 25.00 ms | 55.70 ms | 74.87 ms | 35.8 ticks/s |
+| City 2,000 | 2,000 | 3,304 | 59.99 ms | 53.78 ms | 112.43 ms | 163.31 ms | 16.7 ticks/s |
+
+These are single-run figures on this sandbox with no before/after pair for the same tier, so they are recorded as the measured state, not as an improvement claim.
+
+**Open item found by the measurement (not fixed).** The fine kernel expands the whole equal-cost plateau on long non-axis-aligned open routes: a 570×410 open trip on a 615×461 grid spent the entire 131,072-node cap without a price, while a pure diagonal of the same length took 571 expansions. Breaking priority ties at a fixed resolution and preferring the larger `g` collapsed that to 571 expansions at an identical cost, but on the walled burst it regressed service (11 of 200 requests stopped pricing, long-detour p95 178 ticks), so the change was reverted. A safe fix needs a wall-aware bound rather than a greedy tie-break, which is what D's shared reverse field provides; the tie-break must not be reintroduced without that evidence.

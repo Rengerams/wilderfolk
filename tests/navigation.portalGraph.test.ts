@@ -159,6 +159,24 @@ describe('hierarchical portal graph', () => {
     }
   });
 
+  it('keeps the hierarchy off at the largest preset size until a benchmark lowers the gate', () => {
+    setPathfindingMetricsEnabled(true);
+    resetPathfinderTickMetrics();
+    resetPathGridCaches();
+    try {
+      // The Huge preset's real grid (615×461) is below the activation gate: measured macro work on
+      // the real map is 6–9× the fine search, so no preset may pay for a corridor that cannot certify.
+      const grid = gridOf(615, 461, () => false);
+      const result = runQuote(grid, { x: 20, y: 20 }, { x: 220, y: 220 });
+      expect(result.status).toBe('priced');
+      expect(getCurrentPathfinderTickCounters().portalChunks).toBe(0);
+      expect(getCurrentPathfinderTickCounters().portalRoutes).toBe(0);
+    } finally {
+      setPathfindingMetricsEnabled(false);
+      resetPathGridCaches();
+    }
+  });
+
   it('drops the hierarchy with the replaced grid generation', () => {
     setPortalRouteForced(true);
     resetPathGridCaches();
