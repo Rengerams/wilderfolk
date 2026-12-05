@@ -767,6 +767,34 @@ const SOURCE_ROWS = [
     ],
   },
   {
+    id: 'retired-schedule-fatigue-runtime-state',
+    scan: {
+      dir: 'src', ext: ['.ts', '.tsx'], minFiles: 301, except: ['src/game/saveLoad.ts'],
+      notMatches: /\b(scheduleFatigue|resolveDailyScheduleFatigue|resolveDailyVillageScheduleFatigue|readVillageFatigue)\b(?!\.test\b)/,
+      example: 'entity.scheduleFatigue = 25;',
+    },
+    checks: [
+      { file: 'src/game/saveLoad.ts', notMatches: /\.scheduleFatigue\b/, example: 'entity.scheduleFatigue = 25;' },
+    ],
+  },
+  {
+    id: 'work-duty-no-compatibility-reexport',
+    checks: [
+      { file: 'src/game/workAbsence.ts', notMatches: /export\s+(?:\{[^}]*\bresolveShift\b|\*[^\n]*workDuty)/,
+        example: "export { resolveShift } from './workDuty';" },
+    ],
+  },
+  {
+    id: 'trade-route-presentation-uses-shared-owner',
+    checks: [
+      { file: 'src/components/tabPanels/ProgressTabPanel.tsx', contains: '<TradeRoutesPanel ',
+        notMatches: /state\.tradeRoutes\.map\(/, example: 'state.tradeRoutes.map(renderRoute)' },
+      { file: 'src/components/SelectedBuildingPanel.tsx', notMatches: /state\.tradeRoutes\.map\(/,
+        example: 'state.tradeRoutes.map(renderRoute)' },
+      { file: 'src/components/TradeRoutesPanel.tsx', contains: 'projectTradeRoutes(state)' },
+    ],
+  },
+  {
     id: 'work-schedule-no-independent-fatigue',
     checks: [
       { file: 'src/components/WorkSchedulePanel.tsx', notContains: 'readVillageFatigue(state)', example: 'readVillageFatigue(state)' },

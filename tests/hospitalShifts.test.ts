@@ -137,6 +137,7 @@ describe('A2 stable hospital rotation (D1/D2)', () => {
     const two = stableRoster(2);
     expect(planForDay(two.ward, two.doctors, 0)?.slots).toEqual([1, 2, null]);
     const empty = hospital([]);
+    expect(planForDay(empty, [], 0)?.slots).toEqual([null, null, null]);
     const roster = hospitalDoctorRoster(at(0, 0, empty, []), empty);
     expect(roster).toEqual([]);
     expect(hospitalCoverageSummary(roster)).toContain('0 of 3');

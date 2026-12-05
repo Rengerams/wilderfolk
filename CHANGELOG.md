@@ -4,6 +4,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (5 Dec 2026):** The phase gate verifies that each mapped test case actually ran and passed; a green suite no longer substitutes for a missing named proof.
+
 - **Fixed (5 Dec 2026):** The settler inspector shows the real clock range for hospital, prison and individual venue shifts.
 
 - **Fixed (5 Dec 2026):** The phase check now accepts unregistered PRs only when their verified diff is outside phase scope.

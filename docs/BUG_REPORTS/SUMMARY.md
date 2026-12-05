@@ -1,5 +1,7 @@
 # Bug report summary — one line per report
 
+**2026-12-05 — [Phase gate accepts an absent named proof](../bug_report/2026-12-05-phase-gate-accepts-absent-named-proof.md):** resolved by required acceptance IDs and exact executed-case verification.
+
 **2026-12-05 — [Phase gate rejects unrelated PRs](../bug_report/2026-12-05-phase-gate-rejects-unrelated-prs.md):** resolved by a verified merge-base diff, with fail-closed checks for ambiguous scope.
 
 **2026-12-04 — [Township hint lists a retired Town Hall trade perk](../bug_report/2026-12-04-township-hint-stale-trade-perk.md):** resolved; the focus hint describes current civic roles.

@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /**
- * Phase-compliance gate: the one machine-readable map from stable acceptance IDs to proof files.
+ * Phase-compliance gate: the one machine-readable map from stable acceptance IDs to exact executable proof.
  * Phase identity comes from the stacked head branch in the manifest, never from a PR title or a
  * checkbox. An unknown phase requires a verified out-of-scope PR diff. Usage:
  *   node scripts/check-phase-compliance.mjs [--branch=<name>] [--self-test]
  * The proof run uses the repository's own vitest binary; no second test framework.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 
@@ -16,13 +17,19 @@ const MANIFEST = path.join(ROOT, 'config', 'phase-compliance.json');
 const KNOWN_PHASES = new Set(['A1', 'A2', 'B', 'C']);
 const GATE_FILES = ['.github/workflows/phase-compliance.yml', 'config/phase-compliance.json', 'scripts/check-phase-compliance.mjs'];
 const COMMIT_PATTERN = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
-const ID_PATTERN = /^[A-Z][A-Z0-9]*-[a-z0-9-]+$/;
+const REQUIRED_IDS = {
+  A1: ['A1-duty-window', 'A1-duty-consumers', 'A1-duty-hotpath', 'ALL-guard-selftest'],
+  A2: ['A2-roster-rotation', 'A2-roster-transitions', 'A2-roster-persistence', 'ALL-ownership'],
+  B: ['B-market-bonus', 'B-shared-hub', 'B-civic-neutral', 'B-trade-lifecycle'],
+  C: ['C-attendance-facts', 'C-day-close', 'C-career-credit', 'C-fatigue-retired', 'C-save-worker'],
+};
+const SOURCE_GUARD_ID = 'ALL-guard-selftest';
 
 /** Every defect in the manifest, or an empty list. `fileExists` is injectable for the self-test. */
 function validateManifest(manifest, fileExists = (file) => existsSync(path.join(ROOT, file))) {
   const errors = [];
-  if (!manifest || typeof manifest !== 'object' || manifest.version !== 1) {
-    errors.push('manifest version must be 1');
+  if (!manifest || typeof manifest !== 'object' || manifest.version !== 2) {
+    errors.push('manifest version must be 2');
   }
   const scopeFiles = manifest?.scopeFiles;
   if (!Array.isArray(scopeFiles) || scopeFiles.length === 0 || new Set(scopeFiles).size !== scopeFiles.length ||
@@ -63,23 +70,46 @@ function validateManifest(manifest, fileExists = (file) => existsSync(path.join(
       }
     }
     const ids = entry.ids;
-    if (!ids || typeof ids !== 'object' || Object.keys(ids).length === 0) {
-      errors.push(`phase ${phase} needs at least one acceptance id`);
+    if (!ids || typeof ids !== 'object' || Array.isArray(ids)) {
+      errors.push(`phase ${phase} needs an acceptance ID map`);
       continue;
     }
-    for (const [id, files] of Object.entries(ids)) {
-      if (!ID_PATTERN.test(id)) errors.push(`invalid acceptance id "${id}"`);
+    const required = REQUIRED_IDS[phase] ?? [];
+    for (const id of required) {
+      if (!Object.hasOwn(ids, id)) errors.push(`phase ${phase} missing required acceptance ID "${id}"`);
+    }
+    for (const [id, evidence] of Object.entries(ids)) {
+      if (!required.includes(id)) errors.push(`phase ${phase} has unexpected acceptance ID "${id}"`);
       if (acceptanceIds.has(id)) errors.push(`duplicate acceptance id "${id}"`);
       acceptanceIds.add(id);
-      if (!Array.isArray(files) || files.length === 0) {
-        errors.push(`acceptance id ${id} needs proof files`);
+      const { files, cases, sourceGuardSelfTest } = evidence ?? {};
+      if (!Array.isArray(files) || new Set(files).size !== files.length ||
+        !cases || typeof cases !== 'object' || Array.isArray(cases)) {
+        errors.push(`acceptance ID ${id} needs unique proof files and a case map`);
         continue;
       }
+      if (id === SOURCE_GUARD_ID) {
+        if (sourceGuardSelfTest !== true || files.length > 0 || Object.keys(cases).length > 0) {
+          errors.push(`acceptance ID ${id} must use the existing source guard self-test and check only`);
+        }
+        continue;
+      }
+      if (sourceGuardSelfTest !== undefined || files.length === 0 || Object.keys(cases).length === 0) {
+        errors.push(`acceptance ID ${id} needs executable named tests`);
+      }
       for (const file of files) {
-        if (typeof file !== 'string' || !file.startsWith('tests/')) {
-          errors.push(`acceptance id ${id} has invalid proof file "${file}"`);
+        if (typeof file !== 'string' || !/^tests\/[\w.-]+(?:\/[\w.-]+)*\.test\.tsx?$/.test(file) ||
+          file.split('/').some((part) => part === '.' || part === '..')) {
+          errors.push(`acceptance ID ${id} has invalid proof file "${file}"`);
         } else if (!fileExists(file)) {
-          errors.push(`acceptance id ${id} proof file is missing: ${file}`);
+          errors.push(`acceptance ID ${id} proof file is missing: ${file}`);
+        }
+      }
+      for (const [file, names] of Object.entries(cases)) {
+        if (!files.includes(file) || !Array.isArray(names) || names.length === 0 ||
+          new Set(names).size !== names.length ||
+          names.some((name) => typeof name !== 'string' || !name || name.trim() !== name)) {
+          errors.push(`acceptance ID ${id} has invalid or duplicate case names in "${file}"`);
         }
       }
     }
@@ -95,14 +125,47 @@ function resolvePhase(manifest, branch) {
   return null;
 }
 
-/** Cumulative, deduplicated proof files in the binding phase order. */
-function proofFilesForPhase(manifest, phase) {
-  const files = new Set();
+/** Cumulative proof entries in the binding phase order. */
+function proofForPhase(manifest, phase) {
+  const criteria = [];
   for (const predecessor of KNOWN_PHASES) {
-    for (const file of Object.values(manifest.phases[predecessor].ids).flat()) files.add(file);
+    criteria.push(...Object.entries(manifest.phases[predecessor].ids));
     if (predecessor === phase) break;
   }
-  return [...files];
+  return criteria;
+}
+
+/** Cumulative, deduplicated files for the existing Vitest run. */
+function proofFilesForPhase(manifest, phase) {
+  return [...new Set(proofForPhase(manifest, phase).flatMap(([, evidence]) => evidence.files))];
+}
+
+/** An exact case in the specified file must execute once and pass; skipped cases are not evidence. */
+function evaluateNamedProofs(criteria, report) {
+  const byFile = new Map();
+  for (const result of report?.testResults ?? []) {
+    const file = path.relative(ROOT, result.name).split(path.sep).join('/');
+    const counts = byFile.get(file) ?? new Map();
+    for (const test of result.assertionResults ?? []) {
+      const match = counts.get(test.fullName) ?? { total: 0, passed: 0 };
+      match.total++;
+      if (test.status === 'passed') match.passed++;
+      counts.set(test.fullName, match);
+    }
+    byFile.set(file, counts);
+  }
+  return criteria.filter(([, evidence]) => !evidence.sourceGuardSelfTest).map(([id, evidence]) => {
+    const missing = [];
+    let count = 0;
+    for (const [file, names] of Object.entries(evidence.cases)) {
+      for (const name of names) {
+        count++;
+        const match = byFile.get(file)?.get(name);
+        if (match?.total !== 1 || match.passed !== 1) missing.push(`${file} :: ${name}`);
+      }
+    }
+    return { id, count, missing };
+  });
 }
 
 /** PR changes since the real merge base, including both names of a moved file. */
@@ -123,92 +186,87 @@ function changedPhasePaths(manifest, files) {
   const scope = new Set([
     ...GATE_FILES,
     ...manifest.scopeFiles,
-    ...Object.values(manifest.phases).flatMap((entry) => Object.values(entry.ids).flat()),
+    ...Object.values(manifest.phases).flatMap((entry) => Object.values(entry.ids).flatMap((evidence) => evidence.files)),
   ]);
   return files.filter((file) => scope.has(file));
 }
 
 function runSelfTest() {
-  const valid = {
-    version: 1,
+  const file = 'tests/workDuty.window.test.ts';
+  const name = 'suite exact case';
+  const proof = { files: [file], cases: { [file]: [name] } };
+  const manifest = {
+    version: 2,
     scopeFiles: ['src/game/workDuty.ts'],
     phases: {
       A1: {
         branches: ['impl/266-a1-duty'],
-        ids: { 'A1-duty-window': ['tests/workDuty.window.test.ts'] },
+        ids: {
+          'A1-duty-window': proof,
+          'A1-duty-consumers': proof,
+          'A1-duty-hotpath': proof,
+          [SOURCE_GUARD_ID]: { files: [], cases: {}, sourceGuardSelfTest: true },
+        },
       },
     },
   };
-  const cases = [
-    ['valid manifest passes', valid, true, 0],
-    ['wrong version fails', { ...valid, version: 2 }, true, 1],
-    ['unknown phase id fails', {
-      ...valid,
-      phases: { Z9: { branches: ['x'], ids: { 'A1-duty-window': ['tests/a.test.ts'] } } },
-    }, true, 1],
-    ['missing branches fails', {
-      ...valid,
-      phases: { A1: { ids: { 'A1-duty-window': ['tests/a.test.ts'] } } },
-    }, true, 1],
-    ['empty ids fails', { version: 1, phases: { A1: { branches: ['x'], ids: {} } } }, true, 1],
-    ['invalid acceptance id fails', {
-      ...valid,
-      phases: { A1: { branches: ['x'], ids: { 'bad id': ['tests/a.test.ts'] } } },
-    }, true, 1],
-    ['missing proof file fails', {
-      ...valid,
-      phases: { A1: { branches: ['x'], ids: { 'A1-duty-window': ['tests/a.test.ts'] } } },
-    }, false, 1],
-  ];
-  let failed = 0;
-  for (const [label, manifest, fileExists, expected] of cases) {
-    const errors = validateManifest(manifest, () => fileExists);
-    const ok = (errors.length === 0 ? 0 : 1) === expected;
-    if (!ok) failed++;
-    console.log(`${ok ? 'PASS' : 'FAIL'} ${label}${ok ? '' : ` (errors: ${errors.join('; ')})`}`);
-  }
-  const resolved = resolvePhase(valid, 'impl/266-a1-duty');
-  const unknown = resolvePhase(valid, 'feature/unknown');
-  const resolutionOk = resolved === 'A1' && unknown === null;
-  if (!resolutionOk) failed++;
-  console.log(`${resolutionOk ? 'PASS' : 'FAIL'} branch resolution is explicit`);
-  const unrelated = changedPhasePaths(valid, ['docs/unrelated.md', 'src/game/unrelated.ts']);
-  const inScope = ['src/game/workDuty.ts', 'tests/workDuty.window.test.ts', GATE_FILES[0]];
-  const scopeOk = unrelated.length === 0 &&
-    JSON.stringify(changedPhasePaths(valid, ['docs/unrelated.md', ...inScope])) === JSON.stringify(inScope);
-  if (!scopeOk) failed++;
-  console.log(`${scopeOk ? 'PASS' : 'FAIL'} scope distinguishes unrelated changes, owners, proofs and the gate`);
+  const mutated = (evidence) => ({
+    ...manifest,
+    phases: { A1: { ...manifest.phases.A1, ids: { ...manifest.phases.A1.ids, 'A1-duty-window': evidence } } },
+  });
   const cumulative = {
-    ...valid,
+    ...manifest,
     phases: {
-      ...valid.phases,
+      ...manifest.phases,
       A2: {
-        branches: ['plan/scheduling-market-physiology'],
-        ids: { 'A2-roster-rotation': ['tests/workDuty.window.test.ts', 'tests/hospitalShifts.test.ts'] },
+        branches: ['impl/266-a2-hospital'],
+        ids: Object.fromEntries(REQUIRED_IDS.A2.map((id) => [id, proof])),
       },
     },
   };
-  const expectedA1 = ['tests/workDuty.window.test.ts'];
-  const expectedA2 = [...expectedA1, 'tests/hospitalShifts.test.ts'];
-  const proofOk =
-    JSON.stringify(proofFilesForPhase(cumulative, 'A1')) === JSON.stringify(expectedA1) &&
-    JSON.stringify(proofFilesForPhase(cumulative, 'A2')) === JSON.stringify(expectedA2) &&
-    validateManifest({ ...valid, phases: { A2: cumulative.phases.A2 } }, () => true)
-      .some((error) => error.includes('missing prerequisite'));
-  const ambiguous = {
-    ...cumulative,
-    phases: {
-      ...cumulative.phases,
-      A2: { ...cumulative.phases.A2, branches: valid.phases.A1.branches, ids: valid.phases.A1.ids },
-    },
+  cumulative.phases.A2.ids['A2-roster-rotation'] = {
+    files: ['tests/hospitalShifts.test.ts'], cases: { 'tests/hospitalShifts.test.ts': [name] },
   };
-  const manifestErrors = validateManifest(ambiguous, () => true);
-  const identityOk = manifestErrors.some((error) => error.includes('duplicate phase branch')) &&
-    manifestErrors.some((error) => error.includes('duplicate acceptance id'));
-  if (!identityOk) failed++;
-  console.log(`${identityOk ? 'PASS' : 'FAIL'} conflicting branch and acceptance identities fail closed`);
-  if (!proofOk) failed++;
-  console.log(`${proofOk ? 'PASS' : 'FAIL'} downstream proof includes prerequisites once and missing prerequisites fail closed`);
+  const conflicting = structuredClone(cumulative);
+  conflicting.phases.A2.branches = manifest.phases.A1.branches;
+  conflicting.phases.A2.ids['A1-duty-window'] = proof;
+  const missingId = structuredClone(manifest);
+  delete missingId.phases.A1.ids['A1-duty-window'];
+  const skipCase = { fullName: name, status: 'pending' };
+  const passCase = { fullName: name, status: 'passed' };
+  const cases = [
+    ['valid manifest passes', validateManifest(manifest, () => true).length === 0],
+    ['wrong version fails', validateManifest({ ...manifest, version: 1 }, () => true).length > 0],
+    ['unknown phase fails', validateManifest({ ...manifest, phases: { Z9: manifest.phases.A1 } }, () => true).length > 0],
+    ['missing phase fails', validateManifest({ ...cumulative, phases: { A2: cumulative.phases.A2 } }, () => true)
+      .some((error) => error.includes('missing prerequisite'))],
+    ['missing acceptance ID fails', validateManifest(missingId, () => true).some((error) => error.includes('missing required'))],
+    ['missing proof file fails', validateManifest(manifest, () => false).length > 0],
+    ['missing and duplicate case names fail', [[], [name, name]].every((names) =>
+      validateManifest(mutated({ ...proof, cases: { [file]: names } }), () => true).length > 0)],
+    ['branch and acceptance conflicts fail', ['duplicate phase branch', 'duplicate acceptance id'].every((reason) =>
+      validateManifest(conflicting, () => true).some((error) => error.includes(reason)))],
+    ['branch resolution is explicit', resolvePhase(manifest, 'impl/266-a1-duty') === 'A1' &&
+      resolvePhase(manifest, 'feature/unknown') === null],
+    ['scope distinguishes unrelated changes, owners, proofs and the gate',
+      changedPhasePaths(manifest, ['docs/unrelated.md', 'src/game/unrelated.ts']).length === 0 &&
+      changedPhasePaths(manifest, ['src/game/workDuty.ts', file, GATE_FILES[0]]).length === 3],
+    ['downstream proof includes prerequisites once', proofForPhase(cumulative, 'A2').length === 8 &&
+      proofFilesForPhase(cumulative, 'A2').join(',') === `${file},tests/hospitalShifts.test.ts`],
+    ...[
+      ['records one passing exact case', [passCase], true],
+      ['rejects an absent case', [], false],
+      ['rejects a near-match case name', [{ ...passCase, fullName: `${name} renamed` }], false],
+      ['rejects a skipped exact case', [skipCase], false],
+      ['rejects duplicate exact cases', [passCase, passCase], false],
+    ].map(([label, assertionResults, shouldPass]) => [
+      label, (evaluateNamedProofs([['A1-duty-window', proof]], {
+        testResults: [{ name: path.join(ROOT, file), assertionResults }],
+      })[0].missing.length === 0) === shouldPass,
+    ]),
+  ];
+  for (const [label, passed] of cases) console.log(`${passed ? 'PASS' : 'FAIL'} ${label}`);
+  const failed = cases.filter(([, passed]) => !passed).length;
   if (failed > 0) {
     console.error(`phase-compliance self-test: FAILED (${failed} case(s))`);
     process.exit(1);
@@ -262,12 +320,40 @@ if (!phase || base !== undefined || head !== undefined) {
   }
 }
 
+const criteria = proofForPhase(manifest, phase);
 const files = proofFilesForPhase(manifest, phase);
-console.log(`phase-compliance: ${phase} on ${branch} — ${files.length} proof file(s)`);
-const bin = path.join(ROOT, 'node_modules', '.bin', 'vitest');
-const result = spawnSync(bin, ['run', ...files], {
-  cwd: ROOT,
-  stdio: 'inherit',
-  env: { ...process.env, PATH: `${path.dirname(bin)}${path.delimiter}${process.env.PATH ?? ''}` },
-});
-process.exit(result.status ?? 1);
+console.log(`phase-compliance: ${phase} on ${branch} (${head ?? 'local checkout'}) — ${files.length} proof file(s)`);
+let failed = false;
+if (criteria.some(([id]) => id === SOURCE_GUARD_ID)) {
+  for (const guardArgs of [['--self-test'], []]) {
+    const command = ['scripts/check-source-guards.mjs', ...guardArgs];
+    console.log(`phase-compliance: ${SOURCE_GUARD_ID} RUN node ${command.join(' ')}`);
+    const guard = spawnSync(process.execPath, command, { cwd: ROOT, stdio: 'inherit' });
+    failed ||= guard.status !== 0;
+  }
+  console.log(`phase-compliance: ${SOURCE_GUARD_ID} ${failed ? 'FAIL' : 'PASS'}`);
+}
+
+const bin = path.join(ROOT, 'node_modules', 'vitest', 'vitest.mjs');
+const temp = mkdtempSync(path.join(tmpdir(), 'wilderfolk-phase-'));
+const reportPath = path.join(temp, 'results.json');
+try {
+  const testArgs = [bin, 'run', ...files, '--reporter=default', '--reporter=json', `--outputFile.json=${reportPath}`];
+  console.log(`phase-compliance: RUN node ${testArgs.join(' ')}`);
+  const result = spawnSync(process.execPath, testArgs, { cwd: ROOT, stdio: 'inherit' });
+  failed ||= result.status !== 0;
+  const report = JSON.parse(readFileSync(reportPath, 'utf8'));
+  for (const { id, count, missing } of evaluateNamedProofs(criteria, report)) {
+    console.log(`phase-compliance: ${id} ${missing.length ? 'FAIL' : 'PASS'} (${count - missing.length}/${count} named cases)`);
+    if (missing.length) {
+      console.error(`  Missing, duplicate, skipped or failed exact case:\n  ${missing.join('\n  ')}`);
+      failed = true;
+    }
+  }
+} catch (error) {
+  failed = true;
+  console.error(`phase-compliance: unable to verify executed test cases: ${error.message}`);
+} finally {
+  rmSync(temp, { recursive: true, force: true });
+}
+process.exitCode = failed ? 1 : 0;

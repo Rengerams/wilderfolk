@@ -592,6 +592,30 @@ describe('legacy spoilage defaults follow the economy owner', () => {
 });
 
 describe('workday and hospital duty save boundaries', () => {
+  it('strips retired schedule fatigue on load and on save without dropping witnessed work', () => {
+    const payload = realPayload();
+    payload.tick = TICKS_PER_DAY + 12 * TICKS_PER_HOUR;
+    const worker = (payload.entities as WorldState['entities']).find(entity => entity.type === EntityType.Human && entity.age >= 18)!;
+    const site = createBuilding(BuildingType.Farm, worker.x, worker.y, payload.nextEntityId as number);
+    Object.assign(site, { completed: true, occupants: [worker.id] });
+    payload.buildings = [site];
+    payload.nextEntityId = site.id + 1;
+    Object.assign(worker, { job: JobType.Farmer, workerBuildingId: site.id, scheduleFatigue: 99,
+      scheduleWorkedTicksToday: 60, scheduleWorkedSiteIdToday: site.id, scheduleWorkedJobToday: JobType.Farmer,
+      schedulePresentTicksToday: 36, schedulePresentSiteIdToday: site.id });
+    const world = buildWorld(payload)!;
+    const restored = world.entities.find(entity => entity.id === worker.id)!;
+    const witnessed = { schedulePresentTicksToday: 36, schedulePresentSiteIdToday: site.id };
+    expect(restored).toMatchObject(witnessed);
+    expect(restored).not.toHaveProperty('scheduleFatigue');
+
+    Object.assign(restored, { scheduleFatigue: 99 });
+    const saved = buildSaveData(world, createInitialView(world.width, world.height));
+    const savedWorker = (saved.entities as WorldState['entities']).find(entity => entity.id === worker.id)!;
+    expect(savedWorker).toMatchObject(witnessed);
+    expect(savedWorker).not.toHaveProperty('scheduleFatigue');
+  });
+
   it('clears already paid legacy attendance before the next midnight sample', () => {
     const payload = realPayload();
     payload.tick = 2 * TICKS_PER_DAY - 1;
