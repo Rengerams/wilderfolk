@@ -4,6 +4,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (5 Dec 2026):** A hospital without a rota no longer assigns a shift that already began. Loading a missing rota recovers active and scheduled shifts only when the doctor’s existing commitment matches.
+
 - **Fixed (5 Dec 2026):** Loading a hospital rota now drops slots without a matching doctor commitment and protects rest when a recently started shift cannot be verified.
 
 - **Fixed (5 Dec 2026):** Prison shifts use their own post to rank legacy guard crews and no longer scan all colony buildings to rediscover it.

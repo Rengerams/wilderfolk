@@ -11,7 +11,7 @@ import { testWorldMap } from '../src/test/worldMapFixtures';
 import { prefersHomeTonightFor } from '../src/game/humanSchedule';
 import { getWorkSchedule } from '../src/game/workSchedule';
 import { commuteHumanToBuilding, humanBuildingTarget, setProjectedCommuteBuildingId, steerHumanToward } from '../src/game/simulation/humanMovement';
-import { hospitalDoctorRoster } from '../src/game/hospitalShifts';
+import { hospitalDoctorRoster, reconcileHospitalDutyPlan } from '../src/game/hospitalShifts';
 import { collectDashboard, explainSettler } from '../src/game/dashboardData';
 import { getHumanActivityProjection } from '../src/game/humanStatus';
 import { explainHumanMovement } from '../src/game/movementExplanation';
@@ -639,12 +639,14 @@ describe('24-hour hospital workplace reasons', () => {
       y: home.y + home.height / 2,
     }));
     const doctor = doctors[0];
-    const atFour = world(4 * TICKS_PER_HOUR, { entities: doctors, buildings: [hospital, home] });
-    expect(getSettlerWorkReason(atFour, doctor).code).toBe('walking-to-work');
+    const state = world(0, { entities: doctors, buildings: [hospital, home] });
+    reconcileHospitalDutyPlan(state, hospital);
+    state.tick = 4 * TICKS_PER_HOUR;
+    expect(getSettlerWorkReason(state, doctor).code).toBe('walking-to-work');
     const stand = humanBuildingTarget(hospital, doctor.id);
     doctor.x = stand.x;
     doctor.y = stand.y;
-    expect(getSettlerWorkReason(atFour, doctor).code).toBe('working');
+    expect(getSettlerWorkReason(state, doctor).code).toBe('working');
   });
 
   it('keeps the two other doctors off duty during the midnight shift', () => {

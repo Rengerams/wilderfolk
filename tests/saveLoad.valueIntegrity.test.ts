@@ -716,6 +716,26 @@ describe('workday and hospital duty save boundaries', () => {
     expect(doctorHospitalDuty(world, newWard, restored).current).toBeNull();
   });
 
+  it('resumes a verified active hospital duty after loading a save with no ward rota', () => {
+    const payload = realPayload();
+    payload.tick = TICKS_PER_DAY + 4 * TICKS_PER_HOUR;
+    const worker = (payload.entities as WorldState['entities']).find(entity => entity.type === EntityType.Human && entity.age >= 18)!;
+    const site = createBuilding(BuildingType.Hospital, worker.x, worker.y, payload.nextEntityId as number);
+    Object.assign(site, { completed: true, occupants: [worker.id] });
+    const window = { startTick: TICKS_PER_DAY, endTick: TICKS_PER_DAY + 8 * TICKS_PER_HOUR };
+    Object.assign(worker, { job: JobType.Doctor, workerBuildingId: site.id, hospitalDutyCommitment: { day: 1, hospitalId: site.id, ...window } });
+    payload.buildings = [site];
+    payload.nextEntityId = site.id + 1;
+    const world = buildWorld(JSON.parse(JSON.stringify(payload)))!;
+    const restored = world.entities.find(entity => entity.id === worker.id)!;
+    const ward = world.buildings.find(building => building.id === site.id)!;
+    expect(ward.hospitalDutyPlan).toBeUndefined();
+    expect(doctorHospitalDuty(world, ward, restored).current).toEqual(window);
+    gameTick(world);
+    expect(ward.hospitalDutyPlan?.slots).toEqual([worker.id, null, null]);
+    expect(restored.hospitalDutyCommitment).toEqual({ day: 1, hospitalId: site.id, ...window });
+  });
+
   it.each([undefined, { day: 1, slots: {} }])('preserves rest and snapshots a legacy or invalid hospital plan (%j)', plan => {
     const payload = realPayload();
     payload.tick = TICKS_PER_DAY - 1;

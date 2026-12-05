@@ -97,7 +97,7 @@ function ownsHospitalSlot(
   hospitalId: number,
   day: number,
   window: HospitalDutyWindow,
-): commitment is NonNullable<Entity['hospitalDutyCommitment']> {
+): boolean {
   return commitment != null && commitment.day === day && commitment.hospitalId === hospitalId
     && commitment.startTick === window.startTick && commitment.endTick === window.endTick;
 }
@@ -192,10 +192,17 @@ function pickDoctorForSlot(
 ): Entity | undefined {
   const entities = ensureEntityByIdMap(state);
   const roster = uniqueRoster(hospital.occupants).filter(id => isEligibleHospitalDoctor(hospital, entities.get(id)));
+  const window = hospitalDutyWindow(day, slot);
+  const startTick = window.startTick;
+  if (day === getAbsoluteCalendarDay(state.tick)) {
+    for (const id of roster) {
+      const doctor = entities.get(id);
+      if (doctor && !slots.includes(id) && ownsHospitalSlot(commitmentOf(doctor), hospital.id, day, window)) return doctor;
+    }
+  }
+  if (startTick < state.tick) return undefined;
   const size = roster.length;
-  const capacity = Math.min(size, HOSPITAL_SHIFTS_PER_DAY);
-  if (!size || slot >= capacity) return undefined;
-  const startTick = hospitalDutyWindow(day, slot).startTick;
+  if (!size || slot >= Math.min(size, HOSPITAL_SHIFTS_PER_DAY)) return undefined;
   const preferred = ((day + slot) % size + size) % size;
   for (let step = 0; step < size; step++) {
     const id = roster[(preferred + step) % size];
@@ -212,6 +219,7 @@ function pickDoctorForSlot(
 function commitSlot(doctor: Entity, hospital: Building, day: number, slot: number): void {
   const window = hospitalDutyWindow(day, slot);
   const last = commitmentOf(doctor);
+  if (ownsHospitalSlot(last, hospital.id, day, window)) return;
   const previous = last && last.day < day ? { day: last.day, hospitalId: last.hospitalId, startTick: last.startTick, endTick: last.endTick } : last?.previous;
   doctor.hospitalDutyCommitment = {
     ...(previous && previous.endTick + HOSPITAL_REST_TICKS > day * TICKS_PER_DAY ? { previous } : {}),
@@ -269,7 +277,7 @@ export function reconcileHospitalDutyPlan(state: WorldState, hospital: Building)
       const commitment = doctor ? commitmentOf(doctor) : undefined;
       const ownsSlot = ownsHospitalSlot(commitment, hospital.id, day, window);
       if (ownsSlot && isEligibleHospitalDoctor(hospital, doctor)) continue;
-      if (ownsSlot && doctor) doctor.hospitalDutyCommitment = commitment.previous;
+      if (ownsSlot && doctor && commitment) doctor.hospitalDutyCommitment = commitment.previous;
       if (slots === plan.slots) slots = [...slots];
       slots[slot] = null;
     }

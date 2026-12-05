@@ -340,18 +340,31 @@ describe('A2 persistence and cold start', () => {
     });
   });
 
-  it('plans a safe cold-start day for a legacy hospital without a stored plan', () => {
+  it('leaves a shift uncovered when the ward first gets a rota after that shift started', () => {
     const { ward, doctors } = stableRoster(3);
-    expect(ward.hospitalDutyPlan).toBeUndefined();
-    // Loading mid-day keeps the current slot staffed instead of leaving the ward empty.
     const state = at(0, 10, ward, doctors);
     const before = structuredClone({ ward, doctors });
-    expect(doctorHospitalDuty(state, ward, doctors[1]).current).toEqual({
-      startTick: 8 * TICKS_PER_HOUR, endTick: 16 * TICKS_PER_HOUR,
-    });
+    expect(doctorHospitalDuty(state, ward, doctors[1]).current).toBeNull();
+    expect(hospitalDoctorRoster(state, ward)).toEqual([{ doctorId: 3, startHour: 16, endHour: 24 }]);
     expect({ ward, doctors }).toEqual(before);
     reconcileHospitalDutyPlan(state, ward);
-    expect(ward.hospitalDutyPlan?.slots).toEqual([null, 2, 3]);
+    expect(ward.hospitalDutyPlan?.slots).toEqual([null, null, 3]);
+    expect(doctors[1].hospitalDutyCommitment).toBeUndefined();
+  });
+
+  it('recovers the exact active and future receipts when the ward rota is missing', () => {
+    const { ward, doctors } = stableRoster(3);
+    planForDay(ward, doctors, 0);
+    delete ward.hospitalDutyPlan;
+    ward.occupants.reverse();
+    const state = at(0, 10, ward, doctors);
+    const commitments = structuredClone(doctors.map(doctor => doctor.hospitalDutyCommitment));
+    expect(doctorHospitalDuty(state, ward, doctors[1]).current).toEqual(hospitalDutyWindow(0, 1));
+    expect(doctorHospitalDuty(state, ward, doctors[2], true).upcoming).toEqual(hospitalDutyWindow(0, 2));
+    expect(ward.hospitalDutyPlan).toBeUndefined();
+    reconcileHospitalDutyPlan(state, ward);
+    expect(ward).toMatchObject({ hospitalDutyPlan: { slots: [null, 2, 3] } });
+    expect(doctors.map(doctor => doctor.hospitalDutyCommitment)).toEqual(commitments);
   });
 
   it('discards a malformed stored plan or commitment instead of trusting it', () => {
@@ -366,6 +379,7 @@ describe('A2 persistence and cold start', () => {
 
   it('reports only the committed, still-assigned doctor as on duty to the inspector', () => {
     const { ward, doctors } = stableRoster(3);
+    planForDay(ward, doctors, 0);
     const state = at(0, 9, ward, doctors);
     reconcileHospitalDutyPlan(state, ward);
     expect((doctorHospitalDuty(state, ward, doctors[1]).current != null)).toBe(true);
@@ -376,6 +390,7 @@ describe('A2 persistence and cold start', () => {
 
   it('keeps the ward-round projection on the committed slot', () => {
     const { ward, doctors } = stableRoster(3);
+    planForDay(ward, doctors, 0);
     const state = at(0, 9, ward, doctors);
     expect(doctorHospitalDuty(state, ward, doctors[1]).current).toEqual({
       startTick: 8 * TICKS_PER_HOUR, endTick: 16 * TICKS_PER_HOUR,

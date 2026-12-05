@@ -10,7 +10,7 @@ import type { Building, Entity, WorldState } from '../src/game/gameTypes';
 import { BuildingType, EntityType, JobType, Season, WeatherType } from '../src/game/gameTypes';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../src/game/dayCycleClock';
 import { getHumanActivityProjection } from '../src/game/humanStatus';
-import { hospitalDoctorRoster } from '../src/game/hospitalShifts';
+import { hospitalDoctorRoster, reconcileHospitalDutyPlan } from '../src/game/hospitalShifts';
 import { prisonRoster } from '../src/game/prisonShifts';
 import { buildingAccessPoint } from '../src/game/buildingAccess';
 import { resolveShift } from '../src/game/workDuty';
@@ -225,7 +225,9 @@ describe('A1 canonical duty windows', () => {
       x: access.x,
       y: access.y,
     }));
-    const dayDoctorId = hospitalDoctorRoster(world(TICKS_PER_DAY, { entities: doctors, buildings: [ward] }), ward)[1].doctorId;
+    const midnight = world(TICKS_PER_DAY, { entities: doctors, buildings: [ward, house] });
+    reconcileHospitalDutyPlan(midnight, ward);
+    const dayDoctorId = hospitalDoctorRoster(midnight, ward)[1].doctorId;
     const doctor = doctors.find((settlerEntity) => settlerEntity.id === dayDoctorId)!;
     const state = world(TICKS_PER_DAY + 10 * TICKS_PER_HOUR, { entities: doctors, buildings: [ward, house] });
 

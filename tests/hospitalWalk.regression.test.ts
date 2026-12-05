@@ -12,7 +12,7 @@ import {
   shouldAttemptHospitalTreatment,
 } from '../src/game/humanHospitalBehavior';
 import { isPregnancyHospitalDue } from '../src/game/simulation/humanLifecycle';
-import { doctorHospitalDuty, HOSPITAL_SHIFT_HOURS } from '../src/game/hospitalShifts';
+import { doctorHospitalDuty, HOSPITAL_SHIFT_HOURS, reconcileHospitalDutyPlan } from '../src/game/hospitalShifts';
 import { personDayRoll } from '../src/game/simRng';
 import { PREGNANCY_TICKS, TICKS_PER_DAY, TICKS_PER_HOUR } from '../src/game/dayCycle';
 import { BuildingType, JobType } from '../src/game/gameTypes';
@@ -256,8 +256,10 @@ describe('doctor duty under the one pregnancy rule', () => {
       job: JobType.Doctor,
       workerBuildingId: ward.id,
     }))];
-    for (let tick = 1; tick <= 6 * TICKS_PER_DAY; tick++) {
-      const shiftState = { tick, entities: wardDoctors, buildings: [ward] } as unknown as WorldState;
+    const shiftState = { tick: 0, entities: wardDoctors, buildings: [ward] } as unknown as WorldState;
+    for (let tick = 0; tick <= 6 * TICKS_PER_DAY; tick++) {
+      shiftState.tick = tick;
+      reconcileHospitalDutyPlan(shiftState, ward);
       const shift = doctorHospitalDuty(shiftState, ward, doctor).current;
       if (!shift) continue;
       const roundTick = shift.startTick + (doctor.id % (HOSPITAL_SHIFT_HOURS * TICKS_PER_HOUR));

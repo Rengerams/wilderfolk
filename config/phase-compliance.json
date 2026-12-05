@@ -206,6 +206,8 @@
           "cases": {
             "tests/hospitalShifts.test.ts": [
               "A2 persistence and cold start round-trips the committed plan and doctor commitment through a save-shaped clone",
+              "A2 persistence and cold start leaves a shift uncovered when the ward first gets a rota after that shift started",
+              "A2 persistence and cold start recovers the exact active and future receipts when the ward rota is missing",
               "A2 roster transition safety restores a cancelled reservation and its previous rest interval on rollback"
             ],
             "tests/saveLoad.valueIntegrity.test.ts": [
@@ -214,7 +216,8 @@
               "workday and hospital duty save boundaries preserves prior hospital rest through a real save and transfer (destination first)",
               "workday and hospital duty save boundaries preserves prior hospital rest through a real save and transfer (source first)",
               "workday and hospital duty save boundaries rejects a saved active rota slot with a missing commitment",
-              "workday and hospital duty save boundaries rejects a saved active rota slot with a wrong ward commitment"
+              "workday and hospital duty save boundaries rejects a saved active rota slot with a wrong ward commitment",
+              "workday and hospital duty save boundaries resumes a verified active hospital duty after loading a save with no ward rota"
             ],
             "tests/workerMainThread.parity.test.ts": [
               "seeded worker versus main-thread parity persists the same colony across two calendar days on the worker and main thread"
