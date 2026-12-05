@@ -77,12 +77,12 @@ describe('the forge declares its two-day pace', () => {
     }
 
     const onCadence = forgeWorld(FORGE_PACE_INTERVAL_TICKS);
-    // At midnight the production-day anchor is the tick itself; the daily 18:00 pass passes it ahead.
-    tickVillageForge(onCadence, onCadence.buildings, onCadence.tick);
+    // At midnight the production-day anchor is the tick itself; the daily close passes it ahead.
+    tickVillageForge(onCadence, onCadence.tick, 1);
     expect(onCadence.villageForge?.progress).toBe(FORGE_PROGRESS_PER_TWO_DAY_TICK.iron_spears);
 
     const offCadence = forgeWorld(FORGE_PACE_INTERVAL_TICKS / 2);
-    tickVillageForge(offCadence, offCadence.buildings, offCadence.tick);
+    tickVillageForge(offCadence, offCadence.tick, 1);
     expect(offCadence.villageForge?.progress).toBe(0);
   });
 });

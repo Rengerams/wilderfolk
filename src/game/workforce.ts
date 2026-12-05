@@ -124,16 +124,13 @@ export function countStaffedWorkersAtType(buildings: Building[], humans: Entity[
 }
 
 /**
- * A staffed Blacksmith's boost per worker and the ceiling it runs into — the inspector's Blacksmith
- * hint quotes the same numbers.
+ * A Blacksmith's production boost per earned full-shift equivalent, with the original cap.
  */
 export const SMITH_BONUS_PER_WORKER = 0.25;
 export const SMITH_BONUS_CAP = 1.5;
 
-export function getSmithBonus(buildings: Building[], humans: Entity[]): number {
-  const workers = countStaffedWorkersAtType(buildings, humans, BuildingType.Blacksmith);
-  if (workers <= 0) return 1.0;
-  return Math.min(SMITH_BONUS_CAP, 1 + workers * SMITH_BONUS_PER_WORKER);
+export function getSmithBonus(workedCrew: number): number {
+  return Math.min(SMITH_BONUS_CAP, 1 + Math.max(0, workedCrew) * SMITH_BONUS_PER_WORKER);
 }
 
 export function getChurchStrength(buildings: Building[], humans: Entity[]): number {

@@ -4,6 +4,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (5 Dec 2026):** Forge orders and the Blacksmith production bonus now use the same actually worked hours as other jobs. Assigned but absent smiths no longer contribute.
+
 - **Fixed (5 Dec 2026):** The dashboard reports credited work rather than scheduled hours. A venue roster slot with no eligible clock hour no longer triggers a phantom upcoming shift.
 
 - **Fixed (5 Dec 2026):** Tavern and hotel opening hours no longer create an individual shift for a worker missing from the venue roster.

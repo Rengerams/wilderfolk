@@ -233,7 +233,7 @@ export function getFocusHints(state: WorldState, buildings = state.buildings): F
         icon: order.emoji,
         title: `Forge ${order.label}`,
         detail: blacksmith
-          ? `Queue at Blacksmith · ${formatForgeInputs(order.inputs)} · ~6 staffed days`
+          ? `Queue at Blacksmith · ${formatForgeInputs(order.inputs)} · ~6 days at a full shift`
           : 'Research done — build & complete a Blacksmith (Industry), then queue the order.',
         action: blacksmith
           ? {

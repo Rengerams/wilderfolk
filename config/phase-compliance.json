@@ -402,6 +402,7 @@
       "scopeFiles": [
         "scripts/perf-population-colony.mts",
         "src/components/WorkSchedulePanel.tsx",
+        "src/components/SelectedBuildingPanel.tsx",
         "src/game/apprenticeships.ts",
         "src/game/careers/careerHistory.ts",
         "src/game/dailyBuildingEconomy.ts",
@@ -413,6 +414,8 @@
         "src/game/dayCycle.ts",
         "src/game/dayCycleClock.ts",
         "src/game/gameTick.ts",
+        "src/game/focusHints.ts",
+        "src/game/forge.ts",
         "src/game/gameTypes.ts",
         "src/game/humanTick.ts",
         "src/game/saveLoad.ts",
@@ -429,6 +432,7 @@
         "src/game/tickLayerDaily.ts",
         "src/game/townHall.ts",
         "src/game/workAttendance.ts",
+        "src/game/workforce.ts",
         "src/game/workshopEconomy.ts",
         "tests/dailyEconomy.ledgerEcology.test.ts",
         "tests/dashboardData.prisonAndCouncil.test.ts",
@@ -436,6 +440,7 @@
         "tests/electionGossip.dedup.test.ts",
         "tests/foodLedger.acceptedCatch.test.ts",
         "tests/forge.cadence.test.ts",
+        "tests/mapScale.pacing.test.ts",
         "tests/gameTick.layerOrder.test.ts",
         "tests/huntingSpot.cleanup.test.ts",
         "tests/personality.workIntegration.test.ts",
@@ -491,7 +496,9 @@
           "files": [
             "tests/production.attendancePacing.test.ts",
             "tests/dayCycle.cadence.test.ts",
-            "tests/prisonFestivalWorkContinuity.test.ts"
+            "tests/prisonFestivalWorkContinuity.test.ts",
+            "tests/forge.cadence.test.ts",
+            "tests/mapScale.pacing.test.ts"
           ],
           "cases": {
             "tests/production.attendancePacing.test.ts": [
@@ -501,6 +508,17 @@
               "production pays only witnessed attendance (W-136) settles witnessed work after deployment without accruing new attendance",
               "production pays only witnessed attendance (W-136) settles witnessed work after custody without accruing new attendance",
               "production pays only witnessed attendance (W-136) restores a pre-close rollback snapshot and replays one earned settlement"
+            ],
+            "tests/forge.cadence.test.ts": [
+              "village forge cadence advances once per forge production day and never at midnight",
+              "village forge cadence pays 0 witnessed smith hours once at day close (detainedAtClose=false)",
+              "village forge cadence pays 4.5 witnessed smith hours once at day close (detainedAtClose=false)",
+              "village forge cadence pays 4.5 witnessed smith hours once at day close (detainedAtClose=true)",
+              "village forge cadence pays 9 witnessed smith hours once at day close (detainedAtClose=false)",
+              "village forge cadence uses the same earned smith hours for the lumber bonus as for forge progress"
+            ],
+            "tests/mapScale.pacing.test.ts": [
+              "the forge declares its two-day pace names the cadence and delivers the declared pace once per two-day workshop tick"
             ],
             "tests/prisonFestivalWorkContinuity.test.ts": [
               "a prison is open 24 hours settles 12 night-watch ticks before midnight and 96 on the following day"

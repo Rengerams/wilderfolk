@@ -61,7 +61,7 @@ function ownerOutputHint(building: Building, state: WorldState): string | null {
     case BuildingType.Watchtower:
       return `+${WATCHTOWER_BASE_BONUS} barricade strength (up to +${FORGE_BONUSES.towerBallistaTotalPerTower} with tower ballistae). Pairs well with walls around your core.`;
     case BuildingType.Blacksmith:
-      return `Forge spears, shields, swords, scale mail & tower gear after Defense research. Staffed smith boosts lumber, quarry & mine (+${Math.round(SMITH_BONUS_PER_WORKER * 100)}% per worker, up to +${Math.round((SMITH_BONUS_CAP - 1) * 100)}%).`;
+      return `Forge spears, shields, swords, scale mail & tower gear after Defense research. Smiths who worked boost lumber, quarry & mine (+${Math.round(SMITH_BONUS_PER_WORKER * 100)}% per full shift, up to +${Math.round((SMITH_BONUS_CAP - 1) * 100)}%).`;
     case BuildingType.Mill:
       return `Passive — standing mill boosts all food production +${Math.round((MILL_FOOD_PRODUCTION_MULT - 1) * 100)}%. No workers needed.`;
     case BuildingType.Barn:

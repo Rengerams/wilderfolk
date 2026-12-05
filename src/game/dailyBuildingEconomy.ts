@@ -412,13 +412,13 @@ function tickBuildingProduction(
       count: number;
       needsSum: number;
       workedHoursSum: number;
-      workedCount: number;
+      attendanceShare: number;
       /** Exactly the workers counted as attending; skill and its bonus are paid only to them. */
       workedIds: Set<number>;
     }
   >();
   // A temporary form change may remove the current job, but not already witnessed human work.
-  // Keep the live-human list above for services and smith staffing; it is not the earned-shift set.
+  // The live-human list above is for services; it is not the earned-shift set.
   for (let i = 0; i < allAlive.length; i++) {
     const h = allAlive[i];
     if (!isPlayerHumanShiftOwner(h)) continue;
@@ -430,10 +430,9 @@ function tickBuildingProduction(
         || (entry.job != null && entry.job !== getJobForBuilding(site.type))) continue;
       if (h.apprenticeOfId != null && !site.occupants.includes(h.id)) continue;
       const current = buildingWorkerStats.get(siteId)
-        ?? { count: 0, needsSum: 0, workedHoursSum: 0, workedCount: 0, workedIds: new Set<number>() };
+        ?? { count: 0, needsSum: 0, workedHoursSum: 0, attendanceShare: 0, workedIds: new Set<number>() };
       if (!current.workedIds.has(h.id)) {
         current.count++;
-        current.workedCount++;
         current.needsSum += getHumanNeedsWorkMultiplier(h);
         current.workedIds.add(h.id);
       }
@@ -442,8 +441,25 @@ function tickBuildingProduction(
     }
   }
 
+  const scheduleHours = getWorkScheduleHours(getWorkSchedule(state));
+  for (const stats of buildingWorkerStats.values()) {
+    stats.attendanceShare = getWorkplacePresenceShare(
+      stats.workedHoursSum / stats.count, stats.count, scheduleHours, stats.count > 0,
+    );
+  }
+  let forgeCrew = 0;
+  let smithCrew = 0;
+  for (const site of operationalBuildings) {
+    if (!site.completed || site.type !== BuildingType.Blacksmith) continue;
+    const stats = buildingWorkerStats.get(site.id);
+    if (!stats) continue;
+    const crew = stats.count * stats.attendanceShare;
+    // The global order still uses one shop: the first Blacksmith with earned work.
+    if (forgeCrew === 0) forgeCrew = crew;
+    smithCrew += crew;
+  }
   const adjacencyIndex = ensureAdjacencyIndex(state);
-  const smithBonus = getSmithBonus(operationalBuildings, playerWorkers);
+  const smithBonus = getSmithBonus(smithCrew);
 
   for (let b = 0; b < operationalBuildings.length; b++) {
     const building = operationalBuildings[b];
@@ -461,15 +477,8 @@ function tickBuildingProduction(
     const productionJob = getJobForBuilding(building.type);
 
     const needsMult = workers > 0 && stats ? stats.needsSum / workers : 1.0;
-    // The configured window sets the ceiling; attendance decides how much of it is earned.
-    // Shared with the workshop estimate through `getWorkplacePresenceShare`.
-    const scheduleHours = getWorkScheduleHours(getWorkSchedule(state));
-    const presenceMult = getWorkplacePresenceShare(
-      workers > 0 && stats ? stats.workedHoursSum / workers : 0,
-      workers,
-      scheduleHours,
-      (stats?.workedCount ?? 0) > 0,
-    );
+    // The same earned share prices production, the workshop forecast and the Blacksmith.
+    const presenceMult = stats?.attendanceShare ?? 0;
     const workHourMult = getWorkHourProductionMultiplier(scheduleHours);
 
     const totalMult =
@@ -984,7 +993,7 @@ function tickBuildingProduction(
     // Silos are storage, not food producers; their food branch multiplied by zero workers.
   }
 
-  tickVillageForge(state, operationalBuildings, productionDayTick);
+  tickVillageForge(state, productionDayTick, forgeCrew);
 
   // Urban Planning: completed roads passively generate reputation (road_bonus research)
   const roadRepMult = getMultiplier(state, 'road_bonus');
