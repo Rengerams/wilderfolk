@@ -1,6 +1,6 @@
 {
  "generatedFrom": "src/**/*.{ts,tsx} + decisionRegistry.ts + OWNERSHIP_OVERVIEW.md",
- "generatedAt": "2026-12-05T16:25:51.712Z",
+ "generatedAt": "2026-12-05T16:27:12.145Z",
  "stats": {
   "files": 405,
   "functions": 3413,
