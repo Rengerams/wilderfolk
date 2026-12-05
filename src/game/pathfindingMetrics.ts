@@ -38,6 +38,8 @@ export interface PathfinderCounters {
   portalChunks: number;
   /** Routes answered by a completed portal corridor instead of a fine A* search. */
   portalRoutes: number;
+  /** Requests answered by a shared destination field (priced or proven unreachable). */
+  destinationFieldAnswers: number;
 }
 
 export interface PathfinderReport {
@@ -70,6 +72,7 @@ const COUNTER_KEYS = [
   'navigationNodes',
   'portalChunks',
   'portalRoutes',
+  'destinationFieldAnswers',
 ] as const satisfies readonly (keyof PathfinderCounters)[];
 
 function createEmptyCounters(): PathfinderCounters {
@@ -90,6 +93,7 @@ function createEmptyCounters(): PathfinderCounters {
     navigationNodes: 0,
     portalChunks: 0,
     portalRoutes: 0,
+    destinationFieldAnswers: 0,
   };
 }
 
@@ -227,6 +231,11 @@ export function recordPortalChunk(): void {
 export function recordPortalRoute(): void {
   if (!enabled) return;
   tickCounters.portalRoutes += 1;
+}
+
+export function recordDestinationFieldAnswer(): void {
+  if (!enabled) return;
+  tickCounters.destinationFieldAnswers += 1;
 }
 
 /** Returns a detached snapshot of the current unflushed tick counters. */

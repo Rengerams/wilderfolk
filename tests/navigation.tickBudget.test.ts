@@ -227,6 +227,29 @@ describe('one bounded navigation allowance per tick', () => {
     }
   });
 
+  it('charges the expansions of a search that finishes inside one slice', () => {
+    setPathfindingMetricsEnabled(true);
+    resetPathfinderTickMetrics();
+    resetPathGridCaches();
+    const side = 30;
+    const blocked = new Uint8Array(side * side);
+    // Wall with a gap two rows below the trip, so the route detours but stays cheap.
+    for (let y = 0; y <= 12; y++) blocked[y * side + 15] = 1;
+    const grid: PathGrid = { cols: side, rows: side, blocked };
+    beginNavigationTick(1);
+    try {
+      const quote = getNavigationQuote(grid, { x: 4, y: 4 }, { x: 24, y: 10 }, { maxNodes: 1000 });
+      expect(quote.status).toBe('priced');
+      // The whole search finished inside its first slice; its expansions are still charged.
+      expect(getNavigationTickWorkUsed()).toBeGreaterThan(0);
+      expect(getCurrentPathfinderTickCounters().navigationNodes).toBe(getNavigationTickWorkUsed());
+    } finally {
+      endNavigationTick();
+      setPathfindingMetricsEnabled(false);
+      resetPathGridCaches();
+    }
+  });
+
   it('drops queued work when the world grid is replaced', () => {
     resetPathGridCaches();
     const grid = walledGrid();

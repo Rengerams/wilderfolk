@@ -2,6 +2,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Performance (5 Dec 2026):** Share one bounded reverse destination field among walkers heading to the same goal after 8 live starts; it settles exact costs and legal successors once and falls back per-start beyond its window.
+- **Fixed (5 Dec 2026):** Charge every route-search expansion to the tick allowance, including a search that finishes inside its first slice, so the ledger's stated bound is real.
 - **Performance (5 Dec 2026):** Add a long-detour burst acceptance test: 200 concurrent route requests stay inside one per-tick allowance and price exactly; keep the portal hierarchy gated off because measured macro work is 6–9× the fine search and never certifies.
 - **Performance (5 Dec 2026):** Add a gated chunk-portal hierarchy that proposes a macro corridor and admissible lower bound for long routes; the one A* kernel refines and certifies it, so prices and reachability never change.
 - **Performance (5 Dec 2026):** Replace per-search pathfinding bursts with one resumable route ledger per simulation tick: identical demand shares a job, each tick spends a bounded node allowance, and an unfinished route stays pending instead of restarting.

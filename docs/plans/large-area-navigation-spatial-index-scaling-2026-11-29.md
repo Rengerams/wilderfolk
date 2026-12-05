@@ -372,7 +372,7 @@ Use existing tests/workerMainThread.parity.test.ts, workerHandoff.state.test.ts,
 | A | DONE — slot map (§12) | slot invariants, lifecycle proof, parity, scan/timing evidence |
 | B | DONE (§14, §15.1) | aggregate accounting, end-to-end pending semantics, reset/worker/save contract, measured limits |
 | C | IMPLEMENTED — NOT ACCEPTED (§15) | exact reference comparison and invalidation pass; measured net benefit fails (6–9× fine work, no certification), so the hierarchy stays gated off |
-| D | NOT STARTED | shared field correctness, bounded memory, completed arrivals and net benefit |
+| D | DONE — shared fields (§16) | exact per-start parity, legal loop-free successors, bounded window/eviction, 8+ walker promotion and measured net benefit |
 | Final | NOT STARTED | full CI, registers, changelog, no obsolete active path, final review |
 
 **Handoff instruction:** implement the plan, not just another planning document. Begin with A0 on the current implementation base; record its concrete output in this file. Resolve verified findings in their owning modules and proceed in dependency order. A0 is a mandatory source/measurement task for a codebot with a checkout, not a reason to postpone all work. If a product-level tradeoff is unavoidable (for example changing save continuation semantics), stop only the affected phase and report the exact decision needed, while retaining completed verified earlier checkpoints.
@@ -571,4 +571,41 @@ Both priced exactly as the fine reference (713.12 and 536.64) because neither co
 
 These are single-run figures on this sandbox with no before/after pair for the same tier, so they are recorded as the measured state, not as an improvement claim.
 
+**Meter correction (§16.3).** The per-tick work figures above were read from a ledger that did not charge a search which finished inside its first slice, so cheap trips looked free. §16.3 fixes the meter and records the honest numbers; the D gate below is measured with it.
+
 **Open item found by the measurement (not fixed).** The fine kernel expands the whole equal-cost plateau on long non-axis-aligned open routes: a 570×410 open trip on a 615×461 grid spent the entire 131,072-node cap without a price, while a pure diagonal of the same length took 571 expansions. Breaking priority ties at a fixed resolution and preferring the larger `g` collapsed that to 571 expansions at an identical cost, but on the walled burst it regressed service (11 of 200 requests stopped pricing, long-detour p95 178 ticks), so the change was reverted. A safe fix needs a wall-aware bound rather than a greedy tie-break, which is what D's shared reverse field provides; the tie-break must not be reintroduced without that evidence.
+
+## 16. Phase D execution record — shared destination fields (2026-12-05)
+
+### 16.1 What changed
+
+- NEW `src/game/navigation/destinationField.ts`: one bounded reverse Dijkstra from a destination. Each settled cell relaxes its predecessors with the **forward** predecessor-to-successor fine cost, stores only the settled distance and the legal successor, and reads a route by walking strictly cheaper successors, so a chain cannot loop. A finite window reports `windowReached`; only a drained frontier means the whole component is settled. It writes no entity, cursor or velocity.
+- `pathfinding.ts`: a destination is promoted once **8 distinct live start cells** (refreshed within 32 ticks, deterministic stalest-first eviction) ask for the same exact single-cell goal on the same grid generation at 32+ octile tiles. One field per `grid generation + goal cell`; promotion drops that destination's per-start jobs so the field is the sole owner; the field advances on the same per-tick allowance (512 per pass, round-robin with jobs); at most 4 fields are retained (25,000-cell window each, least-recently-served eviction). An unsettled start is pending while the field grows, definitively unreachable once the frontier drained, and falls back to the exact per-start owner when the window filled (that destination is not re-promoted on the same generation).
+- Ledger accounting fix (Phase B defect found by the D measurement): `advanceNavigationJob` charged only yielded slices, so a search that finished inside its first slice charged **zero** work and the stated per-tick allowance could be exceeded silently. `SearchWork` now counts expansions and the ledger charges them, including the portal macro search's own reported work.
+- `pathfindingMetrics.ts`: `destinationFieldAnswers` counts requests answered by a field (priced or proven unreachable), on the existing flush.
+
+### 16.2 Correctness (tests/navigation.destinationField.test.ts)
+
+- Settled costs equal the synchronous fine kernel within 1e-6 on a walled map for 120 distinct starts; every successor step is a legal adjacent step with no corner cut, ends at the goal, and the chain cost equals the settled distance.
+- Sliced advancement (7 entries per call) equals the unsliced field cell for cell — a slice boundary changes no verdict.
+- A finite window fills without claiming the unknown cells are unreachable; a sealed component proves unreachable only after its frontier drains.
+- 5 walkers, or two goals with 6 walkers each, never promote; a window-limited field retires and every request is still priced exactly by the per-start owner; `resetPathGridCaches` drops every field.
+- Two identical generations repeat every price and route exactly; every tick stays inside the 12,000-node allowance.
+
+### 16.3 Measured benefit (honest meter, `npx tsx`, walled fixture, goal across the wall)
+
+| Walkers | Map | Per-start expansions | Field work | Saved | Answers |
+| --- | --- | --- | --- | --- | --- |
+| 60 (short ~20-tile trips) | 60×60 | 2,310 | 2,310 (no field: below the 32-tile gate) | 0% | 0 |
+| 8 | 60×60 | 13,897 | 6,966 | 50% | 8 |
+| 16 | 60×60 | 27,418 | 6,966 | 75% | 16 |
+| 60 | 60×60 | 101,154 | 6,966 | 93% | 60 |
+| 120 | 60×60 | 202,407 | 6,966 | 97% | 120 |
+| 240 | 60×60 | 402,901 | 10,001 | 98% | 238 (2 short trips keep their own search) |
+| 500 | 100×100 | 2,258,896 | 13,680 | 99% | 500 |
+
+The field's cost is bounded by the reachable window, not by the number of walkers, so the saving grows with demand; the promotion threshold of 8 is the first measured point that pays (50%).
+
+### 16.4 Acceptance verdict
+
+D is accepted into the active pipeline: exact price parity, legal loop-free routes, deterministic replay, bounded memory (4 × 25,000 cells), no field for short trips or small/incompatible demand, and a measured net reduction from 8 walkers upward. The corrected meter also re-baselines the long-detour burst: 180 cheap trips are now priced by tick 3 (p95) instead of tick 0, because their expansions are charged; long detours stay within 68 ticks of the 96-tick bound.
