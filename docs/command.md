@@ -13,7 +13,7 @@ behaviours do not exist there (&&, ||, default UTF-8 redirection, ImportFromPem)
 produces silent data corruption rather than an error. Read PowerShell 5.1 fallbacks at the bottom.
 
 **RULE — if it reports 5.1, switch to pwsh 7 before anything else.** PowerShell 7 is installed at
-`C:\powershell7\pwsh.exe` and is already on PATH (verified 2026-10-08: 7.7.0-preview.5), so:
+`C:\powershell7\pwsh.exe` and is already on PATH, so:
 
 PowerShell
 

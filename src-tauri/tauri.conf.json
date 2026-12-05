@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Wilderfolk",
-  "version": "0.6.5-1",
+  "version": "0.6.5-2",
   "identifier": "com.rengerams.wilderfolk",
   "build": {
     "frontendDist": "../dist",

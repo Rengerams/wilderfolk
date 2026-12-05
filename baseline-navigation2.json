@@ -1,0 +1,3227 @@
+{
+  "version": 2,
+  "node": "v26.13.1",
+  "platform": "win32",
+  "arch": "x64",
+  "seed": 12345,
+  "fullSim": true,
+  "profiling": true,
+  "createdAt": "2026-12-04T10:45:12.027Z",
+  "reports": [
+    {
+      "label": "City 50 player humans",
+      "ticks": 864,
+      "warmup": 30,
+      "population": 50,
+      "alive": 1207,
+      "averageMs": 2.0226527777777776,
+      "averageCpuMs": 3.6527777777777777,
+      "p50Ms": 1.655699999999797,
+      "p95Ms": 4.310199999999895,
+      "p99Ms": 6.293299999999817,
+      "overBudgetTicks": 0,
+      "deltaHash": "045934a467c32ee6",
+      "populationSummary": {
+        "totalLivingEntities": 1207,
+        "settlers": 81,
+        "flora": 1011,
+        "wildlife": 95,
+        "specialCreatures": 20,
+        "byEntityType": {
+          "grass": 496,
+          "rabbit": 29,
+          "deer": 16,
+          "wolf": 37,
+          "fox": 13,
+          "human": 81,
+          "tree": 515,
+          "werewolf": 0,
+          "wildkin": 20
+        }
+      },
+      "relationships": {
+        "humans": 81,
+        "marriedPairs": 1,
+        "courtshipPairs": 0,
+        "youthLovePairs": 0,
+        "affairPairs": 0,
+        "pregnant": 0
+      },
+      "roundtrip": null,
+      "invariantErrors": [],
+      "profile": {
+        "enabled": true,
+        "elapsedMs": 1778.6073,
+        "ticks": 864,
+        "frames": 0,
+        "lastTick": 990,
+        "population": 50,
+        "weather": "storm",
+        "housingRelocations": {
+          "enabled": true,
+          "totalMoves": 0,
+          "homelessMoves": 0,
+          "distinctHouseholds": 0,
+          "repeatMoves": 0,
+          "byPhase": [],
+          "byReason": [],
+          "recent": []
+        },
+        "sections": [
+          {
+            "name": "sim.totalTick",
+            "calls": 864,
+            "totalMs": 1745.551799999992,
+            "averageMs": 2.0203145833333243,
+            "maxMs": 18.458000000000084,
+            "peakTick": 280,
+            "p50Ms": 1.2381000000000313,
+            "p95Ms": 3.076300000000174,
+            "p99Ms": 5.786200000000008,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "sim.realtime",
+            "calls": 864,
+            "totalMs": 1018.5159000000046,
+            "averageMs": 1.1788378472222276,
+            "maxMs": 11.304599999999937,
+            "peakTick": 381,
+            "p50Ms": 0.8170000000000073,
+            "p95Ms": 1.5981000000001586,
+            "p99Ms": 3.0106000000000677,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "realtime.tickHumans",
+            "calls": 864,
+            "totalMs": 587.2596999999971,
+            "averageMs": 0.6796987268518485,
+            "maxMs": 5.426899999999932,
+            "peakTick": 388,
+            "p50Ms": 0.41919999999981883,
+            "p95Ms": 0.8931000000002314,
+            "p99Ms": 1.9523999999996704,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "sim.systems",
+            "calls": 216,
+            "totalMs": 324.85500000000116,
+            "averageMs": 1.5039583333333386,
+            "maxMs": 16.648599999999988,
+            "peakTick": 280,
+            "p50Ms": 1.3012000000003354,
+            "p95Ms": 2.4887000000003354,
+            "p99Ms": 3.4271999999996297,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "sim.daily",
+            "calls": 15,
+            "totalMs": 27.43249999999921,
+            "averageMs": 1.8288333333332807,
+            "maxMs": 10.434299999999894,
+            "peakTick": 216,
+            "p50Ms": 1.116700000000037,
+            "p95Ms": 10.434299999999894,
+            "p99Ms": 10.434299999999894,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "sim.residences",
+            "calls": 864,
+            "totalMs": 19.861700000010387,
+            "averageMs": 0.022988078703715727,
+            "maxMs": 0.11580000000003565,
+            "peakTick": 786,
+            "p50Ms": 0.02010000000018408,
+            "p95Ms": 0.024100000000089494,
+            "p99Ms": 0.05690000000004147,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickDailyWorldEvents",
+            "calls": 3,
+            "totalMs": 8.288800000000037,
+            "averageMs": 2.7629333333333457,
+            "maxMs": 5.285999999999831,
+            "peakTick": 216,
+            "p50Ms": 1.6804000000001906,
+            "p95Ms": 5.285999999999831,
+            "p99Ms": 5.285999999999831,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "sim.assign",
+            "calls": 12,
+            "totalMs": 5.490800000000718,
+            "averageMs": 0.45756666666672646,
+            "maxMs": 0.7649000000001251,
+            "peakTick": 684,
+            "p50Ms": 0.4394999999999527,
+            "p95Ms": 0.7649000000001251,
+            "p99Ms": 0.7649000000001251,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "pathfinding.findPath",
+            "calls": 65,
+            "totalMs": 4.4305000000001655,
+            "averageMs": 0.06816153846154101,
+            "maxMs": 0.4762000000000626,
+            "peakTick": 388,
+            "p50Ms": 0.03920000000016444,
+            "p95Ms": 0.37530000000015207,
+            "p99Ms": 0.4762000000000626,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "assign.assignMissingWorkers",
+            "calls": 12,
+            "totalMs": 4.291900000000169,
+            "averageMs": 0.3576583333333474,
+            "maxMs": 0.6333999999997104,
+            "peakTick": 684,
+            "p50Ms": 0.36360000000013315,
+            "p95Ms": 0.6333999999997104,
+            "p99Ms": 0.6333999999997104,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickWildkinChronicle",
+            "calls": 3,
+            "totalMs": 3.3624999999999545,
+            "averageMs": 1.1208333333333182,
+            "maxMs": 1.523300000000063,
+            "peakTick": 216,
+            "p50Ms": 1.3308999999999287,
+            "p95Ms": 1.523300000000063,
+            "p99Ms": 1.523300000000063,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickGrassDaily",
+            "calls": 3,
+            "totalMs": 3.3341999999997824,
+            "averageMs": 1.1113999999999276,
+            "maxMs": 1.2674999999999272,
+            "peakTick": 288,
+            "p50Ms": 1.0476999999996224,
+            "p95Ms": 1.2674999999999272,
+            "p99Ms": 1.2674999999999272,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickDailyBuildingEconomy",
+            "calls": 3,
+            "totalMs": 2.2894999999998618,
+            "averageMs": 0.7631666666666206,
+            "maxMs": 1.4634000000000924,
+            "peakTick": 216,
+            "p50Ms": 0.628099999999904,
+            "p95Ms": 1.4634000000000924,
+            "p99Ms": 1.4634000000000924,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.advanceSocialRelationships",
+            "calls": 3,
+            "totalMs": 1.494399999999132,
+            "averageMs": 0.498133333333044,
+            "maxMs": 1.1563999999998487,
+            "peakTick": 360,
+            "p50Ms": 0.20779999999967913,
+            "p95Ms": 1.1563999999998487,
+            "p99Ms": 1.1563999999998487,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickBuildingProgress",
+            "calls": 3,
+            "totalMs": 1.307299999999941,
+            "averageMs": 0.43576666666664704,
+            "maxMs": 0.6449999999999818,
+            "peakTick": 276,
+            "p50Ms": 0.4021000000002459,
+            "p95Ms": 0.6449999999999818,
+            "p99Ms": 0.6449999999999818,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickDailyPopulation",
+            "calls": 3,
+            "totalMs": 1.1529999999997926,
+            "averageMs": 0.3843333333332642,
+            "maxMs": 0.48349999999982174,
+            "peakTick": 792,
+            "p50Ms": 0.409099999999853,
+            "p95Ms": 0.48349999999982174,
+            "p99Ms": 0.48349999999982174,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.advanceApprenticeships",
+            "calls": 3,
+            "totalMs": 0.9728000000004613,
+            "averageMs": 0.3242666666668204,
+            "maxMs": 0.7959000000000742,
+            "peakTick": 276,
+            "p50Ms": 0.12660000000005311,
+            "p95Ms": 0.7959000000000742,
+            "p99Ms": 0.7959000000000742,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.advanceValleyChronicle",
+            "calls": 3,
+            "totalMs": 0.9067000000000007,
+            "averageMs": 0.3022333333333336,
+            "maxMs": 0.6174000000000888,
+            "peakTick": 216,
+            "p50Ms": 0.1653000000001157,
+            "p95Ms": 0.6174000000000888,
+            "p99Ms": 0.6174000000000888,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickDailyChallenges",
+            "calls": 3,
+            "totalMs": 0.8236000000001695,
+            "averageMs": 0.27453333333338986,
+            "maxMs": 0.4800000000000182,
+            "peakTick": 216,
+            "p50Ms": 0.18280000000004293,
+            "p95Ms": 0.4800000000000182,
+            "p99Ms": 0.4800000000000182,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "assign.assignMissingResidences",
+            "calls": 12,
+            "totalMs": 0.7163999999997941,
+            "averageMs": 0.05969999999998284,
+            "maxMs": 0.08449999999993452,
+            "peakTick": 324,
+            "p50Ms": 0.05250000000023647,
+            "p95Ms": 0.08449999999993452,
+            "p99Ms": 0.08449999999993452,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "workforce.jobs",
+            "calls": 9,
+            "totalMs": 0.6815999999987525,
+            "averageMs": 0.07573333333319472,
+            "maxMs": 0.1135999999996784,
+            "peakTick": 468,
+            "p50Ms": 0.06229999999959546,
+            "p95Ms": 0.1135999999996784,
+            "p99Ms": 0.1135999999996784,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.countLivingPopulation",
+            "calls": 3,
+            "totalMs": 0.5600000000001728,
+            "averageMs": 0.18666666666672427,
+            "maxMs": 0.20390000000043074,
+            "peakTick": 504,
+            "p50Ms": 0.19640000000003965,
+            "p95Ms": 0.20390000000043074,
+            "p99Ms": 0.20390000000043074,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "workforce.rebalance",
+            "calls": 9,
+            "totalMs": 0.5302000000003773,
+            "averageMs": 0.058911111111153026,
+            "maxMs": 0.1022000000002663,
+            "peakTick": 468,
+            "p50Ms": 0.051199999999880674,
+            "p95Ms": 0.1022000000002663,
+            "p99Ms": 0.1022000000002663,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.advanceYouthLove",
+            "calls": 3,
+            "totalMs": 0.5160999999998239,
+            "averageMs": 0.17203333333327464,
+            "maxMs": 0.3973000000000866,
+            "peakTick": 360,
+            "p50Ms": 0.09359999999969659,
+            "p95Ms": 0.3973000000000866,
+            "p99Ms": 0.3973000000000866,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.syncLeaderHouseResidency",
+            "calls": 3,
+            "totalMs": 0.42319999999972424,
+            "averageMs": 0.14106666666657475,
+            "maxMs": 0.18849999999974898,
+            "peakTick": 360,
+            "p50Ms": 0.15990000000010696,
+            "p95Ms": 0.18849999999974898,
+            "p99Ms": 0.18849999999974898,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "workforce.prepare",
+            "calls": 9,
+            "totalMs": 0.3114999999993415,
+            "averageMs": 0.03461111111103795,
+            "maxMs": 0.05709999999999127,
+            "peakTick": 900,
+            "p50Ms": 0.03569999999990614,
+            "p95Ms": 0.05709999999999127,
+            "p99Ms": 0.05709999999999127,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.resolveDailyVillageScheduleFatigue",
+            "calls": 3,
+            "totalMs": 0.2798000000000229,
+            "averageMs": 0.09326666666667431,
+            "maxMs": 0.21080000000006294,
+            "peakTick": 288,
+            "p50Ms": 0.04390000000012151,
+            "p95Ms": 0.21080000000006294,
+            "p99Ms": 0.21080000000006294,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "workforce.construction",
+            "calls": 9,
+            "totalMs": 0.11619999999902575,
+            "averageMs": 0.01291111111100286,
+            "maxMs": 0.02169999999978245,
+            "peakTick": 684,
+            "p50Ms": 0.01069999999981519,
+            "p95Ms": 0.02169999999978245,
+            "p99Ms": 0.02169999999978245,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.reconcileCourtships",
+            "calls": 3,
+            "totalMs": 0.07570000000032451,
+            "averageMs": 0.025233333333441504,
+            "maxMs": 0.05920000000014625,
+            "peakTick": 360,
+            "p50Ms": 0.010300000000370346,
+            "p95Ms": 0.05920000000014625,
+            "p99Ms": 0.05920000000014625,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "assign.syncResidenceOccupants",
+            "calls": 12,
+            "totalMs": 0.06770000000096843,
+            "averageMs": 0.005641666666747369,
+            "maxMs": 0.011400000000094224,
+            "peakTick": 180,
+            "p50Ms": 0.0048000000001593435,
+            "p95Ms": 0.011400000000094224,
+            "p99Ms": 0.011400000000094224,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.applyDailyWeatherEffects",
+            "calls": 3,
+            "totalMs": 0.05610000000024229,
+            "averageMs": 0.018700000000080763,
+            "maxMs": 0.05420000000003711,
+            "peakTick": 288,
+            "p50Ms": 0.0013000000003557943,
+            "p95Ms": 0.05420000000003711,
+            "p99Ms": 0.05420000000003711,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "workforce.syncOccupants",
+            "calls": 9,
+            "totalMs": 0.04329999999981737,
+            "averageMs": 0.0048111111110908196,
+            "maxMs": 0.006300000000010186,
+            "peakTick": 684,
+            "p50Ms": 0.004600000000209548,
+            "p95Ms": 0.006300000000010186,
+            "p99Ms": 0.006300000000010186,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "assign.syncResidenceOccupantsFinal",
+            "calls": 12,
+            "totalMs": 0.03280000000086147,
+            "averageMs": 0.0027333333334051226,
+            "maxMs": 0.006300000000010186,
+            "peakTick": 180,
+            "p50Ms": 0.002399999999852298,
+            "p95Ms": 0.006300000000010186,
+            "p99Ms": 0.006300000000010186,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "workforce.staff",
+            "calls": 9,
+            "totalMs": 0.0037999999999556167,
+            "averageMs": 0.0004222222222172907,
+            "maxMs": 0.000699999999596912,
+            "peakTick": 972,
+            "p50Ms": 0.0003999999998995918,
+            "p95Ms": 0.000699999999596912,
+            "p99Ms": 0.000699999999596912,
+            "overBudgetCalls": 0
+          }
+        ]
+      },
+      "maxMs": 18.46050000000014,
+      "ticksPerSecond": 494.4002307201077,
+      "byHour": [
+        {
+          "hour": 0,
+          "ticks": 36,
+          "avgMs": 2.491180555555521,
+          "maxMs": 9.581500000000005,
+          "p95Ms": 5.41579999999999
+        },
+        {
+          "hour": 1,
+          "ticks": 36,
+          "avgMs": 2.2476777777777923,
+          "maxMs": 5.4401000000000295,
+          "p95Ms": 5.104799999999841
+        },
+        {
+          "hour": 2,
+          "ticks": 36,
+          "avgMs": 1.970741666666653,
+          "maxMs": 4.348499999999831,
+          "p95Ms": 4.310199999999895
+        },
+        {
+          "hour": 3,
+          "ticks": 36,
+          "avgMs": 1.8199222222222033,
+          "maxMs": 4.997399999999743,
+          "p95Ms": 3.634900000000016
+        },
+        {
+          "hour": 4,
+          "ticks": 36,
+          "avgMs": 1.8773361111111626,
+          "maxMs": 4.279199999999946,
+          "p95Ms": 3.31670000000031
+        },
+        {
+          "hour": 5,
+          "ticks": 36,
+          "avgMs": 1.7351000000000012,
+          "maxMs": 3.6604999999999563,
+          "p95Ms": 3.259700000000066
+        },
+        {
+          "hour": 6,
+          "ticks": 36,
+          "avgMs": 1.8194249999999985,
+          "maxMs": 5.209799999999632,
+          "p95Ms": 3.6200999999996384
+        },
+        {
+          "hour": 7,
+          "ticks": 36,
+          "avgMs": 2.090013888888936,
+          "maxMs": 11.641000000000076,
+          "p95Ms": 10.100200000000314
+        },
+        {
+          "hour": 8,
+          "ticks": 36,
+          "avgMs": 2.2193055555556054,
+          "maxMs": 11.240800000000036,
+          "p95Ms": 7.680299999999988
+        },
+        {
+          "hour": 9,
+          "ticks": 36,
+          "avgMs": 1.8643999999999576,
+          "maxMs": 4.328599999999824,
+          "p95Ms": 4.212699999999586
+        },
+        {
+          "hour": 10,
+          "ticks": 36,
+          "avgMs": 2.0100166666666786,
+          "maxMs": 4.491999999999962,
+          "p95Ms": 4.456900000000132
+        },
+        {
+          "hour": 11,
+          "ticks": 36,
+          "avgMs": 2.1310999999999782,
+          "maxMs": 6.002399999999852,
+          "p95Ms": 4.553600000000188
+        },
+        {
+          "hour": 12,
+          "ticks": 36,
+          "avgMs": 2.02116111111113,
+          "maxMs": 5.851899999999887,
+          "p95Ms": 4.065900000000056
+        },
+        {
+          "hour": 13,
+          "ticks": 36,
+          "avgMs": 2.346619444444381,
+          "maxMs": 7.865800000000036,
+          "p95Ms": 4.818299999999908
+        },
+        {
+          "hour": 14,
+          "ticks": 36,
+          "avgMs": 2.130530555555563,
+          "maxMs": 4.880400000000009,
+          "p95Ms": 4.703700000000026
+        },
+        {
+          "hour": 15,
+          "ticks": 36,
+          "avgMs": 2.1434138888888836,
+          "maxMs": 6.207600000000184,
+          "p95Ms": 6.116999999999962
+        },
+        {
+          "hour": 16,
+          "ticks": 36,
+          "avgMs": 2.2392611111110847,
+          "maxMs": 5.787499999999909,
+          "p95Ms": 4.86830000000009
+        },
+        {
+          "hour": 17,
+          "ticks": 36,
+          "avgMs": 1.7828444444444485,
+          "maxMs": 4.369999999999891,
+          "p95Ms": 3.8876000000000204
+        },
+        {
+          "hour": 18,
+          "ticks": 36,
+          "avgMs": 2.483824999999993,
+          "maxMs": 13.99610000000007,
+          "p95Ms": 6.293299999999817
+        },
+        {
+          "hour": 19,
+          "ticks": 36,
+          "avgMs": 1.8353805555555722,
+          "maxMs": 5.261099999999942,
+          "p95Ms": 3.6010000000001128
+        },
+        {
+          "hour": 20,
+          "ticks": 36,
+          "avgMs": 1.7225277777777452,
+          "maxMs": 3.9375,
+          "p95Ms": 3.736099999999851
+        },
+        {
+          "hour": 21,
+          "ticks": 36,
+          "avgMs": 1.57635833333336,
+          "maxMs": 3.383199999999988,
+          "p95Ms": 3.067099999999982
+        },
+        {
+          "hour": 22,
+          "ticks": 36,
+          "avgMs": 1.7258638888889284,
+          "maxMs": 4.001300000000128,
+          "p95Ms": 3.901700000000119
+        },
+        {
+          "hour": 23,
+          "ticks": 36,
+          "avgMs": 2.259661111111086,
+          "maxMs": 18.46050000000014,
+          "p95Ms": 5.854199999999992
+        }
+      ]
+    },
+    {
+      "label": "City 100 player humans",
+      "ticks": 864,
+      "warmup": 30,
+      "population": 100,
+      "alive": 1274,
+      "averageMs": 2.3131737268518475,
+      "averageCpuMs": 3.5983796296296298,
+      "p50Ms": 1.8530999999993583,
+      "p95Ms": 4.5536999999994805,
+      "p99Ms": 8.09860000000026,
+      "overBudgetTicks": 0,
+      "deltaHash": "45ae7531b1a8c4a1",
+      "populationSummary": {
+        "totalLivingEntities": 1274,
+        "settlers": 131,
+        "flora": 1019,
+        "wildlife": 103,
+        "specialCreatures": 21,
+        "byEntityType": {
+          "grass": 504,
+          "rabbit": 47,
+          "deer": 11,
+          "wolf": 33,
+          "fox": 12,
+          "human": 131,
+          "tree": 515,
+          "werewolf": 0,
+          "wildkin": 21
+        }
+      },
+      "relationships": {
+        "humans": 131,
+        "marriedPairs": 1,
+        "courtshipPairs": 0,
+        "youthLovePairs": 0,
+        "affairPairs": 0,
+        "pregnant": 0
+      },
+      "roundtrip": null,
+      "invariantErrors": [],
+      "profile": {
+        "enabled": true,
+        "elapsedMs": 2032.2855000000004,
+        "ticks": 864,
+        "frames": 0,
+        "lastTick": 990,
+        "population": 100,
+        "weather": "storm",
+        "housingRelocations": {
+          "enabled": true,
+          "totalMoves": 0,
+          "homelessMoves": 0,
+          "distinctHouseholds": 0,
+          "repeatMoves": 0,
+          "byPhase": [],
+          "byReason": [],
+          "recent": []
+        },
+        "sections": [
+          {
+            "name": "sim.totalTick",
+            "calls": 864,
+            "totalMs": 1995.7346999999854,
+            "averageMs": 2.309878124999983,
+            "maxMs": 11.532600000000457,
+            "peakTick": 312,
+            "p50Ms": 1.6247000000003027,
+            "p95Ms": 3.7106000000003405,
+            "p99Ms": 7.389900000000125,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "sim.realtime",
+            "calls": 864,
+            "totalMs": 1299.0458000000017,
+            "averageMs": 1.5035252314814835,
+            "maxMs": 9.646699999999328,
+            "peakTick": 312,
+            "p50Ms": 1.1117000000003827,
+            "p95Ms": 2.1859000000004016,
+            "p99Ms": 4.233799999999974,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "realtime.tickHumans",
+            "calls": 864,
+            "totalMs": 863.9880999999791,
+            "averageMs": 0.9999862268518277,
+            "maxMs": 8.072199999999611,
+            "peakTick": 388,
+            "p50Ms": 0.6689000000005763,
+            "p95Ms": 1.4662000000007538,
+            "p99Ms": 3.2887999999993554,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "sim.systems",
+            "calls": 216,
+            "totalMs": 284.47329999999783,
+            "averageMs": 1.3170060185185084,
+            "maxMs": 2.8796999999995023,
+            "peakTick": 396,
+            "p50Ms": 1.194999999999709,
+            "p95Ms": 2.1885000000002037,
+            "p99Ms": 2.7822000000005573,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "sim.residences",
+            "calls": 864,
+            "totalMs": 21.06219999999803,
+            "averageMs": 0.024377546296294014,
+            "maxMs": 0.13559999999961292,
+            "peakTick": 660,
+            "p50Ms": 0.02250000000003638,
+            "p95Ms": 0.02790000000004511,
+            "p99Ms": 0.06450000000040745,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "sim.daily",
+            "calls": 15,
+            "totalMs": 16.920300000002044,
+            "averageMs": 1.1280200000001364,
+            "maxMs": 4.3807000000006155,
+            "peakTick": 216,
+            "p50Ms": 0.4305000000003929,
+            "p95Ms": 4.3807000000006155,
+            "p99Ms": 4.3807000000006155,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "sim.assign",
+            "calls": 12,
+            "totalMs": 7.440099999999802,
+            "averageMs": 0.6200083333333168,
+            "maxMs": 2.387399999999616,
+            "peakTick": 180,
+            "p50Ms": 0.48329999999987194,
+            "p95Ms": 2.387399999999616,
+            "p99Ms": 2.387399999999616,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "assign.assignMissingWorkers",
+            "calls": 12,
+            "totalMs": 5.647699999998622,
+            "averageMs": 0.47064166666655183,
+            "maxMs": 1.86200000000008,
+            "peakTick": 180,
+            "p50Ms": 0.3889999999992142,
+            "p95Ms": 1.86200000000008,
+            "p99Ms": 1.86200000000008,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "pathfinding.findPath",
+            "calls": 104,
+            "totalMs": 5.412699999996676,
+            "averageMs": 0.052045192307660346,
+            "maxMs": 0.40459999999984575,
+            "peakTick": 964,
+            "p50Ms": 0.028800000000046566,
+            "p95Ms": 0.3437999999996464,
+            "p99Ms": 0.3786000000000058,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickDailyWorldEvents",
+            "calls": 3,
+            "totalMs": 4.709899999999834,
+            "averageMs": 1.5699666666666114,
+            "maxMs": 1.859599999999773,
+            "peakTick": 216,
+            "p50Ms": 1.722899999999754,
+            "p95Ms": 1.859599999999773,
+            "p99Ms": 1.859599999999773,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickGrassDaily",
+            "calls": 3,
+            "totalMs": 3.271399999998721,
+            "averageMs": 1.0904666666662404,
+            "maxMs": 1.267399999999725,
+            "peakTick": 864,
+            "p50Ms": 1.0180999999993219,
+            "p95Ms": 1.267399999999725,
+            "p99Ms": 1.267399999999725,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickWildkinChronicle",
+            "calls": 3,
+            "totalMs": 3.2299999999995634,
+            "averageMs": 1.0766666666665212,
+            "maxMs": 1.6414000000004307,
+            "peakTick": 216,
+            "p50Ms": 1.0950999999995474,
+            "p95Ms": 1.6414000000004307,
+            "p99Ms": 1.6414000000004307,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "assign.assignMissingResidences",
+            "calls": 12,
+            "totalMs": 1.091599999997925,
+            "averageMs": 0.09096666666649374,
+            "maxMs": 0.1525999999994383,
+            "peakTick": 180,
+            "p50Ms": 0.07809999999972206,
+            "p95Ms": 0.1525999999994383,
+            "p99Ms": 0.1525999999994383,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.advanceSocialRelationships",
+            "calls": 3,
+            "totalMs": 1.01720000000023,
+            "averageMs": 0.3390666666667433,
+            "maxMs": 0.6378000000004249,
+            "peakTick": 936,
+            "p50Ms": 0.2015000000001237,
+            "p95Ms": 0.6378000000004249,
+            "p99Ms": 0.6378000000004249,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "workforce.prepare",
+            "calls": 9,
+            "totalMs": 0.9786000000012791,
+            "averageMs": 0.10873333333347546,
+            "maxMs": 0.7667999999994208,
+            "peakTick": 180,
+            "p50Ms": 0.02139999999963038,
+            "p95Ms": 0.7667999999994208,
+            "p99Ms": 0.7667999999994208,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "workforce.jobs",
+            "calls": 9,
+            "totalMs": 0.9235999999991691,
+            "averageMs": 0.1026222222221299,
+            "maxMs": 0.4230999999999767,
+            "peakTick": 180,
+            "p50Ms": 0.05749999999989086,
+            "p95Ms": 0.4230999999999767,
+            "p99Ms": 0.4230999999999767,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickBuildingProgress",
+            "calls": 3,
+            "totalMs": 0.9105999999992491,
+            "averageMs": 0.303533333333083,
+            "maxMs": 0.31559999999990396,
+            "peakTick": 852,
+            "p50Ms": 0.30979999999999563,
+            "p95Ms": 0.31559999999990396,
+            "p99Ms": 0.31559999999990396,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "workforce.rebalance",
+            "calls": 9,
+            "totalMs": 0.7761999999984255,
+            "averageMs": 0.0862444444442695,
+            "maxMs": 0.39320000000043365,
+            "peakTick": 180,
+            "p50Ms": 0.04549999999926513,
+            "p95Ms": 0.39320000000043365,
+            "p99Ms": 0.39320000000043365,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickDailyBuildingEconomy",
+            "calls": 3,
+            "totalMs": 0.6638999999995576,
+            "averageMs": 0.22129999999985253,
+            "maxMs": 0.35939999999936845,
+            "peakTick": 504,
+            "p50Ms": 0.18370000000049913,
+            "p95Ms": 0.35939999999936845,
+            "p99Ms": 0.35939999999936845,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.advanceValleyChronicle",
+            "calls": 3,
+            "totalMs": 0.617500000000291,
+            "averageMs": 0.20583333333343035,
+            "maxMs": 0.2308999999995649,
+            "peakTick": 504,
+            "p50Ms": 0.21150000000034197,
+            "p95Ms": 0.2308999999995649,
+            "p99Ms": 0.2308999999995649,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickDailyChallenges",
+            "calls": 3,
+            "totalMs": 0.5969000000004598,
+            "averageMs": 0.19896666666681995,
+            "maxMs": 0.2669999999998254,
+            "peakTick": 792,
+            "p50Ms": 0.18249999999989086,
+            "p95Ms": 0.2669999999998254,
+            "p99Ms": 0.2669999999998254,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.countLivingPopulation",
+            "calls": 3,
+            "totalMs": 0.4398000000001048,
+            "averageMs": 0.14660000000003492,
+            "maxMs": 0.1815999999998894,
+            "peakTick": 216,
+            "p50Ms": 0.13220000000001164,
+            "p95Ms": 0.1815999999998894,
+            "p99Ms": 0.1815999999998894,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.syncLeaderHouseResidency",
+            "calls": 3,
+            "totalMs": 0.3775999999998021,
+            "averageMs": 0.1258666666666007,
+            "maxMs": 0.1956000000000131,
+            "peakTick": 936,
+            "p50Ms": 0.09199999999964348,
+            "p95Ms": 0.1956000000000131,
+            "p99Ms": 0.1956000000000131,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.advanceApprenticeships",
+            "calls": 3,
+            "totalMs": 0.19160000000101718,
+            "averageMs": 0.06386666666700573,
+            "maxMs": 0.06880000000001019,
+            "peakTick": 564,
+            "p50Ms": 0.06310000000030414,
+            "p95Ms": 0.06880000000001019,
+            "p99Ms": 0.06880000000001019,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickDailyPopulation",
+            "calls": 3,
+            "totalMs": 0.1662000000005719,
+            "averageMs": 0.05540000000019063,
+            "maxMs": 0.06190000000060536,
+            "peakTick": 216,
+            "p50Ms": 0.053299999999580905,
+            "p95Ms": 0.06190000000060536,
+            "p99Ms": 0.06190000000060536,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.advanceYouthLove",
+            "calls": 3,
+            "totalMs": 0.1370999999999185,
+            "averageMs": 0.04569999999997284,
+            "maxMs": 0.0500000000001819,
+            "peakTick": 360,
+            "p50Ms": 0.04609999999956926,
+            "p95Ms": 0.0500000000001819,
+            "p99Ms": 0.0500000000001819,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "workforce.construction",
+            "calls": 9,
+            "totalMs": 0.132700000001023,
+            "averageMs": 0.014744444444558111,
+            "maxMs": 0.054500000000189175,
+            "peakTick": 180,
+            "p50Ms": 0.009900000000016007,
+            "p95Ms": 0.054500000000189175,
+            "p99Ms": 0.054500000000189175,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.resolveDailyVillageScheduleFatigue",
+            "calls": 3,
+            "totalMs": 0.09989999999834254,
+            "averageMs": 0.033299999999447515,
+            "maxMs": 0.036499999999250576,
+            "peakTick": 576,
+            "p50Ms": 0.0341999999991458,
+            "p95Ms": 0.036499999999250576,
+            "p99Ms": 0.036499999999250576,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "assign.syncResidenceOccupants",
+            "calls": 12,
+            "totalMs": 0.08799999999973807,
+            "averageMs": 0.007333333333311505,
+            "maxMs": 0.012700000000222644,
+            "peakTick": 900,
+            "p50Ms": 0.006300000000010186,
+            "p95Ms": 0.012700000000222644,
+            "p99Ms": 0.012700000000222644,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "workforce.syncOccupants",
+            "calls": 9,
+            "totalMs": 0.07579999999961728,
+            "averageMs": 0.008422222222179698,
+            "maxMs": 0.029099999999743886,
+            "peakTick": 252,
+            "p50Ms": 0.004600000000209548,
+            "p95Ms": 0.029099999999743886,
+            "p99Ms": 0.029099999999743886,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "assign.syncResidenceOccupantsFinal",
+            "calls": 12,
+            "totalMs": 0.05139999999846623,
+            "averageMs": 0.004283333333205519,
+            "maxMs": 0.008999999999105057,
+            "peakTick": 180,
+            "p50Ms": 0.003899999999703141,
+            "p95Ms": 0.008999999999105057,
+            "p99Ms": 0.008999999999105057,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.reconcileCourtships",
+            "calls": 3,
+            "totalMs": 0.032599999999547435,
+            "averageMs": 0.010866666666515812,
+            "maxMs": 0.011599999999816646,
+            "peakTick": 360,
+            "p50Ms": 0.01069999999981519,
+            "p95Ms": 0.011599999999816646,
+            "p99Ms": 0.011599999999816646,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.applyDailyWeatherEffects",
+            "calls": 3,
+            "totalMs": 0.003700000001117587,
+            "averageMs": 0.0012333333337058623,
+            "maxMs": 0.0016000000005078618,
+            "peakTick": 864,
+            "p50Ms": 0.00120000000060827,
+            "p95Ms": 0.0016000000005078618,
+            "p99Ms": 0.0016000000005078618,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "workforce.staff",
+            "calls": 9,
+            "totalMs": 0.0028999999976804247,
+            "averageMs": 0.00032222222196449165,
+            "maxMs": 0.000600000000304135,
+            "peakTick": 252,
+            "p50Ms": 0.00029999999969732016,
+            "p95Ms": 0.000600000000304135,
+            "p99Ms": 0.000600000000304135,
+            "overBudgetCalls": 0
+          }
+        ]
+      },
+      "maxMs": 11.53439999999955,
+      "ticksPerSecond": 432.30648368160684,
+      "byHour": [
+        {
+          "hour": 0,
+          "ticks": 36,
+          "avgMs": 3.1249416666666243,
+          "maxMs": 8.14849999999933,
+          "p95Ms": 7.18119999999999
+        },
+        {
+          "hour": 1,
+          "ticks": 36,
+          "avgMs": 2.9688944444443828,
+          "maxMs": 7.3945999999996275,
+          "p95Ms": 5.422099999999773
+        },
+        {
+          "hour": 2,
+          "ticks": 36,
+          "avgMs": 2.160458333333256,
+          "maxMs": 11.53439999999955,
+          "p95Ms": 3.5738000000001193
+        },
+        {
+          "hour": 3,
+          "ticks": 36,
+          "avgMs": 1.9194944444443789,
+          "maxMs": 3.8271999999997206,
+          "p95Ms": 3.6466999999993277
+        },
+        {
+          "hour": 4,
+          "ticks": 36,
+          "avgMs": 1.8402555555555358,
+          "maxMs": 3.207499999999527,
+          "p95Ms": 3.1774999999997817
+        },
+        {
+          "hour": 5,
+          "ticks": 36,
+          "avgMs": 1.9550083333334038,
+          "maxMs": 3.456000000000131,
+          "p95Ms": 3.2813999999998487
+        },
+        {
+          "hour": 6,
+          "ticks": 36,
+          "avgMs": 1.8859250000000176,
+          "maxMs": 4.680699999999888,
+          "p95Ms": 3.925600000000486
+        },
+        {
+          "hour": 7,
+          "ticks": 36,
+          "avgMs": 1.877422222222271,
+          "maxMs": 3.792099999999664,
+          "p95Ms": 3.3594999999995707
+        },
+        {
+          "hour": 8,
+          "ticks": 36,
+          "avgMs": 2.3146611111110866,
+          "maxMs": 10.099299999999857,
+          "p95Ms": 8.282100000000355
+        },
+        {
+          "hour": 9,
+          "ticks": 36,
+          "avgMs": 2.148802777777822,
+          "maxMs": 10.685199999999895,
+          "p95Ms": 5.597099999999955
+        },
+        {
+          "hour": 10,
+          "ticks": 36,
+          "avgMs": 2.3676138888889304,
+          "maxMs": 5.221099999999751,
+          "p95Ms": 4.3016999999999825
+        },
+        {
+          "hour": 11,
+          "ticks": 36,
+          "avgMs": 2.533736111111125,
+          "maxMs": 6.919499999999971,
+          "p95Ms": 5.711700000000292
+        },
+        {
+          "hour": 12,
+          "ticks": 36,
+          "avgMs": 2.7487972222221893,
+          "maxMs": 9.01070000000027,
+          "p95Ms": 7.0151999999998225
+        },
+        {
+          "hour": 13,
+          "ticks": 36,
+          "avgMs": 2.529861111111043,
+          "maxMs": 7.48070000000007,
+          "p95Ms": 5.478699999999662
+        },
+        {
+          "hour": 14,
+          "ticks": 36,
+          "avgMs": 2.593922222222255,
+          "maxMs": 7.315200000000004,
+          "p95Ms": 5.415100000000166
+        },
+        {
+          "hour": 15,
+          "ticks": 36,
+          "avgMs": 2.6314138888889023,
+          "maxMs": 8.521499999999833,
+          "p95Ms": 6.484599999999773
+        },
+        {
+          "hour": 16,
+          "ticks": 36,
+          "avgMs": 2.7445249999999657,
+          "maxMs": 8.09860000000026,
+          "p95Ms": 8.072500000000218
+        },
+        {
+          "hour": 17,
+          "ticks": 36,
+          "avgMs": 2.2342333333332487,
+          "maxMs": 5.649199999999837,
+          "p95Ms": 4.663800000000265
+        },
+        {
+          "hour": 18,
+          "ticks": 36,
+          "avgMs": 2.423761111111086,
+          "maxMs": 8.979499999999462,
+          "p95Ms": 6.383900000000722
+        },
+        {
+          "hour": 19,
+          "ticks": 36,
+          "avgMs": 2.1128277777778397,
+          "maxMs": 4.708000000000538,
+          "p95Ms": 4.005900000000111
+        },
+        {
+          "hour": 20,
+          "ticks": 36,
+          "avgMs": 2.1126000000000555,
+          "maxMs": 3.7244999999993524,
+          "p95Ms": 3.6315000000004147
+        },
+        {
+          "hour": 21,
+          "ticks": 36,
+          "avgMs": 2.2036194444444845,
+          "maxMs": 4.5536999999994805,
+          "p95Ms": 4.389200000000528
+        },
+        {
+          "hour": 22,
+          "ticks": 36,
+          "avgMs": 2.0525749999999334,
+          "maxMs": 3.7442999999993845,
+          "p95Ms": 3.71349999999984
+        },
+        {
+          "hour": 23,
+          "ticks": 36,
+          "avgMs": 2.0308194444445085,
+          "maxMs": 4.970899999999347,
+          "p95Ms": 3.7521000000006097
+        }
+      ]
+    },
+    {
+      "label": "City 500 player humans",
+      "ticks": 864,
+      "warmup": 30,
+      "population": 500,
+      "alive": 1661,
+      "averageMs": 5.478634143518526,
+      "averageCpuMs": 6.493055555555555,
+      "p50Ms": 4.7158999999992375,
+      "p95Ms": 9.73950000000059,
+      "p99Ms": 18.827699999999822,
+      "overBudgetTicks": 0,
+      "deltaHash": "4da99388de5c2ae7",
+      "populationSummary": {
+        "totalLivingEntities": 1661,
+        "settlers": 531,
+        "flora": 1022,
+        "wildlife": 90,
+        "specialCreatures": 18,
+        "byEntityType": {
+          "grass": 507,
+          "rabbit": 33,
+          "deer": 9,
+          "wolf": 37,
+          "fox": 11,
+          "human": 531,
+          "tree": 515,
+          "werewolf": 0,
+          "wildkin": 18
+        }
+      },
+      "relationships": {
+        "humans": 531,
+        "marriedPairs": 1,
+        "courtshipPairs": 0,
+        "youthLovePairs": 0,
+        "affairPairs": 0,
+        "pregnant": 0
+      },
+      "roundtrip": null,
+      "invariantErrors": [],
+      "profile": {
+        "enabled": true,
+        "elapsedMs": 4778.661999999999,
+        "ticks": 864,
+        "frames": 0,
+        "lastTick": 990,
+        "population": 500,
+        "weather": "storm",
+        "housingRelocations": {
+          "enabled": true,
+          "totalMoves": 0,
+          "homelessMoves": 0,
+          "distinctHouseholds": 0,
+          "repeatMoves": 0,
+          "byPhase": [],
+          "byReason": [],
+          "recent": []
+        },
+        "sections": [
+          {
+            "name": "sim.totalTick",
+            "calls": 864,
+            "totalMs": 4730.661300000022,
+            "averageMs": 5.475302430555581,
+            "maxMs": 37.417199999999866,
+            "peakTick": 964,
+            "p50Ms": 4.516299999999319,
+            "p95Ms": 7.2457999999987805,
+            "p99Ms": 12.723599999999351,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "sim.realtime",
+            "calls": 864,
+            "totalMs": 3772.1549000000095,
+            "averageMs": 4.365920023148159,
+            "maxMs": 35.560600000000704,
+            "peakTick": 964,
+            "p50Ms": 3.4848000000001775,
+            "p95Ms": 5.490200000000186,
+            "p99Ms": 12.155000000000655,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "realtime.tickHumans",
+            "calls": 864,
+            "totalMs": 3085.7586000000138,
+            "averageMs": 3.571479861111127,
+            "maxMs": 32.820299999999406,
+            "peakTick": 964,
+            "p50Ms": 2.7524000000012165,
+            "p95Ms": 4.535299999999552,
+            "p99Ms": 5.62250000000131,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "sim.systems",
+            "calls": 216,
+            "totalMs": 332.85969999999816,
+            "averageMs": 1.5410171296296211,
+            "maxMs": 4.851399999999558,
+            "peakTick": 380,
+            "p50Ms": 1.4760000000005675,
+            "p95Ms": 2.2098000000005413,
+            "p99Ms": 3.371900000000096,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "sim.residences",
+            "calls": 864,
+            "totalMs": 36.59009999999398,
+            "averageMs": 0.042349652777770815,
+            "maxMs": 0.31129999999939173,
+            "peakTick": 928,
+            "p50Ms": 0.037599999999656575,
+            "p95Ms": 0.07790000000022701,
+            "p99Ms": 0.13440000000082364,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "sim.daily",
+            "calls": 15,
+            "totalMs": 26.193200000002435,
+            "averageMs": 1.7462133333334957,
+            "maxMs": 8.739000000000487,
+            "peakTick": 216,
+            "p50Ms": 1.004800000000614,
+            "p95Ms": 8.739000000000487,
+            "p99Ms": 8.739000000000487,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "sim.assign",
+            "calls": 12,
+            "totalMs": 14.475600000001577,
+            "averageMs": 1.2063000000001314,
+            "maxMs": 1.472899999999754,
+            "peakTick": 252,
+            "p50Ms": 1.3198000000011234,
+            "p95Ms": 1.472899999999754,
+            "p99Ms": 1.472899999999754,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "pathfinding.findPath",
+            "calls": 483,
+            "totalMs": 12.565000000024156,
+            "averageMs": 0.0260144927536732,
+            "maxMs": 0.5842000000002372,
+            "peakTick": 132,
+            "p50Ms": 0.020199999999931606,
+            "p95Ms": 0.04670000000078289,
+            "p99Ms": 0.26380000000062864,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "assign.assignMissingWorkers",
+            "calls": 12,
+            "totalMs": 11.050599999999577,
+            "averageMs": 0.9208833333332981,
+            "maxMs": 1.146999999999025,
+            "peakTick": 828,
+            "p50Ms": 1.0416000000004715,
+            "p95Ms": 1.146999999999025,
+            "p99Ms": 1.146999999999025,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickDailyWorldEvents",
+            "calls": 3,
+            "totalMs": 6.642799999999625,
+            "averageMs": 2.2142666666665414,
+            "maxMs": 3.835399999999936,
+            "peakTick": 216,
+            "p50Ms": 1.5005000000001019,
+            "p95Ms": 3.835399999999936,
+            "p99Ms": 3.835399999999936,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickWildkinChronicle",
+            "calls": 3,
+            "totalMs": 6.2509000000000015,
+            "averageMs": 2.0836333333333337,
+            "maxMs": 2.712000000000444,
+            "peakTick": 216,
+            "p50Ms": 2.1216999999996915,
+            "p95Ms": 2.712000000000444,
+            "p99Ms": 2.712000000000444,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickGrassDaily",
+            "calls": 3,
+            "totalMs": 2.740099999999984,
+            "averageMs": 0.9133666666666613,
+            "maxMs": 0.9687000000003536,
+            "peakTick": 288,
+            "p50Ms": 0.9226999999991676,
+            "p95Ms": 0.9687000000003536,
+            "p99Ms": 0.9687000000003536,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "assign.assignMissingResidences",
+            "calls": 12,
+            "totalMs": 2.5382999999956155,
+            "averageMs": 0.21152499999963462,
+            "maxMs": 0.33590000000003783,
+            "peakTick": 252,
+            "p50Ms": 0.1907999999984895,
+            "p95Ms": 0.33590000000003783,
+            "p99Ms": 0.33590000000003783,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickBuildingProgress",
+            "calls": 3,
+            "totalMs": 2.1867999999994936,
+            "averageMs": 0.7289333333331646,
+            "maxMs": 0.876299999999901,
+            "peakTick": 564,
+            "p50Ms": 0.6851999999998952,
+            "p95Ms": 0.876299999999901,
+            "p99Ms": 0.876299999999901,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.advanceValleyChronicle",
+            "calls": 3,
+            "totalMs": 1.8215000000018335,
+            "averageMs": 0.6071666666672778,
+            "maxMs": 0.8611000000000786,
+            "peakTick": 216,
+            "p50Ms": 0.549300000000585,
+            "p95Ms": 0.8611000000000786,
+            "p99Ms": 0.8611000000000786,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.advanceSocialRelationships",
+            "calls": 3,
+            "totalMs": 1.386399999999412,
+            "averageMs": 0.4621333333331374,
+            "maxMs": 0.5993999999991502,
+            "peakTick": 360,
+            "p50Ms": 0.49760000000060245,
+            "p95Ms": 0.5993999999991502,
+            "p99Ms": 0.5993999999991502,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "workforce.jobs",
+            "calls": 9,
+            "totalMs": 1.1859000000040396,
+            "averageMs": 0.1317666666671155,
+            "maxMs": 0.1485000000011496,
+            "peakTick": 828,
+            "p50Ms": 0.13000000000101863,
+            "p95Ms": 0.1485000000011496,
+            "p99Ms": 0.1485000000011496,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "workforce.rebalance",
+            "calls": 9,
+            "totalMs": 0.8361999999997352,
+            "averageMs": 0.09291111111108169,
+            "maxMs": 0.10870000000068103,
+            "peakTick": 828,
+            "p50Ms": 0.09169999999903666,
+            "p95Ms": 0.10870000000068103,
+            "p99Ms": 0.10870000000068103,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickDailyBuildingEconomy",
+            "calls": 3,
+            "totalMs": 0.7317000000002736,
+            "averageMs": 0.24390000000009118,
+            "maxMs": 0.25380000000041036,
+            "peakTick": 216,
+            "p50Ms": 0.25169999999889114,
+            "p95Ms": 0.25380000000041036,
+            "p99Ms": 0.25380000000041036,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "workforce.prepare",
+            "calls": 9,
+            "totalMs": 0.6947999999965759,
+            "averageMs": 0.07719999999961955,
+            "maxMs": 0.08479999999872234,
+            "peakTick": 828,
+            "p50Ms": 0.07789999999840802,
+            "p95Ms": 0.08479999999872234,
+            "p99Ms": 0.08479999999872234,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.syncLeaderHouseResidency",
+            "calls": 3,
+            "totalMs": 0.6801000000014028,
+            "averageMs": 0.2267000000004676,
+            "maxMs": 0.2523000000001048,
+            "peakTick": 360,
+            "p50Ms": 0.2364000000015949,
+            "p95Ms": 0.2523000000001048,
+            "p99Ms": 0.2523000000001048,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickDailyChallenges",
+            "calls": 3,
+            "totalMs": 0.6321999999991021,
+            "averageMs": 0.21073333333303404,
+            "maxMs": 0.28879999999935535,
+            "peakTick": 216,
+            "p50Ms": 0.1893999999992957,
+            "p95Ms": 0.28879999999935535,
+            "p99Ms": 0.28879999999935535,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.countLivingPopulation",
+            "calls": 3,
+            "totalMs": 0.5691999999990003,
+            "averageMs": 0.1897333333330001,
+            "maxMs": 0.20459999999911815,
+            "peakTick": 792,
+            "p50Ms": 0.18259999999918364,
+            "p95Ms": 0.20459999999911815,
+            "p99Ms": 0.20459999999911815,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.advanceYouthLove",
+            "calls": 3,
+            "totalMs": 0.5270000000000437,
+            "averageMs": 0.1756666666666812,
+            "maxMs": 0.19790000000102737,
+            "peakTick": 360,
+            "p50Ms": 0.17230000000017753,
+            "p95Ms": 0.19790000000102737,
+            "p99Ms": 0.19790000000102737,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.advanceApprenticeships",
+            "calls": 3,
+            "totalMs": 0.4522999999990134,
+            "averageMs": 0.15076666666633778,
+            "maxMs": 0.20679999999993015,
+            "peakTick": 276,
+            "p50Ms": 0.12850000000071304,
+            "p95Ms": 0.20679999999993015,
+            "p99Ms": 0.20679999999993015,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "assign.syncResidenceOccupants",
+            "calls": 12,
+            "totalMs": 0.25549999999475403,
+            "averageMs": 0.021291666666229503,
+            "maxMs": 0.03780000000006112,
+            "peakTick": 540,
+            "p50Ms": 0.020300000000133878,
+            "p95Ms": 0.03780000000006112,
+            "p99Ms": 0.03780000000006112,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickDailyPopulation",
+            "calls": 3,
+            "totalMs": 0.24270000000069558,
+            "averageMs": 0.08090000000023186,
+            "maxMs": 0.09230000000025029,
+            "peakTick": 216,
+            "p50Ms": 0.07960000000093714,
+            "p95Ms": 0.09230000000025029,
+            "p99Ms": 0.09230000000025029,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "workforce.construction",
+            "calls": 9,
+            "totalMs": 0.20900000000074215,
+            "averageMs": 0.023222222222304682,
+            "maxMs": 0.025799999999435386,
+            "peakTick": 396,
+            "p50Ms": 0.023000000001047738,
+            "p95Ms": 0.025799999999435386,
+            "p99Ms": 0.025799999999435386,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "assign.syncResidenceOccupantsFinal",
+            "calls": 12,
+            "totalMs": 0.17369999999846186,
+            "averageMs": 0.014474999999871821,
+            "maxMs": 0.0150999999987107,
+            "peakTick": 972,
+            "p50Ms": 0.01449999999931606,
+            "p95Ms": 0.0150999999987107,
+            "p99Ms": 0.0150999999987107,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.resolveDailyVillageScheduleFatigue",
+            "calls": 3,
+            "totalMs": 0.16780000000017026,
+            "averageMs": 0.05593333333339009,
+            "maxMs": 0.07309999999961292,
+            "peakTick": 576,
+            "p50Ms": 0.05599999999958527,
+            "p95Ms": 0.07309999999961292,
+            "p99Ms": 0.07309999999961292,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "workforce.syncOccupants",
+            "calls": 9,
+            "totalMs": 0.16560000000208674,
+            "averageMs": 0.01840000000023186,
+            "maxMs": 0.020899999999528518,
+            "peakTick": 972,
+            "p50Ms": 0.01840000000083819,
+            "p95Ms": 0.020899999999528518,
+            "p99Ms": 0.020899999999528518,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.reconcileCourtships",
+            "calls": 3,
+            "totalMs": 0.13880000000244763,
+            "averageMs": 0.046266666667482546,
+            "maxMs": 0.06550000000061118,
+            "peakTick": 360,
+            "p50Ms": 0.05380000000150176,
+            "p95Ms": 0.06550000000061118,
+            "p99Ms": 0.06550000000061118,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.applyDailyWeatherEffects",
+            "calls": 3,
+            "totalMs": 0.0037999999985913746,
+            "averageMs": 0.0012666666661971249,
+            "maxMs": 0.001399999999193824,
+            "peakTick": 576,
+            "p50Ms": 0.001299999999901047,
+            "p95Ms": 0.001399999999193824,
+            "p99Ms": 0.001399999999193824,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "workforce.staff",
+            "calls": 9,
+            "totalMs": 0.002800000000206637,
+            "averageMs": 0.0003111111111340708,
+            "maxMs": 0.0005000000001018634,
+            "peakTick": 180,
+            "p50Ms": 0.00029999999969732016,
+            "p95Ms": 0.0005000000001018634,
+            "p99Ms": 0.0005000000001018634,
+            "overBudgetCalls": 0
+          }
+        ]
+      },
+      "maxMs": 37.42020000000048,
+      "ticksPerSecond": 182.52724562435793,
+      "byHour": [
+        {
+          "hour": 0,
+          "ticks": 36,
+          "avgMs": 5.256436111111118,
+          "maxMs": 9.774999999999636,
+          "p95Ms": 9.603100000000268
+        },
+        {
+          "hour": 1,
+          "ticks": 36,
+          "avgMs": 4.456686111111089,
+          "maxMs": 7.88130000000001,
+          "p95Ms": 6.417000000001281
+        },
+        {
+          "hour": 2,
+          "ticks": 36,
+          "avgMs": 4.632272222222229,
+          "maxMs": 6.9371000000001,
+          "p95Ms": 6.44419999999991
+        },
+        {
+          "hour": 3,
+          "ticks": 36,
+          "avgMs": 4.8631166666667065,
+          "maxMs": 7.899100000000544,
+          "p95Ms": 7.243800000000192
+        },
+        {
+          "hour": 4,
+          "ticks": 36,
+          "avgMs": 4.734430555555743,
+          "maxMs": 7.579999999999927,
+          "p95Ms": 7.042699999999968
+        },
+        {
+          "hour": 5,
+          "ticks": 36,
+          "avgMs": 4.707861111111242,
+          "maxMs": 7.349199999998746,
+          "p95Ms": 5.938300000000709
+        },
+        {
+          "hour": 6,
+          "ticks": 36,
+          "avgMs": 5.213086111110998,
+          "maxMs": 17.545099999999366,
+          "p95Ms": 12.72570000000087
+        },
+        {
+          "hour": 7,
+          "ticks": 36,
+          "avgMs": 4.752658333333329,
+          "maxMs": 10.17950000000019,
+          "p95Ms": 6.552999999999884
+        },
+        {
+          "hour": 8,
+          "ticks": 36,
+          "avgMs": 7.049902777777636,
+          "maxMs": 37.42020000000048,
+          "p95Ms": 32.420899999999165
+        },
+        {
+          "hour": 9,
+          "ticks": 36,
+          "avgMs": 5.160680555555599,
+          "maxMs": 8.839500000000044,
+          "p95Ms": 7.72740000000158
+        },
+        {
+          "hour": 10,
+          "ticks": 36,
+          "avgMs": 5.471213888888972,
+          "maxMs": 12.036299999999756,
+          "p95Ms": 11.09860000000026
+        },
+        {
+          "hour": 11,
+          "ticks": 36,
+          "avgMs": 6.943033333333511,
+          "maxMs": 22.13500000000022,
+          "p95Ms": 12.332300000000032
+        },
+        {
+          "hour": 12,
+          "ticks": 36,
+          "avgMs": 7.0179749999999785,
+          "maxMs": 18.827699999999822,
+          "p95Ms": 17.098899999999958
+        },
+        {
+          "hour": 13,
+          "ticks": 36,
+          "avgMs": 6.3555583333333185,
+          "maxMs": 19.04989999999998,
+          "p95Ms": 11.699800000000323
+        },
+        {
+          "hour": 14,
+          "ticks": 36,
+          "avgMs": 6.394005555555623,
+          "maxMs": 17.803200000000288,
+          "p95Ms": 13.206200000000536
+        },
+        {
+          "hour": 15,
+          "ticks": 36,
+          "avgMs": 6.513405555555412,
+          "maxMs": 19.792599999999766,
+          "p95Ms": 11.939900000000307
+        },
+        {
+          "hour": 16,
+          "ticks": 36,
+          "avgMs": 7.26414444444438,
+          "maxMs": 24.563500000000204,
+          "p95Ms": 22.573599999999715
+        },
+        {
+          "hour": 17,
+          "ticks": 36,
+          "avgMs": 5.396808333333259,
+          "maxMs": 13.309900000000198,
+          "p95Ms": 8.430500000000393
+        },
+        {
+          "hour": 18,
+          "ticks": 36,
+          "avgMs": 5.275605555555533,
+          "maxMs": 17.295599999999467,
+          "p95Ms": 10.859999999998763
+        },
+        {
+          "hour": 19,
+          "ticks": 36,
+          "avgMs": 4.614241666666633,
+          "maxMs": 6.593899999999849,
+          "p95Ms": 6.179699999999684
+        },
+        {
+          "hour": 20,
+          "ticks": 36,
+          "avgMs": 4.798672222222245,
+          "maxMs": 7.357300000001487,
+          "p95Ms": 7.191200000001118
+        },
+        {
+          "hour": 21,
+          "ticks": 36,
+          "avgMs": 5.025327777777875,
+          "maxMs": 9.788499999999658,
+          "p95Ms": 7.462499999999636
+        },
+        {
+          "hour": 22,
+          "ticks": 36,
+          "avgMs": 4.598652777777791,
+          "maxMs": 7.126500000000306,
+          "p95Ms": 7.100300000000061
+        },
+        {
+          "hour": 23,
+          "ticks": 36,
+          "avgMs": 4.9914444444444195,
+          "maxMs": 8.009799999999814,
+          "p95Ms": 7.419499999999971
+        }
+      ]
+    },
+    {
+      "label": "City 1000 player humans",
+      "ticks": 864,
+      "warmup": 30,
+      "population": 1000,
+      "alive": 2149,
+      "averageMs": 10.559285185185276,
+      "averageCpuMs": 10.832175925925926,
+      "p50Ms": 8.775299999997515,
+      "p95Ms": 20.233400000000984,
+      "p99Ms": 40.76999999999862,
+      "overBudgetTicks": 0,
+      "deltaHash": "d575049473eb169a",
+      "populationSummary": {
+        "totalLivingEntities": 2149,
+        "settlers": 1031,
+        "flora": 1022,
+        "wildlife": 76,
+        "specialCreatures": 20,
+        "byEntityType": {
+          "grass": 507,
+          "rabbit": 24,
+          "deer": 9,
+          "wolf": 36,
+          "fox": 7,
+          "human": 1031,
+          "tree": 515,
+          "werewolf": 0,
+          "wildkin": 20
+        }
+      },
+      "relationships": {
+        "humans": 1031,
+        "marriedPairs": 1,
+        "courtshipPairs": 0,
+        "youthLovePairs": 0,
+        "affairPairs": 0,
+        "pregnant": 0
+      },
+      "roundtrip": null,
+      "invariantErrors": [],
+      "profile": {
+        "enabled": true,
+        "elapsedMs": 9182.6383,
+        "ticks": 864,
+        "frames": 0,
+        "lastTick": 990,
+        "population": 1000,
+        "weather": "storm",
+        "housingRelocations": {
+          "enabled": true,
+          "totalMoves": 0,
+          "homelessMoves": 0,
+          "distinctHouseholds": 0,
+          "repeatMoves": 0,
+          "byPhase": [],
+          "byReason": [],
+          "recent": []
+        },
+        "sections": [
+          {
+            "name": "sim.totalTick",
+            "calls": 864,
+            "totalMs": 9119.8901,
+            "averageMs": 10.555428356481482,
+            "maxMs": 98.59770000000208,
+            "peakTick": 676,
+            "p50Ms": 8.59559999999692,
+            "p95Ms": 12.68800000000192,
+            "p99Ms": 23.597900000000664,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "sim.realtime",
+            "calls": 864,
+            "totalMs": 7614.36410000003,
+            "averageMs": 8.812921412037072,
+            "maxMs": 96.42199999999866,
+            "peakTick": 676,
+            "p50Ms": 7.072599999999511,
+            "p95Ms": 9.731800000001385,
+            "p99Ms": 22.43370000000141,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "realtime.tickHumans",
+            "calls": 864,
+            "totalMs": 6620.404199999977,
+            "averageMs": 7.662504861111085,
+            "maxMs": 95.47619999999733,
+            "peakTick": 676,
+            "p50Ms": 5.935300000001007,
+            "p95Ms": 8.443599999998696,
+            "p99Ms": 21.434900000000198,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "sim.systems",
+            "calls": 216,
+            "totalMs": 399.88969999998153,
+            "averageMs": 1.851341203703618,
+            "maxMs": 9.499599999999191,
+            "peakTick": 576,
+            "p50Ms": 1.6134000000020023,
+            "p95Ms": 3.5742000000009284,
+            "p99Ms": 4.71230000000287,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "sim.residences",
+            "calls": 864,
+            "totalMs": 63.878100000018094,
+            "averageMs": 0.07393298611113205,
+            "maxMs": 0.7561000000005151,
+            "peakTick": 147,
+            "p50Ms": 0.06369999999878928,
+            "p95Ms": 0.12250000000130967,
+            "p99Ms": 0.26160000000163564,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "sim.assign",
+            "calls": 12,
+            "totalMs": 33.137800000000425,
+            "averageMs": 2.7614833333333686,
+            "maxMs": 4.111700000001292,
+            "peakTick": 252,
+            "p50Ms": 2.591499999998632,
+            "p95Ms": 4.111700000001292,
+            "p99Ms": 4.111700000001292,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "sim.daily",
+            "calls": 15,
+            "totalMs": 33.092799999996714,
+            "averageMs": 2.2061866666664476,
+            "maxMs": 7.90940000000046,
+            "peakTick": 216,
+            "p50Ms": 1.4678000000003522,
+            "p95Ms": 7.90940000000046,
+            "p99Ms": 7.90940000000046,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "assign.assignMissingWorkers",
+            "calls": 12,
+            "totalMs": 26.414300000002186,
+            "averageMs": 2.201191666666849,
+            "maxMs": 3.473599999997532,
+            "peakTick": 684,
+            "p50Ms": 2.108200000000579,
+            "p95Ms": 3.473599999997532,
+            "p99Ms": 3.473599999997532,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "pathfinding.findPath",
+            "calls": 841,
+            "totalMs": 20.589999999949214,
+            "averageMs": 0.024482758620629267,
+            "maxMs": 0.5010000000002037,
+            "peakTick": 388,
+            "p50Ms": 0.020399999997607665,
+            "p95Ms": 0.03989999999976135,
+            "p99Ms": 0.08169999999881838,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickDailyWorldEvents",
+            "calls": 3,
+            "totalMs": 6.767799999999625,
+            "averageMs": 2.2559333333332083,
+            "maxMs": 2.584899999999834,
+            "peakTick": 216,
+            "p50Ms": 2.117999999998574,
+            "p95Ms": 2.584899999999834,
+            "p99Ms": 2.584899999999834,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickWildkinChronicle",
+            "calls": 3,
+            "totalMs": 6.205699999994977,
+            "averageMs": 2.0685666666649922,
+            "maxMs": 2.229699999999866,
+            "peakTick": 216,
+            "p50Ms": 2.174799999997049,
+            "p95Ms": 2.229699999999866,
+            "p99Ms": 2.229699999999866,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "assign.assignMissingResidences",
+            "calls": 12,
+            "totalMs": 5.045300000005227,
+            "averageMs": 0.42044166666710225,
+            "maxMs": 0.6774999999997817,
+            "peakTick": 252,
+            "p50Ms": 0.3944000000010419,
+            "p95Ms": 0.6774999999997817,
+            "p99Ms": 0.6774999999997817,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "workforce.jobs",
+            "calls": 9,
+            "totalMs": 3.915500000000975,
+            "averageMs": 0.4350555555556639,
+            "maxMs": 1.1038000000007742,
+            "peakTick": 468,
+            "p50Ms": 0.3624999999992724,
+            "p95Ms": 1.1038000000007742,
+            "p99Ms": 1.1038000000007742,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickBuildingProgress",
+            "calls": 3,
+            "totalMs": 3.4302999999963504,
+            "averageMs": 1.1434333333321167,
+            "maxMs": 1.4756999999990512,
+            "peakTick": 564,
+            "p50Ms": 1.0663999999997031,
+            "p95Ms": 1.4756999999990512,
+            "p99Ms": 1.4756999999990512,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "workforce.rebalance",
+            "calls": 9,
+            "totalMs": 2.9820999999956257,
+            "averageMs": 0.3313444444439584,
+            "maxMs": 0.8352999999988242,
+            "peakTick": 468,
+            "p50Ms": 0.2921999999998661,
+            "p95Ms": 0.8352999999988242,
+            "p99Ms": 0.8352999999988242,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.advanceSocialRelationships",
+            "calls": 3,
+            "totalMs": 2.971899999998641,
+            "averageMs": 0.9906333333328803,
+            "maxMs": 1.3574999999982538,
+            "peakTick": 936,
+            "p50Ms": 0.9438000000009197,
+            "p95Ms": 1.3574999999982538,
+            "p99Ms": 1.3574999999982538,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickGrassDaily",
+            "calls": 3,
+            "totalMs": 2.71480000000156,
+            "averageMs": 0.9049333333338533,
+            "maxMs": 0.9711999999999534,
+            "peakTick": 576,
+            "p50Ms": 0.88379999999961,
+            "p95Ms": 0.9711999999999534,
+            "p99Ms": 0.9711999999999534,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.advanceValleyChronicle",
+            "calls": 3,
+            "totalMs": 2.6306000000022323,
+            "averageMs": 0.8768666666674108,
+            "maxMs": 1.3848000000016327,
+            "peakTick": 216,
+            "p50Ms": 0.6889999999984866,
+            "p95Ms": 1.3848000000016327,
+            "p99Ms": 1.3848000000016327,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "workforce.prepare",
+            "calls": 9,
+            "totalMs": 2.078299999995579,
+            "averageMs": 0.230922222221731,
+            "maxMs": 0.4389999999984866,
+            "peakTick": 684,
+            "p50Ms": 0.20420000000012806,
+            "p95Ms": 0.4389999999984866,
+            "p99Ms": 0.4389999999984866,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.countLivingPopulation",
+            "calls": 3,
+            "totalMs": 1.2832999999936874,
+            "averageMs": 0.4277666666645625,
+            "maxMs": 0.4738999999990483,
+            "peakTick": 216,
+            "p50Ms": 0.4496999999973923,
+            "p95Ms": 0.4738999999990483,
+            "p99Ms": 0.4738999999990483,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickDailyChallenges",
+            "calls": 3,
+            "totalMs": 1.1804000000029191,
+            "averageMs": 0.3934666666676397,
+            "maxMs": 0.6509999999998399,
+            "peakTick": 216,
+            "p50Ms": 0.2749000000003434,
+            "p95Ms": 0.6509999999998399,
+            "p99Ms": 0.6509999999998399,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickDailyBuildingEconomy",
+            "calls": 3,
+            "totalMs": 1.0822000000025582,
+            "averageMs": 0.36073333333418606,
+            "maxMs": 0.3804000000018277,
+            "peakTick": 792,
+            "p50Ms": 0.3765000000003056,
+            "p95Ms": 0.3804000000018277,
+            "p99Ms": 0.3804000000018277,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.syncLeaderHouseResidency",
+            "calls": 3,
+            "totalMs": 1.0722999999998137,
+            "averageMs": 0.35743333333327126,
+            "maxMs": 0.3989000000001397,
+            "peakTick": 360,
+            "p50Ms": 0.3665000000000873,
+            "p95Ms": 0.3989000000001397,
+            "p99Ms": 0.3989000000001397,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.advanceApprenticeships",
+            "calls": 3,
+            "totalMs": 1.0062999999954627,
+            "averageMs": 0.3354333333318209,
+            "maxMs": 0.44809999999779393,
+            "peakTick": 564,
+            "p50Ms": 0.2856999999985419,
+            "p95Ms": 0.44809999999779393,
+            "p99Ms": 0.44809999999779393,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.advanceYouthLove",
+            "calls": 3,
+            "totalMs": 0.8330000000023574,
+            "averageMs": 0.2776666666674525,
+            "maxMs": 0.28220000000146683,
+            "peakTick": 648,
+            "p50Ms": 0.2798000000002503,
+            "p95Ms": 0.28220000000146683,
+            "p99Ms": 0.28220000000146683,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "assign.syncResidenceOccupants",
+            "calls": 12,
+            "totalMs": 0.5897000000022672,
+            "averageMs": 0.0491416666668556,
+            "maxMs": 0.07019999999829452,
+            "peakTick": 828,
+            "p50Ms": 0.04560000000128639,
+            "p95Ms": 0.07019999999829452,
+            "p99Ms": 0.07019999999829452,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "workforce.syncOccupants",
+            "calls": 9,
+            "totalMs": 0.44900000000416185,
+            "averageMs": 0.049888888889351314,
+            "maxMs": 0.09769999999844003,
+            "peakTick": 468,
+            "p50Ms": 0.03960000000006403,
+            "p95Ms": 0.09769999999844003,
+            "p99Ms": 0.09769999999844003,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "workforce.construction",
+            "calls": 9,
+            "totalMs": 0.4249000000017986,
+            "averageMs": 0.04721111111131096,
+            "maxMs": 0.09000000000014552,
+            "peakTick": 252,
+            "p50Ms": 0.042400000000270666,
+            "p95Ms": 0.09000000000014552,
+            "p99Ms": 0.09000000000014552,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "assign.syncResidenceOccupantsFinal",
+            "calls": 12,
+            "totalMs": 0.37770000000091386,
+            "averageMs": 0.03147500000007616,
+            "maxMs": 0.03499999999985448,
+            "peakTick": 972,
+            "p50Ms": 0.03139999999984866,
+            "p95Ms": 0.03499999999985448,
+            "p99Ms": 0.03499999999985448,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickDailyPopulation",
+            "calls": 3,
+            "totalMs": 0.3569000000006781,
+            "averageMs": 0.1189666666668927,
+            "maxMs": 0.14580000000023574,
+            "peakTick": 216,
+            "p50Ms": 0.10740000000077998,
+            "p95Ms": 0.14580000000023574,
+            "p99Ms": 0.14580000000023574,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.reconcileCourtships",
+            "calls": 3,
+            "totalMs": 0.10940000000118744,
+            "averageMs": 0.036466666667062476,
+            "maxMs": 0.03930000000036671,
+            "peakTick": 648,
+            "p50Ms": 0.03770000000076834,
+            "p95Ms": 0.03930000000036671,
+            "p99Ms": 0.03930000000036671,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.resolveDailyVillageScheduleFatigue",
+            "calls": 3,
+            "totalMs": 0.0841999999993277,
+            "averageMs": 0.02806666666644257,
+            "maxMs": 0.034599999999045394,
+            "peakTick": 576,
+            "p50Ms": 0.024999999999636202,
+            "p95Ms": 0.034599999999045394,
+            "p99Ms": 0.034599999999045394,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "workforce.staff",
+            "calls": 9,
+            "totalMs": 0.0044000000052619725,
+            "averageMs": 0.0004888888894735525,
+            "maxMs": 0.0008999999990919605,
+            "peakTick": 468,
+            "p50Ms": 0.0005000000001018634,
+            "p95Ms": 0.0008999999990919605,
+            "p99Ms": 0.0008999999990919605,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.applyDailyWeatherEffects",
+            "calls": 3,
+            "totalMs": 0.004100000000107684,
+            "averageMs": 0.0013666666667025613,
+            "maxMs": 0.0020999999997002305,
+            "peakTick": 288,
+            "p50Ms": 0.0014000000010128133,
+            "p95Ms": 0.0020999999997002305,
+            "p99Ms": 0.0020999999997002305,
+            "overBudgetCalls": 0
+          }
+        ]
+      },
+      "maxMs": 98.60039999999935,
+      "ticksPerSecond": 94.7033802442427,
+      "byHour": [
+        {
+          "hour": 0,
+          "ticks": 36,
+          "avgMs": 12.166002777778026,
+          "maxMs": 74.66500000000087,
+          "p95Ms": 23.6037000000033
+        },
+        {
+          "hour": 1,
+          "ticks": 36,
+          "avgMs": 8.52028611111099,
+          "maxMs": 11.413000000000466,
+          "p95Ms": 11.333599999999933
+        },
+        {
+          "hour": 2,
+          "ticks": 36,
+          "avgMs": 8.9988166666668,
+          "maxMs": 12.698499999998603,
+          "p95Ms": 10.90259999999762
+        },
+        {
+          "hour": 3,
+          "ticks": 36,
+          "avgMs": 8.96532500000012,
+          "maxMs": 16.092999999998938,
+          "p95Ms": 14.378099999998085
+        },
+        {
+          "hour": 4,
+          "ticks": 36,
+          "avgMs": 8.975116666667114,
+          "maxMs": 12.013200000001234,
+          "p95Ms": 11.85859999999957
+        },
+        {
+          "hour": 5,
+          "ticks": 36,
+          "avgMs": 8.77754444444458,
+          "maxMs": 12.121499999999287,
+          "p95Ms": 10.53020000000106
+        },
+        {
+          "hour": 6,
+          "ticks": 36,
+          "avgMs": 9.183186111111203,
+          "maxMs": 13.866300000001502,
+          "p95Ms": 12.607099999999264
+        },
+        {
+          "hour": 7,
+          "ticks": 36,
+          "avgMs": 8.938869444444915,
+          "maxMs": 12.789800000002288,
+          "p95Ms": 12.543499999999767
+        },
+        {
+          "hour": 8,
+          "ticks": 36,
+          "avgMs": 15.45092500000035,
+          "maxMs": 98.60039999999935,
+          "p95Ms": 88.39350000000013
+        },
+        {
+          "hour": 9,
+          "ticks": 36,
+          "avgMs": 8.756636111111119,
+          "maxMs": 14.467499999998836,
+          "p95Ms": 12.582500000000437
+        },
+        {
+          "hour": 10,
+          "ticks": 36,
+          "avgMs": 10.34792499999983,
+          "maxMs": 23.527099999999336,
+          "p95Ms": 21.215299999999843
+        },
+        {
+          "hour": 11,
+          "ticks": 36,
+          "avgMs": 13.205941666666654,
+          "maxMs": 32.15549999999894,
+          "p95Ms": 24.821899999999005
+        },
+        {
+          "hour": 12,
+          "ticks": 36,
+          "avgMs": 12.886272222222487,
+          "maxMs": 33.33530000000064,
+          "p95Ms": 26.993399999999383
+        },
+        {
+          "hour": 13,
+          "ticks": 36,
+          "avgMs": 13.128283333333608,
+          "maxMs": 36.80839999999989,
+          "p95Ms": 24.879100000000108
+        },
+        {
+          "hour": 14,
+          "ticks": 36,
+          "avgMs": 12.698352777777522,
+          "maxMs": 43.91360000000168,
+          "p95Ms": 22.474699999998847
+        },
+        {
+          "hour": 15,
+          "ticks": 36,
+          "avgMs": 13.611994444444512,
+          "maxMs": 41.77000000000044,
+          "p95Ms": 40.76999999999862
+        },
+        {
+          "hour": 16,
+          "ticks": 36,
+          "avgMs": 14.707611111111216,
+          "maxMs": 63.23410000000149,
+          "p95Ms": 55.22540000000299
+        },
+        {
+          "hour": 17,
+          "ticks": 36,
+          "avgMs": 9.33794722222198,
+          "maxMs": 22.11999999999898,
+          "p95Ms": 13.687099999999191
+        },
+        {
+          "hour": 18,
+          "ticks": 36,
+          "avgMs": 9.16699444444425,
+          "maxMs": 21.699499999998807,
+          "p95Ms": 18.38669999999911
+        },
+        {
+          "hour": 19,
+          "ticks": 36,
+          "avgMs": 9.02603055555533,
+          "maxMs": 15.808000000000902,
+          "p95Ms": 13.689099999999598
+        },
+        {
+          "hour": 20,
+          "ticks": 36,
+          "avgMs": 8.981516666666721,
+          "maxMs": 13.141899999998714,
+          "p95Ms": 12.6903999999995
+        },
+        {
+          "hour": 21,
+          "ticks": 36,
+          "avgMs": 9.40665833333373,
+          "maxMs": 17.438900000001013,
+          "p95Ms": 15.963600000000952
+        },
+        {
+          "hour": 22,
+          "ticks": 36,
+          "avgMs": 8.981816666666873,
+          "maxMs": 12.852600000000166,
+          "p95Ms": 12.29780000000028
+        },
+        {
+          "hour": 23,
+          "ticks": 36,
+          "avgMs": 9.2027916666667,
+          "maxMs": 13.066900000001624,
+          "p95Ms": 13.01589999999851
+        }
+      ]
+    },
+    {
+      "label": "City 2000 player humans",
+      "ticks": 864,
+      "warmup": 30,
+      "population": 2000,
+      "alive": 3147,
+      "averageMs": 21.659299305555624,
+      "averageCpuMs": 22.44212962962963,
+      "p50Ms": 17.090799999998126,
+      "p95Ms": 50.062599999997474,
+      "p99Ms": 82.02639999999883,
+      "overBudgetTicks": 0,
+      "deltaHash": "26c7bb3bf5d99986",
+      "populationSummary": {
+        "totalLivingEntities": 3147,
+        "settlers": 2031,
+        "flora": 1016,
+        "wildlife": 77,
+        "specialCreatures": 23,
+        "byEntityType": {
+          "grass": 501,
+          "rabbit": 28,
+          "deer": 4,
+          "wolf": 39,
+          "fox": 6,
+          "human": 2031,
+          "tree": 515,
+          "werewolf": 0,
+          "wildkin": 23
+        }
+      },
+      "relationships": {
+        "humans": 2031,
+        "marriedPairs": 1,
+        "courtshipPairs": 0,
+        "youthLovePairs": 0,
+        "affairPairs": 0,
+        "pregnant": 0
+      },
+      "roundtrip": null,
+      "invariantErrors": [],
+      "profile": {
+        "enabled": true,
+        "elapsedMs": 18800.6406,
+        "ticks": 864,
+        "frames": 0,
+        "lastTick": 990,
+        "population": 2000,
+        "weather": "storm",
+        "housingRelocations": {
+          "enabled": true,
+          "totalMoves": 0,
+          "homelessMoves": 0,
+          "distinctHouseholds": 0,
+          "repeatMoves": 0,
+          "byPhase": [],
+          "byReason": [],
+          "recent": []
+        },
+        "sections": [
+          {
+            "name": "sim.totalTick",
+            "calls": 864,
+            "totalMs": 18709.9866,
+            "averageMs": 21.655077083333335,
+            "maxMs": 241.03139999999985,
+            "peakTick": 676,
+            "p50Ms": 16.887799999996787,
+            "p95Ms": 23.578800000002957,
+            "p99Ms": 36.388200000001234,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "sim.realtime",
+            "calls": 864,
+            "totalMs": 16270.618400000028,
+            "averageMs": 18.831734259259292,
+            "maxMs": 234.55770000000484,
+            "peakTick": 676,
+            "p50Ms": 14.538300000000163,
+            "p95Ms": 18.58400000000256,
+            "p99Ms": 26.220500000003085,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "realtime.tickHumans",
+            "calls": 864,
+            "totalMs": 14648.749600000043,
+            "averageMs": 16.954571296296347,
+            "maxMs": 231.85980000000563,
+            "peakTick": 676,
+            "p50Ms": 12.697000000000116,
+            "p95Ms": 16.270800000005693,
+            "p99Ms": 23.82170000000042,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "sim.systems",
+            "calls": 216,
+            "totalMs": 716.8054999999731,
+            "averageMs": 3.318543981481357,
+            "maxMs": 9.843999999997322,
+            "peakTick": 604,
+            "p50Ms": 3.033400000000256,
+            "p95Ms": 4.883999999998196,
+            "p99Ms": 5.575299999996787,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "sim.residences",
+            "calls": 864,
+            "totalMs": 110.41040000001158,
+            "averageMs": 0.1277898148148282,
+            "maxMs": 1.00789999999688,
+            "peakTick": 853,
+            "p50Ms": 0.1143000000010943,
+            "p95Ms": 0.2249999999985448,
+            "p99Ms": 0.388200000001234,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "sim.daily",
+            "calls": 15,
+            "totalMs": 69.6421999999875,
+            "averageMs": 4.6428133333325,
+            "maxMs": 15.853699999999662,
+            "peakTick": 216,
+            "p50Ms": 2.2519000000029337,
+            "p95Ms": 15.853699999999662,
+            "p99Ms": 15.853699999999662,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "sim.assign",
+            "calls": 12,
+            "totalMs": 67.01260000000912,
+            "averageMs": 5.584383333334093,
+            "maxMs": 10.56369999999879,
+            "peakTick": 252,
+            "p50Ms": 5.430400000004738,
+            "p95Ms": 10.56369999999879,
+            "p99Ms": 10.56369999999879,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "assign.assignMissingWorkers",
+            "calls": 12,
+            "totalMs": 50.11849999998958,
+            "averageMs": 4.176541666665798,
+            "maxMs": 7.251799999998184,
+            "peakTick": 252,
+            "p50Ms": 4.290099999998347,
+            "p95Ms": 7.251799999998184,
+            "p99Ms": 7.251799999998184,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "pathfinding.findPath",
+            "calls": 1420,
+            "totalMs": 33.72490000005564,
+            "averageMs": 0.02374992957750397,
+            "maxMs": 0.3375000000014552,
+            "peakTick": 964,
+            "p50Ms": 0.024999999994179234,
+            "p95Ms": 0.04970000000321306,
+            "p99Ms": 0.13109999999869615,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickDailyWorldEvents",
+            "calls": 3,
+            "totalMs": 20.547400000006746,
+            "averageMs": 6.849133333335582,
+            "maxMs": 7.317800000000716,
+            "peakTick": 216,
+            "p50Ms": 6.960100000003877,
+            "p95Ms": 7.317800000000716,
+            "p99Ms": 7.317800000000716,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickWildkinChronicle",
+            "calls": 3,
+            "totalMs": 13.466800000005605,
+            "averageMs": 4.4889333333352015,
+            "maxMs": 5.598700000002282,
+            "peakTick": 504,
+            "p50Ms": 4.299700000003213,
+            "p95Ms": 5.598700000002282,
+            "p99Ms": 5.598700000002282,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "assign.assignMissingResidences",
+            "calls": 12,
+            "totalMs": 12.944200000005367,
+            "averageMs": 1.0786833333337806,
+            "maxMs": 2.85740000000078,
+            "peakTick": 252,
+            "p50Ms": 0.8928000000014435,
+            "p95Ms": 2.85740000000078,
+            "p99Ms": 2.85740000000078,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickBuildingProgress",
+            "calls": 3,
+            "totalMs": 10.413999999997031,
+            "averageMs": 3.471333333332344,
+            "maxMs": 6.334100000000035,
+            "peakTick": 276,
+            "p50Ms": 2.5274999999965075,
+            "p95Ms": 6.334100000000035,
+            "p99Ms": 6.334100000000035,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "workforce.jobs",
+            "calls": 9,
+            "totalMs": 5.102099999992788,
+            "averageMs": 0.5668999999991987,
+            "maxMs": 0.7187999999987369,
+            "peakTick": 252,
+            "p50Ms": 0.569100000000617,
+            "p95Ms": 0.7187999999987369,
+            "p99Ms": 0.7187999999987369,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.advanceValleyChronicle",
+            "calls": 3,
+            "totalMs": 4.566899999994348,
+            "averageMs": 1.522299999998116,
+            "maxMs": 2.3210999999973865,
+            "peakTick": 216,
+            "p50Ms": 1.1282999999966705,
+            "p95Ms": 2.3210999999973865,
+            "p99Ms": 2.3210999999973865,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "workforce.rebalance",
+            "calls": 9,
+            "totalMs": 3.6318000000028405,
+            "averageMs": 0.40353333333364894,
+            "maxMs": 0.5298000000002503,
+            "peakTick": 252,
+            "p50Ms": 0.39099999999962165,
+            "p95Ms": 0.5298000000002503,
+            "p99Ms": 0.5298000000002503,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "workforce.prepare",
+            "calls": 9,
+            "totalMs": 3.4312000000027183,
+            "averageMs": 0.3812444444447465,
+            "maxMs": 0.7202999999935855,
+            "peakTick": 828,
+            "p50Ms": 0.338900000002468,
+            "p95Ms": 0.7202999999935855,
+            "p99Ms": 0.7202999999935855,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.advanceSocialRelationships",
+            "calls": 3,
+            "totalMs": 3.4144999999989523,
+            "averageMs": 1.1381666666663175,
+            "maxMs": 1.2894999999989523,
+            "peakTick": 360,
+            "p50Ms": 1.0806999999986147,
+            "p95Ms": 1.2894999999989523,
+            "p99Ms": 1.2894999999989523,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickGrassDaily",
+            "calls": 3,
+            "totalMs": 2.4679999999971187,
+            "averageMs": 0.8226666666657062,
+            "maxMs": 0.8666000000011991,
+            "peakTick": 864,
+            "p50Ms": 0.8325999999979103,
+            "p95Ms": 0.8666000000011991,
+            "p99Ms": 0.8666000000011991,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.advanceApprenticeships",
+            "calls": 3,
+            "totalMs": 2.3755999999957567,
+            "averageMs": 0.7918666666652522,
+            "maxMs": 1.2648000000008324,
+            "peakTick": 276,
+            "p50Ms": 0.571299999995972,
+            "p95Ms": 1.2648000000008324,
+            "p99Ms": 1.2648000000008324,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.countLivingPopulation",
+            "calls": 3,
+            "totalMs": 2.349100000003091,
+            "averageMs": 0.7830333333343636,
+            "maxMs": 1.24210000000312,
+            "peakTick": 504,
+            "p50Ms": 0.6206999999994878,
+            "p95Ms": 1.24210000000312,
+            "p99Ms": 1.24210000000312,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickDailyChallenges",
+            "calls": 3,
+            "totalMs": 2.039599999992788,
+            "averageMs": 0.6798666666642627,
+            "maxMs": 0.77639999999883,
+            "peakTick": 216,
+            "p50Ms": 0.6892999999981839,
+            "p95Ms": 0.77639999999883,
+            "p99Ms": 0.77639999999883,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.syncLeaderHouseResidency",
+            "calls": 3,
+            "totalMs": 1.8923999999897205,
+            "averageMs": 0.6307999999965735,
+            "maxMs": 0.9020000000018626,
+            "peakTick": 360,
+            "p50Ms": 0.5174999999944703,
+            "p95Ms": 0.9020000000018626,
+            "p99Ms": 0.9020000000018626,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.advanceYouthLove",
+            "calls": 3,
+            "totalMs": 1.815100000007078,
+            "averageMs": 0.6050333333356926,
+            "maxMs": 0.6623000000035972,
+            "peakTick": 360,
+            "p50Ms": 0.6026000000056229,
+            "p95Ms": 0.6623000000035972,
+            "p99Ms": 0.6623000000035972,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickDailyBuildingEconomy",
+            "calls": 3,
+            "totalMs": 1.763199999997596,
+            "averageMs": 0.587733333332532,
+            "maxMs": 0.6411000000007334,
+            "peakTick": 504,
+            "p50Ms": 0.5637999999962631,
+            "p95Ms": 0.6411000000007334,
+            "p99Ms": 0.6411000000007334,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "assign.syncResidenceOccupantsFinal",
+            "calls": 12,
+            "totalMs": 1.3857999999891035,
+            "averageMs": 0.11548333333242529,
+            "maxMs": 0.29760000000169384,
+            "peakTick": 252,
+            "p50Ms": 0.0893999999971129,
+            "p95Ms": 0.29760000000169384,
+            "p99Ms": 0.29760000000169384,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "assign.syncResidenceOccupants",
+            "calls": 12,
+            "totalMs": 1.2959000000118976,
+            "averageMs": 0.10799166666765814,
+            "maxMs": 0.16410000000178115,
+            "peakTick": 540,
+            "p50Ms": 0.09419999999954598,
+            "p95Ms": 0.16410000000178115,
+            "p99Ms": 0.16410000000178115,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "workforce.syncOccupants",
+            "calls": 9,
+            "totalMs": 0.8804000000018277,
+            "averageMs": 0.0978222222224253,
+            "maxMs": 0.125,
+            "peakTick": 252,
+            "p50Ms": 0.09210000000166474,
+            "p95Ms": 0.125,
+            "p99Ms": 0.125,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.tickDailyPopulation",
+            "calls": 3,
+            "totalMs": 0.6449000000066007,
+            "averageMs": 0.2149666666688669,
+            "maxMs": 0.29200000000128057,
+            "peakTick": 504,
+            "p50Ms": 0.18579999999928987,
+            "p95Ms": 0.29200000000128057,
+            "p99Ms": 0.29200000000128057,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "workforce.construction",
+            "calls": 9,
+            "totalMs": 0.6251000000083877,
+            "averageMs": 0.06945555555648752,
+            "maxMs": 0.07470000000466825,
+            "peakTick": 828,
+            "p50Ms": 0.06949999999778811,
+            "p95Ms": 0.07470000000466825,
+            "p99Ms": 0.07470000000466825,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.reconcileCourtships",
+            "calls": 3,
+            "totalMs": 0.21050000000104774,
+            "averageMs": 0.07016666666701592,
+            "maxMs": 0.07119999999849824,
+            "peakTick": 360,
+            "p50Ms": 0.07089999999880092,
+            "p95Ms": 0.07119999999849824,
+            "p99Ms": 0.07119999999849824,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.resolveDailyVillageScheduleFatigue",
+            "calls": 3,
+            "totalMs": 0.132900000007794,
+            "averageMs": 0.044300000002598004,
+            "maxMs": 0.04820000000472646,
+            "peakTick": 864,
+            "p50Ms": 0.04490000000077998,
+            "p95Ms": 0.04820000000472646,
+            "p99Ms": 0.04820000000472646,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "workforce.staff",
+            "calls": 9,
+            "totalMs": 0.003499999991618097,
+            "averageMs": 0.0003888888879575663,
+            "maxMs": 0.0005999999993946403,
+            "peakTick": 396,
+            "p50Ms": 0.0003999999971711077,
+            "p95Ms": 0.0005999999993946403,
+            "p99Ms": 0.0005999999993946403,
+            "overBudgetCalls": 0
+          },
+          {
+            "name": "daily.applyDailyWeatherEffects",
+            "calls": 3,
+            "totalMs": 0.0030000000006111804,
+            "averageMs": 0.0010000000002037268,
+            "maxMs": 0.001299999999901047,
+            "peakTick": 288,
+            "p50Ms": 0.000999999996565748,
+            "p95Ms": 0.001299999999901047,
+            "p99Ms": 0.001299999999901047,
+            "overBudgetCalls": 0
+          }
+        ]
+      },
+      "maxMs": 241.03409999999712,
+      "ticksPerSecond": 46.169545279034,
+      "byHour": [
+        {
+          "hour": 0,
+          "ticks": 36,
+          "avgMs": 17.204116666666273,
+          "maxMs": 32.83309999999983,
+          "p95Ms": 25.143499999998312
+        },
+        {
+          "hour": 1,
+          "ticks": 36,
+          "avgMs": 16.731094444444757,
+          "maxMs": 21.80739999999787,
+          "p95Ms": 20.450199999999313
+        },
+        {
+          "hour": 2,
+          "ticks": 36,
+          "avgMs": 17.730380555555307,
+          "maxMs": 34.81810000000405,
+          "p95Ms": 26.871399999999994
+        },
+        {
+          "hour": 3,
+          "ticks": 36,
+          "avgMs": 17.548602777777585,
+          "maxMs": 27.306499999998778,
+          "p95Ms": 23.581899999997404
+        },
+        {
+          "hour": 4,
+          "ticks": 36,
+          "avgMs": 17.68737222222181,
+          "maxMs": 29.465799999998126,
+          "p95Ms": 25.029900000001362
+        },
+        {
+          "hour": 5,
+          "ticks": 36,
+          "avgMs": 16.848655555556533,
+          "maxMs": 24.909100000000763,
+          "p95Ms": 20.655899999997928
+        },
+        {
+          "hour": 6,
+          "ticks": 36,
+          "avgMs": 17.983586111111133,
+          "maxMs": 25.286299999999756,
+          "p95Ms": 24.62489999999525
+        },
+        {
+          "hour": 7,
+          "ticks": 36,
+          "avgMs": 16.62397500000033,
+          "maxMs": 21.296500000004016,
+          "p95Ms": 21.289700000001176
+        },
+        {
+          "hour": 8,
+          "ticks": 36,
+          "avgMs": 34.740447222221924,
+          "maxMs": 241.03409999999712,
+          "p95Ms": 236.59939999999915
+        },
+        {
+          "hour": 9,
+          "ticks": 36,
+          "avgMs": 17.2806166666669,
+          "maxMs": 26.66309999999794,
+          "p95Ms": 24.936499999999796
+        },
+        {
+          "hour": 10,
+          "ticks": 36,
+          "avgMs": 21.19174722222235,
+          "maxMs": 48.97639999999956,
+          "p95Ms": 46.487600000000384
+        },
+        {
+          "hour": 11,
+          "ticks": 36,
+          "avgMs": 29.31554166666653,
+          "maxMs": 83.017399999997,
+          "p95Ms": 57.224300000001676
+        },
+        {
+          "hour": 12,
+          "ticks": 36,
+          "avgMs": 28.31777222222253,
+          "maxMs": 78.44029999999839,
+          "p95Ms": 54.211999999999534
+        },
+        {
+          "hour": 13,
+          "ticks": 36,
+          "avgMs": 29.425375000000106,
+          "maxMs": 79.32940000000235,
+          "p95Ms": 56.32579999999871
+        },
+        {
+          "hour": 14,
+          "ticks": 36,
+          "avgMs": 29.246730555555487,
+          "maxMs": 87.06750000000102,
+          "p95Ms": 57.89649999999892
+        },
+        {
+          "hour": 15,
+          "ticks": 36,
+          "avgMs": 29.76058611111148,
+          "maxMs": 93.65910000000076,
+          "p95Ms": 57.06339999999909
+        },
+        {
+          "hour": 16,
+          "ticks": 36,
+          "avgMs": 35.87500277777831,
+          "maxMs": 167.51670000000013,
+          "p95Ms": 166.09739999999874
+        },
+        {
+          "hour": 17,
+          "ticks": 36,
+          "avgMs": 19.077047222222973,
+          "maxMs": 54.48559999999998,
+          "p95Ms": 36.83390000000145
+        },
+        {
+          "hour": 18,
+          "ticks": 36,
+          "avgMs": 18.773111111111373,
+          "maxMs": 39.598799999999756,
+          "p95Ms": 37.807300000000396
+        },
+        {
+          "hour": 19,
+          "ticks": 36,
+          "avgMs": 17.773413888888374,
+          "maxMs": 25.52639999999883,
+          "p95Ms": 22.789300000004005
+        },
+        {
+          "hour": 20,
+          "ticks": 36,
+          "avgMs": 17.717883333333095,
+          "maxMs": 25.5425000000032,
+          "p95Ms": 21.624100000000908
+        },
+        {
+          "hour": 21,
+          "ticks": 36,
+          "avgMs": 18.066505555555523,
+          "maxMs": 33.12970000000132,
+          "p95Ms": 27.994900000005146
+        },
+        {
+          "hour": 22,
+          "ticks": 36,
+          "avgMs": 16.96671111111128,
+          "maxMs": 22.68340000000171,
+          "p95Ms": 22.568200000001525
+        },
+        {
+          "hour": 23,
+          "ticks": 36,
+          "avgMs": 17.936908333333022,
+          "maxMs": 29.729499999997643,
+          "p95Ms": 28.041400000001886
+        }
+      ]
+    }
+  ]
+}

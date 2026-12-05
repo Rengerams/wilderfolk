@@ -1,0 +1,274 @@
+{"id":273,"tick":25620,"year":0,"day":88,"type":"building","message":"Quarry placed"}
+{"id":272,"tick":25620,"year":0,"day":88,"type":"building","message":"Lumber Mill completed"}
+{"id":271,"tick":25620,"year":0,"day":88,"type":"building","message":"School completed"}
+{"id":270,"tick":25560,"year":0,"day":88,"type":"migration","message":"+1 Settler arrived"}
+{"id":269,"tick":25344,"year":0,"day":88,"type":"event","message":"Longer shifts reduced work output for 1 settler tomorrow (each worked 12.0h on average)."}
+{"id":268,"tick":25296,"year":0,"day":87,"type":"migration","message":"Elijah tamed a deer"}
+{"id":267,"tick":25272,"year":0,"day":87,"type":"event","message":"Predators have migrated into the valley following game trails."}
+{"id":266,"tick":25272,"year":0,"day":87,"type":"migration","message":"+1 Settler arrived"}
+{"id":265,"tick":24984,"year":0,"day":86,"type":"migration","message":"+1 Settler arrived"}
+{"id":264,"tick":24768,"year":0,"day":86,"type":"event","message":"Longer shifts reduced work output for 1 settler tomorrow (each worked 14.9h on average)."}
+{"id":263,"tick":24756,"year":0,"day":85,"type":"building","message":"House completed"}
+{"id":262,"tick":24480,"year":0,"day":85,"type":"event","message":"Longer shifts reduced work output for 1 settler tomorrow (each worked 11.1h on average)."}
+{"id":261,"tick":24468,"year":0,"day":84,"type":"building","message":"Lumber Mill placed"}
+{"id":260,"tick":24468,"year":0,"day":84,"type":"building","message":"Lumber Mill completed"}
+{"id":259,"tick":24456,"year":0,"day":84,"type":"event","message":"Silas Thornhill was cured of the Moon Howler curse","entityName":"Silas Thornhill"}
+{"id":258,"tick":24456,"year":0,"day":84,"type":"event","message":"Carisa Sterling survived the rite and returned to the Church","entityName":"Carisa Sterling"}
+{"id":257,"tick":24456,"year":0,"day":84,"type":"event","message":"Silas Thornhill — Sermon held. The Moon Howler curse is broken.","entityName":"Silas Thornhill"}
+{"id":256,"tick":24456,"year":0,"day":84,"type":"event","message":"Carisa Sterling broke the curse and earned the title Howlerbane","entityName":"Carisa Sterling"}
+{"id":255,"tick":24456,"year":0,"day":84,"type":"event","message":"Carisa Sterling left the Church to confront Moon Howler Silas Thornhill","entityName":"Carisa Sterling"}
+{"id":254,"tick":24456,"year":0,"day":84,"type":"event","message":"Silas Thornhill is no longer asking permission to hunt.","entityName":"Silas Thornhill"}
+{"id":253,"tick":24456,"year":0,"day":84,"type":"event","message":"Full moon rose — cursed settlers transformed"}
+{"id":252,"tick":24444,"year":0,"day":84,"type":"event","message":"Housing audit found 1 unresolved housing issue: child #2329 has no home while custodian #1263 is housed"}
+{"id":251,"tick":24432,"year":0,"day":84,"type":"building","message":"House placed"}
+{"id":250,"tick":24431,"year":0,"day":84,"type":"birth","message":"Margaret Hawthorne was born a bastard","entityName":"Margaret"}
+{"id":249,"tick":24216,"year":0,"day":84,"type":"building","message":"School placed"}
+{"id":248,"tick":24216,"year":0,"day":84,"type":"research","message":"Scholarship researched"}
+{"id":247,"tick":24192,"year":0,"day":84,"type":"building","message":"Farm placed"}
+{"id":246,"tick":24192,"year":0,"day":84,"type":"event","message":"The weather turned to clear"}
+{"id":245,"tick":24120,"year":0,"day":83,"type":"event","message":"Valley ecology: Damaged → Collapse. Valley in collapse — food chain and meadows are failing. Stop overhunting and restore wild balance."}
+{"id":244,"tick":24082,"year":0,"day":83,"type":"marriage","message":"Abigail Batten and Harley Batten got married","entityName":"Abigail Batten"}
+{"id":243,"tick":23904,"year":0,"day":83,"type":"event","message":"The weather turned to rain"}
+{"id":242,"tick":23616,"year":0,"day":82,"type":"event","message":"Longer shifts reduced work output for 1 settler tomorrow (each worked 15.0h on average)."}
+{"id":241,"tick":23590,"year":0,"day":81,"type":"marriage","message":"Carisa Blackwood and Thomas Blackwood got married","entityName":"Carisa Blackwood"}
+{"id":240,"tick":23568,"year":0,"day":81,"type":"migration","message":"Elijah tamed a deer"}
+{"id":239,"tick":23556,"year":0,"day":81,"type":"migration","message":"Elijah tamed a deer"}
+{"id":238,"tick":23544,"year":0,"day":81,"type":"migration","message":"Elijah tamed a rabbit"}
+{"id":237,"tick":23328,"year":0,"day":81,"type":"event","message":"Longer shifts reduced work output for 1 settler tomorrow (each worked 10.8h on average)."}
+{"id":236,"tick":23241,"year":0,"day":80,"type":"scandal","message":"Whispers spread about Josiah Caldwell and Hannah Whitaker","entityName":"Josiah Caldwell"}
+{"id":235,"tick":23183,"year":0,"day":80,"type":"marriage","message":"Prudence Fairchild and Ezra Fairchild got married","entityName":"Prudence Fairchild"}
+{"id":234,"tick":23180,"year":0,"day":80,"type":"prison","message":"Jasper Aldridge was released from prison","entityName":"Jasper Aldridge"}
+{"id":233,"tick":23028,"year":0,"day":79,"type":"building","message":"Road completed ×5"}
+{"id":232,"tick":23016,"year":0,"day":79,"type":"research","message":"Commerce researched"}
+{"id":231,"tick":22752,"year":0,"day":79,"type":"event","message":"Longer shifts reduced work output for 2 settlers tomorrow (each worked 11.5h on average)."}
+{"id":230,"tick":22740,"year":0,"day":78,"type":"building","message":"Lumber Mill placed"}
+{"id":229,"tick":22740,"year":0,"day":78,"type":"building","message":"Lumber Mill completed"}
+{"id":228,"tick":22692,"year":0,"day":78,"type":"migration","message":"Elijah tamed a rabbit"}
+{"id":227,"tick":22680,"year":0,"day":78,"type":"migration","message":"Elijah tamed a rabbit"}
+{"id":226,"tick":22464,"year":0,"day":78,"type":"event","message":"Longer shifts reduced work output for 1 settler tomorrow (each worked 17.9h on average)."}
+{"id":225,"tick":22392,"year":0,"day":77,"type":"trade","message":"Trade pact with CedarRidge — periodic gold gifts while relations stay friendly","entityName":"CedarRidge"}
+{"id":224,"tick":22392,"year":0,"day":77,"type":"migration","message":"+1 Settler arrived"}
+{"id":223,"tick":22176,"year":0,"day":77,"type":"event","message":"The weather turned to clear"}
+{"id":222,"tick":22176,"year":0,"day":77,"type":"event","message":"Longer shifts reduced work output for 1 settler tomorrow (each worked 11.1h on average)."}
+{"id":221,"tick":22164,"year":0,"day":76,"type":"building","message":"Church completed"}
+{"id":220,"tick":22085,"year":0,"day":76,"type":"scandal","message":"Hannah Whitaker began a secret affair with Josiah Caldwell","entityName":"Hannah Whitaker"}
+{"id":219,"tick":21972,"year":0,"day":76,"type":"prison","message":"Jasper Aldridge was imprisoned for scandal","entityName":"Jasper Aldridge"}
+{"id":218,"tick":21972,"year":0,"day":76,"type":"divorce","message":"Eliza Aldridge divorced Jasper Aldridge after catching them with Carisa Vance","entityName":"Eliza Aldridge"}
+{"id":217,"tick":21972,"year":0,"day":76,"type":"scandal","message":"A feud is brewing between Eliza and Carisa"}
+{"id":216,"tick":21972,"year":0,"day":76,"type":"scandal","message":"Jasper Aldridge was caught with Carisa Vance","entityName":"Jasper Aldridge"}
+{"id":215,"tick":21972,"year":0,"day":76,"type":"scandal","message":"Jasper Aldridge began a secret affair with Carisa Vance","entityName":"Jasper Aldridge"}
+{"id":214,"tick":21900,"year":0,"day":76,"type":"event","message":"Peace treaty with CedarRidge — 60 days","entityName":"CedarRidge"}
+{"id":213,"tick":21888,"year":0,"day":76,"type":"migration","message":"Elijah tamed a deer"}
+{"id":212,"tick":21888,"year":0,"day":76,"type":"event","message":"Longer shifts reduced work output for 1 settler tomorrow (each worked 13.9h on average)."}
+{"id":211,"tick":21876,"year":0,"day":75,"type":"migration","message":"Elijah tamed a deer"}
+{"id":210,"tick":21871,"year":0,"day":75,"type":"divorce","message":"Charity Thornhill divorced Silas Thornhill after catching them with Prudence Sterling","entityName":"Charity Thornhill"}
+{"id":209,"tick":21871,"year":0,"day":75,"type":"scandal","message":"A feud is brewing between Charity and Prudence"}
+{"id":208,"tick":21871,"year":0,"day":75,"type":"scandal","message":"Silas Thornhill was caught with Prudence Sterling","entityName":"Silas Thornhill"}
+{"id":207,"tick":21864,"year":0,"day":75,"type":"migration","message":"Elijah tamed a deer"}
+{"id":206,"tick":21852,"year":0,"day":75,"type":"migration","message":"Elijah tamed a deer"}
+{"id":205,"tick":21849,"year":0,"day":75,"type":"scandal","message":"Charity Thornhill began a secret affair with Silas Ashford","entityName":"Charity Thornhill"}
+{"id":204,"tick":21840,"year":0,"day":75,"type":"migration","message":"Elijah tamed a rabbit"}
+{"id":203,"tick":21828,"year":0,"day":75,"type":"migration","message":"Elijah tamed a deer"}
+{"id":202,"tick":21816,"year":0,"day":75,"type":"migration","message":"+1 Settler arrived"}
+{"id":201,"tick":21778,"year":0,"day":75,"type":"scandal","message":"Silas Thornhill began a secret affair with Prudence Sterling","entityName":"Silas Thornhill"}
+{"id":200,"tick":21600,"year":0,"day":75,"type":"event","message":"Longer shifts reduced work output for 1 settler tomorrow (each worked 11.9h on average)."}
+{"id":199,"tick":21528,"year":0,"day":74,"type":"migration","message":"+1 Settler arrived"}
+{"id":198,"tick":21300,"year":0,"day":73,"type":"building","message":"Lumber Mill placed"}
+{"id":197,"tick":21300,"year":0,"day":73,"type":"building","message":"Quarry completed"}
+{"id":196,"tick":21012,"year":0,"day":72,"type":"building","message":"Blacksmith completed"}
+{"id":195,"tick":20964,"year":0,"day":72,"type":"migration","message":"Elijah tamed a rabbit"}
+{"id":194,"tick":20952,"year":0,"day":72,"type":"migration","message":"Elijah tamed a rabbit"}
+{"id":193,"tick":20952,"year":0,"day":72,"type":"migration","message":"+1 Settler arrived"}
+{"id":192,"tick":20736,"year":0,"day":72,"type":"event","message":"Longer shifts reduced work output for 1 settler tomorrow (each worked 14.7h on average)."}
+{"id":191,"tick":20664,"year":0,"day":71,"type":"migration","message":"+1 Settler arrived"}
+{"id":190,"tick":20516,"year":0,"day":71,"type":"death","message":"Arthur Sterling didn't outrun Silas Thornhill. The night won. — at the age of 47 years (adult)","entityName":"Arthur Sterling"}
+{"id":189,"tick":20448,"year":0,"day":71,"type":"event","message":"The weather turned to rain"}
+{"id":188,"tick":20448,"year":0,"day":71,"type":"event","message":"Longer shifts reduced work output for 1 settler tomorrow (each worked 15.9h on average)."}
+{"id":187,"tick":20424,"year":0,"day":70,"type":"event","message":"Silas Thornhill shed their boots. The village should lock its doors.","entityName":"Silas Thornhill"}
+{"id":186,"tick":20424,"year":0,"day":70,"type":"event","message":"Full moon rose — cursed settlers transformed"}
+{"id":185,"tick":20376,"year":0,"day":70,"type":"trade","message":"Sent food to CedarRidge — relations improved (Tense → Competitive)","entityName":"CedarRidge"}
+{"id":184,"tick":20376,"year":0,"day":70,"type":"migration","message":"CedarRidge established a rival settlement on the frontier","entityName":"CedarRidge"}
+{"id":183,"tick":20244,"year":0,"day":70,"type":"migration","message":"Elijah tamed a deer"}
+{"id":182,"tick":20160,"year":0,"day":70,"type":"migration","message":"Elijah tamed a deer"}
+{"id":181,"tick":20160,"year":0,"day":70,"type":"event","message":"The weather turned to clear"}
+{"id":180,"tick":20160,"year":0,"day":70,"type":"conception","message":"Hannah Whitaker and Jasper Whitaker are expecting a child","entityName":"Hannah Whitaker"}
+{"id":179,"tick":20148,"year":0,"day":69,"type":"migration","message":"Elijah tamed a deer"}
+{"id":178,"tick":20136,"year":0,"day":69,"type":"migration","message":"Elijah tamed a deer"}
+{"id":177,"tick":20124,"year":0,"day":69,"type":"migration","message":"Elijah tamed a deer"}
+{"id":176,"tick":20112,"year":0,"day":69,"type":"migration","message":"Elijah tamed a deer"}
+{"id":175,"tick":20100,"year":0,"day":69,"type":"migration","message":"Elijah tamed a rabbit"}
+{"id":174,"tick":20088,"year":0,"day":69,"type":"migration","message":"Elijah tamed a rabbit"}
+{"id":173,"tick":20088,"year":0,"day":69,"type":"migration","message":"+1 Settler arrived"}
+{"id":172,"tick":19960,"year":0,"day":69,"type":"marriage","message":"Hannah Whitaker and Jasper Whitaker got married","entityName":"Hannah Whitaker"}
+{"id":171,"tick":19860,"year":0,"day":68,"type":"building","message":"Greenhouse completed"}
+{"id":170,"tick":19715,"year":0,"day":68,"type":"marriage","message":"Jasper Aldridge and Eliza Aldridge got married","entityName":"Jasper Aldridge"}
+{"id":169,"tick":19656,"year":0,"day":68,"type":"event","message":"Levi Batten and Eleanor Caldwell became sweethearts","entityName":"Levi"}
+{"id":168,"tick":19267,"year":0,"day":66,"type":"birth","message":"Eleanor Sterling was born","entityName":"Eleanor"}
+{"id":167,"tick":19236,"year":0,"day":66,"type":"building","message":"Church placed"}
+{"id":166,"tick":19224,"year":0,"day":66,"type":"migration","message":"Elijah tamed a rabbit"}
+{"id":165,"tick":18936,"year":0,"day":65,"type":"event","message":"Valley ecology: Damaged → Collapse. Valley in collapse — food chain and meadows are failing. Stop overhunting and restore wild balance."}
+{"id":164,"tick":18936,"year":0,"day":65,"type":"migration","message":"A young settler arrived"}
+{"id":163,"tick":18832,"year":0,"day":65,"type":"prison","message":"Carisa Sterling was released from prison","entityName":"Carisa Sterling"}
+{"id":162,"tick":18515,"year":0,"day":64,"type":"birth","message":"Caleb Fletcher was born","entityName":"Caleb"}
+{"id":161,"tick":18432,"year":0,"day":64,"type":"event","message":"Longer shifts reduced work output for 1 settler tomorrow (each worked 15.9h on average)."}
+{"id":160,"tick":18408,"year":0,"day":63,"type":"migration","message":"Elijah tamed a deer"}
+{"id":159,"tick":18396,"year":0,"day":63,"type":"migration","message":"Elijah tamed a deer"}
+{"id":158,"tick":18384,"year":0,"day":63,"type":"migration","message":"Elijah tamed a rabbit"}
+{"id":157,"tick":18372,"year":0,"day":63,"type":"migration","message":"Elijah tamed a rabbit"}
+{"id":156,"tick":18360,"year":0,"day":63,"type":"event","message":"New Frontier comforted a grieving household — grief carried together, not alone."}
+{"id":155,"tick":18360,"year":0,"day":63,"type":"migration","message":"+1 Settler arrived"}
+{"id":154,"tick":18338,"year":0,"day":63,"type":"scandal","message":"Whispers spread about Silas Batten and Eliza Fletcher","entityName":"Silas Batten"}
+{"id":153,"tick":18144,"year":0,"day":63,"type":"death","message":"Charity Batten died of an age-related illness — at the age of 64 years (elder)","entityName":"#791 Charity Batten"}
+{"id":152,"tick":17673,"year":0,"day":61,"type":"prison","message":"Carisa Sterling was imprisoned for scandal","entityName":"Carisa Sterling"}
+{"id":151,"tick":17673,"year":0,"day":61,"type":"divorce","message":"Josiah Caldwell divorced Carisa Caldwell after catching them with Ezra Fairchild","entityName":"Josiah Caldwell"}
+{"id":150,"tick":17673,"year":0,"day":61,"type":"scandal","message":"A feud is brewing between Josiah and Ezra"}
+{"id":149,"tick":17673,"year":0,"day":61,"type":"scandal","message":"Carisa Caldwell was caught with Ezra Fairchild","entityName":"Carisa Caldwell"}
+{"id":148,"tick":17568,"year":0,"day":61,"type":"conception","message":"Charity Thornhill and Silas Thornhill are expecting a child","entityName":"Charity Thornhill"}
+{"id":147,"tick":17556,"year":0,"day":60,"type":"building","message":"Greenhouse completed"}
+{"id":146,"tick":17552,"year":0,"day":60,"type":"scandal","message":"Carisa Caldwell began a secret affair with Ezra Fairchild","entityName":"Carisa Caldwell"}
+{"id":145,"tick":17496,"year":0,"day":60,"type":"trade","message":"StoneCreek sent a trade gift (+18 gold)","entityName":"StoneCreek"}
+{"id":144,"tick":17496,"year":0,"day":60,"type":"event","message":"StoneCreek gathered supplies","entityName":"StoneCreek"}
+{"id":143,"tick":17208,"year":0,"day":59,"type":"migration","message":"+1 Settler arrived"}
+{"id":142,"tick":16992,"year":0,"day":59,"type":"migration","message":"Elijah tamed a rabbit"}
+{"id":141,"tick":16992,"year":0,"day":59,"type":"event","message":"The weather turned to fog"}
+{"id":140,"tick":16980,"year":0,"day":58,"type":"building","message":"Quarry placed"}
+{"id":139,"tick":16980,"year":0,"day":58,"type":"building","message":"Mine completed"}
+{"id":138,"tick":16920,"year":0,"day":58,"type":"migration","message":"+1 Settler arrived"}
+{"id":137,"tick":16680,"year":0,"day":57,"type":"migration","message":"Elijah tamed a deer"}
+{"id":136,"tick":16668,"year":0,"day":57,"type":"migration","message":"Elijah tamed a deer"}
+{"id":135,"tick":16656,"year":0,"day":57,"type":"migration","message":"Elijah tamed a rabbit"}
+{"id":134,"tick":16644,"year":0,"day":57,"type":"migration","message":"Elijah tamed a rabbit"}
+{"id":133,"tick":16632,"year":0,"day":57,"type":"migration","message":"Elijah tamed a rabbit"}
+{"id":132,"tick":16632,"year":0,"day":57,"type":"migration","message":"+1 Settler arrived"}
+{"id":131,"tick":16416,"year":0,"day":57,"type":"event","message":"Longer shifts reduced work output for 1 settler tomorrow (each worked 15.9h on average)."}
+{"id":130,"tick":16392,"year":0,"day":56,"type":"event","message":"Silas Thornhill is no longer asking permission to hunt.","entityName":"Silas Thornhill"}
+{"id":129,"tick":16392,"year":0,"day":56,"type":"event","message":"Full moon rose — cursed settlers transformed"}
+{"id":128,"tick":16358,"year":0,"day":56,"type":"scandal","message":"Silas Batten began a secret affair with Eliza Fletcher","entityName":"Silas Batten"}
+{"id":127,"tick":16056,"year":0,"day":55,"type":"event","message":"SilverHaven spent 5 gold on provisions","entityName":"SilverHaven"}
+{"id":126,"tick":16056,"year":0,"day":55,"type":"migration","message":"+1 Settler arrived"}
+{"id":125,"tick":15792,"year":0,"day":54,"type":"migration","message":"Elijah tamed a rabbit"}
+{"id":124,"tick":15768,"year":0,"day":54,"type":"migration","message":"Elijah tamed a rabbit"}
+{"id":123,"tick":15480,"year":0,"day":53,"type":"building","message":"Blacksmith placed"}
+{"id":122,"tick":15480,"year":0,"day":53,"type":"migration","message":"+1 Settler arrived"}
+{"id":121,"tick":15264,"year":0,"day":53,"type":"event","message":"The weather turned to clear"}
+{"id":120,"tick":15192,"year":0,"day":52,"type":"migration","message":"A young settler arrived"}
+{"id":119,"tick":15096,"year":0,"day":52,"type":"migration","message":"Elijah tamed a wolf"}
+{"id":118,"tick":14988,"year":0,"day":52,"type":"migration","message":"Elijah tamed a deer"}
+{"id":117,"tick":14964,"year":0,"day":51,"type":"migration","message":"Elijah tamed a deer"}
+{"id":116,"tick":14952,"year":0,"day":51,"type":"migration","message":"Elijah tamed a deer"}
+{"id":115,"tick":14940,"year":0,"day":51,"type":"migration","message":"Elijah tamed a rabbit"}
+{"id":114,"tick":14928,"year":0,"day":51,"type":"migration","message":"Elijah tamed a rabbit"}
+{"id":113,"tick":14916,"year":0,"day":51,"type":"migration","message":"Elijah tamed a rabbit"}
+{"id":112,"tick":14904,"year":0,"day":51,"type":"migration","message":"Elijah tamed a rabbit"}
+{"id":111,"tick":14904,"year":0,"day":51,"type":"migration","message":"+1 Settler arrived"}
+{"id":110,"tick":14724,"year":0,"day":51,"type":"migration","message":"Elijah tamed a rabbit"}
+{"id":109,"tick":14688,"year":0,"day":51,"type":"migration","message":"Elijah tamed a rabbit"}
+{"id":108,"tick":14616,"year":0,"day":50,"type":"milestone","message":"🏹 The Great Hunt — Hunters feed the village from the living wild."}
+{"id":107,"tick":14400,"year":0,"day":50,"type":"event","message":"Longer shifts reduced work output for 1 settler tomorrow (each worked 15.9h on average)."}
+{"id":106,"tick":14388,"year":0,"day":49,"type":"building","message":"Greenhouse placed"}
+{"id":105,"tick":14388,"year":0,"day":49,"type":"building","message":"Hunting Spot completed"}
+{"id":104,"tick":13824,"year":0,"day":48,"type":"event","message":"The weather turned to fog"}
+{"id":103,"tick":13752,"year":0,"day":47,"type":"event","message":"Valley ecology: Damaged → Collapse. Valley in collapse — food chain and meadows are failing. Stop overhunting and restore wild balance."}
+{"id":102,"tick":13524,"year":0,"day":46,"type":"building","message":"Storehouse completed"}
+{"id":101,"tick":13236,"year":0,"day":45,"type":"building","message":"Greenhouse placed"}
+{"id":100,"tick":13236,"year":0,"day":45,"type":"building","message":"Farm completed"}
+{"id":99,"tick":13176,"year":0,"day":45,"type":"event","message":"Predators have migrated into the valley following game trails."}
+{"id":98,"tick":12600,"year":0,"day":43,"type":"building","message":"Storehouse placed"}
+{"id":97,"tick":12432,"year":0,"day":43,"type":"death","message":"Silas Thornhill tore into Levi Batten beneath the full moon. — at the age of 59 years (adult)","entityName":"Levi Batten"}
+{"id":96,"tick":12428,"year":0,"day":43,"type":"death","message":"Patience Batten didn't outrun Silas Thornhill. The night won. — at the age of 37 years (adult)","entityName":"Patience Batten"}
+{"id":95,"tick":12384,"year":0,"day":43,"type":"event","message":"The weather turned to storm"}
+{"id":94,"tick":12384,"year":0,"day":43,"type":"event","message":"Longer shifts reduced work output for 1 settler tomorrow (each worked 15.9h on average)."}
+{"id":93,"tick":12384,"year":0,"day":43,"type":"conception","message":"Eliza Fletcher and Henry Fletcher are expecting a child","entityName":"Eliza Fletcher"}
+{"id":92,"tick":12364,"year":0,"day":42,"type":"research","message":"Advanced Farming researched"}
+{"id":91,"tick":12360,"year":0,"day":42,"type":"event","message":"Moonlight took Silas Thornhill. Pray they don't find the lane.","entityName":"Silas Thornhill"}
+{"id":90,"tick":12360,"year":0,"day":42,"type":"event","message":"Full moon rose — cursed settlers transformed"}
+{"id":89,"tick":11760,"year":0,"day":40,"type":"trade","message":"Trade pact with StoneCreek — periodic gold gifts while relations stay friendly","entityName":"StoneCreek"}
+{"id":88,"tick":11755,"year":0,"day":40,"type":"marriage","message":"Eliza Fletcher and Henry Fletcher got married","entityName":"Eliza Fletcher"}
+{"id":87,"tick":11748,"year":0,"day":40,"type":"event","message":"Peace treaty with StoneCreek — 60 days","entityName":"StoneCreek"}
+{"id":86,"tick":11736,"year":0,"day":40,"type":"trade","message":"Sent food to StoneCreek — relations improved (Tense → Competitive)","entityName":"StoneCreek"}
+{"id":85,"tick":11736,"year":0,"day":40,"type":"migration","message":"StoneCreek established a rival settlement on the frontier","entityName":"StoneCreek"}
+{"id":84,"tick":11520,"year":0,"day":40,"type":"event","message":"The weather turned to rain"}
+{"id":83,"tick":11520,"year":0,"day":40,"type":"conception","message":"Maude Sterling and Elijah Sterling are expecting a child","entityName":"Maude Sterling"}
+{"id":82,"tick":11232,"year":0,"day":39,"type":"migration","message":"Elijah tamed a deer"}
+{"id":81,"tick":10944,"year":0,"day":38,"type":"event","message":"The weather turned to clear"}
+{"id":80,"tick":10584,"year":0,"day":36,"type":"milestone","message":"👑 A Dynasty — Three generations of one family live together — a line written into the valley."}
+{"id":79,"tick":10368,"year":0,"day":36,"type":"event","message":"The weather turned to fog"}
+{"id":78,"tick":10368,"year":0,"day":36,"type":"event","message":"Longer shifts reduced work output for 1 settler tomorrow (each worked 15.9h on average)."}
+{"id":77,"tick":10356,"year":0,"day":35,"type":"building","message":"Hunting Spot placed"}
+{"id":76,"tick":10356,"year":0,"day":35,"type":"building","message":"Farm completed"}
+{"id":75,"tick":10334,"year":0,"day":35,"type":"birth","message":"Jasper Caldwell was born","entityName":"Jasper"}
+{"id":74,"tick":10080,"year":0,"day":35,"type":"event","message":"The weather turned to storm"}
+{"id":73,"tick":9792,"year":0,"day":34,"type":"migration","message":"Elijah tamed a rabbit"}
+{"id":72,"tick":9504,"year":0,"day":33,"type":"migration","message":"Elijah tamed a rabbit"}
+{"id":71,"tick":9216,"year":0,"day":32,"type":"migration","message":"Elijah tamed a rabbit"}
+{"id":70,"tick":9216,"year":0,"day":32,"type":"event","message":"The weather turned to clear"}
+{"id":69,"tick":9204,"year":0,"day":31,"type":"building","message":"Farm placed"}
+{"id":68,"tick":9204,"year":0,"day":31,"type":"building","message":"Farm completed"}
+{"id":67,"tick":9144,"year":0,"day":31,"type":"building","message":"Mine placed"}
+{"id":66,"tick":8928,"year":0,"day":31,"type":"event","message":"The weather turned to storm"}
+{"id":65,"tick":8628,"year":0,"day":29,"type":"building","message":"Taming Post completed"}
+{"id":64,"tick":8352,"year":0,"day":29,"type":"event","message":"Longer shifts reduced work output for 1 settler tomorrow (each worked 15.9h on average)."}
+{"id":63,"tick":8328,"year":0,"day":28,"type":"event","message":"Full moon rose — cursed settlers transformed"}
+{"id":62,"tick":8328,"year":0,"day":28,"type":"event","message":"Full moon rise — Silas Thornhill is abroad and hungry.","entityName":"Silas Thornhill"}
+{"id":61,"tick":8328,"year":0,"day":28,"type":"event","message":"Silas Thornhill was cursed as a Moon Howler","entityName":"Silas Thornhill"}
+{"id":60,"tick":7488,"year":0,"day":26,"type":"building","message":"Farm placed"}
+{"id":59,"tick":7416,"year":0,"day":25,"type":"building","message":"Taming Post placed"}
+{"id":58,"tick":7200,"year":0,"day":25,"type":"event","message":"Longer shifts reduced work output for 1 settler tomorrow (each worked 12.0h on average)."}
+{"id":57,"tick":7128,"year":0,"day":24,"type":"migration","message":"+1 Settler arrived"}
+{"id":56,"tick":6900,"year":0,"day":23,"type":"building","message":"Quarry completed"}
+{"id":55,"tick":6840,"year":0,"day":23,"type":"migration","message":"A young settler arrived"}
+{"id":54,"tick":6552,"year":0,"day":22,"type":"migration","message":"A settler family arrived (4)"}
+{"id":53,"tick":6336,"year":0,"day":22,"type":"event","message":"Longer shifts reduced work output for 1 settler tomorrow (each worked 15.9h on average)."}
+{"id":52,"tick":6324,"year":0,"day":21,"type":"building","message":"Farm placed"}
+{"id":51,"tick":6324,"year":0,"day":21,"type":"building","message":"Farm completed"}
+{"id":50,"tick":5996,"year":0,"day":20,"type":"marriage","message":"Levi Batten and Patience Batten got married","entityName":"Levi Batten"}
+{"id":49,"tick":5976,"year":0,"day":20,"type":"migration","message":"+1 Settler arrived"}
+{"id":48,"tick":5953,"year":0,"day":20,"type":"marriage","message":"Charity Batten and Silas Batten got married","entityName":"Charity Batten"}
+{"id":47,"tick":5760,"year":0,"day":20,"type":"event","message":"The weather turned to clear"}
+{"id":46,"tick":5688,"year":0,"day":19,"type":"migration","message":"A settler family arrived (3)"}
+{"id":45,"tick":5472,"year":0,"day":19,"type":"event","message":"The weather turned to rain"}
+{"id":44,"tick":5460,"year":0,"day":18,"type":"building","message":"Quarry placed"}
+{"id":43,"tick":5460,"year":0,"day":18,"type":"building","message":"Quarry completed"}
+{"id":42,"tick":5400,"year":0,"day":18,"type":"migration","message":"+1 Settler arrived"}
+{"id":41,"tick":5184,"year":0,"day":18,"type":"event","message":"The weather turned to clear"}
+{"id":40,"tick":5112,"year":0,"day":17,"type":"migration","message":"+1 Settler arrived"}
+{"id":39,"tick":5112,"year":0,"day":17,"type":"milestone","message":"🤝 The Alliance — A rival becomes a friend — peace written in ink, not blood."}
+{"id":38,"tick":4920,"year":0,"day":17,"type":"event","message":"A star scratched \"Renffr\" across the night sky. The letters fell out of alignment.","entityName":"Renffr"}
+{"id":37,"tick":4824,"year":0,"day":16,"type":"event","message":"SilverHaven became friendly after New Frontier sheltered ten displaced children","entityName":"SilverHaven"}
+{"id":36,"tick":4824,"year":0,"day":16,"type":"migration","message":"A settler family arrived (4)"}
+{"id":35,"tick":4608,"year":0,"day":16,"type":"event","message":"The weather turned to storm"}
+{"id":34,"tick":4308,"year":0,"day":14,"type":"building","message":"Farm placed"}
+{"id":33,"tick":4308,"year":0,"day":14,"type":"building","message":"Farm completed"}
+{"id":32,"tick":4044,"year":0,"day":14,"type":"event","message":"A star scratched \"Renffr\" across the night sky. The letters fell out of alignment.","entityName":"Renffr"}
+{"id":31,"tick":3456,"year":0,"day":12,"type":"conception","message":"Carisa Caldwell and Josiah Caldwell are expecting a child","entityName":"Carisa Caldwell"}
+{"id":30,"tick":3384,"year":0,"day":11,"type":"migration","message":"+1 Settler arrived"}
+{"id":29,"tick":3096,"year":0,"day":10,"type":"migration","message":"SilverHaven established a rival settlement on the frontier","entityName":"SilverHaven"}
+{"id":28,"tick":3054,"year":0,"day":10,"type":"marriage","message":"Josiah Caldwell and Carisa Caldwell got married","entityName":"Josiah Caldwell"}
+{"id":27,"tick":2592,"year":0,"day":9,"type":"event","message":"The weather turned to clear"}
+{"id":26,"tick":2580,"year":0,"day":8,"type":"building","message":"Leader's House completed"}
+{"id":25,"tick":2580,"year":0,"day":8,"type":"event","message":"👑 Elijah Sterling's household moved into the Leader's House","entityName":"Elijah Sterling"}
+{"id":24,"tick":2292,"year":0,"day":7,"type":"building","message":"Well completed"}
+{"id":23,"tick":2232,"year":0,"day":7,"type":"building","message":"Well placed"}
+{"id":22,"tick":2232,"year":0,"day":7,"type":"migration","message":"+1 Settler arrived"}
+{"id":21,"tick":1944,"year":0,"day":6,"type":"migration","message":"+1 Settler arrived"}
+{"id":20,"tick":1656,"year":0,"day":5,"type":"event","message":"Valley ecology: Strained → Damaged. The valley is damaged — The valley is overgrazed — grass cannot keep up with deer."}
+{"id":19,"tick":1656,"year":0,"day":5,"type":"migration","message":"+1 Settler arrived"}
+{"id":18,"tick":1384,"year":0,"day":4,"type":"research","message":"Carpentry researched"}
+{"id":17,"tick":1368,"year":0,"day":4,"type":"event","message":"The ranger counted the pack after New Frontier thinned it — a debt acknowledged."}
+{"id":16,"tick":1368,"year":0,"day":4,"type":"migration","message":"+1 Settler arrived"}
+{"id":15,"tick":1080,"year":0,"day":3,"type":"event","message":"Predators have migrated into the valley following game trails."}
+{"id":14,"tick":1080,"year":0,"day":3,"type":"season","message":"Spring Revel began in the village"}
+{"id":13,"tick":984,"year":0,"day":3,"type":"building","message":"Farm placed"}
+{"id":12,"tick":864,"year":0,"day":3,"type":"event","message":"The weather turned to rain"}
+{"id":11,"tick":852,"year":0,"day":2,"type":"building","message":"Silo completed"}
+{"id":10,"tick":792,"year":0,"day":2,"type":"event","message":"Valley ecology: Stable → Strained. The valley is strained — meadows under heavy grazing. Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":9,"tick":792,"year":0,"day":2,"type":"migration","message":"+1 Settler arrived"}
+{"id":8,"tick":228,"year":0,"day":0,"type":"event","message":"The first wolves fell to New Frontier — the deer will grow bolder. The valley remembers the thinning."}
+{"id":7,"tick":216,"year":0,"day":0,"type":"event","message":"New Frontier began by listening to the elders — the valley's first impression."}
+{"id":6,"tick":216,"year":0,"day":0,"type":"milestone","message":"🌾 The First Harvest — Fields planted, mouths fed — the village learns to grow."}
+{"id":5,"tick":216,"year":0,"day":0,"type":"milestone","message":"🏠 The Foundation — The first house rises in the wild valley."}
+{"id":4,"tick":156,"year":0,"day":0,"type":"building","message":"Quarry placed"}
+{"id":3,"tick":132,"year":0,"day":0,"type":"building","message":"Silo placed"}
+{"id":2,"tick":108,"year":0,"day":0,"type":"building","message":"Leader's House placed"}
+{"id":1,"tick":96,"year":0,"day":0,"type":"election","message":"Elijah Sterling leads the founding colony until the first merit election (Year 3)","entityName":"Elijah Sterling"}
+{"id":0,"tick":0,"year":0,"day":0,"type":"season","message":"The pioneers have arrived. A new settlement begins."}

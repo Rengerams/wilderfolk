@@ -9,7 +9,7 @@ import { createEntity } from '../src/game/worldGen';
 import { getSimFocus } from './simFocus';
 import { preloadDialogueBank } from '../src/game/dialogueTrees';
 
-const DAYS = Number(process.env.MEASURE_DAYS ?? 60);
+const DAYS = Number(process.env.MEASURE_DAYS ?? 360);
 
 function placeBuilding(state: WorldState, type: BuildingType, x: number, y: number, id: number): Building {
   const b: Building = {

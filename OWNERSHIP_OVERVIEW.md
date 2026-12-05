@@ -167,8 +167,8 @@ These entries describe changed named functions at their existing sole owners. Th
 Authority: `AGENTS.md` + `src/game/simulation/decisionRegistry.ts`  
 Purpose: one decision → one owner module → one definition of each function.
 
-Terrain pipeline design and layer boundaries: [Terrain architecture](docs/TERRAIN_ARCHITECTURE.md).  
-Genetics layers, activity registry, evaluator contract and change recipes: [DNA aptitudes architecture](docs/DNA_APTITUDES_ARCHITECTURE.md).
+Terrain pipeline design and layer boundaries   
+Genetics layers, activity registry, evaluator contract and change recipes
 
 ## Non-gameplay test harness owners
 

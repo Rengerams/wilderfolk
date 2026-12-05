@@ -1,7 +1,7 @@
 /** Benchmarks the full housing authority, not just commute relocation. */
 import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
-import { initGame } from '../src/game/gameEngine';
+import { initGame } from '../src/game/gameEngine.ts';
 import { MapSize, BuildingType } from '../src/game/gameTypes';
 import { assignMissingResidences } from '../src/game/housingPipeline';
 import { resetPathGridCaches, setCurrentPathMap } from '../src/game/pathfinding';
