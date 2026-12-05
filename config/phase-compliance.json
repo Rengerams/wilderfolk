@@ -59,6 +59,8 @@
             "tests/workDuty.window.test.ts": [
               "A1 canonical duty windows returns the exact ordinary current window and no lookahead unless requested",
               "A1 canonical duty windows does not invent a future shift for an unassigned worker",
+              "A1 canonical duty windows does not turn tavern opening hours into an unrostered worker shift",
+              "A1 canonical duty windows does not turn hotel opening hours into an unrostered worker shift",
               "A1 canonical duty windows reports an absent shift before the window opens and the next workday after it closes",
               "A1 canonical duty windows keeps whole-hour venue eligibility for fractional crew windows",
               "A1 canonical duty windows forecasts the actual Moon Howler night before the next ordinary priest shift",

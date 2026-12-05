@@ -5,7 +5,7 @@ import { TICKS_PER_DAY, TICKS_PER_HOUR, getAbsoluteCalendarDay, getHourOfDay, is
 import { HUMAN_ADULT_MIN_AGE, MOON_HOWLER_NIGHT_START, NIGHT_END } from './daycycleconstants';
 import { isOnMoonHowlerNightShift } from './humanSchedule';
 import { getWorkSchedule, isOnWorkScheduleShift, type WorkSchedule } from './workSchedule';
-import { getVenueSchedule, getVenueWorkerServiceWindow } from './venueSchedule';
+import { getVenueWorkerServiceWindow } from './venueSchedule';
 import { prisonDutyWindows } from './prisonShifts';
 import { prisonGuardIds } from './prisonGuardDuty';
 import { isBarracksGuard } from './defenseStructures';
@@ -128,9 +128,8 @@ export function resolveShift(
   if (venueKind != null && isVenueWorker) {
     const venueIndex = workplace.occupants.indexOf(entity.id);
     const venueCount = workplace.occupants.length;
-    const workerWindow = venueIndex >= 0
-      ? getVenueWorkerServiceWindow(state, venueKind, venueIndex, venueCount)
-      : getVenueSchedule(state, venueKind);
+    if (venueIndex < 0) return { onShift: false, current: null, ...(includeUpcoming ? { upcoming: null } : {}) };
+    const workerWindow = getVenueWorkerServiceWindow(state, venueKind, venueIndex, venueCount);
     const current = venueWindow(workerWindow.startHour, workerWindow.endHour, tick);
     const onShift = tick >= current.startTick && tick < current.endTick;
     const upcoming = includeUpcoming

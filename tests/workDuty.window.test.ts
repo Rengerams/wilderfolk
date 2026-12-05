@@ -165,6 +165,20 @@ describe('A1 canonical duty windows', () => {
     expect(resolveShift(state, priest, church).current).toBeNull();
   });
 
+  it.each([
+    { kind: 'tavern', type: BuildingType.Tavern, job: JobType.Innkeeper, postedHour: 20 },
+    { kind: 'hotel', type: BuildingType.Hotel, job: JobType.Hotelier, postedHour: 10 },
+  ])('does not turn $kind opening hours into an unrostered worker shift', ({ type, job, postedHour }) => {
+    const venue = building(31, type, { occupants: [8] });
+    const worker = settler(9, { job, workerBuildingId: venue.id });
+    const state = world(20 * TICKS_PER_HOUR, { entities: [worker], buildings: [venue] });
+    expect(resolveShift(state, worker, venue)).toEqual({ onShift: false, current: null });
+    expect(resolveShift(state, worker, venue, true)).toEqual({ onShift: false, current: null, upcoming: null });
+    venue.occupants = [worker.id];
+    state.tick = postedHour * TICKS_PER_HOUR;
+    expect(resolveShift(state, worker, venue).current?.kind).toBe('venue');
+  });
+
   it('keeps whole-hour venue eligibility for fractional crew windows', () => {
     const tavern = building(1, BuildingType.Tavern, { occupants: [1, 2, 3, 4] });
     const innkeeper = settler(2, { job: JobType.Innkeeper, workerBuildingId: tavern.id });
