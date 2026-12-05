@@ -427,41 +427,35 @@ function tileBlockedForWalker(grid: PathGrid, tx: number, ty: number): boolean {
  * Bands stay separate so the nearest reachable stand is tried before any farther one, instead of one
  * bulk target set letting the search pick a stand tile far from the walker.
  */
-function standTilesForWalker(
-  grid: PathGrid,
-  goalX: number,
-  goalY: number,
-  fromX: number,
-  fromY: number,
-): { x: number; y: number }[][] {
-  const { cols, rows, blocked } = grid;
-  const bands = new Map<number, { x: number; y: number }[]>();
-  for (let radius = 1; radius <= GOAL_STAND_RINGS; radius++) {
-    const minX = Math.max(0, goalX - radius);
-    const maxX = Math.min(cols - 1, goalX + radius);
-    const minY = Math.max(0, goalY - radius);
-    const maxY = Math.min(rows - 1, goalY + radius);
-    for (let ty = minY; ty <= maxY; ty++) {
-      const onEdgeRow = ty === minY || ty === maxY;
-      for (let tx = minX; tx <= maxX; tx++) {
-        if (!onEdgeRow && tx !== minX && tx !== maxX) continue;
-        if (blocked[ty * cols + tx] !== 0) continue;
-        // The walker's own tile needs no route; a one-tile "path" would read as blocked.
-        if (tx === fromX && ty === fromY) continue;
-        const band = Math.round(Math.hypot(tx - fromX, ty - fromY));
-        const known = bands.get(band);
-        if (known) known.push({ x: tx, y: ty });
-        else bands.set(band, [{ x: tx, y: ty }]);
+function* standTargetBands(
+  grid: PathGrid, goalX: number, goalY: number, fromX: number, fromY: number,
+): Generator<void, Set<number>[]> {
+  const bands = new Map<number, Set<number>>();
+  let nearest = Infinity;
+  let farthest = -Infinity;
+  const maxX = Math.min(grid.cols - 1, goalX + GOAL_STAND_RINGS);
+  const maxY = Math.min(grid.rows - 1, goalY + GOAL_STAND_RINGS);
+  for (let y = Math.max(0, goalY - GOAL_STAND_RINGS); y <= maxY; y++) {
+    for (let x = Math.max(0, goalX - GOAL_STAND_RINGS); x <= maxX; x++) {
+      const index = y * grid.cols + x;
+      if (grid.blocked[index] === 0 && (x !== fromX || y !== fromY)) {
+        const distance = Math.round(Math.hypot(x - fromX, y - fromY));
+        const targets = bands.get(distance);
+        if (targets) targets.add(index);
+        else bands.set(distance, new Set([index]));
+        nearest = Math.min(nearest, distance);
+        farthest = Math.max(farthest, distance);
       }
+      yield;
     }
   }
-  return [...bands.entries()].sort(([a], [b]) => a - b).map(([, tiles]) => tiles);
-}
-
-/** Sparse stand targets retain the existing nearest-band order and avoid raster-sized masks. */
-function standTargetBands(grid: PathGrid, goalX: number, goalY: number, sx: number, sy: number): Set<number>[] {
-  return standTilesForWalker(grid, goalX, goalY, sx, sy)
-    .map(band => new Set(band.map(tile => tile.y * grid.cols + tile.x)));
+  const ordered: Set<number>[] = [];
+  for (let distance = nearest; distance <= farthest; distance++) {
+    const targets = bands.get(distance);
+    if (targets) ordered.push(targets);
+    yield;
+  }
+  return ordered;
 }
 
 /**
@@ -491,7 +485,10 @@ function routeToBlockedGoal(
   if (!goalBlocked) {
     return walkRoute(grid, sx, sy, goalX, goalY, budget, collectMetrics);
   }
-  for (const targets of standTargetBands(grid, goalX, goalY, sx, sy)) {
+  const scan = standTargetBands(grid, goalX, goalY, sx, sy);
+  let step = scan.next();
+  while (!step.done) step = scan.next();
+  for (const targets of step.value) {
     const result = walkRoute(grid, sx, sy, goalX, goalY, budget, collectMetrics, targets);
     // A spent node budget proves nothing about the farther bands: report it as pending.
     if (result.path || result.hitNodeCap) return result;
@@ -1175,6 +1172,7 @@ interface QueuedNavigationRoute {
   endpointPolicy: 'exact' | 'walker';
   actualStart?: RoutePoint;
   startSearch?: NearestWalkableSearch;
+  standScan?: ReturnType<typeof standTargetBands>;
   bands?: (ReadonlySet<number> | undefined)[];
   bandIndex: number;
   nodesInPriorBands: number;
@@ -1399,12 +1397,21 @@ class WorldNavigationQueue {
     }
     if (!job.bands) {
       const blockedGoal = job.endpointPolicy === 'walker' && tileBlockedForWalker(grid, job.goal.x, job.goal.y);
-      job.bands = blockedGoal
-        ? standTargetBands(grid, job.goal.x, job.goal.y, job.start.x, job.start.y)
-        : [undefined];
-      this.report.standBands += blockedGoal ? job.bands.length : 0;
-      // Stand-band collection is bounded by four rings, but its precise work is not yet metered.
-      if (blockedGoal && job.bands.length > 0) return;
+      if (blockedGoal) {
+        const scan = job.standScan ??= standTargetBands(grid, job.goal.x, job.goal.y, job.start.x, job.start.y);
+        for (let step = 0; step < allowance; step++) {
+          this.report.endpointSteps++;
+          const result = scan.next();
+          if (result.done) {
+            job.bands = result.value;
+            this.report.standBands += job.bands.length;
+            job.standScan = undefined;
+            break;
+          }
+        }
+        return;
+      }
+      job.bands = [undefined];
     }
     if (job.bandIndex >= job.bands.length) {
       this.stageJobResult(job, { path: null, cost: null, hitNodeCap: false });

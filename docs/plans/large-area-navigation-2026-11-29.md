@@ -418,6 +418,15 @@ The retained frontier now slices parent-link collection and reversal; the existi
 
 
 The existing population harness also records optional per-tick retained-queue reports when navigation metrics and the experimental scheduler are enabled: ticket percentiles/max, queue/active peaks, stage work, admission/completion/backpressure and observed maximum pending-age distribution. Missing scheduler exports on copied baseline revisions are handled without substituting a zero-valued report. The duplicate publication counter getter was removed: publication advancement now returns consumed tickets directly, leaving its caller responsible for the report. CI verification of this checkpoint remains pending.
+#### 10.1.12 B — budgeted blocked-destination stand selection (2026-12-05)
+
+The previous scan assembled all four rings and sorted the bands in one quantum. The pathfinding owner now visits the clipped 9 × 9 neighborhood once and groups eligible tile indices by their rounded distance from the walker. The synchronous walker drains the same iterator. The experimental queue retains it and charges one endpoint step for each candidate, distance bucket and final completion check. A quantum permits at most 64 advances. A* still tries the nearest reachable band first.
+
+- `tests/navigation.sharedRoutes.test.ts` checks endpoint work together with pops, reconstruction and publication against the ticket cap while the walker waits for a detour. A one-row corner fixture verifies the complete route and cost against an exact quote to the expected stand.
+- A checkout comparison against 69feb3a produced identical ordered target-band memberships in 4,164 cases across four grid shapes, four obstacle densities, map borders and three walker positions.
+- Previous and updated branches ran the same 250-resident colony with sliced navigation enabled (seed 12345, 12 warmup ticks, 576 measured ticks). Both ended with 252 residents, 226 buildings, 425 credited workdays and zero invariant errors. Per-tick queue reports and observed arrivals matched. Both reached 1,024 tickets and 128 jobs, with 599 completions and 81,426 backpressure responses. This colony recorded zero endpoint steps. The detour and corner fixtures exercise the changed path. Concurrent test workloads preclude a timing comparison.
+- B remains experimental. Fair overload re-admission, the rest of the navigation ledger, command migration and warm-pending continuation are still open. C and D depend on B acceptance.
+
 ### 10.2 A — slot-map and static lifecycle cutover
 
 One membership invariant: each eligible ID appears exactly once in its correct bucket and its reverse slot points at that exact current object. Swap/pop updates the moved ID's slot, and replacement with the same ID replaces the reference even within the same cell. A dead, invalid-coordinate, removed or newly ineligible entity must not remain a query result. Clear/rebuild resets both maps. Check all four grid types, including tree and human-social membership, not merely the existing grass/mobile invariant assertion.

@@ -2,6 +2,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Developer (5 Dec 2026):** The opt-in navigation queue now charges blocked-destination stand searches to its endpoint budget and resumes them between quanta.
+
 - **Developer (4 Dec 2026):** The existing population benchmark captures optional retained navigation ticket, queue, stage and pending-age observations, with baseline compatibility.
 
 - **Developer (4 Dec 2026):** Retained route jobs share their tick tickets with parent-link reconstruction, immutable quote preparation and bounded cache eviction/publication.

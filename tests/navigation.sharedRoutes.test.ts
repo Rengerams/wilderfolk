@@ -61,6 +61,7 @@ describe('shared navigation route authority — checkpoint A', () => {
     const goal = { x: 85, y: 85 };
     let verdict: ReturnType<typeof steerWithPath> = 'pending';
     let sawPending = false;
+    let endpointSteps = 0;
     let reconstructionSteps = 0;
     let publicationSteps = 0;
     for (let tick = 0; tick < 100 && verdict !== 'path'; tick++) {
@@ -78,15 +79,37 @@ describe('shared navigation route authority — checkpoint A', () => {
         serviceNavigationTick(world);
         const report = getNavigationSliceReport(world)!;
         expect(report.chargedTickets).toBeLessThanOrEqual(1024);
+        expect(report.endpointSteps + report.actualPops + report.reconstructionSteps + report.publicationSteps)
+          .toBeLessThanOrEqual(report.chargedTickets);
+        endpointSteps += report.endpointSteps;
         reconstructionSteps += report.reconstructionSteps;
         publicationSteps += report.publicationSteps;
       } finally { endNavigationTick(world); }
     }
     expect(sawPending).toBe(true);
+    expect(endpointSteps).toBeGreaterThanOrEqual(81);
     expect(reconstructionSteps).toBeGreaterThan(0);
     expect(publicationSteps).toBeGreaterThan(0);
     expect(verdict).toBe('path');
     expect(Math.hypot(walker.vx, walker.vy)).toBeGreaterThan(0);
+  });
+
+  it('prices a blocked corner at its nearest reachable stand on a clipped grid', () => {
+    const world = { tick: 0, buildings: [], worldMap: testWorldMap({ tilesX: 12, tilesY: 1,
+      tileType: x => x === 0 ? TerrainType.River : undefined }) } as unknown as WorldState;
+    const start = { x: 10, y: 0 };
+    const goal = { x: 0, y: 0 };
+    const stand = { x: 4, y: 0 };
+    beginNavigationTick(world, true);
+    try {
+      const map = getCurrentPathGrid()!;
+      getNavigationQuote(map, start, goal, { maxNodes: 1, endpointPolicy: 'walker' });
+      getNavigationQuote(map, start, stand, { maxNodes: 1 });
+      serviceNavigationTick(world);
+      const expected = getNavigationQuote(map, start, stand, { maxNodes: 0 });
+      expect(expected.status).toBe('priced');
+      expect(getNavigationQuote(map, start, goal, { maxNodes: 0, endpointPolicy: 'walker' })).toEqual(expected);
+    } finally { endNavigationTick(world); }
   });
 
   it('retargets only the moving subscriber and preserves a second waiter on the same route', () => {
