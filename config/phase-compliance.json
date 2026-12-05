@@ -116,6 +116,7 @@
             "tests/workDuty.window.test.ts",
             "tests/hospitalShifts.test.ts",
             "tests/workSchedule.bounds.test.ts",
+            "tests/prisonShifts.test.ts",
             "tests/prisonGuardOnDuty.postStay.test.ts"
           ],
           "cases": {
@@ -127,6 +128,9 @@
             ],
             "tests/workDuty.window.test.ts": [
               "A1 canonical duty windows resolves special duty without reading the ordinary work schedule or scanning the buildings"
+            ],
+            "tests/prisonShifts.test.ts": [
+              "the roster covers the day current-only reads one crew position across the weekly midnight rotation"
             ],
             "tests/prisonGuardOnDuty.postStay.test.ts": [
               "legacy prison crews are reduced to the closest stable watch crew keeps the three guards closest to the actual post when legacy prison rosters overlap"
@@ -448,6 +452,8 @@
         "src/game/workAttendance.ts",
         "src/game/workforce.ts",
         "src/game/workshopEconomy.ts",
+        "tests/dailyScheduleFatigue.test.ts",
+        "tests/scheduleFatigue.test.ts",
         "tests/dailyEconomy.ledgerEcology.test.ts",
         "tests/dashboardData.prisonAndCouncil.test.ts",
         "tests/ecologyStoryDelta.survivesRecompute.test.ts",
@@ -468,9 +474,10 @@
       "ids": {
         "C-attendance-facts": {
           "files": [
-            "tests/scheduleFatigue.test.ts",
+            "tests/workAttendance.test.ts",
             "tests/skills.attendanceOwner.test.ts",
-            "tests/dailyScheduleFatigue.test.ts",
+            "tests/workshopEconomy.test.ts",
+            "tests/dailyWorkAttendance.test.ts",
             "tests/production.attendancePacing.test.ts",
             "tests/dailyEcology.pollutionGrading.test.ts",
             "tests/apprenticeships.test.ts",
@@ -478,11 +485,11 @@
             "tests/dashboardData.prisonAndCouncil.test.ts"
           ],
           "cases": {
-            "tests/scheduleFatigue.test.ts": [
+            "tests/workAttendance.test.ts": [
               "current-day attendance pays witnessed hours rather than scheduled hours or yesterday’s work",
               "current-day attendance rejects jailed work and never recycles historical credit"
             ],
-            "tests/dailyScheduleFatigue.test.ts": [
+            "tests/dailyWorkAttendance.test.ts": [
               "daily attendance settlement preserves the full historical tuple on a weekend with no work"
             ],
             "tests/production.attendancePacing.test.ts": [
@@ -494,6 +501,10 @@
             ],
             "tests/skills.attendanceOwner.test.ts": [
               "one witnessed-work rule for construction and idle decay does not exempt an absent employee or an ambiguous mixed-site shift"
+            ],
+            "tests/workshopEconomy.test.ts": [
+              "the estimate reads the attendance the production owner pays does not price a second assigned worker who never attended",
+              "the estimate reads the attendance the production owner pays pays nothing for a rest day, matching the production pass"
             ],
             "tests/dailyEcology.pollutionGrading.test.ts": [
               "pollution grading charges only witnessed industry activity and applies forestry research to those emissions"
@@ -524,7 +535,11 @@
               "production pays only witnessed attendance (W-136) settles earned human farm output, skill and career credit after a Moon Howler transformation exactly once",
               "production pays only witnessed attendance (W-136) settles witnessed work after deployment without accruing new attendance",
               "production pays only witnessed attendance (W-136) settles witnessed work after custody without accruing new attendance",
-              "production pays only witnessed attendance (W-136) restores a pre-close rollback snapshot and replays one earned settlement"
+              "production pays only witnessed attendance (W-136) restores a pre-close rollback snapshot and replays one earned settlement",
+              "production pays only witnessed attendance (W-136) charges the full witnessed industrial shift only at the deferred ecology boundary",
+              "production pays only witnessed attendance (W-136) records apprenticeship attendance without adding a production seat or ordinary trade XP",
+              "construction and production attendance are separate (PR #166 reviews) credits a witnessed 19:00–23:00 construction shift after 18:00",
+              "construction and production attendance are separate (PR #166 reviews) does not pay 18:00 production for a site finished at 23:00"
             ],
             "tests/forge.cadence.test.ts": [
               "village forge cadence advances once per forge production day and never at midnight",
@@ -549,12 +564,12 @@
         "C-career-credit": {
           "files": [
             "tests/careers.history.test.ts",
-            "tests/dailyScheduleFatigue.test.ts",
+            "tests/dailyWorkAttendance.test.ts",
             "tests/careers.progression.test.ts",
             "tests/skills.attendanceOwner.test.ts"
           ],
           "cases": {
-            "tests/dailyScheduleFatigue.test.ts": [
+            "tests/dailyWorkAttendance.test.ts": [
               "daily attendance settlement credits observed hours once for an eligible trade"
             ],
             "tests/careers.history.test.ts": [
@@ -630,6 +645,7 @@
               "seeded worker versus main-thread parity persists the same colony across the witnessed workday close on the worker and main thread",
               "seeded worker versus main-thread parity persists the same colony across the witnessed workday close and midnight on the worker and main thread",
               "seeded worker versus main-thread parity persists the same colony across a post-production failure and retry on the worker and main thread",
+              "seeded worker versus main-thread parity persists the same colony across a post-attendance failure and retry on the worker and main thread",
               "seeded worker versus main-thread parity persists the same colony across reloaded close at midnight on the worker and main thread",
               "seeded worker versus main-thread parity persists the same colony across reloaded close at 00:05 on the worker and main thread"
             ],

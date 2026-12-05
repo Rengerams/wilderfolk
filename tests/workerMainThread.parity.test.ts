@@ -49,13 +49,14 @@ describe('seeded worker versus main-thread parity', () => {
     { boundary: 'two calendar days', ticks: TICKS, closeFixture: false, alreadySettled: false, midnights: 2 },
     { boundary: 'the witnessed workday close', ticks: 1, closeFixture: true, alreadySettled: false, midnights: 0 },
     { boundary: 'the witnessed workday close and midnight', ticks: 2, closeFixture: true, alreadySettled: false, midnights: 1 },
-    { boundary: 'a post-production failure and retry', ticks: 2, closeFixture: true, alreadySettled: false, midnights: 1, failAfterProduction: true },
+    { boundary: 'a post-production failure and retry', ticks: 2, closeFixture: true, alreadySettled: false, midnights: 1, failureStage: 'production' as const },
+    { boundary: 'a post-attendance failure and retry', ticks: 2, closeFixture: true, alreadySettled: false, midnights: 1, failureStage: 'attendance' as const },
     { boundary: 'reloaded close at midnight', ticks: 1, closeFixture: true, alreadySettled: true, midnights: 1 },
     { boundary: 'reloaded close at 00:05', ticks: 2, closeFixture: true, alreadySettled: true, midnights: 1 },
     { boundary: 'a reloaded hospital rota at midnight', ticks: 1, closeFixture: false, alreadySettled: false, midnights: 1 },
     { boundary: 'a reloaded two-ward transfer at 08:00', ticks: 1, closeFixture: false, alreadySettled: false, midnights: 0 },
   ])('persists the same colony across $boundary on the worker and main thread',
-    async ({ boundary, ticks, closeFixture, alreadySettled, midnights, failAfterProduction }) => {
+    async ({ boundary, ticks, closeFixture, alreadySettled, midnights, failureStage }) => {
     // ---- Main thread: the path `GameLoop.frame` takes with the worker unavailable. ----
     await loadNames().catch(() => {});
     resetSimRng();
@@ -164,15 +165,26 @@ describe('seeded worker versus main-thread parity', () => {
     const seedWorldRng: SimRngSnapshot | undefined = seedWorld.simRng;
 
     await send({ data: { type: 'init', proto: WORKER_PROTO, world: seedWorld, features: [], headless: true } });
-    if (failAfterProduction) {
+    if (failureStage) {
+      const error = `test failure after earned ${failureStage}`;
       const economy = await import('../src/game/dailyBuildingEconomy');
-      const construction = vi.spyOn(economy, 'tickBuildingProgress').mockImplementationOnce(state => {
-        expect(state.economyLedger?.produced.farms).toBeGreaterThan(0);
-        throw new Error('test failure after earned production');
-      });
+      const attendance = await import('../src/game/dailyWorkAttendance');
+      const settleAttendance = attendance.settleDailyVillageWorkAttendance;
+      const failure = failureStage === 'production'
+        ? vi.spyOn(economy, 'tickBuildingProgress').mockImplementationOnce(state => {
+          expect(state.economyLedger?.produced.farms).toBeGreaterThan(0);
+          throw new Error(error);
+        })
+        : vi.spyOn(attendance, 'settleDailyVillageWorkAttendance').mockImplementationOnce((...args) => {
+          settleAttendance(...args);
+          const workerFarmer = args[0].entities.find(entity => entity.id === farmer.id);
+          expect(workerFarmer?.careerHistory?.[JobType.Farmer]?.days).toBe(1);
+          expect(workerFarmer?.schedulePresentTicksToday).toBe(0);
+          throw new Error(error);
+        });
       try {
         await send({ data: { type: 'tick', proto: WORKER_PROTO } });
-        expect(posted).toContainEqual(expect.objectContaining({ type: 'error', message: 'test failure after earned production' }));
+        expect(posted).toContainEqual(expect.objectContaining({ type: 'error', message: error }));
         await send({ data: { type: 'exportSave', proto: WORKER_PROTO } });
         const rolledBack = posted.find((message): message is Extract<WorkerResponse, { type: 'exportSaveResult' }> =>
           message.type === 'exportSaveResult')!.world;
@@ -180,9 +192,11 @@ describe('seeded worker versus main-thread parity', () => {
         expect(rolledBack.resources).toEqual(initialWorld.resources);
         expect(rolledBack.lastWorkdaySettlementDay).toBe(initialWorld.lastWorkdaySettlementDay);
         expect(rolledBack.entities.find(entity => entity.id === farmer.id)?.schedulePresentTicksToday).toBe(48);
+        expect(rolledBack.entities.find(entity => entity.id === farmer.id)?.careerHistory?.[JobType.Farmer])
+          .toEqual(initialWorld.entities.find(entity => entity.id === farmer.id)?.careerHistory?.[JobType.Farmer]);
         posted.length = 0;
       } finally {
-        construction.mockRestore();
+        failure.mockRestore();
       }
     }
     for (let i = 0; i < ticks; i++) await send({ data: { type: 'tick', proto: WORKER_PROTO } });

@@ -4,6 +4,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (5 Dec 2026):** Prison duty reads the relevant weekly crew position directly. Tests pin prior-night coverage and verify that a failed workday close rolls back even after career credit and attendance reset.
+
 - **Fixed (5 Dec 2026):** The simulation worker rejects raw saves and invalid attendance or hospital receipts before replacing the running colony.
 
 - **Fixed (5 Dec 2026):** Recover unfinished workday settlement on load, rescale valid saved attendance, reject impossible counters, and credit hunters only for witnessed work. Retrying a failed close restores the original saved state.

@@ -26,6 +26,7 @@ import {
   prisonPrisonerCapacity,
   prisonRoster,
   prisonDutyForGuard,
+  prisonDutyWindows,
   prisonShiftsAtHour,
   prisonWeekIndex,
   shiftHours,
@@ -122,6 +123,27 @@ describe('the roster covers the day', () => {
       onShift: false,
     });
     expect(prisonDutyForGuard(44, crew, mondayMidnight)?.startTick).toBe(mondayMorning?.startTick);
+  });
+
+  it('current-only reads one crew position across the weekly midnight rotation', () => {
+    const reads: string[] = [];
+    const crew = new Proxy([11, 22, 33, 44], {
+      get(ids, key, receiver) {
+        if (typeof key === 'string' && /^\d+$/.test(key)) reads.push(key);
+        return Reflect.get(ids, key, receiver);
+      },
+    });
+    const midnight = 7 * TICKS_PER_DAY;
+    expect(prisonDutyWindows(33, crew, midnight, false)).toEqual({
+      current: { shift: PRISON_SHIFTS[2], startTick: midnight - TICKS_PER_HOUR,
+        endTick: midnight + 8 * TICKS_PER_HOUR, onShift: true },
+      upcoming: null,
+    });
+    expect(reads).toEqual(['2']);
+    reads.length = 0;
+    expect(prisonDutyWindows(44, crew, midnight, true).upcoming?.startTick)
+      .toBe(midnight + 7 * TICKS_PER_HOUR);
+    expect(reads.length).toBeGreaterThan(1);
   });
 
   it('starts a new week where the game clock does', () => {

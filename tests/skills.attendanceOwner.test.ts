@@ -10,7 +10,7 @@ import {
 import { readSkill } from '../src/game/skillRead';
 import {
   recordScheduleWorkTick, recordPresentWorkTick,
-  getWorkdayAttendance, getPracticedJobForCompletedDay,
+  getWorkdayAttendance,
 } from '../src/game/workAttendance';
 
 describe('skills have one writer and a pure reader', () => {
@@ -79,8 +79,8 @@ describe('one witnessed-work rule for construction and idle decay', () => {
     recordPresentWorkTick(builder, 24, 77);
     const sites = new Map([[77, building(77, BuildingType.Farm, { completed: false })]]);
     expect(getWorkdayAttendance(builder, sites)).toMatchObject({ ticks: 24, siteId: 77 });
-    expect(getPracticedJobForCompletedDay(builder, sites)).toBe(JobType.Builder);
-    decayIdleSkills(builder, getPracticedJobForCompletedDay(builder, sites));
+    expect(getWorkdayAttendance(builder, sites).practicedJob).toBe(JobType.Builder);
+    decayIdleSkills(builder, getWorkdayAttendance(builder, sites).practicedJob);
     expect(readSkill(builder, JobType.Builder)).toBe(50);
     expect(readSkill(builder, JobType.Miner)).toBeCloseTo(20 - SKILL_IDLE_DECAY_PER_DAY, 8);
   });
@@ -89,15 +89,15 @@ describe('one witnessed-work rule for construction and idle decay', () => {
     const sites = new Map([[77, building(77, BuildingType.Farm)], [88, building(88, BuildingType.Farm)]]);
     const absent = human(1, { job: JobType.Farmer, skills: { [JobType.Farmer]: 40 } });
     recordScheduleWorkTick(absent, 12, 77, JobType.Farmer);
-    expect(getPracticedJobForCompletedDay(absent, sites)).toBeUndefined();
-    decayIdleSkills(absent, getPracticedJobForCompletedDay(absent, sites));
+    expect(getWorkdayAttendance(absent, sites).practicedJob).toBeUndefined();
+    decayIdleSkills(absent, getWorkdayAttendance(absent, sites).practicedJob);
     expect(readSkill(absent, JobType.Farmer)).toBeCloseTo(40 - SKILL_IDLE_DECAY_PER_DAY, 8);
     const moved = human(2, { job: JobType.Farmer });
     recordScheduleWorkTick(moved, 12, 77, JobType.Farmer);
     recordPresentWorkTick(moved, 12, 77);
     recordScheduleWorkTick(moved, 12, 88, JobType.Farmer);
     recordPresentWorkTick(moved, 12, 88);
-    expect(getPracticedJobForCompletedDay(moved, sites)).toBeUndefined();
+    expect(getWorkdayAttendance(moved, sites).practicedJob).toBeUndefined();
   });
 
   it('ignores dead, stale and duplicate occupants in crew skill/DNA averages', () => {

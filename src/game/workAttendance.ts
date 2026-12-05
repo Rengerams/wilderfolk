@@ -186,12 +186,6 @@ export function getWorkdayAttendance(
   return { ticks, siteId, practicedJob, entries };
 }
 
-export function getPracticedJobForCompletedDay(
-  entity: Entity, buildingById: ReadonlyMap<number, Building>,
-): JobType | undefined {
-  return getWorkdayAttendance(entity, buildingById).practicedJob;
-}
-
 /** Snapshot only qualified work, then clear the completed day's counters together. */
 export function settleDailyWorkAttendance(
   entity: Entity,
