@@ -7,6 +7,7 @@
     "config/phase-compliance.json",
     "docs/BUG_REPORTS/SUMMARY.md",
     "docs/plans/shift-scheduling-market-trade-physiology-2026-11-28.md",
+    "docs/plans/shift-scheduling-market-trade-physiology-ownership-audit.md",
     "scripts/check-phase-compliance.mjs",
     "scripts/check-source-guards.mjs",
     "src/game/simulation/decisionRegistry.ts"
