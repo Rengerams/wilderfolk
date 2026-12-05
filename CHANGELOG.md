@@ -4,6 +4,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (5 Dec 2026):** Keep live routes under load, give deferred walkers first access to free slots, and resume offscreen walks when ready. Work commutes retain their quoted pace. The navigation budget is unchanged.
+
 - **Fixed (5 Dec 2026):** Doctors and prison guards share the eight-hour rest rule across posts and jobs. Started watches remain committed, and the prison keeps its weekly rotation and overlapping handovers.
 
 - **Changed (5 Dec 2026):** Name the Hunting Spot prey options separately from hunting behavior. The phase gate verifies exact module renames and replays its regression tests when shared import paths change. Gameplay is unchanged.

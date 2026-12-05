@@ -20,8 +20,8 @@ import {
   resetPathfinderTickMetrics,
   setPathfindingMetricsEnabled,
 } from '../src/game/pathfindingMetrics';
-import { PATH_CELL, TerrainType } from '../src/game/gameTypes';
-import { human } from '../src/test/factories';
+import { BuildingType, PATH_CELL, TerrainType } from '../src/game/gameTypes';
+import { finishedBuilding, human } from '../src/test/factories';
 import { testWorldMap } from '../src/test/worldMapFixtures';
 
 const TICK_ALLOWANCE = 12000;
@@ -138,6 +138,146 @@ describe('one bounded navigation allowance per tick', () => {
       for (const goal of GOALS) {
         expect(getNavigationQuote(grid, START, goal, { maxNodes: 1000 }).status).toBe('priced');
       }
+    } finally {
+      endNavigationTick();
+      resetPathGridCaches();
+    }
+  });
+
+  it('bounds admission during a burst and keeps room for actual movement', () => {
+    resetPathGridCaches();
+    setNavigationTickNodeAllowanceForTests(1);
+    const grid = walledGrid();
+    beginNavigationTick(1);
+    try {
+      for (let i = 0; i < 280; i++) {
+        const quote = getNavigationQuote(grid, START, { x: 290, y: i }, { maxNodes: 1000 });
+        expect(quote.status).toBe('pending');
+      }
+      expect(getNavigationPendingJobCount()).toBe(200);
+      for (let i = 0; i < 100; i++) {
+        getNavigationQuote(grid, { x: 9, y: 150 }, { x: 290, y: i }, { maxNodes: 1000, movement: true });
+      }
+      expect(getNavigationPendingJobCount()).toBe(224);
+      for (let i = 0; i < 100; i++) {
+        getNavigationQuote(grid, { x: 8, y: 150 }, { x: 290, y: i }, { maxNodes: 1000, movement: true, commute: true });
+      }
+      expect(getNavigationPendingJobCount()).toBe(256);
+      // The next tick neither drops nor restarts still-live work just to enforce a late cap.
+      endNavigationTick();
+      beginNavigationTick(2);
+      expect(getNavigationPendingJobCount()).toBe(256);
+      advanceNavigationTick();
+      expect(getNavigationTickWorkUsed()).toBeLessThanOrEqual(1);
+    } finally {
+      endNavigationTick();
+      resetPathGridCaches();
+    }
+  });
+
+  it('frees an abandoned unstarted walk without discarding a live search frontier', () => {
+    resetPathGridCaches();
+    setNavigationTickNodeAllowanceForTests(1);
+    const grid = walledGrid();
+    const walk = { maxNodes: 1000, movement: true };
+    const nearby = { x: 28, y: 150 };
+    beginNavigationTick(1);
+    try {
+      // The short walk spends its first node immediately. The long one has no workspace yet.
+      expect(getNavigationQuote(grid, START, nearby, walk).status).toBe('pending');
+      expect(getNavigationTickWorkUsed()).toBe(1);
+      expect(getNavigationQuote(grid, START, GOALS[0], walk).status).toBe('pending');
+      expect(getNavigationPendingJobCount()).toBe(2);
+      endNavigationTick();
+
+      beginNavigationTick(6);
+      expect(getNavigationPendingJobCount()).toBe(1);
+      setNavigationTickNodeAllowanceForTests(64);
+      advanceNavigationTick();
+      expect(getNavigationQuote(grid, START, nearby, { maxNodes: 0 }).status).toBe('priced');
+      expect(getNavigationQuote(grid, START, GOALS[0], { maxNodes: 0 }).status).toBe('pending');
+    } finally {
+      endNavigationTick();
+      resetPathGridCaches();
+    }
+  });
+
+  it('gives a freed admission slot to a deferred walker before new movement demand', () => {
+    resetPathGridCaches();
+    setNavigationTickNodeAllowanceForTests(1);
+    const grid = walledGrid();
+    const walk = { maxNodes: 1000, movement: true };
+    const previous = { x: 12, y: 151 };
+    const newcomer = { x: 13, y: 151 };
+    beginNavigationTick(1);
+    try {
+      for (let i = 0; i < 200; i++) getNavigationQuote(grid, START, { x: 290, y: i }, { maxNodes: 1000 });
+      for (let i = 0; i < 23; i++) getNavigationQuote(grid, { x: 9, y: 150 }, { x: 290, y: i }, walk);
+      const short = { x: 12, y: 150 };
+      getNavigationQuote(grid, START, short, walk);
+      expect(getNavigationPendingJobCount()).toBe(224);
+      expect(getNavigationQuote(grid, START, previous, walk).status).toBe('pending');
+      setNavigationTickNodeAllowanceForTests(12);
+      advanceNavigationTick();
+      expect(getNavigationQuote(grid, START, short, { maxNodes: 0 }).status).toBe('priced');
+      expect(getNavigationPendingJobCount()).toBe(223);
+      endNavigationTick();
+
+      setNavigationTickNodeAllowanceForTests(4096);
+      beginNavigationTick(2);
+      expect(getNavigationQuote(grid, START, newcomer, walk).status).toBe('pending');
+      advanceNavigationTick();
+      expect(getNavigationQuote(grid, START, previous, { maxNodes: 0 }).status).toBe('priced');
+      expect(getNavigationQuote(grid, START, newcomer, { maxNodes: 0 }).status).toBe('pending');
+      expect(getNavigationTickWorkUsed()).toBeLessThanOrEqual(4096);
+    } finally {
+      endNavigationTick();
+      resetPathGridCaches();
+    }
+  });
+
+  it('serves a short movement request before older long background quotes without exceeding the budget', () => {
+    resetPathGridCaches();
+    const grid = walledGrid();
+    setNavigationTickNodeAllowanceForTests(1);
+    beginNavigationTick(1);
+    try {
+      for (const goal of GOALS) getNavigationQuote(grid, START, goal, { maxNodes: 1000 });
+      const nearby = { x: 12, y: 150 };
+      expect(getNavigationQuote(grid, START, nearby, { maxNodes: 1000, movement: true }).status).toBe('pending');
+      endNavigationTick();
+      setNavigationTickNodeAllowanceForTests(30);
+      beginNavigationTick(2);
+      advanceNavigationTick();
+      expect(getNavigationTickWorkUsed()).toBeLessThanOrEqual(30);
+      // Read published prices without admitting any new work.
+      expect(getNavigationQuote(grid, START, nearby, { maxNodes: 0 }).status).toBe('priced');
+      expect(getNavigationQuote(grid, START, GOALS[0], { maxNodes: 0 }).status).toBe('pending');
+    } finally {
+      endNavigationTick();
+      resetPathGridCaches();
+    }
+  });
+
+  it('keeps an accepted safe walk after a distant road changes the grid on the same map', () => {
+    const map = testWorldMap({
+      tilesX: 36, tilesY: 26, seed: 4142,
+      tileType: (x, y) => (x === 16 && y < 16 ? TerrainType.River : undefined),
+    });
+    resetPathGridCaches();
+    setCurrentPathMap(map, []);
+    const before = getCurrentPathGrid();
+    const walker = human(41, { x: center(6), y: center(10) });
+    const targetX = center(25);
+    const targetY = center(10);
+    expect(steerWithPath(walker, targetX, targetY, 2, 'safe-live-walk')).toBe('path');
+    setCurrentPathMap(map, [finishedBuilding(99, BuildingType.Road, { x: center(4), y: center(4) })]);
+    expect(getCurrentPathGrid()).not.toBe(before);
+    setNavigationTickNodeAllowanceForTests(1);
+    beginNavigationTick(1);
+    try {
+      expect(steerWithPath(walker, targetX, targetY, 2, 'safe-live-walk')).toBe('path');
+      expect(getNavigationTickWorkUsed()).toBe(0);
     } finally {
       endNavigationTick();
       resetPathGridCaches();

@@ -5,7 +5,7 @@ import type { Building, Entity } from '../gameTypes';
 import { buildingAccessPoint, buildingAccessPoints, isAtBuildingReach } from '../buildingAccess';
 import { PRISON_GUARDS_MAX } from '../prisonShifts';
 import { isActiveMoonHowler } from '../moonHowler';
-import { getCurrentPathGrid, getNavigationQuote, invalidateCommutePathsForWalker, isGroundWalkableAt, isWalkStepAllowed, lineCrossesBlocked, steerWithPath } from '../pathfinding';
+import { getCurrentPathGrid, getNavigationQuote, invalidateCommutePathsForWalker, isGroundWalkableAt, isNavigationTickActive, isWalkStepAllowed, lineCrossesBlocked, steerWithPath } from '../pathfinding';
 import { faceVelocity, steerEntityToward } from './movementSteering';
 import { HUMAN_WALK_FRAMES, HUMAN_WALK_SPEED_THRESHOLD } from '../humanSprites';
 import { deterministicCos, deterministicSin } from '../simTrig';
@@ -35,6 +35,8 @@ interface HumanWalkTarget {
   cacheKey: string;
   /** Pixels per tick the step actually used: the tick's own damping is already folded in. */
   pace: number;
+  pending?: boolean;
+  commute?: boolean;
 }
 
 const humanWalkTargets = new WeakMap<Entity, HumanWalkTarget>();
@@ -71,7 +73,7 @@ export function rememberHumanWalkTarget(
 export function resumeHumanWalk(entity: Entity): void {
   const walk = humanWalkTargets.get(entity);
   if (!walk) return;
-  if (Math.hypot(entity.vx, entity.vy) <= WALKING_MIN_SPEED_PX) return;
+  if (!walk.pending && Math.hypot(entity.vx, entity.vy) <= WALKING_MIN_SPEED_PX) return;
   const remaining = Math.hypot(walk.x - entity.x, walk.y - entity.y);
   if (remaining <= WALKING_MIN_SPEED_PX) {
     entity.vx = 0;
@@ -80,7 +82,8 @@ export function resumeHumanWalk(entity: Entity): void {
   }
   // The route owner advances the same cached waypoints; a clear line is steered at the walk's own
   // pace, clamped to the ground still to cover so a resumed walk lands instead of overshooting.
-  const route = steerWithPath(entity, walk.x, walk.y, walk.pace, walk.cacheKey);
+  const route = steerWithPath(entity, walk.x, walk.y, walk.pace, walk.cacheKey, undefined, walk.commute);
+  walk.pending = route === 'pending';
   if (route !== 'direct') return;
   steerEntityToward(entity, walk.x, walk.y, Math.min(walk.pace, remaining));
 }
@@ -108,8 +111,8 @@ export function steerHumanToward(
 ): void {
   const walkSpeed = speed * approachFactor;
   // Recorded before steering: the integrator replaces the pace with the one it actually applied.
-  rememberHumanWalkTarget(entity, targetX, targetY, walkSpeed, cacheKey);
   const route = steerWithPath(entity, targetX, targetY, walkSpeed, cacheKey);
+  humanWalkTargets.set(entity, { x: targetX, y: targetY, pace: walkSpeed, cacheKey, pending: route === 'pending' });
   if (route === 'direct') {
     steerEntityToward(entity, targetX, targetY, speed, approachFactor);
   }
@@ -427,6 +430,7 @@ export function commuteHumanToBuilding(
     return true;
   }
   const grid = getCurrentPathGrid();
+  const commute = entity.workerBuildingId === building.id;
   const candidates = buildingAccessPoints(building, grid);
   if (candidates.length === 0) {
     clearHumanWalkTarget(entity);
@@ -452,20 +456,17 @@ export function commuteHumanToBuilding(
     }
     if (!target && grid) {
       let pendingPoint: (typeof candidates)[number] | undefined;
+      const live = isNavigationTickActive();
+      const start = { x: Math.floor(entity.x / PATH_CELL), y: Math.floor(entity.y / PATH_CELL) };
       for (const { point } of ranked) {
-        const quote = getNavigationQuote(grid,
-          { x: Math.floor(entity.x / PATH_CELL), y: Math.floor(entity.y / PATH_CELL) },
+        const quote = getNavigationQuote(grid, start,
           { x: Math.floor(point.x / PATH_CELL), y: Math.floor(point.y / PATH_CELL) },
-          { maxNodes: 6000 });
-        if (quote.status === 'priced') {
-          target = point;
-          break;
-        }
-        // A pending shared quote is unknown, not an impassable building side.
-        if (quote.status === 'pending' || !isGroundWalkableAt(entity.x, entity.y, grid)) {
-          pendingPoint ??= point;
-        }
+          { maxNodes: live ? 0 : 6000, movement: true, commute });
+        if (quote.status === 'priced') { target = point; break; }
+        // Keep the nearest unproved facade, but still prefer any already-priced reachable one.
+        if (quote.status === 'pending' || !isGroundWalkableAt(entity.x, entity.y, grid)) pendingPoint ??= point;
       }
+      // Only the chosen facade requests work; steerWithPath owns its next route decision.
       target ??= pendingPoint;
     }
     if (target) walkerBuildingAccess.set(entity, {
@@ -503,19 +504,11 @@ export function commuteHumanToBuilding(
     entity.id,
   );
   // This facade is the walk's destination: an off-screen tick resumes exactly this leg.
+  const pace = moveSpeed * COMMUTE_CONFIG.PATH_STEER_SPEED_RATIO;
+  const handled = steerWithPath(entity, target.x, target.y, pace, cacheKey, grid, commute);
   humanWalkTargets.set(entity, {
-    x: target.x,
-    y: target.y,
-    cacheKey,
-    pace: moveSpeed * COMMUTE_CONFIG.PATH_STEER_SPEED_RATIO,
+    x: target.x, y: target.y, cacheKey, pace, commute, pending: handled === 'pending',
   });
-  const handled = steerWithPath(
-    entity,
-    target.x,
-    target.y,
-    moveSpeed * COMMUTE_CONFIG.PATH_STEER_SPEED_RATIO,
-    cacheKey,
-  );
 
   // 'path' only sets the velocity along the route; the human loop's movement apply at the end of
   // the tick is the single integration (the stepper must not move the entity as well).
@@ -543,9 +536,10 @@ export function commuteHumanToBuilding(
     return false;
   }
 
-  if (dist > COMMUTE_CONFIG.LONG_RANGE_DIST
+  // Work travel is priced at this pace through arrival, not just on the long leg.
+  if (commute || dist > COMMUTE_CONFIG.LONG_RANGE_DIST
     || (building.type === BuildingType.School && !building.occupants.includes(entity.id))) {
-    const step = Math.min(dist, moveSpeed * COMMUTE_CONFIG.PATH_STEER_SPEED_RATIO);
+    const step = Math.min(dist, pace);
     entity.vx = (dx / dist) * step;
     entity.vy = (dy / dist) * step;
     faceVelocity(entity);

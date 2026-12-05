@@ -424,13 +424,14 @@ function routeToBlockedGoal(
   collectMetrics = true,
   maxNodes?: number,
   preview = false,
+  commute = false,
 ): RouteSearchResult {
   const budget = maxNodes ?? searchNodeBudget(sx, sy, goalX, goalY);
   // A read-only preview runs its own bounded search and never queues demand on the live ledger.
   if (navigationTickActive && !preview) {
     const pending = requestNavigationRoute({
       grid, sx, sy, tx: goalX, ty: goalY, maxNodes: SHARED_ROUTE_NODE_LIMIT,
-      exact: !goalBlocked, keepFullPath: false, purpose: 'goal', goalBlocked,
+      exact: !goalBlocked, keepFullPath: false, purpose: 'goal', goalBlocked, commute,
     });
     // A null verdict is pending, never a proven no-route: the ledger's job continues next tick.
     return pending ?? { path: null, cost: null, hitNodeCap: true };
@@ -488,6 +489,7 @@ export function resetPathGridCaches(): void {
   clearNavigationState();
   scratchPool.length = 0;
   scratchAllocated = 0;
+  currentPathMap = null;
   currentGrid = null;
 }
 
@@ -539,12 +541,21 @@ let navigationTickNodeAllowance = NAV_TICK_NODE_ALLOWANCE;
 const NAV_JOB_SLICE_NODES = 512;
 /** Immediate slice a brand-new job may spend, so a cheap route still answers its own tick. */
 const NAV_JOB_KICK_NODES = 512;
-/** Hard ceiling on queued or running jobs; the least recently touched are dropped beyond it. */
+// Admission limits retain live frontiers and reserve room for movement under policy load.
 const NAV_JOB_LIMIT = 256;
+const NAV_POLICY_JOB_LIMIT = 200;
+const NAV_WALK_JOB_LIMIT = 224;
+/** Bounded one-tick demand receipts; no search work or saved state. */
+const NAV_DEFERRED_WALK_LIMIT = 4096;
+const NAV_OPTIONAL_DETOUR_BACKLOG = 24;
+const NAV_IMMEDIATE_ROUTE_TILES = 24;
+const NAV_WALK_WORKSPACE_RESERVE = 2;
 /** Workspaces kept for running jobs; each costs 16 bytes per grid cell. */
 const NAV_ACTIVE_JOB_LIMIT = 6;
 /** An untouched job is abandoned after this many simulation ticks. */
 const NAV_JOB_IDLE_TICKS = 240;
+/** An unstarted walk briefly holds its slot after a walker changes intent. */
+const NAV_UNSTARTED_WALK_IDLE_TICKS = 4;
 /** Completed movement and blocked-goal routes kept for reuse before re-searching. */
 const NAV_COMPLETED_LIMIT = 512;
 /**
@@ -643,6 +654,8 @@ interface NavigationRequest {
   exact: boolean;
   keepFullPath: boolean;
   purpose: NavigationPurpose;
+  movement?: boolean;
+  commute?: boolean;
   /** Blocked-goal requests route to the nearest reachable stand band. */
   goalBlocked?: boolean;
 }
@@ -654,6 +667,10 @@ interface NavigationJob {
   scratch?: SearchScratch;
   work?: SearchWork;
   lastTouchedTick: number;
+  movement: boolean;
+  commute: boolean;
+  queuedAtTick: number;
+  distance: number;
   done: boolean;
   result?: RouteSearchResult;
 }
@@ -661,11 +678,15 @@ interface NavigationJob {
 const navigationGridIds = new WeakMap<PathGrid, number>();
 let nextNavigationGridId = 1;
 const navigationJobs = new Map<string, NavigationJob>();
+const deferredNavigationWalks = new Map<string, { request: NavigationRequest; commute: boolean; lastTouchedTick: number }>();
 const completedNavigationRoutes = new Map<string, RouteSearchResult>();
 const unresolvedNavigationRoutes = new Set<string>();
 let navigationTickActive = false;
 let navigationTickNumber = 0;
-let navigationServiceCursor = 0;
+let navigationPolicyJobs = 0;
+let navigationCommuteJobs = 0;
+let navigationActivePolicyJobs = 0;
+let navigationServiceTurn = 0;
 let navigationTickWorkUsed = 0;
 /** Ledger wall time this tick, summed across the in-tick kicks and the close-of-tick service. */
 let navigationTickWorkMs = 0;
@@ -720,6 +741,11 @@ function rememberCompletedNavigationRoute(key: string, result: RouteSearchResult
 }
 
 function dropNavigationJob(job: NavigationJob): void {
+  if (job.commute) navigationCommuteJobs--;
+  if (!job.movement) {
+    navigationPolicyJobs--;
+    if (job.scratch) navigationActivePolicyJobs--;
+  }
   if (job.scratch) releaseSearchScratch(job.scratch);
   job.scratch = undefined;
   job.iterator = undefined;
@@ -727,16 +753,9 @@ function dropNavigationJob(job: NavigationJob): void {
 }
 
 function expireNavigationJobs(tick: number): void {
-  for (const job of [...navigationJobs.values()]) {
-    if (tick - job.lastTouchedTick > NAV_JOB_IDLE_TICKS) dropNavigationJob(job);
-  }
-  while (navigationJobs.size > NAV_JOB_LIMIT) {
-    let oldest: NavigationJob | undefined;
-    for (const job of navigationJobs.values()) {
-      if (!oldest || job.lastTouchedTick < oldest.lastTouchedTick) oldest = job;
-    }
-    if (!oldest) break;
-    dropNavigationJob(oldest);
+  for (const job of navigationJobs.values()) {
+    const idleLimit = job.movement && !job.scratch ? NAV_UNSTARTED_WALK_IDLE_TICKS : NAV_JOB_IDLE_TICKS;
+    if (tick - job.lastTouchedTick > idleLimit) dropNavigationJob(job);
   }
 }
 
@@ -748,6 +767,7 @@ export function beginNavigationTick(tick: number): void {
   navigationTickWorkMs = 0;
   pruneDestinationDemand(tick);
   expireNavigationJobs(tick);
+  admitDeferredNavigationWalks();
 }
 
 /** Nodes the current tick's ledger has spent so far — diagnostics and tests only. */
@@ -781,9 +801,12 @@ function advanceNavigationJob(job: NavigationJob, slice: number): number {
   if (job.done) return 0;
   if (!job.iterator) {
     if (!job.scratch) {
+      if (!job.movement && navigationActivePolicyJobs >= NAV_ACTIVE_JOB_LIMIT - NAV_WALK_WORKSPACE_RESERVE
+        && navigationJobs.size > navigationPolicyJobs) return 0;
       const scratch = acquireSearchScratch(job.request.grid.cols * job.request.grid.rows);
       if (!scratch) return 0;
       job.scratch = scratch;
+      if (!job.movement) navigationActivePolicyJobs++;
     }
     job.work = { consumed: 0 };
     job.iterator = createNavigationIterator(job.request, job.scratch, slice, job.work);
@@ -918,9 +941,7 @@ function createNavigationIterator(
 
 function completeNavigationJob(job: NavigationJob): void {
   const result = job.result!;
-  if (job.scratch) releaseSearchScratch(job.scratch);
-  job.scratch = undefined;
-  navigationJobs.delete(job.key);
+  dropNavigationJob(job);
   if (result.hitNodeCap) {
     // A complexity-capped request stays explicitly unresolved, never a false no-route.
     if (unresolvedNavigationRoutes.size >= NAV_COMPLETED_LIMIT) unresolvedNavigationRoutes.clear();
@@ -1065,6 +1086,38 @@ function serveDestinationField(
   return 'pending';
 }
 
+/** One gate for both first-time and previously deferred demand. */
+function admitNavigationJob(key: string, request: NavigationRequest, movement: boolean, commute: boolean): NavigationJob | null {
+  if (navigationJobs.size >= NAV_JOB_LIMIT
+    || (!commute && navigationJobs.size - navigationCommuteJobs >= NAV_WALK_JOB_LIMIT)
+    || (!movement && navigationPolicyJobs >= NAV_POLICY_JOB_LIMIT)) return null;
+  const distance = Math.max(Math.abs(request.tx - request.sx), Math.abs(request.ty - request.sy));
+  const job: NavigationJob = {
+    key, request, lastTouchedTick: navigationTickNumber, movement, commute,
+    queuedAtTick: navigationTickNumber, distance, done: false,
+  };
+  navigationJobs.set(key, job);
+  deferredNavigationWalks.delete(key);
+  if (!movement) navigationPolicyJobs++;
+  if (commute) navigationCommuteJobs++;
+  recordNavigationJobCreated();
+  return job;
+}
+
+/** Older live walks get newly freed slots before actor order can fill them again. */
+function admitDeferredNavigationWalks(): void {
+  for (const [key, waiting] of deferredNavigationWalks) {
+    const { request } = waiting;
+    const field = destinationFieldKey(request);
+    if (waiting.lastTouchedTick < navigationTickNumber - 1
+      || navigationJobs.has(key) || (field && destinationFields.has(field))) {
+      deferredNavigationWalks.delete(key);
+      continue;
+    }
+    admitNavigationJob(key, request, true, waiting.commute);
+  }
+}
+
 /**
  * In-tick route demand: a definitive verdict now, or null while the ledger's job is pending.
  * Call only while a navigation tick is active.
@@ -1088,21 +1141,45 @@ function requestNavigationRoute(request: NavigationRequest): RouteSearchResult |
     }
     if (fieldAnswer) return fieldAnswer;
   }
+  const commute = request.commute === true;
+  const movement = commute || request.movement === true || request.purpose === 'goal';
   const existing = navigationJobs.get(key);
   if (existing) {
     existing.lastTouchedTick = navigationTickNumber;
+    if (commute && !existing.commute) {
+      existing.commute = true;
+      navigationCommuteJobs++;
+    }
+    if (movement && !existing.movement) {
+      existing.movement = true;
+      navigationPolicyJobs--;
+      if (existing.scratch) navigationActivePolicyJobs--;
+    }
     recordNavigationPending();
     return null;
   }
-  const job: NavigationJob = {
-    key, request, lastTouchedTick: navigationTickNumber, done: false,
-  };
-  navigationJobs.set(key, job);
-  recordNavigationJobCreated();
+  const backlog = navigationJobs.size;
+  const job = admitNavigationJob(key, request, movement, commute);
+  if (!job) {
+    if (movement) {
+      const waiting = deferredNavigationWalks.get(key);
+      if (waiting) {
+        waiting.lastTouchedTick = navigationTickNumber;
+        waiting.commute ||= commute;
+      } else if (deferredNavigationWalks.size < NAV_DEFERRED_WALK_LIMIT) {
+        deferredNavigationWalks.set(key, { request, commute, lastTouchedTick: navigationTickNumber });
+      }
+    }
+    recordNavigationPending();
+    return null;
+  }
   // Kick the new job inside the tick's remaining allowance: a cheap route answers its own tick,
   // and an unfinished one keeps its frontier for the close-of-tick service.
-  const kick = Math.min(NAV_JOB_KICK_NODES, Math.max(0, navigationTickNodeAllowance - navigationTickWorkUsed));
-  if (kick > 0) {
+  // Reserve service for older requests under load. A quiet queue can still quote a short trip now.
+  const kickAllowance = backlog >= NAV_OPTIONAL_DETOUR_BACKLOG
+    ? Math.floor(navigationTickNodeAllowance / 4) : navigationTickNodeAllowance;
+  const kick = Math.min(NAV_JOB_KICK_NODES, Math.max(0, kickAllowance - navigationTickWorkUsed));
+  if (kick > 0 && job.distance <= NAV_IMMEDIATE_ROUTE_TILES) {
     spendLedgerNodes(() => advanceNavigationJob(job, kick));
     if (job.done) {
       const result = job.result!;
@@ -1120,12 +1197,16 @@ function clearNavigationState(): void {
     if (job.scratch) releaseSearchScratch(job.scratch);
   }
   navigationJobs.clear();
+  deferredNavigationWalks.clear();
   completedNavigationRoutes.clear();
   unresolvedNavigationRoutes.clear();
   destinationDemand.clear();
   destinationFields.clear();
   exhaustedDestinationKeys.clear();
-  navigationServiceCursor = 0;
+  navigationPolicyJobs = 0;
+  navigationCommuteJobs = 0;
+  navigationActivePolicyJobs = 0;
+  navigationServiceTurn = 0;
 }
 
 /** Runs one ledger slice and charges its nodes and wall time to this tick. */
@@ -1138,48 +1219,67 @@ function spendLedgerNodes(run: () => number): number {
   return consumed;
 }
 
-/**
- * Spends the tick's allowance on queued jobs and shared destination fields, fair round-robin from
- * the last served position. A field that drained or filled its window is not advanced again.
- */
+/** Rotate only serviced jobs; queued jobs that could not get a workspace keep their place. */
+function serviceNavigationJob(job: NavigationJob, remaining: number): number {
+  const consumed = spendLedgerNodes(() => advanceNavigationJob(job, Math.min(NAV_JOB_SLICE_NODES, remaining)));
+  if (job.done) completeNavigationJob(job);
+  else if (consumed > 0) {
+    navigationJobs.delete(job.key);
+    navigationJobs.set(job.key, job);
+  }
+  return consumed;
+}
+
+function queuedMovementScore(job: NavigationJob): number {
+  return Math.max(0, job.distance - 2 * (navigationTickNumber - job.queuedAtTick));
+}
+
+function compareQueuedMovement(a: NavigationJob, b: NavigationJob): number {
+  return Number(!!b.scratch) - Number(!!a.scratch) || queuedMovementScore(a) - queuedMovementScore(b);
+}
+
+/** One allowance: shared fields, then a 2:1:1 work commute, other movement, and policy rotation. */
 export function advanceNavigationTick(): void {
   if (!navigationTickActive || (navigationJobs.size === 0 && destinationFields.size === 0)) return;
   let remaining = Math.max(0, navigationTickNodeAllowance - navigationTickWorkUsed);
+  for (const shared of destinationFields.values()) {
+    if (remaining === 0) return;
+    if (shared.field.exhausted || shared.field.windowReached) continue;
+    remaining -= spendLedgerNodes(() =>
+      advanceDestinationField(shared.field, Math.min(NAV_FIELD_SLICE_NODES, remaining)).consumed);
+  }
   let progressed = true;
-  while (remaining > 0 && progressed) {
+  let firstPass = true;
+  while (remaining > 0 && navigationJobs.size > 0 && progressed) {
     progressed = false;
-    const jobs = [...navigationJobs.values()];
-    const fields = [...destinationFields.values()].filter((shared) =>
-      !shared.field.exhausted && !shared.field.windowReached);
-    const slots = jobs.length + fields.length;
-    if (slots === 0) break;
-    const start = navigationServiceCursor % slots;
-    for (let i = 0; i < slots && remaining > 0; i++) {
-      const slot = (start + i) % slots;
-      if (slot < jobs.length) {
-        const job = jobs[slot];
-        if (!navigationJobs.has(job.key)) continue;
-        const consumed = spendLedgerNodes(() => advanceNavigationJob(job, Math.min(NAV_JOB_SLICE_NODES, remaining)));
-        if (consumed > 0) {
-          remaining -= consumed;
-          progressed = true;
-        }
-        if (job.done) {
-          completeNavigationJob(job);
-          progressed = true;
-        }
-      } else {
-        const shared = fields[slot - jobs.length];
-        shared.lastTouchedTick = navigationTickNumber;
-        const consumed = spendLedgerNodes(() =>
-          advanceDestinationField(shared.field, Math.min(NAV_FIELD_SLICE_NODES, remaining)).consumed);
-        if (consumed > 0) {
-          remaining -= consumed;
-          progressed = true;
-        }
+    const commute: NavigationJob[] = [];
+    const movement: NavigationJob[] = [];
+    const policy: NavigationJob[] = [];
+    for (const job of navigationJobs.values()) (job.commute ? commute : job.movement ? movement : policy).push(job);
+    if (firstPass) {
+      // Finish occupied workspaces first. Then admit short legs, with aging to avoid starving long walks.
+      commute.sort(compareQueuedMovement);
+      movement.sort(compareQueuedMovement);
+      firstPass = false;
+    }
+    let commuteIndex = 0;
+    let walkIndex = 0;
+    let policyIndex = 0;
+    while (remaining > 0 && (commuteIndex < commute.length || walkIndex < movement.length || policyIndex < policy.length)) {
+      const haveCommute = commuteIndex < commute.length;
+      const haveWalk = walkIndex < movement.length;
+      const havePolicy = policyIndex < policy.length;
+      const job = havePolicy && navigationServiceTurn === 3 ? policy[policyIndex++]
+        : haveWalk && navigationServiceTurn === 1 ? movement[walkIndex++]
+        : haveCommute ? commute[commuteIndex++]
+        : haveWalk ? movement[walkIndex++] : policy[policyIndex++];
+      const consumed = serviceNavigationJob(job, remaining);
+      if (consumed > 0 || job.done) {
+        remaining -= consumed;
+        progressed = true;
+        navigationServiceTurn = (navigationServiceTurn + 1) % 4;
       }
     }
-    navigationServiceCursor = (start + 1) % slots;
   }
 }
 
@@ -1551,12 +1651,55 @@ function exactSearchNodeCap(grid: PathGrid): number {
   return Math.max(SHARED_ROUTE_NODE_LIMIT, grid.cols * grid.rows);
 }
 
+const navigationComponents = new WeakMap<PathGrid, Int32Array>();
+
+/**
+ * A cheap negative-only connectivity check. It ignores slope, road prices and corner rules:
+ * that graph contains every legal edge, so different components can never be joined by A*.
+ */
+function separatesNavigationEndpoints(grid: PathGrid, sx: number, sy: number, tx: number, ty: number): boolean {
+  const { cols, rows, blocked } = grid;
+  let labels = navigationComponents.get(grid);
+  if (!labels) {
+    labels = new Int32Array(cols * rows);
+    const queue = new Int32Array(labels.length);
+    let nextLabel = 0;
+    for (let root = 0; root < labels.length; root++) {
+      if (blocked[root] || labels[root]) continue;
+      const label = ++nextLabel;
+      let head = 0;
+      let tail = 1;
+      queue[0] = root;
+      labels[root] = label;
+      while (head < tail) {
+        const cell = queue[head++];
+        const x = cell % cols;
+        const y = Math.floor(cell / cols);
+        for (let dy = -1; dy <= 1; dy++) {
+          const ny = y + dy;
+          if (ny < 0 || ny >= rows) continue;
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = x + dx;
+            if (nx < 0 || nx >= cols) continue;
+            const next = ny * cols + nx;
+            if (blocked[next] || labels[next]) continue;
+            labels[next] = label;
+            queue[tail++] = next;
+          }
+        }
+      }
+    }
+    navigationComponents.set(grid, labels);
+  }
+  return labels[sy * cols + sx] !== labels[ty * cols + tx];
+}
+
 /** One directed, immutable and generation-scoped route quote from the existing A*. */
 export function getNavigationQuote(
   grid: PathGrid | null,
   start: Readonly<{ x: number; y: number }>,
   goal: Readonly<{ x: number; y: number }>,
-  limits: Readonly<{ maxNodes: number; preview?: boolean }>,
+  limits: Readonly<{ maxNodes: number; preview?: boolean; movement?: boolean; commute?: boolean }>,
 ): NavigationQuote {
   if (!grid) return { status: 'pending', reason: 'no-grid' };
   const { cols, rows, blocked } = grid;
@@ -1585,10 +1728,13 @@ export function getNavigationQuote(
   }
 
   if (navigationTickActive && !limits.preview) {
+    if (grid === currentGrid && separatesNavigationEndpoints(grid, start.x, start.y, goal.x, goal.y)) {
+      return publishNavigationQuote(grid, start, goal, { path: null, cost: null, hitNodeCap: false });
+    }
     // Inside a tick the ledger's resumable job is the only route owner: no synchronous A* burst.
     const pending = requestNavigationRoute({
       grid, sx: start.x, sy: start.y, tx: goal.x, ty: goal.y,
-      maxNodes: exactSearchNodeCap(grid), exact: true, keepFullPath: true, purpose: 'quote',
+      maxNodes: exactSearchNodeCap(grid), exact: true, keepFullPath: true, purpose: 'quote', movement: limits.movement, commute: limits.commute,
     });
     if (!pending) return { status: 'pending', reason: 'search-budget' };
     return publishNavigationQuote(grid, start, goal, pending);
@@ -1886,6 +2032,7 @@ const PATH_CACHE_LIMIT = 4096;
 
 interface CachedPath {
   grid: PathGrid;
+  map: WorldMap | null;
   /** The mover that owns this entry, regardless of the activity-specific cache key. */
   walkerId: number;
   targetX: number;
@@ -1911,11 +2058,14 @@ export function invalidateCommutePathsForWalker(entityId: number): void {
 }
 
 
+let currentPathMap: WorldMap | null = null;
+
 export function setCurrentPathMap(map: WorldMap | null, buildings?: Building[]): void {
   const next = map ? getPathGrid(map, buildings) : null;
-  if (next !== currentGrid) {
+  if (next !== currentGrid || map !== currentPathMap) {
+    if (map !== currentPathMap) pathCache.clear();
+    currentPathMap = map;
     currentGrid = next;
-    pathCache.clear();
     clearNavigationState();
   }
 }
@@ -1983,6 +2133,7 @@ export function steerWithPath(
   speed: number,
   cacheKey: string,
   grid = currentGrid,
+  commute = false,
 ): 'arrived' | 'path' | 'direct' | 'blocked' | 'pending' {
   const dx = targetX - entity.x;
   const dy = targetY - entity.y;
@@ -2003,15 +2154,17 @@ export function steerWithPath(
 
   const acceptedRoute = pathCache.get(cacheKey);
   const continueAcceptedRoute = !!acceptedRoute?.waypoints && acceptedRoute.waypoints.length > 1
-    && acceptedRoute.grid === grid && acceptedRoute.walkerId === entity.id
+    && (acceptedRoute.grid === grid || (grid === currentGrid && currentPathMap !== null && acceptedRoute.map === currentPathMap))
+    && acceptedRoute.walkerId === entity.id
     && acceptedRoute.targetX === targetX && acceptedRoute.targetY === targetY;
   // Accepted routes only need their next leg checked; defer the full goal chord until replanning.
   let directBlocked = !continueAcceptedRoute && lineCrossesBlocked(grid, entity.x, entity.y, targetX, targetY);
   const hasPricedRoad = !!pricedRoadMask(grid);
-  const considerRoadDetour = !directBlocked && hasPricedRoad;
+  const considerRoadDetour = !directBlocked && hasPricedRoad
+    && (!navigationTickActive || navigationJobs.size < NAV_OPTIONAL_DETOUR_BACKLOG);
   if (directBlocked || considerRoadDetour || continueAcceptedRoute) {
     let cached = acceptedRoute;
-    if (cached && (cached.grid !== grid || cached.walkerId !== entity.id || cached.targetX !== targetX || cached.targetY !== targetY
+    if (cached && ((!continueAcceptedRoute && cached.grid !== grid) || cached.walkerId !== entity.id || cached.targetX !== targetX || cached.targetY !== targetY
       || (cached.directDetourRejected && (directBlocked
         || Math.abs(cached.startTileX - Math.floor(entity.x / PATH_CELL))
           + Math.abs(cached.startTileY - Math.floor(entity.y / PATH_CELL)) >= ROAD_DETOUR_RECHECK_TILES))
@@ -2019,15 +2172,9 @@ export function steerWithPath(
         || cached.startTileY !== Math.floor(entity.y / PATH_CELL))))) {
       cached = undefined;
     }
-    // A pending leg is re-requested next tick; the job registry dedups the search. A safe direct
-    // leg keeps moving while only the optional road detour is still unresolved.
-    if (cached?.pending) {
-      pathCache.delete(cacheKey);
-      if (!directBlocked) return 'direct';
-      entity.vx = 0;
-      entity.vy = 0;
-      return 'pending';
-    }
+    // A pending cache entry is not a verdict. Read the shared result now; an unfinished
+    // request touches its existing job and does not lose its place.
+    if (cached?.pending) cached = undefined;
     // Reuse the route while the settler is still walking it; advance past reached waypoints and
     // recompute only when the settler has left the current segment (interrupted elsewhere).
     if (cached !== undefined && cached.waypoints !== null && cached.waypoints.length > 1) {
@@ -2045,6 +2192,8 @@ export function steerWithPath(
       if (distanceToSegment(entity.x, entity.y, prev.x, prev.y, next.x, next.y) > PATH_CACHE_OFF_ROUTE_TOLERANCE
         || segmentCrossesBlocked(grid, entity.x, entity.y, next.x, next.y, true)) {
         cached = undefined;
+      } else {
+        cached.grid = grid;
       }
     }
     if (cached === undefined) {
@@ -2061,9 +2210,9 @@ export function steerWithPath(
       // one (tooling and tests) the same kernel completes synchronously under the complexity cap.
       const searchBudget = SHARED_ROUTE_NODE_LIMIT;
       const shared = startBlocked || goalBlocked ? null : getNavigationQuote(grid,
-        { x: startTx, y: startTy }, { x: goalTx, y: goalTy }, { maxNodes: searchBudget });
+        { x: startTx, y: startTy }, { x: goalTx, y: goalTy }, { maxNodes: searchBudget, movement: directBlocked, commute: directBlocked && commute });
       const goalRoute = startBlocked || goalBlocked
-        ? routeToBlockedGoal(grid, startTx, startTy, goalTx, goalTy, goalBlocked, true, searchBudget)
+        ? routeToBlockedGoal(grid, startTx, startTy, goalTx, goalTy, goalBlocked, true, searchBudget, false, commute)
         : null;
       const routeCost = shared?.status === 'priced' ? shared.costTiles : goalRoute?.cost ?? null;
       const routeTiles = shared?.status === 'priced' ? shared.tiles : goalRoute?.path ?? null;
@@ -2094,6 +2243,7 @@ export function steerWithPath(
       }
       cached = {
         grid,
+        map: grid === currentGrid ? currentPathMap : null,
         walkerId: entity.id,
         waypoints, nextIndex: waypoints && waypoints.length > 1 ? 1 : 0,
         targetX, targetY, startTileX: startTx, startTileY: startTy,
