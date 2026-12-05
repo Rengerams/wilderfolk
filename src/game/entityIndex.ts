@@ -1,4 +1,5 @@
 import type { Entity, WorldState } from './gameTypes';
+import { syncSpatialGridEntity } from './spatialGrid';
 
 /**
  * A Map survives `structuredClone`, but its values are detached clones. This weak association
@@ -42,10 +43,11 @@ export function indexLivingEntity(state: WorldState, entity: Entity): void {
   indexEntity(ensureEntityByIdMap(state), entity);
 }
 
-/** Remove entity from id map on death/despawn. */
+/** The one live-index retirement: mark dead, then leave the id map and every spatial grid. */
 export function unindexLivingEntity(state: WorldState, entity: Entity): void {
   entity.alive = false;
   unindexEntity(ensureEntityByIdMap(state), entity.id);
+  syncSpatialGridEntity(entity, state.grassGrid, state.mobileGrid, state.treeGrid);
 }
 
 /** Full rebuild from alive entities — load recovery, init, and tests only. */

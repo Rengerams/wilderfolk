@@ -4,6 +4,18 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (5 Dec 2026):** Shared integration changes on a base containing all approved phase cutovers now rerun the full phase regression proof instead of failing for an unknown branch. Protected owners, proof files and the workflow remain gated.
+
+- **Performance (5 Dec 2026):** Raise the per-tick navigation allowance to 24,000 nodes from a measured New Frontier run: 2.5× more routes priced per tick for about 12 ms more tick time.
+- **Performance (5 Dec 2026):** Cut grass and tree grids over to write-through membership: the shared retirement owner removes dead scenery from its grid, so the realtime layer no longer rescans both static collections every tick.
+- **Fixed (5 Dec 2026):** Let a long road-scaled route search finish to the grid's cell ceiling instead of a fixed node cap, so a wide equal-cost plateau prices across ticks rather than stalling a walker forever.
+- **Performance (5 Dec 2026):** Share one bounded reverse destination field among walkers heading to the same goal after 8 live starts; it settles exact costs and legal successors once and falls back per-start beyond its window.
+- **Fixed (5 Dec 2026):** Charge every route-search expansion to the tick allowance, including a search that finishes inside its first slice, so the ledger's stated bound is real.
+- **Performance (5 Dec 2026):** Add a long-detour burst acceptance test: 200 concurrent route requests stay inside one per-tick allowance and price exactly; keep the portal hierarchy gated off because measured macro work is 6–9× the fine search and never certifies.
+- **Performance (5 Dec 2026):** Add a gated chunk-portal hierarchy that proposes a macro corridor and admissible lower bound for long routes; the one A* kernel refines and certifies it, so prices and reachability never change.
+- **Performance (5 Dec 2026):** Replace per-search pathfinding bursts with one resumable route ledger per simulation tick: identical demand shares a job, each tick spends a bounded node allowance, and an unfinished route stays pending instead of restarting.
+- **Performance (5 Dec 2026):** Index spatial-grid membership by bucket slot so removals and same-cell updates skip bucket scans; entities with invalid coordinates now leave the index instead of lingering in query results.
+
 - **Fixed (5 Dec 2026):** A prison duty query reads only the selected guard’s crew position instead of rebuilding the post’s full roster or creating a local converter. Prior-night watches, rest weeks and legacy crew order are unchanged.
 
 - **Fixed (5 Dec 2026):** Prison duty reads the relevant weekly crew position directly. Tests pin prior-night coverage and verify that a failed workday close rolls back even after career credit and attendance reset.

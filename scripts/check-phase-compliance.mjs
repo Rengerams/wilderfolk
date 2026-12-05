@@ -2,7 +2,7 @@
 /**
  * Phase-compliance gate: the one machine-readable map from stable acceptance IDs to exact executable proof.
  * Phase identity comes from the stacked head branch in the manifest, never from a PR title or a
- * checkbox. An unknown phase requires a verified out-of-scope PR diff. Usage:
+ * checkbox. Unregistered branches require verified out-of-scope changes or post-cutover integration proof. Usage:
  *   node scripts/check-phase-compliance.mjs [--branch=<name>] [--self-test]
  * The proof run uses the repository's own vitest binary; no second test framework.
  */
@@ -17,6 +17,12 @@ const MANIFEST = path.join(ROOT, 'config', 'phase-compliance.json');
 const KNOWN_PHASES = new Set(['A1', 'A2', 'B', 'C']);
 const SCOPE_FILES_REQUIRED = ['.github/workflows/phase-compliance.yml', 'config/phase-compliance.json', 'scripts/check-phase-compliance.mjs'];
 const BOOKKEEPING_FILES = new Set(['CHANGELOG.md', 'OWNERSHIP_OVERVIEW.md', 'docs/BUG_REPORTS/SUMMARY.md']);
+const POST_CUTOVER_INTEGRATION = new Set([
+  'scripts/check-phase-compliance.mjs',
+  'src/game/gameTick.ts',
+  'src/game/simWorker/simPrep.ts',
+  'src/game/simulation/decisionRegistry.ts',
+]);
 const COMMIT_PATTERN = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
 const REQUIRED_IDS = {
   A1: ['A1-duty-window', 'A1-duty-consumers', 'A1-duty-hotpath', 'ALL-guard-selftest'],
@@ -256,6 +262,25 @@ function changedPhasePaths(manifest, files) {
   return files.filter((file) => scope.has(file) && !BOOKKEEPING_FILES.has(file));
 }
 
+/** Shared integration can replay the shipped proof without claiming an implementation phase. */
+function unregisteredProofPhase(manifest, { branch, baseRef, base, mergeBase, files }, hasCommit = hasCutoverCommit) {
+  const scopedChanges = changedPhasePaths(manifest, files);
+  if (scopedChanges.length === 0) return null;
+  if (scopedChanges.some(file => !POST_CUTOVER_INTEGRATION.has(file))) {
+    throw new Error(`unknown phase for in-scope branch "${branch}": ${scopedChanges.join(', ')}`);
+  }
+  if (baseRef !== 'main' || mergeBase !== base) {
+    throw new Error('shared integration proof requires the PR head to contain its advertised main base');
+  }
+  for (const phase of KNOWN_PHASES) {
+    const cutover = manifest.phases[phase]?.cutoverCommit;
+    if (!cutover || !hasCommit(cutover, base)) {
+      throw new Error(`shared integration base lacks implemented ${phase} cutover`);
+    }
+  }
+  return 'C';
+}
+
 /** Remove only the interiors of uniquely anchored spans, keeping all other content exact. */
 function outsideScopeRegions(source, spans) {
   const lines = source.split(/\r?\n/);
@@ -410,6 +435,24 @@ function runSelfTest() {
     ['standalone C cannot carry the whole combined diff', full, { ...combined, branch: 'impl/266-c-physiology' }, true, /out-of-scope/],
     ['combined scope still rejects unrelated code', full, { ...combined, files: ['src/game/unrelated.ts'] }, true, /out-of-scope/],
   ];
+  const integrationManifest = structuredClone(full);
+  const registry = 'src/game/simulation/decisionRegistry.ts';
+  const tick = 'src/game/gameTick.ts';
+  const prep = 'src/game/simWorker/simPrep.ts';
+  integrationManifest.sharedScopeFiles.push(registry);
+  integrationManifest.phases.C.scopeFiles.push(tick, prep);
+  const integration = { ...combined, branch: 'feature/navigation', files: [tick, prep, registry, 'scripts/check-phase-compliance.mjs'] };
+  const integrationCases = [
+    ['shared integration is covered by all shipped phase proofs', integration, '', 'C'],
+    ['unrelated changes still do not run the phase proofs', { ...integration, files: ['src/game/navigation.ts'] }, '', null],
+    ['shared integration cannot open a phase-owned module', { ...integration, files: [tick, 'src/game/workAttendance.ts'] }, '', /unknown phase/],
+    ['shared integration cannot change the manifest', { ...integration, files: [tick, 'config/phase-compliance.json'] }, '', /unknown phase/],
+    ['shared integration cannot change the workflow', { ...integration, files: [tick, SCOPE_FILES_REQUIRED[0]] }, '', /unknown phase/],
+    ['shared integration cannot change a proof file', { ...integration, files: [tick, file] }, '', /unknown phase/],
+    ['shared integration requires main', { ...integration, baseRef: 'feature/base' }, '', /advertised main base/],
+    ['shared integration cannot use a stale merge base', { ...integration, mergeBase: eventBase }, '', /advertised main base/],
+    ['shared integration fails if any phase cutover is absent', integration, 'b'.repeat(40), /lacks implemented A2/],
+  ];
   const cases = [
     ...mergeCases.map(([label, run, event, prHead, parents, ancestor, expected]) => {
       try {
@@ -422,6 +465,14 @@ function runSelfTest() {
     ...scopeCases.map(([label, sample, info, ancestor, expected, updatedSource]) => {
       try {
         return [label, validatePrScope(sample, info, () => ancestor, (sha) => sha === base ? oldSource : updatedSource) === expected];
+      } catch (error) {
+        return [label, expected instanceof RegExp && expected.test(error.message)];
+      }
+    }),
+    ...integrationCases.map(([label, info, missing, expected]) => {
+      try {
+        const actual = unregisteredProofPhase(integrationManifest, info, cutover => cutover !== missing);
+        return [label, expected === actual];
       } catch (error) {
         return [label, expected instanceof RegExp && expected.test(error.message)];
       }
@@ -491,6 +542,7 @@ if (!branch) {
   process.exit(1);
 }
 const phase = resolvePhase(manifest, branch);
+let proofPhase = phase;
 const eventBase = process.env.PHASE_BASE_SHA;
 const head = process.env.PHASE_HEAD_SHA;
 const baseRef = process.env.PHASE_BASE_REF;
@@ -504,16 +556,18 @@ if (inActions || !phase || [eventBase, head, baseRef, prNumber].some(value => va
       : eventBase;
     if (base !== eventBase) console.log(`phase-compliance: event base advanced from ${eventBase} to merge parent ${base}`);
     const { mergeBase, files } = readPrDiff(base, head);
-    if (!phase) {
-      const scopedChanges = changedPhasePaths(manifest, files);
-      if (scopedChanges.length === 0) {
+    const info = { branch, phase, prNumber, baseRef, base, head, mergeBase, files };
+    if (phase) {
+      const identity = validatePrScope(manifest, info);
+      console.log(`phase-compliance: scope PASS — ${identity}, PR #${prNumber}, base ${baseRef}@${base}, head ${head}`);
+    } else {
+      proofPhase = unregisteredProofPhase(manifest, info);
+      if (!proofPhase) {
         console.log(`phase-compliance: NOT_APPLICABLE — verified PR diff for "${branch}" has no phase-scope changes`);
         process.exit(0);
       }
-      throw new Error(`unknown phase for in-scope branch "${branch}": ${scopedChanges.join(', ')}`);
+      console.log(`phase-compliance: shared integration on PR #${prNumber} — replay all shipped phase proofs`);
     }
-    const identity = validatePrScope(manifest, { branch, phase, prNumber, baseRef, base, head, mergeBase, files });
-    console.log(`phase-compliance: scope PASS — ${identity}, PR #${prNumber}, base ${baseRef}@${base}, head ${head}`);
   } catch (error) {
     console.error(`phase-compliance: unable to verify PR scope: ${error.message}`);
     process.exit(1);
@@ -522,9 +576,9 @@ if (inActions || !phase || [eventBase, head, baseRef, prNumber].some(value => va
   console.log('phase-compliance: LOCAL PROOF ONLY — PR ancestry and change scope not verified');
 }
 
-const criteria = proofForPhase(manifest, phase);
-const files = proofFilesForPhase(manifest, phase);
-console.log(`phase-compliance: ${phase} on ${branch} (${head ?? 'local checkout'}) — ${files.length} proof file(s)`);
+const criteria = proofForPhase(manifest, proofPhase);
+const files = proofFilesForPhase(manifest, proofPhase);
+console.log(`phase-compliance: ${phase ?? 'A1/A2/B/C regression proof'} on ${branch} (${head ?? 'local checkout'}) — ${files.length} proof file(s)`);
 let failed = false;
 if (criteria.some(([id]) => id === SOURCE_GUARD_ID)) {
   for (const guardArgs of [['--self-test'], []]) {

@@ -520,12 +520,16 @@ export function commuteHumanToBuilding(
   // 'path' only sets the velocity along the route; the human loop's movement apply at the end of
   // the tick is the single integration (the stepper must not move the entity as well).
   if (handled === 'path') return false;
+  if (handled === 'pending') {
+    // The route is still being searched under the tick's navigation allowance. Keep the facade and
+    // the recorded walk so this exact leg resumes, but never move on an unproven route.
+    entity.vx = 0;
+    entity.vy = 0;
+    return false;
+  }
   if (handled === 'blocked') {
-    // A bounded route search can still be pending. Keep the chosen facade and
-    // cache key so the path owner can escalate its budget instead of restarting
-    // whenever the movement decision runs. A new grid invalidates the facade.
-    // A definitive unreachable quote may be cached by the shared path owner;
-    // a pending quote must not dislodge the active facade.
+    // Definitive blocked: a cached unreachable quote drops the facade, while a cache-only
+    // pending quote keeps it. A new grid invalidates the facade.
     if (grid && isGroundWalkableAt(entity.x, entity.y, grid)) {
       const quote = getNavigationQuote(grid,
         { x: Math.floor(entity.x / PATH_CELL), y: Math.floor(entity.y / PATH_CELL) },
