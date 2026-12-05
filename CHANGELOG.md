@@ -2,7 +2,7 @@
 
 ## 0.6.5.2 [Unreleased]
 
-- **Developer (5 Dec 2026):** The experimental route queue remembers excess movement and policy requests in separate bounded FIFO lists. The queue selects the next runnable job directly from its lane. Its tick report counts admission work, waiting-list overflow and pending age from the original request.
+- **Developer (5 Dec 2026):** The experimental route queue reserves waiting space for movement and policy requests, selects runnable jobs in FIFO order and reports admission work, overflow and pending age.
 - **Fixed (5 Dec 2026):** A named policy requester now releases its obsolete route when a live retarget resolves immediately.
 
 - **Developer (5 Dec 2026):** The opt-in navigation queue now charges blocked-destination stand searches to its endpoint budget and resumes them between quanta.
