@@ -1,6 +1,32 @@
 # Changelog
 
+- Phase C: settle verified work at the final daily tick before resetting attendance; retain site/job provenance and use native nutrition, rest and stamina instead of a separate schedule penalty. Save and worker state carry the closing markers and current attendance ledger.
+
 ## 0.6.5.2 [Unreleased]
+
+- **Fixed (5 Dec 2026):** The phase gate verifies that each mapped test case actually ran and passed; a green suite no longer substitutes for a missing named proof.
+
+- **Fixed (5 Dec 2026):** The settler inspector shows the real clock range for hospital, prison and individual venue shifts.
+
+- **Fixed (5 Dec 2026):** The phase check now accepts unregistered PRs only when their verified diff is outside phase scope.
+
+- **Fixed (4 Dec 2026):** The township hint describes the Town Hall’s civic roles after caravan rewards moved to the Market.
+
+- **Fixed (4 Dec 2026):** Construction crews and active prison watches skip unused future-duty searches while retaining their current shift and witnessed attendance.
+
+- **Fixed (4 Dec 2026):** Legacy saves clear already-accounted work at midnight and restore hospital rosters safely. Work witnessed before custody or deployment still counts, and doctor departure uses one shared decision.
+
+- **Fixed (4 Dec 2026):** Work already witnessed before a Moon Howler transformation still contributes production, construction, ecology, skill and career credit at day close; the saved human needs price the earned shift.
+
+- **Fixed (4 Dec 2026):** The population benchmark observes career credits immediately at final-tick settlement, before the next midnight can remove credited residents; strict history-to-event accounting remains intact.
+
+- **Changed (4 Dec 2026):** Market merchants and research determine caravan rewards; the Market opens the shared trade panel, route lines follow the actual hub door, and Town Hall staffing no longer multiplies unrelated production or trade.
+
+- **Fixed (4 Dec 2026):** Phase compliance runs all prerequisite acceptance tests once on downstream branches, and rejects manifests missing earlier phases.
+
+- **Fixed (2 Dec 2026):** Hospital doctors rotate one shift per day instead of freezing the same three-doctor rota; committed shifts keep their doctor, enforce eight hours of rest and stay uncovered rather than being backfilled unsafely.
+
+- **Fixed (2 Dec 2026):** Hospital and prison workers show their real shift window in the inspector; one canonical duty projection supplies absolute current and opt-in upcoming shifts to movement, sleep and status.
 
 - **Fixed (4 Dec 2026):** Affair pursuit continues until actual close contact, even near the same home; a spouse can discover established overnight trysts without either lover being awake or eligible to pursue.
 

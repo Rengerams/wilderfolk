@@ -1,0 +1,454 @@
+{
+  "version": 2,
+  "scopeFiles": [
+    "docs/plans/shift-scheduling-market-trade-physiology-2026-11-28.md",
+    "scripts/check-source-guards.mjs",
+    "src/App.tsx",
+    "src/components/SelectedBuildingPanel.tsx",
+    "src/components/SelectedEntityPanel.tsx",
+    "src/components/TradeRoutesPanel.tsx",
+    "src/components/WorkSchedulePanel.tsx",
+    "src/components/tabPanels/MoreTabPanel.tsx",
+    "src/components/tabPanels/ProgressTabPanel.tsx",
+    "src/game/apprenticeships.ts",
+    "src/game/buildings.ts",
+    "src/game/careers/careerHistory.ts",
+    "src/game/dailyBuildingEconomy.ts",
+    "src/game/dailyEcology.ts",
+    "src/game/dailyScheduleFatigue.ts",
+    "src/game/dailyWorkAttendance.ts",
+    "src/game/dailyWorldEvents.ts",
+    "src/game/dayCycle.ts",
+    "src/game/dayCycleClock.ts",
+    "src/game/focusHints.ts",
+    "src/game/gameTick.ts",
+    "src/game/gameTypes.ts",
+    "src/game/hospitalShifts.ts",
+    "src/game/humanHospitalBehavior.ts",
+    "src/game/humanLeisureBehavior.ts",
+    "src/game/humanSchedule.ts",
+    "src/game/humanStatus.ts",
+    "src/game/humanTick.ts",
+    "src/game/prisonShifts.ts",
+    "src/game/renderSnapshot.ts",
+    "src/game/renderer/humans.ts",
+    "src/game/saveLoad.ts",
+    "src/game/saveSchema.ts",
+    "src/game/scheduleFatigue.ts",
+    "src/game/scheduleFeedback.ts",
+    "src/game/simBuffers/simDelta.ts",
+    "src/game/simWorker/GameWorkerHost.ts",
+    "src/game/simWorker/gameWorker.ts",
+    "src/game/simWorker/simPrep.ts",
+    "src/game/simulation/decisionRegistry.ts",
+    "src/game/simulation/humanPhysiology.ts",
+    "src/game/skills.ts",
+    "src/game/socialLife.ts",
+    "src/game/tickLayerDaily.ts",
+    "src/game/townHall.ts",
+    "src/game/tradeCaravans.ts",
+    "src/game/venueSchedule.ts",
+    "src/game/workAbsence.ts",
+    "src/game/workAttendance.ts",
+    "src/game/workDuty.ts",
+    "src/game/workSchedule.ts",
+    "src/game/workshopEconomy.ts"
+  ],
+  "phases": {
+    "A1": {
+      "branches": [
+        "impl/266-a1-duty",
+        "implement-pr268"
+      ],
+      "ids": {
+        "A1-duty-window": {
+          "files": [
+            "tests/workDuty.window.test.ts",
+            "tests/workSchedule.test.ts",
+            "tests/workSchedule.bounds.test.ts",
+            "tests/venueSchedule.test.ts",
+            "tests/hospitalShifts.test.ts"
+          ],
+          "cases": {
+            "tests/workDuty.window.test.ts": [
+              "A1 canonical duty windows returns the exact ordinary current window and no lookahead unless requested",
+              "A1 canonical duty windows does not invent a future shift for an unassigned worker",
+              "A1 canonical duty windows reports an absent shift before the window opens and the next workday after it closes",
+              "A1 canonical duty windows keeps whole-hour venue eligibility for fractional crew windows",
+              "A1 canonical duty windows gives a doctor the actual hospital window and the next midnight shift, not ordinary hours"
+            ]
+          }
+        },
+        "A1-duty-consumers": {
+          "files": [
+            "tests/workAbsence.reasons.test.ts",
+            "tests/hospitalWalk.regression.test.ts",
+            "tests/pregnancyHospitalWork.test.ts",
+            "tests/prisonShifts.test.ts",
+            "tests/prisonFestivalWorkContinuity.test.ts",
+            "tests/prisonGuardOnDuty.postStay.test.ts",
+            "tests/humanStatus.projection.test.ts",
+            "tests/workDuty.window.test.ts"
+          ],
+          "cases": {
+            "tests/workDuty.window.test.ts": [
+              "A1 canonical duty windows shows the actual duty interval in the inspector instead of the ordinary schedule",
+              "A1 canonical duty windows keeps the prior-night prison watch current across midnight"
+            ],
+            "tests/workAbsence.reasons.test.ts": [
+              "the reason a settler is not at their post reports a doctor commuting at 23:00 instead of sleeping at home"
+            ],
+            "tests/hospitalWalk.regression.test.ts": [
+              "hospital routing follows the threshold, not the shift gives a near-term doctor the same hospital priority as every other trade"
+            ],
+            "tests/pregnancyHospitalWork.test.ts": [
+              "pregnancy at work and at the hospital stops crediting work presence from the 85% threshold while the duty hours still accrue"
+            ],
+            "tests/prisonShifts.test.ts": [
+              "the roster covers the day is three nine-hour shifts whose one-hour handovers cover all 24 hours"
+            ],
+            "tests/prisonGuardOnDuty.postStay.test.ts": [
+              "an on-duty prison guard is not walked off his post by his marriage starts a weekend commute before the shift, even while off-screen"
+            ],
+            "tests/prisonFestivalWorkContinuity.test.ts": [
+              "settlers keep working during a festival keeps a farmer on his shift working at 15:00 on a festival day",
+              "a priest serving at a completed church still records the moon-howler night duty, which is the church’s other shift"
+            ],
+            "tests/humanStatus.projection.test.ts": [
+              "selected human activity projection returns stable read-only fields from the authoritative world"
+            ]
+          }
+        },
+        "A1-duty-hotpath": {
+          "files": [
+            "tests/workDuty.window.test.ts",
+            "tests/hospitalShifts.test.ts",
+            "tests/workSchedule.bounds.test.ts"
+          ],
+          "cases": {
+            "tests/hospitalShifts.test.ts": [
+              "A2 upcoming duty does not search a future calendar unless lookahead is requested"
+            ],
+            "tests/workSchedule.bounds.test.ts": [
+              "ordinary work window has no length restriction answers the per-tick read from one normalized schedule until the hours change"
+            ]
+          }
+        },
+        "ALL-guard-selftest": {
+          "files": [],
+          "cases": {},
+          "sourceGuardSelfTest": true
+        }
+      }
+    },
+    "A2": {
+      "branches": [
+        "impl/266-a2-hospital",
+        "impl/a1-a2-duty-hospital"
+      ],
+      "ids": {
+        "A2-roster-rotation": {
+          "files": [
+            "tests/hospitalShifts.test.ts"
+          ],
+          "cases": {
+            "tests/hospitalShifts.test.ts": [
+              "A2 stable hospital rotation (D1/D2) commits exactly min(n,3) distinct slots for a stable roster of 1",
+              "A2 stable hospital rotation (D1/D2) commits exactly min(n,3) distinct slots for a stable roster of 2",
+              "A2 stable hospital rotation (D1/D2) commits exactly min(n,3) distinct slots for a stable roster of 3",
+              "A2 stable hospital rotation (D1/D2) commits exactly min(n,3) distinct slots for a stable roster of 4",
+              "A2 stable hospital rotation (D1/D2) commits exactly min(n,3) distinct slots for a stable roster of 5",
+              "A2 stable hospital rotation (D1/D2) rotates every doctor through one night, one day and one evening shift over a full cycle",
+              "A2 stable hospital rotation (D1/D2) keeps the uncovered clock slots for one and two posted doctors",
+              "A2 stable hospital rotation (D1/D2) reports the committed coverage in the inspector, including real gaps"
+            ]
+          }
+        },
+        "A2-roster-transitions": {
+          "files": [
+            "tests/hospitalShifts.test.ts",
+            "tests/hospitalWalk.regression.test.ts",
+            "tests/workDuty.window.test.ts",
+            "tests/workAbsence.reasons.test.ts"
+          ],
+          "cases": {
+            "tests/hospitalShifts.test.ts": [
+              "A2 roster transition safety keeps a started slot committed when its doctor transfers mid-shift and never backfills it",
+              "A2 roster transition safety re-offers a vacated future slot only to an eligible rested doctor",
+              "A2 roster transition safety leaves a future slot uncovered when every remaining doctor already worked today",
+              "A2 roster transition safety ignores occupant reordering and restores a removed doctor without touching started slots",
+              "A2 roster transition safety treats a dead doctor as ineligible but keeps the committed shift",
+              "A2 roster transition safety never gives a transferred doctor a second shift or less than eight hours of rest",
+              "A2 roster transition safety retains yesterday’s rest when an unstarted reservation is cancelled during transfer",
+              "A2 roster transition safety rotates safely across the cycle wrap with eight hours between day-6 and day-7 shifts",
+              "A2 upcoming duty skips an unsafe projected shift instead of promising less than eight hours of rest"
+            ]
+          }
+        },
+        "A2-roster-persistence": {
+          "files": [
+            "tests/hospitalShifts.test.ts",
+            "tests/saveLoad.valueIntegrity.test.ts",
+            "tests/workerMainThread.parity.test.ts"
+          ],
+          "cases": {
+            "tests/hospitalShifts.test.ts": [
+              "A2 persistence and cold start round-trips the committed plan and doctor commitment through a save-shaped clone",
+              "A2 roster transition safety restores a cancelled reservation and its previous rest interval on rollback"
+            ],
+            "tests/saveLoad.valueIntegrity.test.ts": [
+              "workday and hospital duty save boundaries preserves rest and snapshots a legacy or invalid hospital plan (undefined)",
+              "workday and hospital duty save boundaries preserves rest and snapshots a legacy or invalid hospital plan ({\"day\":1,\"slots\":{}})"
+            ],
+            "tests/workerMainThread.parity.test.ts": [
+              "seeded worker versus main-thread parity persists the same colony across two calendar days on the worker and main thread"
+            ]
+          }
+        },
+        "ALL-ownership": {
+          "files": [
+            "tests/simulation.decisionRegistry.test.ts"
+          ],
+          "cases": {
+            "tests/simulation.decisionRegistry.test.ts": [
+              "simulation decision registry gives every decision one owner with written fields, scheduling, and tests",
+              "simulation decision registry assigns each decision to a distinct owner (no two owners for one decision)",
+              "simulation decision registry keeps qualified property writes distinct across simulation owners",
+              "simulation decision registry names test files that exist — the registry is the ownership contract, so a stale pointer lies",
+              "simulation decision registry registers the existing caravan owner without a second scheduler"
+            ]
+          }
+        }
+      }
+    },
+    "B": {
+      "branches": [
+        "impl/266-b-market"
+      ],
+      "ids": {
+        "B-market-bonus": {
+          "files": [
+            "tests/tradeImports.iron.test.ts",
+            "tests/tradeCaravan.carrierRetention.test.ts",
+            "tests/tradeRoutes.eligibility.test.ts"
+          ],
+          "cases": {
+            "tests/tradeImports.iron.test.ts": [
+              "Market-owned trade rewards and hub uses the first Market door and only unique eligible merchants on its roster",
+              "B-market-bonus — eligibility, research and live cargo excludes dead, foreign, juvenile, jailed, deployed, unrostered and stale-assignment merchants",
+              "B-market-bonus — eligibility, research and live cargo caps three skilled merchants at thirty percent and multiplies existing trade research",
+              "B-market-bonus — eligibility, research and live cargo uses the warm entity index instead of scanning the population for every reward projection",
+              "B-market-bonus — eligibility, research and live cargo rechecks the live merchant bonus and storage at home after a crew change in transit"
+            ]
+          }
+        },
+        "B-shared-hub": {
+          "files": [
+            "tests/renderer.humanHotPaths.test.ts",
+            "tests/tradeRoutes.bootstrap.test.ts",
+            "tests/tradeImports.iron.test.ts"
+          ],
+          "cases": {
+            "tests/renderer.humanHotPaths.test.ts": [
+              "B-shared-hub — real snapshot and rendered caravan geometry draws the inbound target at the first Market, replacement Market, then Store fallback"
+            ],
+            "tests/tradeImports.iron.test.ts": [
+              "Market-owned trade rewards and hub uses the first Market door and only unique eligible merchants on its roster"
+            ]
+          }
+        },
+        "B-civic-neutral": {
+          "files": [
+            "tests/workshopEconomy.test.ts",
+            "tests/production.attendancePacing.test.ts",
+            "tests/tradeRouteRewards.copy.test.ts",
+            "tests/prisonFestivalWorkContinuity.test.ts",
+            "tests/tradeImports.iron.test.ts"
+          ],
+          "cases": {
+            "tests/workshopEconomy.test.ts": [
+              "the workshop gold estimate tracks production (L6) does not multiply unrelated workshop forecasts when officials are posted",
+              "B-civic-neutral — actual and forecast workshop output does not change workshop gold when a fully staffed Town Hall includes the leader",
+              "B-civic-neutral — actual and forecast workshop output preserves independent gold and global efficiency research in forecasts"
+            ],
+            "tests/prisonFestivalWorkContinuity.test.ts": [
+              "settlers keep working during a festival keeps a farmer on his shift working at 15:00 on a festival day"
+            ],
+            "tests/tradeImports.iron.test.ts": [
+              "Market-owned trade rewards and hub uses the first Market door and only unique eligible merchants on its roster"
+            ]
+          }
+        },
+        "B-trade-lifecycle": {
+          "files": [
+            "tests/tradeRoutes.eligibility.test.ts",
+            "tests/tradeRoutes.bootstrap.test.ts",
+            "tests/tradeImports.iron.test.ts",
+            "tests/tradeCaravan.carrierRetention.test.ts",
+            "tests/tradeRouteRewards.copy.test.ts"
+          ],
+          "cases": {
+            "tests/tradeRoutes.eligibility.test.ts": [
+              "trade-route eligibility (owner rule) allows a coin→materials rescue route without a Market",
+              "trade-route eligibility (owner rule) still requires a Market for a route that is not a material purchase",
+              "trade-route eligibility (owner rule) blocks a route that is already active"
+            ],
+            "tests/tradeImports.iron.test.ts": [
+              "a trade round trip credits everything the route advertises Ironport pays the iron it advertises",
+              "a trade round trip credits everything the route advertises keeps inbound cargo on the carrier when storage fills during the return trip",
+              "a trade round trip credits everything the route advertises makes the caravan wait when the iron store is full, instead of dropping the cargo"
+            ],
+            "tests/tradeCaravan.carrierRetention.test.ts": [
+              "a caravan carrier leaves through the tick spawn path resolves a caravan that cannot finish at its trip deadline and returns the reserved exports",
+              "a caravan carrier leaves through the tick spawn path the carrier is still in the world after a full gameTick"
+            ],
+            "tests/tradeRouteRewards.copy.test.ts": [
+              "trade-route rewards are rendered from the owner names every non-zero resource, not just gold or stone"
+            ]
+          }
+        }
+      }
+    },
+    "C": {
+      "branches": [
+        "plan/scheduling-market-physiology"
+      ],
+      "ids": {
+        "C-attendance-facts": {
+          "files": [
+            "tests/scheduleFatigue.test.ts",
+            "tests/skills.attendanceOwner.test.ts",
+            "tests/dailyScheduleFatigue.test.ts",
+            "tests/production.attendancePacing.test.ts",
+            "tests/dailyEcology.pollutionGrading.test.ts",
+            "tests/apprenticeships.test.ts",
+            "tests/civicPetition.cadence.test.ts"
+          ],
+          "cases": {
+            "tests/scheduleFatigue.test.ts": [
+              "current-day attendance pays witnessed hours rather than scheduled hours or yesterday’s work",
+              "current-day attendance rejects jailed work and never recycles historical credit"
+            ],
+            "tests/dailyScheduleFatigue.test.ts": [
+              "daily attendance settlement preserves the full historical tuple on a weekend with no work"
+            ],
+            "tests/production.attendancePacing.test.ts": [
+              "production pays only witnessed attendance (W-136) does not pay a deployed production leader from yesterday's nine-hour shift",
+              "production pays only witnessed attendance (W-136) prices and teaches only the workers who attended, never an absent roster member"
+            ],
+            "tests/skills.attendanceOwner.test.ts": [
+              "one witnessed-work rule for construction and idle decay does not exempt an absent employee or an ambiguous mixed-site shift"
+            ],
+            "tests/dailyEcology.pollutionGrading.test.ts": [
+              "pollution grading charges only witnessed industry activity and applies forestry research to those emissions"
+            ],
+            "tests/apprenticeships.test.ts": [
+              "apprenticeships only teaches after both apprentice and mentor attend the same production site"
+            ],
+            "tests/civicPetition.cadence.test.ts": [
+              "civic petitions resolve at the daily cadence only does not complete on arrival or morning greeting, but processes at the scheduled evening even with deferred production"
+            ]
+          }
+        },
+        "C-day-close": {
+          "files": [
+            "tests/production.attendancePacing.test.ts",
+            "tests/dayCycle.cadence.test.ts",
+            "tests/prisonFestivalWorkContinuity.test.ts"
+          ],
+          "cases": {
+            "tests/production.attendancePacing.test.ts": [
+              "production pays only witnessed attendance (W-136) closes all 96 ticks of an evening hospital duty on the final tick",
+              "production pays only witnessed attendance (W-136) settles both complete 15:00–21:00 shifts before midnight",
+              "production pays only witnessed attendance (W-136) settles earned human farm output, skill and career credit after a Moon Howler transformation exactly once",
+              "production pays only witnessed attendance (W-136) settles witnessed work after deployment without accruing new attendance",
+              "production pays only witnessed attendance (W-136) settles witnessed work after custody without accruing new attendance"
+            ],
+            "tests/prisonFestivalWorkContinuity.test.ts": [
+              "a prison is open 24 hours settles 12 night-watch ticks before midnight and 96 on the following day"
+            ],
+            "tests/dayCycle.cadence.test.ts": [
+              "real gameTick calendar integration day and year boundary behavior SIM-02: real gameTick decays an unused skill exactly once at day close",
+              "isProductionTick (EJ-11) multi-day interval still fires when the calendar day is a weekend"
+            ]
+          }
+        },
+        "C-career-credit": {
+          "files": [
+            "tests/careers.history.test.ts",
+            "tests/dailyScheduleFatigue.test.ts",
+            "tests/careers.progression.test.ts",
+            "tests/skills.attendanceOwner.test.ts"
+          ],
+          "cases": {
+            "tests/dailyScheduleFatigue.test.ts": [
+              "daily attendance settlement credits observed hours once for an eligible trade"
+            ],
+            "tests/careers.history.test.ts": [
+              "observed career history credits only once for a verified site, job and absolute day",
+              "observed career history credits a witnessed past job even if the person has a different post at noon",
+              "observed career history does not attribute mixed-site shifts to the last assigned building",
+              "observed career history does not credit a different profession from the same workplace after a mid-day role change",
+              "observed career history does not credit an absent worker even at an otherwise complete workplace"
+            ],
+            "tests/careers.progression.test.ts": [
+              "career milestone progression grants descriptive tiers only when genuine history reaches the threshold"
+            ],
+            "tests/skills.attendanceOwner.test.ts": [
+              "one witnessed-work rule for construction and idle decay does not exempt an absent employee or an ambiguous mixed-site shift"
+            ]
+          }
+        },
+        "C-fatigue-retired": {
+          "files": [
+            "tests/workshopEconomy.test.ts",
+            "tests/humanNeeds.restAndWell.test.ts",
+            "tests/humanNeeds.calibration.test.ts",
+            "tests/hospitalCare.stamina.test.ts",
+            "tests/saveLoad.valueIntegrity.test.ts"
+          ],
+          "cases": {
+            "tests/workshopEconomy.test.ts": [
+              "the workshop gold estimate tracks production (L6) falls with low stamina, and with a short work window"
+            ],
+            "tests/humanNeeds.restAndWell.test.ts": [
+              "seven-hour ordinary sleep fills empty stamina and rest reserves after seven actual sleep hours"
+            ],
+            "tests/humanNeeds.calibration.test.ts": [
+              "physiology only: reproducible 7/30-day calibration contracts plans daytime sleep after an overnight shift and restores rest only while actually sleeping"
+            ],
+            "tests/hospitalCare.stamina.test.ts": [
+              "hospital care reads the authoritative stamina reserve leaves normal end-of-day fatigue to sleep/recovery rather than hospital admission"
+            ],
+            "tests/saveLoad.valueIntegrity.test.ts": [
+              "workday and hospital duty save boundaries strips retired schedule fatigue on load and on save without dropping witnessed work"
+            ]
+          }
+        },
+        "C-save-worker": {
+          "files": [
+            "tests/saveLoad.valueIntegrity.test.ts",
+            "tests/workerMainThread.parity.test.ts",
+            "tests/saveLoad.workerRngSnapshot.test.ts",
+            "tests/saveMigration.schoolUntil18.test.ts"
+          ],
+          "cases": {
+            "tests/saveLoad.valueIntegrity.test.ts": [
+              "workday and hospital duty save boundaries clears already paid legacy attendance before the next midnight sample"
+            ],
+            "tests/workerMainThread.parity.test.ts": [
+              "seeded worker versus main-thread parity persists the same colony across the witnessed workday close on the worker and main thread",
+              "seeded worker versus main-thread parity persists the same colony across the witnessed workday close and midnight on the worker and main thread"
+            ],
+            "tests/saveLoad.workerRngSnapshot.test.ts": [
+              "the saved RNG snapshot belongs to the world that was ticked continues the worker colony after a reload even though the saving realm never ticked it"
+            ],
+            "tests/saveMigration.schoolUntil18.test.ts": [
+              "older saves: schooling and adulthood begin/end at the correct ages clears legacy child work counters without erasing school progress"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

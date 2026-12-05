@@ -767,11 +767,39 @@ const SOURCE_ROWS = [
     ],
   },
   {
-    id: 'work-schedule-reads-fatigue-owner',
+    id: 'retired-schedule-fatigue-runtime-state',
+    scan: {
+      dir: 'src', ext: ['.ts', '.tsx'], minFiles: 301, except: ['src/game/saveLoad.ts'],
+      notMatches: /\b(scheduleFatigue|resolveDailyScheduleFatigue|resolveDailyVillageScheduleFatigue|readVillageFatigue)\b(?!\.test\b)/,
+      example: 'entity.scheduleFatigue = 25;',
+    },
     checks: [
-      { file: 'src/components/WorkSchedulePanel.tsx', contains: 'readVillageFatigue(state)' },
+      { file: 'src/game/saveLoad.ts', notMatches: /\.scheduleFatigue\b/, example: 'entity.scheduleFatigue = 25;' },
+    ],
+  },
+  {
+    id: 'work-duty-no-compatibility-reexport',
+    checks: [
+      { file: 'src/game/workAbsence.ts', notMatches: /export\s+(?:\{[^}]*\bresolveShift\b|\*[^\n]*workDuty)/,
+        example: "export { resolveShift } from './workDuty';" },
+    ],
+  },
+  {
+    id: 'trade-route-presentation-uses-shared-owner',
+    checks: [
+      { file: 'src/components/tabPanels/ProgressTabPanel.tsx', contains: '<TradeRoutesPanel ',
+        notMatches: /state\.tradeRoutes\.map\(/, example: 'state.tradeRoutes.map(renderRoute)' },
+      { file: 'src/components/SelectedBuildingPanel.tsx', notMatches: /state\.tradeRoutes\.map\(/,
+        example: 'state.tradeRoutes.map(renderRoute)' },
+      { file: 'src/components/TradeRoutesPanel.tsx', contains: 'projectTradeRoutes(state)' },
+    ],
+  },
+  {
+    id: 'work-schedule-no-independent-fatigue',
+    checks: [
+      { file: 'src/components/WorkSchedulePanel.tsx', notContains: 'readVillageFatigue(state)', example: 'readVillageFatigue(state)' },
       { file: 'src/components/WorkSchedulePanel.tsx', notMatches: /averageFatigue >= \d/, example: 'const tired = averageFatigue >= 60;' },
-      { file: 'src/game/dailyScheduleFatigue.ts', contains: 'const FATIGUE_BANDS' },
+      { file: 'src/game/workAttendance.ts', contains: 'getWorkdayAttendance' },
     ],
   },
   {
@@ -1544,7 +1572,7 @@ const SOURCE_ROWS = [
   {
     id: "trade-route-reward-copy-owner",
     checks: [
-      { file: "src/components/tabPanels/ProgressTabPanel.tsx", contains: "formatResourceAmounts(route.resourcesReceived)", notMatches: /resourcesReceived\.gold > 0 \?/, example: "resourcesReceived.gold > 0 ? gold : stone" },
+      { file: "src/components/TradeRoutesPanel.tsx", contains: "formatResourceAmounts(", notMatches: /resourcesReceived\.gold > 0 \?/, example: "resourcesReceived.gold > 0 ? gold : stone" },
     ],
   },
   {
@@ -1556,7 +1584,7 @@ const SOURCE_ROWS = [
   {
     id: "trade-route-block-summary-owner",
     checks: [
-      { file: "src/components/tabPanels/ProgressTabPanel.tsx", contains: ["summarizeTradeRouteBlocks(state)", "tradeBlocks.blocked.map"] },
+      { file: "src/components/TradeRoutesPanel.tsx", contains: ["summarizeTradeRouteBlocks(state)", "tradeBlocks.blocked.map"] },
     ],
   },
   {
@@ -1587,7 +1615,7 @@ const SOURCE_ROWS = [
   {
     id: "trade-route-ready-label-owner",
     checks: [
-      { file: "src/components/tabPanels/ProgressTabPanel.tsx", contains: "'Ready to establish'", matches: /eligibility\.ok[\s\S]{0,80}'Ready to establish'/ },
+      { file: "src/components/TradeRoutesPanel.tsx", contains: "'Ready to establish'", matches: /eligibility\.ok[\s\S]{0,80}'Ready to establish'/ },
     ],
   },
   {
@@ -1624,7 +1652,22 @@ const SOURCE_ROWS = [
   {
     id: "trade-panel-eligibility-owner",
     checks: [
-      { file: "src/components/tabPanels/ProgressTabPanel.tsx", contains: "canEstablishTradeRoute(state, route.id)", notContains: ["marketOk && repOk", "'Need Market'"] },
+      { file: "src/components/TradeRoutesPanel.tsx", contains: "projectTradeRoutes(state)", notContains: ["marketOk && repOk", "'Need Market'"] },
+      { file: "src/game/tradeCaravans.ts", contains: "eligibility: canEstablishTradeRoute(state, route.id)" },
+    ],
+  },
+  {
+    id: "market-trade-single-owner",
+    checks: [
+      { file: "src/game/townHall.ts", notContains: ["getTownHallTradeMultiplier", "getTownHallGovernanceEfficiency"] },
+      { file: "src/game/dailyBuildingEconomy.ts", notContains: "getTownHallGovernanceEfficiency" },
+      { file: "src/game/workshopEconomy.ts", notContains: "getTownHallGovernanceEfficiency" },
+      { file: "src/game/tradeCaravans.ts", notContains: "getTownHallTradeMultiplier", contains: "function getTradeRouteReward(" },
+      { file: "src/game/renderSnapshot.ts", contains: "getTradeHubCenter(world)" },
+      { file: "src/game/renderer/humans.ts", contains: "const hub = state.tradeHub;" },
+      { file: "src/components/TradeRoutesPanel.tsx", contains: ["formatResourceAmounts(route.resourcesGiven)", "formatResourceAmounts(reward)"] },
+      { file: "src/components/tabPanels/ProgressTabPanel.tsx", contains: "<TradeRoutesPanel", notContains: "Ready to establish" },
+      { file: "src/components/SelectedBuildingPanel.tsx", contains: "onClick={onOpenTrade}" },
     ],
   },
   {

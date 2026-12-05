@@ -204,8 +204,9 @@ export function resolveHumanNeedsIntent(entity: Entity, tick: number, sleeping: 
   return 'continueActivity';
 }
 
-export function getHumanNeedsWorkMultiplier(entity: Pick<Entity, 'needs'>): number {
-  const needs = entity.needs;
+export function getHumanNeedsWorkMultiplier(entity: Pick<Entity, 'needs' | 'moonHowlerSaved'>): number {
+  // A temporary form uses the preserved human reserves, never the predator's energy.
+  const needs = entity.needs ?? entity.moonHowlerSaved?.needs;
   if (!needs) return 1;
   const lowReserve = Math.min(needs.nutrition / 20, needs.rest / 20, needs.stamina / 15);
   return Number.isFinite(lowReserve) ? Math.max(0.55, Math.min(1, lowReserve)) : 1;

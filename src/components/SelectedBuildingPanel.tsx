@@ -25,8 +25,7 @@ import { prisonGuardIds } from '../game/prisonGuardDuty';
 import { describeHotelRoster, getHotelRoster, isSettlerLodgingAtHotel } from '../game/hotelStay';
 
 import { describeHospitalReputation, describeHospitalRoster, getHospitalRoster } from '../game/hospitalCare';
-import { hospitalDoctorRoster, hospitalCoverageSummary, HOSPITAL_SHIFT_WINDOWS } from '../game/hospitalShifts';
-import { getAbsoluteCalendarDay } from '../game/dayCycleClock';
+import { hospitalDoctorRoster, hospitalCoverageSummary, doctorHospitalDuty, HOSPITAL_SHIFT_WINDOWS } from '../game/hospitalShifts';
 import { displayedConstructionProgress } from '../game/buildingProgressDisplay';
 import { HUNTING_SPOT_PREY_OPTIONS } from '../game/gameTypes';
 import type { HuntingSpotPrey } from '../game/gameTypes';
@@ -89,12 +88,12 @@ const BUILDING_OUTPUT_HINTS: Partial<Record<BuildingType, string>> = {
   [BuildingType.Quarry]: 'Produces stone — watch Stone in the header.',
   [BuildingType.Mine]: 'Produces iron ore or gold — set the ore below. Stone comes from the Quarry.',
   [BuildingType.Store]: 'Generates passive gold income.',
-  [BuildingType.Market]: 'Trades goods for gold with assigned workers.',
+  [BuildingType.Market]: 'Trades goods for gold; the home Market crew increases caravan rewards.',
   [BuildingType.Workshop]: 'Pick a recipe below — crafts every 2 days when staffed and stocked.',
   [BuildingType.Church]: 'Staffed church boosts courtship/morals. Full-moon nights: more priests = higher cure chance vs a Moon Howler; no priest = howler unopposed.',
   [BuildingType.School]: 'Assign up to 2 teachers — 10 pupils each; children earn school days only while a teacher is present.',
   [BuildingType.Hospital]: describeHospitalReputation(),
-  [BuildingType.TownHall]: 'Staff officials — taxes, trade & immigration boost, elections, scandal buffer, host festivals.',
+  [BuildingType.TownHall]: 'Staff officials — taxes, immigration boost, elections, scandal buffer, host festivals.',
   [BuildingType.Well]: 'Lowers settler energy drain for the whole village.',
   [BuildingType.Prison]: 'Three guards cover the day in shifts. Caught adulterers may be sentenced here for a few days.',
   [BuildingType.WallGate]: 'Gated wall segment — same defense bonus as straight walls.',
@@ -119,11 +118,12 @@ export interface SelectedBuildingPanelProps {
   onSetMineMode?: (mode: MineMode) => void;
   onQueueForge?: (orderId: ForgeOrderId) => void;
   canAssignWorker: boolean;
+  onOpenTrade?: () => void;
   onTownHallAction?: (cmd: WorkerCommand) => void;
 }
 
 export default function SelectedBuildingPanel({
-  building, state, onRepair, onUpgrade, onDemolish, onToggleGate, onSetWorkshopRecipe, onSetHuntingPrey, onSetMineMode, onQueueForge, canAssignWorker, onTownHallAction,
+  building, state, onRepair, onUpgrade, onDemolish, onToggleGate, onSetWorkshopRecipe, onSetHuntingPrey, onSetMineMode, onQueueForge, canAssignWorker, onTownHallAction, onOpenTrade,
 }: SelectedBuildingPanelProps) {
   // Demolish confirmation is armed for the current building only, so switching
   // to another building automatically resets it (no effect required).
@@ -497,22 +497,21 @@ export default function SelectedBuildingPanel({
           );
         })()}
         {building.completed && building.type === BuildingType.Hospital && (() => {
-          const roster = hospitalDoctorRoster(building, getAbsoluteCalendarDay(state.tick));
-          const now = getHourOfDay(state.tick);
+          const roster = hospitalDoctorRoster(state, building);
           return (
             <div className="mt-2 space-y-1 rounded-lg border border-sky-700/40 bg-sky-950/30 p-2">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-sky-300">Hospital shifts — 24/7</p>
-              <p className="text-[11px] text-stone-300">{hospitalCoverageSummary(building)}</p>
+              <p className="text-[11px] text-stone-300">{hospitalCoverageSummary(roster)}</p>
               {HOSPITAL_SHIFT_WINDOWS.map((shift) => {
                 const assigned = roster.find((row) => row.startHour === shift.startHour);
                 const doctor = assigned ? state.entities.find((person) => person.id === assigned.doctorId) : undefined;
-                const active = now >= shift.startHour && now < shift.endHour;
+                const onDuty = doctor ? doctorHospitalDuty(state, building, doctor).current != null : false;
                 return (
                   <p key={shift.label} className="text-[11px] text-stone-300">
                     <span className="font-semibold text-stone-100">{shift.label}</span>
                     {' '}{String(shift.startHour).padStart(2, '0')}:00–{String(shift.endHour % 24).padStart(2, '0')}:00 ·{' '}
-                    <span className={doctor ? active ? 'text-emerald-300' : 'text-sky-300' : 'text-amber-300'}>
-                      {doctor ? citizenFullName(doctor) : 'Unstaffed'}{doctor && active ? ' · on shift' : ''}
+                    <span className={doctor ? onDuty ? 'text-emerald-300' : 'text-sky-300' : 'text-amber-300'}>
+                      {doctor ? citizenFullName(doctor) : 'Unstaffed'}{onDuty ? ' · on shift' : ''}
                     </span>
                   </p>
                 );
@@ -549,6 +548,11 @@ export default function SelectedBuildingPanel({
             </div>
           );
         })()}
+        {building.completed && building.type === BuildingType.Market && onOpenTrade && (
+          <button type="button" className="w-full rounded bg-emerald-700 px-3 py-2 text-sm font-bold text-white hover:bg-emerald-600" onClick={onOpenTrade}>
+            Manage trade routes
+          </button>
+        )}
         {building.completed && building.type === BuildingType.TownHall && (
           <div className="mt-2 space-y-1.5 rounded-lg border border-blue-700/40 bg-blue-950/30 p-2">
             <p className="text-[11px] text-blue-200">{describeTownHallPerks(building)}</p>

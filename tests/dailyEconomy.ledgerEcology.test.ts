@@ -120,7 +120,11 @@ describe('S-07 — a Bountiful Harvest grant lasts exactly its year', () => {
       for (const worker of workers) {
         worker.workerBuildingId = farm.id;
         worker.job = JobType.Farmer;
-        worker.scheduleLastWorkedHours = getWorkScheduleHours(getWorkSchedule(state));
+        worker.scheduleWorkedTicksToday = getWorkScheduleHours(getWorkSchedule(state)) * TICKS_PER_HOUR;
+        worker.scheduleWorkedSiteIdToday = farm.id;
+        worker.scheduleWorkedJobToday = JobType.Farmer;
+        worker.schedulePresentTicksToday = worker.scheduleWorkedTicksToday;
+        worker.schedulePresentSiteIdToday = farm.id;
       }
       farm.occupants = workers.map((worker) => worker.id);
       state.resources.food = 100;
@@ -393,6 +397,7 @@ function loneProducerVillage(
 
   state.buildings = [building];
   state.entities = [worker];
+  state.villageLeaderId = null;
   rebuildEntityByIdMap(state);
   invalidateCachedEntityByType(state);
 
@@ -403,13 +408,16 @@ function loneProducerVillage(
   worker.workerBuildingId = building.id;
   worker.job = JobType.Farmer;
   worker.occupation = 'farmer';
-  // Production now depends on actual attendance from the previous settled shift.
-  // The isolated fixture bypasses the realtime work ticks, so supply their earned hours.
-  worker.scheduleLastWorkedHours = 8;
+  // The isolated fixture bypasses realtime; supply this day's witnessed shift.
+  worker.scheduleWorkedTicksToday = 8 * TICKS_PER_HOUR;
+  worker.scheduleWorkedSiteIdToday = building.id;
+  worker.scheduleWorkedJobToday = JobType.Farmer;
+  worker.schedulePresentTicksToday = worker.scheduleWorkedTicksToday;
+  worker.schedulePresentSiteIdToday = building.id;
   building.occupants = [worker.id];
 
   state.resources.food = 0;
-  // gameTick advances the clock first, so this lands on day 1 at 18:00 — the production phase.
+  // gameTick advances the clock first, so this lands on day 1 at 23:55 — the production phase.
   state.tick = tickAtDailyPhase(1, 'production') - 1;
   return { state, building };
 }
@@ -471,7 +479,7 @@ describe('M10 Irrigation drought_resist is consumed by the drought farm penalty'
 });
 
 describe('completed Mill bonus', () => {
-  /** A farm with one witnessed shift, standing on the tick before its 18:00 production pass. */
+  /** A farm with one witnessed shift, standing on the tick before its 23:55 production pass. */
   function farmWorld(mill: 'none' | 'player'): WorldState {
     const state = initGame({ skipTerrain: true, villageName: 'Audit', size: 'medium', seed: 20_261_112 });
     const farm = createBuilding(BuildingType.Farm, 100, 100, 30);
@@ -481,8 +489,16 @@ describe('completed Mill bonus', () => {
     const worker = createEntity(EntityType.Human, 100, 100, 1, 400, false,
       { gender: 'male', name: 'Settler1', surname: 'Test', ageYears: 30, colonyDay: 0 });
     worker.workerBuildingId = farm.id;
-    worker.scheduleLastWorkedHours = 9;
+    worker.job = JobType.Farmer;
+    worker.scheduleWorkedTicksToday = 9 * TICKS_PER_HOUR;
+    worker.scheduleWorkedSiteIdToday = farm.id;
+    worker.scheduleWorkedJobToday = JobType.Farmer;
+    worker.schedulePresentTicksToday = worker.scheduleWorkedTicksToday;
+    worker.schedulePresentSiteIdToday = farm.id;
     state.entities = [worker];
+    state.villageLeaderId = null;
+    rebuildEntityByIdMap(state);
+    invalidateCachedEntityByType(state);
     state.buildings = [farm];
     if (mill !== 'none') {
       const millBuilding = createBuilding(BuildingType.Mill, 200, 100, 31);
@@ -711,7 +727,8 @@ describe('daily production tax and hunting research regressions', () => {
   describe('Hunting Spot research multiplier (L29)', () => {
     function huntWorld(day: number, withStoneSpears: boolean): WorldState {
       const hunter = human(1, {
-        workerBuildingId: 10, energy: 100, maxEnergy: 100, scheduleLastWorkedHours: 8, speed: 0,
+        workerBuildingId: 10, job: JobType.Hunter, energy: 100, maxEnergy: 100, speed: 0,
+        scheduleWorkedTicksToday: 8 * TICKS_PER_HOUR, scheduleWorkedSiteIdToday: 10, scheduleWorkedJobToday: JobType.Hunter,
         // Isolate staffed production from famine-driven free hunting.
         needs: { nutrition: 100, rest: 100, stamina: 100, severeHungerTicks: 0 },
       });
@@ -723,6 +740,7 @@ describe('daily production tax and hunting research regressions', () => {
       prey.speed = 0;
       const state = baseState();
       state.tick = tickAtDailyPhase(day, 'production') - 1;
+      state.productionDeferred = true;
       state.entities = [hunter, prey];
       state.buildings = [
         building(10, BuildingType.HuntingSpot, { occupants: [hunter.id], huntingSpotPrey: 'deer' }),

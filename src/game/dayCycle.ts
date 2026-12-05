@@ -186,10 +186,16 @@ export function repairJuvenileAssignmentsOnLoad(world: WorldState): void {
     if (entity.type !== EntityType.Human) continue;
     if (entity.age >= HUMAN_ADULT_MIN_AGE) continue;
     entity.isJuvenile = true;
-    // Children cannot retain work attendance or fatigue from invalid legacy assignments.
+    // Children cannot retain work attendance from invalid legacy assignments.
     entity.scheduleWorkedTicksToday = 0;
+    entity.schedulePresentTicksToday = 0;
+    entity.scheduleWorkedSiteIdToday = undefined;
+    entity.schedulePresentSiteIdToday = undefined;
+    entity.scheduleWorkedJobToday = undefined;
+    entity.scheduleWorkSegmentsToday = undefined;
     entity.scheduleLastWorkedHours = 0;
-    entity.scheduleFatigue = 0;
+    entity.scheduleLastWorkedSiteId = undefined;
+    entity.scheduleLastWorkedJob = undefined;
     // Premature graduations from older builds are invalid: schooling lasts until 18.
     // Reset only prematurely graduated pupils; ordinary school attendance remains.
     if (entity.educated) {

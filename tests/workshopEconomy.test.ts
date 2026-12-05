@@ -8,12 +8,13 @@ import { estimateWorkshopGold } from '../src/game/workshopEconomy';
 import { gameTick } from '../src/game/gameTick';
 import { DEFAULT_WORKSHOP_RECIPE_ID, getWorkshopRecipe } from '../src/game/workshops';
 import { TICKS_PER_DAY } from '../src/game/dayCycle';
+import { human, finishedBuilding } from '../src/test/factories';
+import { rebuildEntityByIdMap } from '../src/game/entityIndex';
+import { updateStorageCaps } from '../src/game/economy';
 import { tickAtDailyPhase } from '../src/game/dayCycleClock';
 
 /** `furniture` (baseGold 10) rather than the default `wooden_goods` (4), so the floors are not blunt. */
 const RECIPE = 'furniture';
-/** `getScheduleProductivityMultiplier` floors at 0.65, reached at fatigue 100. */
-const MAX_FATIGUE = 100;
 
 const FIXTURE_SEED = 20_260_917;
 const SHOP_ID = 10;
@@ -28,13 +29,19 @@ function world(): { state: WorldState; shop: Building; worker: Entity } {
   // Assigned to the shop the way production counts it — occupation and occupancy both follow from this.
   worker.workerBuildingId = SHOP_ID;
   // A worker completed the actual scheduled shift; assignment alone earns no output.
-  worker.scheduleLastWorkedHours = 9;
+  worker.job = JobType.Blacksmith;
+  worker.scheduleWorkedJobToday = JobType.Blacksmith;
+  worker.scheduleWorkedSiteIdToday = SHOP_ID;
+  worker.scheduleWorkedTicksToday = 9 * 12;
+  worker.schedulePresentTicksToday = 9 * 12;
+  worker.schedulePresentSiteIdToday = SHOP_ID;
   const shop: Building = {
     id: SHOP_ID, type: BuildingType.Workshop, x: 80, y: 80, width: 40, height: 40,
     occupants: [WORKER_ID], level: 1, constructionProgress: 100, completed: true, health: 100,
     maxHealth: 100, spriteScale: 1, buildAnimTimer: 0, workshopRecipeId: RECIPE,
   };
   state.entities = [worker];
+  state.villageLeaderId = null;
   state.buildings = [shop];
   return { state, shop, worker };
 }
@@ -44,21 +51,21 @@ function world(): { state: WorldState; shop: Building; worker: Entity } {
  * track production's own assembly: workers, level, terrain, adjacency, festival, skill, fatigue and window.
  */
 describe('the workshop gold estimate tracks production (L6)', () => {
-  it('falls with schedule fatigue, and with a short work window', () => {
+  it('falls with low stamina, and with a short work window', () => {
     const { state, shop, worker } = world();
-    worker.scheduleFatigue = 0;
+    worker.needs = { ...worker.needs!, nutrition: 100, rest: 100, stamina: 100 };
     const rested = estimateWorkshopGold(state, shop);
     expect(rested, 'the fixture must produce a positive baseline estimate').toBeGreaterThan(0);
 
-    worker.scheduleFatigue = MAX_FATIGUE;
+    worker.needs!.stamina = 10;
     const tired = estimateWorkshopGold(state, shop);
-    // Schedule fatigue must lower the estimate, as it lowers production.
+    // Low stamina must lower the estimate, as it lowers production.
     expect(tired).toBeLessThan(rested);
     expect(tired / rested).toBeGreaterThan(0.5); // the owner's floor is 0.65; floors round it down
     expect(tired / rested).toBeLessThan(0.8);
 
     // A 5-hour work day against the standard 9 → the owner's multiplier is 5/9 ≈ 0.56.
-    worker.scheduleFatigue = 0;
+    worker.needs = { ...worker.needs!, nutrition: 100, rest: 100, stamina: 100 };
     state.workSchedule = { startHour: 7, endHour: 12 };
     const shortDay = estimateWorkshopGold(state, shop);
     expect(shortDay).toBeLessThan(rested);
@@ -66,11 +73,19 @@ describe('the workshop gold estimate tracks production (L6)', () => {
     expect(shortDay / rested).toBeLessThan(0.7);
   });
 
+  it('does not multiply unrelated workshop forecasts when officials are posted', () => {
+    const { state, shop } = world();
+    const baseline = estimateWorkshopGold(state, shop);
+    state.buildings.push({ ...shop, id: 901, type: BuildingType.TownHall, occupants: [99, 98, 97], x: 500, y: 500 });
+    expect(estimateWorkshopGold(state, shop)).toBe(baseline);
+  });
+
   it('reports nothing for a workshop nobody is assigned to', () => {
     const { state, shop, worker } = world();
     // Listed as an occupant but not assigned: production reads `workers === 0` and says "Needs
     // worker", so the estimate must not predict output for it.
     worker.workerBuildingId = undefined;
+    worker.schedulePresentTicksToday = 0;
 
     expect(estimateWorkshopGold(state, shop)).toBe(0);
     expect(estimateWorkshopGold(state, shop, { previewUnstaffed: true })).toBeGreaterThan(0);
@@ -92,7 +107,12 @@ function workshopWorld(gold: number): WorldState {
   // Assigned to the shop the way production counts workers (`workerBuildingId`).
   worker.workerBuildingId = SHOP_ID;
   // A worker completed the actual scheduled shift; assignment alone earns no output.
-  worker.scheduleLastWorkedHours = 9;
+  worker.job = JobType.Blacksmith;
+  worker.scheduleWorkedJobToday = JobType.Blacksmith;
+  worker.scheduleWorkedSiteIdToday = SHOP_ID;
+  worker.scheduleWorkedTicksToday = 9 * 12;
+  worker.schedulePresentTicksToday = 9 * 12;
+  worker.schedulePresentSiteIdToday = SHOP_ID;
   const shop: Building = {
     id: SHOP_ID,
     type: BuildingType.Workshop,
@@ -111,18 +131,22 @@ function workshopWorld(gold: number): WorldState {
     workshopRecipeId: PARTIAL_GOLD_RECIPE,
   };
   state.entities = [worker];
+  state.villageLeaderId = null;
   state.buildings = [shop];
   state.resources.gold = gold;
   state.resources.wood = 500;
   state.resources.stone = 200;
   // The workshop's interval is two days; land on the tick before a production boundary.
   state.tick = tickAtDailyPhase(2, 'production') - 1;
+  state.productionDeferred = true;
+  rebuildEntityByIdMap(state);
+  updateStorageCaps(state);
   return state;
 }
 
 function tickOnce(state: WorldState): void {
   gameTick(state);
-  expect(state.tick, 'fixture premise: the noon economy layer ran').toBe(tickAtDailyPhase(2, 'production'));
+  expect(state.tick, 'fixture premise: the final daily economy layer ran').toBe(tickAtDailyPhase(2, 'production'));
 }
 
 /**
@@ -215,5 +239,42 @@ describe('estimateWorkshopGold unstaffed preview', () => {
     expect(workshop.occupants).toHaveLength(0);
     expect(estimateWorkshopGold(state, workshop)).toBe(0);
     expect(estimateWorkshopGold(state, workshop, { previewUnstaffed: true })).toBeGreaterThan(0);
+  });
+});
+
+describe('B-civic-neutral — actual and forecast workshop output', () => {
+  it('does not change workshop gold when a fully staffed Town Hall includes the leader', () => {
+    const results = [false, true].map(staffed => {
+      const state = workshopWorld(1000);
+      const shop = state.buildings[0];
+      const hall = finishedBuilding(9001, BuildingType.TownHall, { x: 500, y: 500 });
+      state.buildings.push(hall);
+      if (staffed) {
+        const officials = [9002, 9003, 9004].map(id => human(id, { job: JobType.Official, workerBuildingId: hall.id, skills: { [JobType.Official]: 100 } }));
+        hall.occupants = officials.map(e => e.id);
+        state.entities.push(...officials);
+        state.villageLeaderId = officials[0].id;
+        officials[0].occupation = 'leader';
+      }
+      rebuildEntityByIdMap(state);
+      state.productionDeferred = true;
+      const forecast = estimateWorkshopGold(state, shop);
+      tickOnce(state);
+      return { forecast, gold: state.resources.gold - 1000 };
+    });
+    expect(results[0].forecast).toBeGreaterThan(0);
+    expect(results[0].gold).toBeGreaterThan(0);
+    expect(results[1]).toEqual(results[0]);
+  });
+
+  it('preserves independent gold and global efficiency research in forecasts', () => {
+    const { state, shop } = world();
+    const baseline = estimateWorkshopGold(state, shop);
+    expect(baseline).toBeGreaterThan(0);
+    state.researchNodes.find(node => node.id === 'trade_1')!.researched = true;
+    const gold = estimateWorkshopGold(state, shop);
+    expect(gold).toBeGreaterThan(baseline);
+    state.researchNodes.find(node => node.id === 'education_2')!.researched = true;
+    expect(estimateWorkshopGold(state, shop)).toBeGreaterThan(gold);
   });
 });

@@ -8,7 +8,8 @@ import { faceVelocity, ROAD_SPEED_MULT } from './simulation/movementSteering';
 import { OFFSCREEN_HUMAN_THROTTLE, isInFocus } from './simFocus';
 import { getChurchStrength } from './workforce';
 import { getJobForBuilding } from './skills';
-import { resolveShift, resolveWorkPresence } from './workAbsence';
+import { resolveWorkPresence } from './workAbsence';
+import { isDutyCommuteDue, resolveShift } from './workDuty';
 import { isPrisonerInCell } from './prisonShifts';
 import { buildConstructionCrewIndex, resolveHumanWorkplace } from './workforceSummary';
 
@@ -94,7 +95,6 @@ import {
   isSettlerLodgingAtHotel,
   lodgingHotelFor,
 } from './hotelStay';
-import { doctorHospitalShift } from './hospitalShifts';
 
 import { getReadOnlyPathGrid, isOnWalkableRoadAt, nearestWalkableWorldPoint, setCurrentPathMap, steerWithPath } from './pathfinding';
 import { isCommutingToBuilding, crowdGatherPosition, enterHumanBuilding, applyHumanWalkStep, advanceHumanWalkAnim, clearHumanWalkTarget, commuteDistanceFromResidence, commuteDistanceToBuilding, commuteHumanToBuilding, commuteLeadHoursFor, nearestActiveMoonHowler, resumeHumanWalk, steerHumanToward } from './simulation/humanMovement';
@@ -154,8 +154,7 @@ import {
 } from './simulation/humanRelationships';
 import { flushRelationshipDiagnostics } from './relationshipDiagnostics';
 import { isMarriedOrExpecting } from './relationships';
-import { isHospitalDoctorCommuteTime } from './hospitalShifts';
-import { recordPresentWorkTick, recordScheduleWorkTick } from './scheduleFatigue';
+import { recordPresentWorkTick, recordScheduleWorkTick } from './workAttendance';
 
 import { syncEntityGrids } from './simulation/simulationEntities';
 
@@ -569,33 +568,35 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
     }
 
     const { workplace, trainingSite: apprenticeSite } = resolveHumanWorkplace(entity, updatedBuildings, allHumans, workplaceOpts);
-    const isInnkeeper =
-      entity.job === JobType.Innkeeper && workplace?.type === BuildingType.Tavern && workplace.completed;
-
-    const shift = resolveShift(state, entity, workplace, hourOfDay);
+    const isInnkeeper = entity.job === JobType.Innkeeper
+      && workplace?.type === BuildingType.Tavern && workplace.completed;
+    const isHotelier = entity.job === JobType.Hotelier
+      && workplace?.type === BuildingType.Hotel && workplace.completed;
     const isHospitalDoctor = entity.job === JobType.Doctor
       && workplace?.type === BuildingType.Hospital && workplace.completed;
+    const isPrisonGuardAtPost = entity.job === JobType.PrisonGuard
+      && workplace?.type === BuildingType.Prison && workplace.completed;
+    const hasVenueSeat = (isInnkeeper || isHotelier) && workplace.occupants.includes(entity.id);
+    const needsUpcomingDuty = !isPrisonGuardAtPost && (isHospitalDoctor || hasVenueSeat
+      || (workplace?.completed === true && isPlayerHuman(entity)));
+    const currentDuty = resolveShift(state, entity, workplace, needsUpcomingDuty);
+    const shift = isPrisonGuardAtPost && !currentDuty.onShift
+      ? resolveShift(state, entity, workplace, true)
+      : currentDuty;
     const onHospitalShift = isHospitalDoctor && shift.onShift;
-    const hospitalCommuteDue = !!(isHospitalDoctor && isHospitalDoctorCommuteTime(
-      workplace,
-      state.tick,
-      entity.id,
-      commuteLeadHoursFor(commuteDistanceToBuilding(entity, workplace), config.speed),
-    ));
+    const commuteLeadHours = workplace
+      ? commuteLeadHoursFor(commuteDistanceToBuilding(entity, workplace), config.speed)
+      : 0;
+    const hospitalCommuteDue = isHospitalDoctor && isDutyCommuteDue(shift, state.tick, commuteLeadHours);
     const schoolResidence = entity.residenceBuildingId == null
       ? undefined : buildingById.get(entity.residenceBuildingId);
     const { onShift: onSchoolShift, commuteDue: schoolCommuteDue } = resolveSchoolSchedule(
       entity, schoolTarget, schoolResidence, state.tick, hourOfDay, config.speed,
     );
-    const onDayJobShift = (goWorkTime && shift.next.kind === 'day' && shift.onShift) || onSchoolShift;
-    const venueWorkerIndex = workplace ? workplace.occupants.indexOf(entity.id) : -1;
+    const onDayJobShift = (goWorkTime && shift.current?.kind === 'day' && shift.onShift) || onSchoolShift;
     const onTavernShift = isInnkeeper && shift.onShift;
-    const isHotelier =
-      entity.job === JobType.Hotelier && workplace?.type === BuildingType.Hotel && workplace.completed;
     const onHotelShift = isHotelier && shift.onShift;
     const onMoonPriestShift = shift.moonPriestDuty === true;
-    const isPrisonGuardAtPost =
-      entity.job === JobType.PrisonGuard && workplace?.type === BuildingType.Prison && workplace.completed;
     const prisonDuty = shift.prisonDuty ?? null;
     const prisonShift = prisonDuty?.shift ?? null;
     const onPrisonShift = prisonDuty?.onShift === true;
@@ -611,7 +612,7 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
       ? quoteBuildingCommute(entity, workplace, config.speed) : null;
     const estimatedPrisonHours = prisonRoute?.status === 'priced'
       ? prisonRoute.leadHours
-      : workplace ? commuteLeadHoursFor(commuteDistanceToBuilding(entity, workplace), config.speed) : 0;
+      : commuteLeadHours;
     // The route quote assumes full rush speed, but the final building approach eases
     // to a walking pace. Leave two hours for that approach and minor route detours:
     // the replacement must reach the post before its own start, not rely on overlap.
@@ -633,26 +634,14 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
     let nextShiftStartTick: number | null = null;
     const todayStartTick = getAbsoluteCalendarDay(state.tick) * TICKS_PER_DAY;
     if (isPrisonGuardAtPost) {
-      if (prisonDuty && !prisonDuty.onShift && prisonDuty.startTick > state.tick) {
-        nextShiftStartTick = prisonDuty.startTick;
-      }
-    } else if (isHospitalDoctor && workplace) {
+      if (!onPrisonShift && shift.upcoming) nextShiftStartTick = shift.upcoming.startTick;
+    } else if (isHospitalDoctor) {
       // A midnight doctor shift belongs to tomorrow's roster even tonight.
-      for (let dayOffset = 0; dayOffset < 2; dayOffset++) {
-        const dayStartTick = todayStartTick + dayOffset * TICKS_PER_DAY;
-        const shift = doctorHospitalShift(workplace, dayStartTick, entity.id);
-        const start = shift && dayStartTick + shift.startHour * TICKS_PER_HOUR;
-        if (start != null && start > state.tick) { nextShiftStartTick = start; break; }
-      }
-    } else if ((isInnkeeper || isHotelier) && workplace && venueWorkerIndex >= 0) {
-      const todayStart = todayStartTick + shift.next.hour * TICKS_PER_HOUR;
-      nextShiftStartTick = todayStart > state.tick ? todayStart : todayStart + TICKS_PER_DAY;
+      if (shift.upcoming) nextShiftStartTick = shift.upcoming.startTick;
+    } else if (hasVenueSeat) {
+      if (shift.upcoming) nextShiftStartTick = shift.upcoming.startTick;
     } else if (workplace?.completed && isPlayerHuman(entity)) {
-      for (let dayOffset = 0; dayOffset < 8; dayOffset++) {
-        const start = todayStartTick + dayOffset * TICKS_PER_DAY
-          + workSchedule.startHour * TICKS_PER_HOUR;
-        if (start > state.tick && isWorkDay(start)) { nextShiftStartTick = start; break; }
-      }
+      if (shift.upcoming) nextShiftStartTick = shift.upcoming.startTick;
     }
     const residenceForSleep = entity.residenceBuildingId == null
       ? undefined : buildingById.get(entity.residenceBuildingId);
@@ -675,14 +664,11 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
     // is what stops a workplace's output from tracking where the camera happens to be.
     const onJobShift = shift.onShift || onSchoolShift;
     const commuteStartHour = isPrisonGuardAtPost ? prisonShiftStartHour : workSchedule.startHour;
-    const commuteLeadHours = workplace
-      ? commuteLeadHoursFor(commuteDistanceToBuilding(entity, workplace), config.speed)
-      : 0;
     const venueWork = (isInnkeeper || isHotelier) && workplace != null;
     const venueCommuteDue = venueWork && nextShiftStartTick != null
       && state.tick >= nextShiftStartTick - commuteLeadHours * TICKS_PER_HOUR;
     const workCommuteDue = shift.patrolAssignment ? false : venueWork ? onTavernShift || onHotelShift || venueCommuteDue
-      : isHospitalDoctor ? hospitalCommuteDue || onHospitalShift
+      : isHospitalDoctor ? hospitalCommuteDue
       : isPrisonGuardAtPost ? prisonCommuteDue : workplace != null
         && isWorkDay(state.tick)
         && (goWorkTime || onWorkCommuteHours
@@ -727,7 +713,7 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
           : (entity.job ?? null);
       recordScheduleWorkTick(entity, 1, workplace?.id, attendedJob);
       if (workPresence != null) {
-        recordPresentWorkTick(entity, 1, workplace?.id);
+        recordPresentWorkTick(entity, 1, workplace?.id, workPresence);
       }
     }
 
@@ -1456,7 +1442,7 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
         || isAsleepAtHome(person, buildingById, hourOfDay)
         || isPregnancyHospitalPriority(person, staffedHospitals.length > 0)) return false;
       const { workplace: post } = resolveHumanWorkplace(person, updatedBuildings, allHumans, workplaceOpts);
-      return (!post || (!resolveShift(state, person, post, hourOfDay).onShift
+      return (!post || (!resolveShift(state, person, post).onShift
         && !isCommutingToBuilding(person, post)
         && !onWorkCommuteHours)) &&
         canPursueSecretAffair(person, hourOfDay, post ?? undefined, updatedBuildings, entityById, state.tick, workSchedule, observingDiscovery);

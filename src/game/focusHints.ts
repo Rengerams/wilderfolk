@@ -281,7 +281,7 @@ export function getFocusHints(state: WorldState, buildings = state.buildings): F
     hints.push({
       icon: '🏛️',
       title: 'Path to township',
-      detail: 'Research Urban Planning → Town Hall: staff officials for taxes, trade, immigration, elections, and hosted festivals.',
+      detail: 'Research Urban Planning → Town Hall: staff officials for taxes, immigration, elections, and hosted festivals.',
       action: { label: 'Research tree', id: 'open_research' },
     });
   }

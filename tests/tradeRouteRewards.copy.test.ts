@@ -27,3 +27,12 @@ describe('trade-route rewards are rendered from the owner', () => {
     }
   });
 });
+
+// Every shipped route must also advertise its actual export cost.
+ it('formats all shipped export costs without zero quantities', () => {
+  for (const route of initTradeRoutes()) {
+    const text = formatResourceAmounts(route.resourcesGiven);
+    expect(text).not.toBe('');
+    expect(text).not.toMatch(/(^|· )0 /);
+  }
+});
