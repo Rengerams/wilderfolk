@@ -39,7 +39,7 @@ describe('road-aware search budgets', () => {
     expect(findRouteCost(grid, START_X, START_Y, TARGET_X, TARGET_Y, 131_072)).not.toBeNull();
   });
 
-  it('still steers with a bounded fallback when a distant road exhausts the shared quote', () => {
+  it('steers the exact route when a small observation budget leaves the shared quote pending', () => {
     const map = testWorldMap({ tilesX: GRID_SIDE, tilesY: GRID_SIDE, seed: 7001 });
     const road = building(1, BuildingType.Road, { x: 5, y: 5, width: 10, height: 10 });
     const wall = building(2, BuildingType.Wall, {
@@ -64,7 +64,8 @@ describe('road-aware search budgets', () => {
         const shared = getNavigationQuote(grid, { x: START_X, y: START_Y },
           { x: TARGET_X, y: TARGET_Y }, { maxNodes: 6000 });
         expect(shared.status).toBe('pending');
-        // The steering owner must not cache 'pending' as a blocked destination.
+        // One exact strategy: steering prices the same route at the complexity ceiling instead of
+        // switching to a second movement-only search, so the walker gets the real road route.
         expect(steerWithPath(walker, targetX, targetY, 6, 'road-budget-walker')).toBe('path');
         expect(Number.isFinite(walker.vx + walker.vy)).toBe(true);
         expect(Math.hypot(walker.vx, walker.vy)).toBeGreaterThan(0);

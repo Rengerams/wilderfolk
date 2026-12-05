@@ -1,7 +1,7 @@
 # Wilderfolk — Large-area navigation and spatial-index scaling
 
 **Document type:** feature architecture and phased execution plan, based on [CODEBOT_FEATURE_TEMPLATE.md](./CODEBOT_FEATURE_TEMPLATE.md)
-**Status:** IN EXECUTION — A0 audit and phase A (spatial-index scaling) implemented on `68c461e` and verified against the code; phases B–D not started. Every checkbox was re-checked against the source on 2026-12-05 (§13).
+**Status:** IN EXECUTION — A0 audit and phase A (spatial-index scaling) implemented on `68c461e`; phase B (one bounded, resumable route authority) implemented and verified on 2026-12-05 (§14); phase C (hierarchical portal graph) and phase D (shared destination fields) not started. Every checkbox was re-checked against the source on 2026-12-05 (§13).
 **Authority:** AGENTS.md, docs/command.md, OWNERSHIP_OVERVIEW.md and src/game/simulation/decisionRegistry.ts.
 **Evidence:** main tree `427771660bc9130dd9ac1d03d7c5a4411d657f9d` inspected 2026-11-29; execution re-read the current HEAD `eafb12b0` on 2026-12-05 and recorded its findings in §11; A landed on `68c461e` and was re-audited against the code on 2026-12-05 (§13).
 **Related design:** [shared navigation and commute authority](./shared-navigation-commute-authority-2026-11-06.md), [roads/walls/navigation architecture](../ROADS_WALLS_NAVIGATION_ARCHITECTURE.md), [pending walker search report](../bug_report/2026-11-22-pending-navigation-budget-stalls-walkers.md).
@@ -496,5 +496,26 @@ Each §9 gate and §10.7 checkpoint was re-checked against the tree at `68c461e`
 | §9 no duplicate pipeline / new cycle | Branch diff touches only `spatialGrid.ts`, the lifecycle test, docs and the dev compose file — no second grid, edge predicate or route authority | ✓ ticked |
 | §9 final review and merge | Not reachable yet: `check-function-overlap.mjs` cannot resolve `origin/main` in this sandbox (no fetched remote), so the full build gate cannot go green here; §11.4 1,000/2,000 tiers and the long-detour burst remain unrun | ☐ genuinely open |
 
-**Outcome:** all six ticked boxes are backed by code and a re-run check on `68c461e`. The four open boxes are backed by absent modules and unchanged per-invocation budget code, so no additional box can honestly be ticked without implementing B–D.
+**Outcome:** all six ticked boxes are backed by code and a re-run check on `68c461e`. The four open boxes belong to phases B–D; B now has its own record in §14, while C, D and the acceptance harnesses remain open.
 
+
+## 14. Phase B execution record — one bounded, resumable route authority (2026-12-05)
+
+**Delivered on `spatial-navigation-scaling`.**
+
+- **One kernel.** `searchRouteSteps` is the existing A* body as a generator that yields the nodes it consumed when its slice is spent. `searchRoute` drives one unbounded step of the same generator, so synchronous tooling, tests, worker and main thread all run the identical legality, cost and heap order. `goalRouteSteps` wraps the stand-band loop over the same kernel.
+- **One ledger.** `beginNavigationTick` / `advanceNavigationTick` / `endNavigationTick` are called by `gameTick` (closed in `finally`, so the destroyed-settlement return and a thrown layer cannot leave it open). Demand inside a tick registers a canonical job keyed by grid generation, purpose, directed endpoints and search mode; identical demand shares the job. `advanceNavigationTick` spends at most one node allowance per tick, round-robin from the last served position, and results become visible to the next consumer.
+- **Pending contract.** `getNavigationQuote`, `findRouteCostOutcome`, `routeToBlockedGoal` and `steerWithPath` report an unfinished route as pending; `steerWithPath` adds the `pending` verdict, holds the walker still and keeps its target, and a safe direct leg continues while only an optional road detour is unresolved. A walker never re-searches from zero: the job keeps its own frontier.
+- **Immediate cheap routes.** A brand-new job may spend a small slice of the same allowance before it is queued, so a short commute still answers its own tick; the slice is charged to the same cap.
+- **Bounded memory and lifetime.** Each running job owns one private scratch workspace from a bounded pool (no full-map arrays per queued request); a pooled workspace of another map size is replaced instead of stalling the new map; untouched jobs expire, the queue is capped, and a grid replacement drops every job and cached verdict. Read-only previews (`getRouteObstruction`, a proposed-world commute preview) run their own bounded synchronous search and never queue live demand.
+- **Removed old restart machinery.** Walker retry escalation (`retryAfter`, `nextSearchBudget`, 96,000-node ladder) and commute node-budget escalation (`pendingNodeBudgets`, `terminalRouteBudgets`, advanced-search count) are gone. The commute pass still bounds how many legs it asks about; the ledger owns the node budget. The second movement-only fallback search was removed: one exact strategy.
+- **Observable diagnostics.** `navigationJobs`, `navigationCompleted`, `navigationPending`, `navigationNodes` in the pathfinder report; `getNavigationTickWorkUsed` and `getNavigationPendingJobCount` for tests and harnesses.
+
+**Deviations from §10.3 (deliberate, documented):**
+- The kernel lives in `pathfinding.ts`, not a new `navigation/routeSearch.ts`: every legality, cost and heap helper it needs is internal to that owner, and extraction would relocate the whole edge contract for no behavioural gain.
+- A complexity-capped job is kept in an explicit unresolved set and never published as unreachable (no false no-route), rather than being retried at a larger budget.
+- A pending route is not cached in the walker waypoint cache across ticks; the request is re-made each tick and the registry dedups it, which keeps the cache free of a second pending-state owner.
+
+**Verification:** `tsc -p tsconfig.app.json` clean; `npm test -- owners`, `types`, `lint`, `dup`, `cycles` and `check` pass; `tests/navigation.tickBudget.test.ts` (cap per tick, multi-tick resumption to the exact sync cost, dedup, concurrent completion, pending walker then path, definitive unreachable, reset, workspace reuse across a map-size change — the last fails without the fix); the navigation/commute/movement/worker-parity regression set; and the full unit suite (485 files, 3673 tests, all passing). The standard `npm test` gate still stops at the semantic-overlap step because this sandbox has no `origin/main`, as recorded in §11/§13. Two tests that encoded the removed escalation ladder and the second fallback search were rewritten to the new contract; the single-tick assignment tests confirmed that cheap routes still resolve in their own tick.
+
+**Still open:** phase C (hierarchical portal graph), phase D (shared destination fields), the §9 acceptance harnesses (long-detour burst, 1,000/2,000 population tiers) and the full build gate, which is blocked by the pre-existing semantic-overlap check in this sandbox.

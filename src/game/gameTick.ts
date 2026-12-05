@@ -70,6 +70,7 @@ import {
   isPathfindingMetricsEnabled,
   resetPathfinderTickMetrics,
 } from './pathfindingMetrics';
+import { advanceNavigationTick, beginNavigationTick, endNavigationTick } from './pathfinding';
 import { assertSimInvariants } from './simulation/simInvariants';
 import { assertSimulationInvariants } from './simulation/simulationInvariants';
 import { profileEnd, profileSimulationTick, profileStart } from './performanceProfiler';
@@ -77,6 +78,17 @@ import { stampHousingRelocationClock } from './housingRelocationMonitor';
 
 export function gameTick(state: WorldState, focus?: SimulationFocus): WorldState {
   if (state.paused || isSettlementDestroyed(state)) return state;
+  // One navigation allowance per running tick: route demand registers jobs, and the ledger closes
+  // here even when a destroyed settlement returns early or a layer throws.
+  beginNavigationTick(state.tick);
+  try {
+    return runWorldTick(state, focus);
+  } finally {
+    endNavigationTick();
+  }
+}
+
+function runWorldTick(state: WorldState, focus?: SimulationFocus): WorldState {
   const { width, height } = state;
 
   if (isSpatialQueryMetricsEnabled()) {
@@ -372,6 +384,9 @@ export function gameTick(state: WorldState, focus?: SimulationFocus): WorldState
   const residencesStart = profileStart();
   syncResidenceOccupants(allAlive, updatedBuildings);
   profileEnd('sim.residences', residencesStart);
+  // Demand is collected; spend the tick's bounded navigation allowance before metrics flush so the
+  // ledger's work is attributed to this tick and results are visible to the next consumer.
+  advanceNavigationTick();
   if (isSpatialQueryMetricsEnabled()) flushSpatialQueryTickToSession();
   if (isPathfindingMetricsEnabled()) flushPathfinderTickToSession();
 
