@@ -175,6 +175,67 @@ describe('one bounded navigation allowance per tick', () => {
     }
   });
 
+  it('frees an abandoned unstarted walk without discarding a live search frontier', () => {
+    resetPathGridCaches();
+    setNavigationTickNodeAllowanceForTests(1);
+    const grid = walledGrid();
+    const walk = { maxNodes: 1000, movement: true };
+    const nearby = { x: 28, y: 150 };
+    beginNavigationTick(1);
+    try {
+      // The short walk spends its first node immediately. The long one has no workspace yet.
+      expect(getNavigationQuote(grid, START, nearby, walk).status).toBe('pending');
+      expect(getNavigationTickWorkUsed()).toBe(1);
+      expect(getNavigationQuote(grid, START, GOALS[0], walk).status).toBe('pending');
+      expect(getNavigationPendingJobCount()).toBe(2);
+      endNavigationTick();
+
+      beginNavigationTick(6);
+      expect(getNavigationPendingJobCount()).toBe(1);
+      setNavigationTickNodeAllowanceForTests(64);
+      advanceNavigationTick();
+      expect(getNavigationQuote(grid, START, nearby, { maxNodes: 0 }).status).toBe('priced');
+      expect(getNavigationQuote(grid, START, GOALS[0], { maxNodes: 0 }).status).toBe('pending');
+    } finally {
+      endNavigationTick();
+      resetPathGridCaches();
+    }
+  });
+
+  it('gives a freed admission slot to a deferred walker before new movement demand', () => {
+    resetPathGridCaches();
+    setNavigationTickNodeAllowanceForTests(1);
+    const grid = walledGrid();
+    const walk = { maxNodes: 1000, movement: true };
+    const previous = { x: 12, y: 151 };
+    const newcomer = { x: 13, y: 151 };
+    beginNavigationTick(1);
+    try {
+      for (let i = 0; i < 200; i++) getNavigationQuote(grid, START, { x: 290, y: i }, { maxNodes: 1000 });
+      for (let i = 0; i < 23; i++) getNavigationQuote(grid, { x: 9, y: 150 }, { x: 290, y: i }, walk);
+      const short = { x: 12, y: 150 };
+      getNavigationQuote(grid, START, short, walk);
+      expect(getNavigationPendingJobCount()).toBe(224);
+      expect(getNavigationQuote(grid, START, previous, walk).status).toBe('pending');
+      setNavigationTickNodeAllowanceForTests(12);
+      advanceNavigationTick();
+      expect(getNavigationQuote(grid, START, short, { maxNodes: 0 }).status).toBe('priced');
+      expect(getNavigationPendingJobCount()).toBe(223);
+      endNavigationTick();
+
+      setNavigationTickNodeAllowanceForTests(4096);
+      beginNavigationTick(2);
+      expect(getNavigationQuote(grid, START, newcomer, walk).status).toBe('pending');
+      advanceNavigationTick();
+      expect(getNavigationQuote(grid, START, previous, { maxNodes: 0 }).status).toBe('priced');
+      expect(getNavigationQuote(grid, START, newcomer, { maxNodes: 0 }).status).toBe('pending');
+      expect(getNavigationTickWorkUsed()).toBeLessThanOrEqual(4096);
+    } finally {
+      endNavigationTick();
+      resetPathGridCaches();
+    }
+  });
+
   it('serves a short movement request before older long background quotes without exceeding the budget', () => {
     resetPathGridCaches();
     const grid = walledGrid();

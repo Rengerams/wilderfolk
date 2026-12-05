@@ -545,6 +545,8 @@ const NAV_JOB_KICK_NODES = 512;
 const NAV_JOB_LIMIT = 256;
 const NAV_POLICY_JOB_LIMIT = 200;
 const NAV_WALK_JOB_LIMIT = 224;
+/** Bounded one-tick demand receipts; no search work or saved state. */
+const NAV_DEFERRED_WALK_LIMIT = 4096;
 const NAV_OPTIONAL_DETOUR_BACKLOG = 24;
 const NAV_IMMEDIATE_ROUTE_TILES = 24;
 const NAV_WALK_WORKSPACE_RESERVE = 2;
@@ -552,6 +554,8 @@ const NAV_WALK_WORKSPACE_RESERVE = 2;
 const NAV_ACTIVE_JOB_LIMIT = 6;
 /** An untouched job is abandoned after this many simulation ticks. */
 const NAV_JOB_IDLE_TICKS = 240;
+/** An unstarted walk briefly holds its slot after a walker changes intent. */
+const NAV_UNSTARTED_WALK_IDLE_TICKS = 4;
 /** Completed movement and blocked-goal routes kept for reuse before re-searching. */
 const NAV_COMPLETED_LIMIT = 512;
 /**
@@ -674,6 +678,7 @@ interface NavigationJob {
 const navigationGridIds = new WeakMap<PathGrid, number>();
 let nextNavigationGridId = 1;
 const navigationJobs = new Map<string, NavigationJob>();
+const deferredNavigationWalks = new Map<string, { request: NavigationRequest; commute: boolean; lastTouchedTick: number }>();
 const completedNavigationRoutes = new Map<string, RouteSearchResult>();
 const unresolvedNavigationRoutes = new Set<string>();
 let navigationTickActive = false;
@@ -749,7 +754,8 @@ function dropNavigationJob(job: NavigationJob): void {
 
 function expireNavigationJobs(tick: number): void {
   for (const job of navigationJobs.values()) {
-    if (tick - job.lastTouchedTick > NAV_JOB_IDLE_TICKS) dropNavigationJob(job);
+    const idleLimit = job.movement && !job.scratch ? NAV_UNSTARTED_WALK_IDLE_TICKS : NAV_JOB_IDLE_TICKS;
+    if (tick - job.lastTouchedTick > idleLimit) dropNavigationJob(job);
   }
 }
 
@@ -761,6 +767,7 @@ export function beginNavigationTick(tick: number): void {
   navigationTickWorkMs = 0;
   pruneDestinationDemand(tick);
   expireNavigationJobs(tick);
+  admitDeferredNavigationWalks();
 }
 
 /** Nodes the current tick's ledger has spent so far — diagnostics and tests only. */
@@ -1079,6 +1086,38 @@ function serveDestinationField(
   return 'pending';
 }
 
+/** One gate for both first-time and previously deferred demand. */
+function admitNavigationJob(key: string, request: NavigationRequest, movement: boolean, commute: boolean): NavigationJob | null {
+  if (navigationJobs.size >= NAV_JOB_LIMIT
+    || (!commute && navigationJobs.size - navigationCommuteJobs >= NAV_WALK_JOB_LIMIT)
+    || (!movement && navigationPolicyJobs >= NAV_POLICY_JOB_LIMIT)) return null;
+  const distance = Math.max(Math.abs(request.tx - request.sx), Math.abs(request.ty - request.sy));
+  const job: NavigationJob = {
+    key, request, lastTouchedTick: navigationTickNumber, movement, commute,
+    queuedAtTick: navigationTickNumber, distance, done: false,
+  };
+  navigationJobs.set(key, job);
+  deferredNavigationWalks.delete(key);
+  if (!movement) navigationPolicyJobs++;
+  if (commute) navigationCommuteJobs++;
+  recordNavigationJobCreated();
+  return job;
+}
+
+/** Older live walks get newly freed slots before actor order can fill them again. */
+function admitDeferredNavigationWalks(): void {
+  for (const [key, waiting] of deferredNavigationWalks) {
+    const { request } = waiting;
+    const field = destinationFieldKey(request);
+    if (waiting.lastTouchedTick < navigationTickNumber - 1
+      || navigationJobs.has(key) || (field && destinationFields.has(field))) {
+      deferredNavigationWalks.delete(key);
+      continue;
+    }
+    admitNavigationJob(key, request, true, waiting.commute);
+  }
+}
+
 /**
  * In-tick route demand: a definitive verdict now, or null while the ledger's job is pending.
  * Call only while a navigation tick is active.
@@ -1119,29 +1158,28 @@ function requestNavigationRoute(request: NavigationRequest): RouteSearchResult |
     recordNavigationPending();
     return null;
   }
-  if (navigationJobs.size >= NAV_JOB_LIMIT
-    || (!commute && navigationJobs.size - navigationCommuteJobs >= NAV_WALK_JOB_LIMIT)
-    || (!movement && navigationPolicyJobs >= NAV_POLICY_JOB_LIMIT)) {
+  const backlog = navigationJobs.size;
+  const job = admitNavigationJob(key, request, movement, commute);
+  if (!job) {
+    if (movement) {
+      const waiting = deferredNavigationWalks.get(key);
+      if (waiting) {
+        waiting.lastTouchedTick = navigationTickNumber;
+        waiting.commute ||= commute;
+      } else if (deferredNavigationWalks.size < NAV_DEFERRED_WALK_LIMIT) {
+        deferredNavigationWalks.set(key, { request, commute, lastTouchedTick: navigationTickNumber });
+      }
+    }
     recordNavigationPending();
     return null;
   }
-  const backlog = navigationJobs.size;
-  const distance = Math.max(Math.abs(request.tx - request.sx), Math.abs(request.ty - request.sy));
-  const job: NavigationJob = {
-    key, request, lastTouchedTick: navigationTickNumber, movement, commute,
-    queuedAtTick: navigationTickNumber, distance, done: false,
-  };
-  navigationJobs.set(key, job);
-  if (!movement) navigationPolicyJobs++;
-  if (commute) navigationCommuteJobs++;
-  recordNavigationJobCreated();
   // Kick the new job inside the tick's remaining allowance: a cheap route answers its own tick,
   // and an unfinished one keeps its frontier for the close-of-tick service.
   // Reserve service for older requests under load. A quiet queue can still quote a short trip now.
   const kickAllowance = backlog >= NAV_OPTIONAL_DETOUR_BACKLOG
     ? Math.floor(navigationTickNodeAllowance / 4) : navigationTickNodeAllowance;
   const kick = Math.min(NAV_JOB_KICK_NODES, Math.max(0, kickAllowance - navigationTickWorkUsed));
-  if (kick > 0 && distance <= NAV_IMMEDIATE_ROUTE_TILES) {
+  if (kick > 0 && job.distance <= NAV_IMMEDIATE_ROUTE_TILES) {
     spendLedgerNodes(() => advanceNavigationJob(job, kick));
     if (job.done) {
       const result = job.result!;
@@ -1159,6 +1197,7 @@ function clearNavigationState(): void {
     if (job.scratch) releaseSearchScratch(job.scratch);
   }
   navigationJobs.clear();
+  deferredNavigationWalks.clear();
   completedNavigationRoutes.clear();
   unresolvedNavigationRoutes.clear();
   destinationDemand.clear();
