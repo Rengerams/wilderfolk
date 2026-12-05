@@ -25,7 +25,7 @@ export interface PortalGridShape {
 /** Directed fine step cost from (x,y) toward (x+dx,y+dy), or Infinity when that edge is illegal. */
 export type PortalEdgeCost = (x: number, y: number, dx: number, dy: number) => number;
 
-export interface PortalCorridor {
+interface PortalCorridor {
   /** Admissible lower bound on the cost of any fine route between the endpoints. */
   readonly lowerBound: number;
   /** Macro cell indices the corridor crosses; the fine search is restricted to these. */
