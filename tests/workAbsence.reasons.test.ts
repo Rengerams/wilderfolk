@@ -19,6 +19,7 @@ import { APPRENTICESHIP_BUILDING_TYPES } from '../src/game/apprenticeshipEligibi
 import { countWorkingAndIdleSettlers } from '../src/game/workforceSummary';
 import { getBuildingConfig } from '../src/game/buildingConfig';
 import { resolveShift } from '../src/game/workDuty';
+import { recordPresentWorkTick, recordScheduleWorkTick } from '../src/game/workAttendance';
 import {
   getSettlerWorkReason,
   resolveWorkPresence,
@@ -613,7 +614,11 @@ describe('the reason reaches every surface the player reads', () => {
     { workedTicks: 2 * TICKS_PER_HOUR, attendance: '2h logged' },
   ])('reports an off-shift settler independently of attendance ($attendance)', ({ workedTicks, attendance }) => {
     const farm = building(1, BuildingType.Farm, { occupants: [1] });
-    const offShift = postedFarmer(farm, { scheduleWorkedTicksToday: workedTicks });
+    const offShift = postedFarmer(farm);
+    if (workedTicks > 0) {
+      recordScheduleWorkTick(offShift, workedTicks, farm.id, JobType.Farmer);
+      recordPresentWorkTick(offShift, workedTicks, farm.id);
+    }
     const state = world(workdayTick(17), { entities: [offShift], buildings: [farm] });
 
     const reason = getSettlerWorkReason(state, offShift);

@@ -8,8 +8,8 @@ import type { ExplanationLine } from './explanationLines';
 import { BUILDING_JOB_TYPES, EntityType } from './gameTypes';
 import { isPlayerHuman } from './playerHuman';
 import { countActiveMoonHowlerCurses, isActiveMoonHowler } from './moonHowler';
-import { TICKS_PER_DAY } from './dayCycle';
-import { getHourOfDay } from './dayCycleClock';
+import { getHourOfDay, TICKS_PER_DAY, TICKS_PER_HOUR } from './dayCycleClock';
+import { getWorkdayAttendance } from './workAttendance';
 import { dailyFoodNeedForSettlers, foodSharePct, summarizeFoodLedger } from './economyLedger';
 import { isFoodCritical } from './resourceUtils';
 import { getEcosystemHealth } from './dailyEcology';
@@ -162,11 +162,9 @@ function staminaPct(e: Entity): number {
   return Math.round(getHumanStaminaRatio(e) * 100);
 }
 
-/** Work-hours logged today from the authoritative schedule-worked tick counter. */
-function hoursToday(e: Entity): number {
-  if (e.isJuvenile) return 0;
-  const ticks = e.scheduleWorkedTicksToday ?? 0;
-  return Math.min(24, Math.round((ticks / (TICKS_PER_DAY / 24)) * 10) / 10);
+/** Format current-day credits from the same attendance owner production uses. */
+function hoursToday(e: Entity, buildingById: ReadonlyMap<number, Building>): number {
+  return Math.round((getWorkdayAttendance(e, buildingById).ticks / TICKS_PER_HOUR) * 10) / 10;
 }
 
 /**
@@ -516,7 +514,7 @@ export function collectDashboard(state: WorldState): DashboardData {
       name: [e.name, e.surname].filter(Boolean).join(' '),
       role,
       juvenile: e.isJuvenile,
-      hoursToday: hoursToday(e),
+      hoursToday: hoursToday(e, indexes.buildingById),
       staminaPct: staminaPct(e),
       // The same indexed roster and age rule as the workforce-summary owner.
       noWork: e.age >= HUMAN_ADULT_MIN_AGE && !workplace && e.prisonBuildingId == null,
@@ -612,7 +610,8 @@ export function explainSettler(state: WorldState, id: number): ExplanationLine[]
     tone: 'neutral',
   });
 
-  const { workplace, trainingSite } = resolveHumanWorkplace(settler, state.buildings, state.entities);
+  const indexes = buildWorkplaceIndexes(state.entities, state.buildings);
+  const { workplace, trainingSite } = resolveHumanWorkplace(settler, state.buildings, state.entities, indexes);
   const residence = settler.residenceBuildingId != null
     ? state.buildings.find((b) => b.id === settler.residenceBuildingId)
     : undefined;
@@ -652,7 +651,7 @@ export function explainSettler(state: WorldState, id: number): ExplanationLine[]
     tone: residence ? 'good' : 'warn',
   });
 
-  const workedToday = hoursToday(settler);
+  const workedToday = hoursToday(settler, indexes.buildingById);
   lines.push({
     label: 'Work today',
     value: workedToday > 0 ? `${workedToday}h logged` : 'no work logged yet',
@@ -666,7 +665,7 @@ export function explainSettler(state: WorldState, id: number): ExplanationLine[]
   });
 
   if (!settler.isJuvenile) {
-    const workReason = getSettlerWorkReason(state, settler);
+    const workReason = getSettlerWorkReason(state, settler, { workplace, trainingSite });
     lines.push({
       label: 'Current activity',
       value: workReason.label,

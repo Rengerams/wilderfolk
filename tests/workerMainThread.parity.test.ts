@@ -5,7 +5,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createBuilding, initGame } from '../src/game/worldGen';
 import { gameTick } from '../src/game/gameTick';
-import { TICKS_PER_DAY, WORKDAY_CLOSE_TICK } from '../src/game/dayCycleClock';
+import { TICKS_PER_DAY, TICKS_PER_HOUR, WORKDAY_CLOSE_TICK } from '../src/game/dayCycleClock';
 import { buildSaveData, loadGameFromParsedOutcome } from '../src/game/saveLoad';
 import { createInitialView } from '../src/game/viewState';
 import { loadNames } from '../src/game/nameLoader';
@@ -14,6 +14,9 @@ import { WORKER_PROTO, type WorkerRequest, type WorkerResponse } from '../src/ga
 import { BuildingType, EntityType, JobType, type WorldState } from '../src/game/gameTypes';
 import { recordPresentWorkTick, recordScheduleWorkTick } from '../src/game/workAttendance';
 import { readSkill } from '../src/game/skillRead';
+import { createEntity, finalizeSettlerAge } from '../src/game/entityFactory';
+import { rebuildEntityByIdMap } from '../src/game/entityIndex';
+import { doctorHospitalDuty, reconcileHospitalDutyPlan } from '../src/game/hospitalShifts';
 
 const SEED = 4242;
 const TICKS = TICKS_PER_DAY * 2; // Two full 24-hour days, including both midnight boundaries
@@ -47,8 +50,9 @@ describe('seeded worker versus main-thread parity', () => {
     { boundary: 'the witnessed workday close and midnight', ticks: 2, closeFixture: true, alreadySettled: false, midnights: 1 },
     { boundary: 'reloaded close at midnight', ticks: 1, closeFixture: true, alreadySettled: true, midnights: 1 },
     { boundary: 'reloaded close at 00:05', ticks: 2, closeFixture: true, alreadySettled: true, midnights: 1 },
+    { boundary: 'a reloaded hospital rota at midnight', ticks: 1, closeFixture: false, alreadySettled: false, midnights: 1 },
   ])('persists the same colony across $boundary on the worker and main thread',
-    async ({ ticks, closeFixture, alreadySettled, midnights }) => {
+    async ({ boundary, ticks, closeFixture, alreadySettled, midnights }) => {
     // ---- Main thread: the path `GameLoop.frame` takes with the worker unavailable. ----
     await loadNames().catch(() => {});
     resetSimRng();
@@ -83,6 +87,36 @@ describe('seeded worker versus main-thread parity', () => {
       expect(mainThread.lastWorkdaySettlementDay).toBe(alreadySettled ? 1 : 0);
       expect(mainThread.entities.find(entity => entity.id === farmer.id)?.schedulePresentTicksToday).toBe(alreadySettled ? 0 : 48);
     }
+    let hospitalBoundary: { wardId: number; expectedNightDoctorId: number; previousEveningDoctorId: number } | undefined;
+    if (boundary === 'a reloaded hospital rota at midnight') {
+      // Keep exactly three eligible doctors through the load-time assignment sweep.
+      mainThread.entities = mainThread.entities.filter(entity => entity.type !== EntityType.Human);
+      const ward = createBuilding(BuildingType.Hospital, farmer.x, farmer.y, mainThread.nextEntityId++);
+      const doctors = Array.from({ length: 3 }, (_, i) => {
+        const doctor = createEntity(EntityType.Human, farmer.x, farmer.y, mainThread.nextEntityId++, 100, false, {
+          name: `Handoff doctor ${i + 1}`, ageYears: 30,
+        });
+        doctor.age = 30;
+        finalizeSettlerAge(doctor, mainThread);
+        Object.assign(doctor, { job: JobType.Doctor, workerBuildingId: ward.id });
+        mainThread.entities.push(doctor);
+        return doctor.id;
+      });
+      Object.assign(ward, { completed: true, constructionProgress: 1, occupants: doctors, staffingMode: 'manual' });
+      mainThread.buildings.push(ward);
+      rebuildEntityByIdMap(mainThread);
+      mainThread.tick = 0;
+      reconcileHospitalDutyPlan(mainThread, ward);
+      expect(ward.hospitalDutyPlan?.slots).toEqual(doctors);
+      mainThread.tick = TICKS_PER_DAY - 1;
+      const saved = buildSaveData(mainThread, createInitialView(mainThread.width, mainThread.height));
+      const loaded = loadGameFromParsedOutcome(JSON.parse(JSON.stringify(saved)));
+      if (!loaded.ok) throw new Error(loaded.detail);
+      mainThread = loaded.world;
+      expect(mainThread.buildings.find(building => building.id === ward.id)?.occupants).toEqual(doctors);
+      hospitalBoundary = { wardId: ward.id, expectedNightDoctorId: doctors[1], previousEveningDoctorId: doctors[2] };
+    }
+
     // Both engines must start from the very same generated world, as a real host upload does.
     const initialWorld = structuredClone(mainThread);
     initialWorld.simRng = snapshotSimRng();
@@ -169,6 +203,23 @@ describe('seeded worker versus main-thread parity', () => {
     }
     const mismatches = differences(workerSaved, mainSaved);
     expect(mismatches, `First ${mismatches.length} divergent saved fields:\\n${mismatches.join('\\n')}`).toEqual([]);
+
+    if (hospitalBoundary) {
+      const { wardId, expectedNightDoctorId, previousEveningDoctorId } = hospitalBoundary;
+      const restored = loadGameFromParsedOutcome(JSON.parse(JSON.stringify(workerPayload)));
+      if (!restored.ok) throw new Error(restored.detail);
+      const ward = restored.world.buildings.find(building => building.id === wardId)!;
+      const nightDoctor = restored.world.entities.find(entity => entity.id === expectedNightDoctorId)!;
+      const previousEveningDoctor = restored.world.entities.find(entity => entity.id === previousEveningDoctorId)!;
+      expect(ward.hospitalDutyPlan?.day).toBe(1);
+      expect(ward.hospitalDutyPlan?.slots[0]).toBe(nightDoctor.id);
+      expect(doctorHospitalDuty(restored.world, ward, nightDoctor).current).toEqual({
+        startTick: TICKS_PER_DAY, endTick: TICKS_PER_DAY + 8 * TICKS_PER_HOUR,
+      });
+      expect(doctorHospitalDuty(restored.world, ward, previousEveningDoctor).current).toBeNull();
+      expect(previousEveningDoctor.hospitalDutyCommitment?.previous?.endTick).toBe(TICKS_PER_DAY);
+      expect(previousEveningDoctor.hospitalDutyCommitment?.startTick).toBe(TICKS_PER_DAY + 8 * TICKS_PER_HOUR);
+    }
 
     if (closeFixture) {
       const loaded = loadGameFromParsedOutcome(JSON.parse(JSON.stringify(workerPayload)));

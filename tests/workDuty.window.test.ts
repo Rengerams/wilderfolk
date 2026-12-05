@@ -108,6 +108,20 @@ describe('A1 canonical duty windows', () => {
     expect(resolveShift(state, worker, undefined, true)).toEqual({ onShift: false, current: null, upcoming: null });
   });
 
+  it('does not advertise a venue shift with no eligible clock hour', () => {
+    const tavern = building(1, BuildingType.Tavern, { occupants: [11, 12] });
+    const first = settler(11, { job: JobType.Innkeeper, workerBuildingId: tavern.id });
+    const second = settler(12, { job: JobType.Innkeeper, workerBuildingId: tavern.id });
+    const state = world(16 * TICKS_PER_HOUR, {
+      buildings: [tavern], entities: [first, second], tavernSchedule: { startHour: 17, endHour: 18 },
+    });
+
+    expect(resolveShift(state, second, tavern, true)).toEqual({ onShift: false, current: null, upcoming: null });
+    expect(resolveShift(state, first, tavern, true).upcoming).toEqual({
+      startTick: 17 * TICKS_PER_HOUR, endTick: 18 * TICKS_PER_HOUR, kind: 'venue',
+    });
+  });
+
   it('returns the exact ordinary current window and no lookahead unless requested', () => {
     const farm = building(1, BuildingType.Farm, { occupants: [1] });
     const worker = settler(1, { job: JobType.Farmer, workerBuildingId: farm.id });

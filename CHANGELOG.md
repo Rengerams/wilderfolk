@@ -4,6 +4,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (5 Dec 2026):** The dashboard reports credited work rather than scheduled hours. A venue roster slot with no eligible clock hour no longer triggers a phantom upcoming shift.
+
 - **Fixed (5 Dec 2026):** Tavern and hotel opening hours no longer create an individual shift for a worker missing from the venue roster.
 
 - **Fixed (5 Dec 2026):** Priest duty lookahead now includes the real full-moon night shift when it starts before the next ordinary shift.

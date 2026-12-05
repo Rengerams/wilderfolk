@@ -11,6 +11,9 @@ import { enrichTradeRoute, getCaravanMoveTarget, getTradeHubCenter, projectTrade
 import { finishedBuilding, human } from '../src/test/factories';
 import { rebuildEntityByIdMap } from '../src/game/entityIndex';
 import { buildingAccessPoint } from '../src/game/buildingAccess';
+import { gameTick } from '../src/game/gameTick';
+import { applyWorkerCommand } from '../src/game/simWorker/commands';
+import { TICKS_PER_DAY } from '../src/game/dayCycleClock';
 import type { Building, Entity, TradeRoute, WorldState } from '../src/game/gameTypes';
 
 const FIXTURE_SEED = 20_260_917;
@@ -50,6 +53,38 @@ function caravanOn(state: WorldState, id: string, leg: TradeRoute['caravanLeg'])
 }
 
 describe('a trade round trip credits everything the route advertises', () => {
+  it('dispatches and delivers Ironport exactly once after the real establish command', () => {
+    const initial = initGame({ seed: FIXTURE_SEED, skipTerrain: true });
+    const market = finishedBuilding(initial.nextEntityId++, BuildingType.Market);
+    initial.buildings.push(market);
+    initial.tradeRoutes = ensureFullTradeRoutes(initTradeRoutes());
+    initial.villageReputation = 50;
+    Object.assign(initial.resources, { gold: 10, stone: 30, iron: 0 });
+    const ironport = route(initial, 'trade_3');
+    const door = buildingAccessPoint(market);
+    // Keep a known walkable partner just far enough away to observe genuine movement and docking.
+    ironport.partnerX = door.x + 140;
+    ironport.partnerY = door.y;
+
+    const state = applyWorkerCommand(initial, { proto: 1, op: 'establishTradeRoute', routeId: ironport.id });
+    const active = route(state, ironport.id);
+    expect(active.active).toBe(true);
+    expect(active.caravanCarrierId).toBeUndefined();
+    const seenLegs = new Set<TradeRoute['caravanLeg']>();
+    for (let elapsed = 0; elapsed < 4 * TICKS_PER_DAY && active.caravansCompleted !== 1; elapsed++) {
+      gameTick(state);
+      if (active.caravanLeg) seenLegs.add(active.caravanLeg);
+    }
+
+    expect([...seenLegs]).toEqual(['outbound', 'at_partner', 'inbound']);
+    expect(active.caravansCompleted).toBe(1);
+    expect(active.caravanCarrierId).toBeUndefined();
+    expect(state.resources).toMatchObject({ gold: 30, iron: 15, stone: 0 });
+    gameTick(state);
+    expect(active.caravansCompleted).toBe(1);
+    expect(state.resources).toMatchObject({ gold: 30, iron: 15, stone: 0 });
+  });
+
   it('Ironport pays the iron it advertises', () => {
     const state = freshWorld();
     const carrier = caravanOn(state, 'trade_3', 'inbound');

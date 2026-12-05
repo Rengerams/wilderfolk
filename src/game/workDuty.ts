@@ -131,6 +131,9 @@ export function resolveShift(
     if (venueIndex < 0) return { onShift: false, current: null, ...(includeUpcoming ? { upcoming: null } : {}) };
     const workerWindow = getVenueWorkerServiceWindow(state, venueKind, venueIndex, venueCount);
     const current = venueWindow(workerWindow.startHour, workerWindow.endHour, tick);
+    if (current.startTick >= current.endTick) {
+      return { onShift: false, current: null, ...(includeUpcoming ? { upcoming: null } : {}) };
+    }
     const onShift = tick >= current.startTick && tick < current.endTick;
     const upcoming = includeUpcoming
       ? (tick < current.startTick

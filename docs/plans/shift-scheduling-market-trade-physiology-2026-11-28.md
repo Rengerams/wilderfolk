@@ -641,6 +641,20 @@ The follow-up validates hospital plans before save hydration reaches worker snap
 
 ## 9. Final review gate
 
+### Acceptance follow-up
+
+Rechecked the four cutovers against the plan and the unchanged main base `eafb12b0`. The previous head [554f970](https://github.com/Rengerams/wilderfolk/commit/554f97062eeb1a2a3582717a1097080c6d203876) passed all nine GitHub checks; the evidence snapshot below is historical. The whole-diff ownership report remains pinned to its audited tree. This follow-up updates the two affected owners and their consumers; it does not silently rerun or expand that report.
+
+| Criterion | What changed or was newly exercised |
+| --- | --- |
+| `A1-duty-window` | Both table-driven venue hours and real duty use whole clock hours. A second tavern worker in a valid 17:00–18:00 service split has no eligible hour; duty now omits that zero-length window rather than timing a commute for 18:00. The first worker still gets the real 17:00–18:00 slot. |
+| `A2-roster-persistence` | An on-disk evening rota goes through the actual worker module's init/tick/export protocol and a main-thread tick at the same midnight. Their full persisted state and RNG agree; worker export and reload retain the rotated night assignment and eight-hour rest for the outgoing evening doctor. |
+| `B-trade-lifecycle` | The game's typed establish command starts from an inactive Ironport route, then real `gameTick` calls observe outbound, partner dock and inbound, pay exactly 30 gold and 15 iron for 30 stone and 10 gold, and do not pay twice. This is a simulation integration test, not a continuous browser trace. |
+| `C-attendance-facts` | The settler table and its explanation both read `getWorkdayAttendance` through the same building index. The test rejects three scheduled but unwitnessed hours and does not import yesterday's nine hours; it displays exactly one hour once witnessed. Current activity remains a separate projection. |
+
+No new timers, save fields, eligibility policy or gameplay owner. Applying the required phase check to `main` is a separate rollout, still blocked until the workflow is on main and the conflicts with the unregistered navigation PR #267 have been resolved. No merger or protection change is implied.
+
+
 **Evidence snapshot (2026-12-04):** code head [fd28a48](https://github.com/Rengerams/wilderfolk/commit/fd28a48e7d7bdc2c0519f851024bd463873ba8aa), actual PR base and main `d18b0c52`. All nine workflows passed on that code head; this documentation-only follow-up does not claim that a later head has already passed. Three review threads were answered and resolved. PR is not merged.
 
 - [Node.js CI](https://github.com/Rengerams/wilderfolk/actions/runs/47320648033): PASS, 10/10 steps, 484 files / 3,681 tests. Command: `npm run test:ci -- --changed "$PR_BASE_SHA"`; includes four TypeScript projects, type-aware lint, Vite build, source guards (224 rules; 804 negative mutations), owner/call graph verification, overlap, semantic duplicates, strict import cycles and duplicate-code checks. The changed-suite command excludes the full-year and long-run integration suites; it is not evidence that those ran.

@@ -62,6 +62,7 @@
               "A1 canonical duty windows does not invent a future shift for an unassigned worker",
               "A1 canonical duty windows does not turn tavern opening hours into an unrostered worker shift",
               "A1 canonical duty windows does not turn hotel opening hours into an unrostered worker shift",
+              "A1 canonical duty windows does not advertise a venue shift with no eligible clock hour",
               "A1 canonical duty windows reports an absent shift before the window opens and the next workday after it closes",
               "A1 canonical duty windows keeps whole-hour venue eligibility for fractional crew windows",
               "A1 canonical duty windows forecasts the actual Moon Howler night before the next ordinary priest shift",
@@ -237,7 +238,8 @@
               "workday and hospital duty save boundaries uses the post-transfer roster on the first realtime tick of a restored hospital shift"
             ],
             "tests/workerMainThread.parity.test.ts": [
-              "seeded worker versus main-thread parity persists the same colony across two calendar days on the worker and main thread"
+              "seeded worker versus main-thread parity persists the same colony across two calendar days on the worker and main thread",
+              "seeded worker versus main-thread parity persists the same colony across a reloaded hospital rota at midnight on the worker and main thread"
             ]
           }
         },
@@ -364,6 +366,7 @@
             ],
             "tests/tradeImports.iron.test.ts": [
               "a trade round trip credits everything the route advertises Ironport pays the iron it advertises",
+              "a trade round trip credits everything the route advertises dispatches and delivers Ironport exactly once after the real establish command",
               "a trade round trip credits everything the route advertises ignores a stale carrier with the same route and credits only the assigned arrival",
               "a trade round trip credits everything the route advertises keeps inbound cargo on the carrier when storage fills during the return trip",
               "a trade round trip credits everything the route advertises makes the caravan wait when the iron store is full, instead of dropping the cargo"
@@ -399,6 +402,7 @@
         "src/game/dailyScheduleFatigue.ts",
         "src/game/dailyWorkAttendance.ts",
         "src/game/dailyWorldEvents.ts",
+        "src/game/dashboardData.ts",
         "src/game/dayCycle.ts",
         "src/game/dayCycleClock.ts",
         "src/game/gameTick.ts",
@@ -420,6 +424,7 @@
         "src/game/workAttendance.ts",
         "src/game/workshopEconomy.ts",
         "tests/dailyEconomy.ledgerEcology.test.ts",
+        "tests/dashboardData.prisonAndCouncil.test.ts",
         "tests/ecologyStoryDelta.survivesRecompute.test.ts",
         "tests/electionGossip.dedup.test.ts",
         "tests/foodLedger.acceptedCatch.test.ts",
@@ -443,7 +448,8 @@
             "tests/production.attendancePacing.test.ts",
             "tests/dailyEcology.pollutionGrading.test.ts",
             "tests/apprenticeships.test.ts",
-            "tests/civicPetition.cadence.test.ts"
+            "tests/civicPetition.cadence.test.ts",
+            "tests/dashboardData.prisonAndCouncil.test.ts"
           ],
           "cases": {
             "tests/scheduleFatigue.test.ts": [
@@ -465,6 +471,9 @@
             ],
             "tests/apprenticeships.test.ts": [
               "apprenticeships only teaches after both apprentice and mentor attend the same production site"
+            ],
+            "tests/dashboardData.prisonAndCouncil.test.ts": [
+              "dashboard witnessed attendance shows only credited work in both the settler table and its explanation"
             ],
             "tests/civicPetition.cadence.test.ts": [
               "civic petitions resolve at the daily cadence only does not complete on arrival or morning greeting, but processes at the scheduled evening even with deferred production"
