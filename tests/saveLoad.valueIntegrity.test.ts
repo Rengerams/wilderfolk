@@ -691,7 +691,55 @@ describe('workday and hospital duty save boundaries', () => {
     expect(restored.careerHistory?.[JobType.Farmer]).toEqual({ days: 2, lastDay: 2 });
   });
 
-  it.each([-1, 2, '1'])('rejects invalid serialized workday settlement markers (%j)', marker => {
+  it.each([
+    { ticks: 1, shape: 'missing' }, { ticks: 2, shape: 'missing' },
+    { ticks: 1, shape: 'malformed' }, { ticks: 2, shape: 'malformed' },
+  ])('settles a segment-ledger save with $shape phase receipts at the boundary ($ticks ticks before midnight)', ({ ticks: ticksBeforeMidnight, shape }) => {
+    const payload = realPayload();
+    payload.tick = 2 * TICKS_PER_DAY - ticksBeforeMidnight;
+    delete payload.constructionSettlementPending;
+    delete payload.lastWorkdaySettlementDay;
+    delete payload.productionDeferred;
+    if (shape === 'malformed') {
+      payload.lastWorkdaySettlementDay = '1';
+      payload.productionDeferred = false;
+      payload.constructionSettlementPending = 'false';
+      payload.ecologySettlementPending = 'false';
+    }
+    const worker = (payload.entities as WorldState['entities']).find(entity => entity.type === EntityType.Human && entity.age >= 18)!;
+    const farm = createBuilding(BuildingType.Farm, worker.x, worker.y, payload.nextEntityId as number);
+    Object.assign(farm, { completed: true, occupants: [worker.id] });
+    payload.buildings = [farm];
+    payload.nextEntityId = farm.id + 1;
+    Object.assign(worker, { job: JobType.Farmer, workerBuildingId: farm.id });
+    recordScheduleWorkTick(worker, 108, farm.id, JobType.Farmer);
+    recordPresentWorkTick(worker, 48, farm.id);
+    const world = buildWorld(payload)!;
+    const restored = world.entities.find(entity => entity.id === worker.id)!;
+    if (ticksBeforeMidnight === 2) gameTick(world);
+    expect(world.economyLedger?.produced.farms).toBeGreaterThan(0);
+    expect(restored.careerHistory?.[JobType.Farmer]).toEqual({ days: 1, lastDay: 1 });
+    expect(world.lastWorkdaySettlementDay).toBe(1);
+    expect(restored.schedulePresentTicksToday).toBe(0);
+    const twice = buildWorld(JSON.parse(JSON.stringify(buildSaveData(world, createInitialView(world.width, world.height)))))!;
+    expect(twice.economyLedger?.produced.farms).toBe(world.economyLedger?.produced.farms);
+    expect(twice.entities.find(entity => entity.id === worker.id)?.careerHistory?.[JobType.Farmer]).toEqual({ days: 1, lastDay: 1 });
+  });
+
+  it.each([24, 72])('rescales all witnessed segment counters in a %i-tick save', ticksPerDay => {
+    const payload = realPayload();
+    payload._ticksPerDay = ticksPerDay;
+    payload.tick = ticksPerDay + ticksPerDay / 2;
+    const worker = (payload.entities as WorldState['entities']).find(entity => entity.type === EntityType.Human && entity.age >= 18)!;
+    worker.scheduleWorkSegmentsToday = [{ siteId: 7, job: JobType.Farmer, scheduledTicks: 6, witnessedTicks: 5, fixedPostTicks: 4 }];
+    const world = buildWorld(payload)!;
+    const scale = TICKS_PER_DAY / ticksPerDay;
+    expect(world.entities.find(entity => entity.id === worker.id)?.scheduleWorkSegmentsToday).toEqual([
+      { siteId: 7, job: JobType.Farmer, scheduledTicks: 6 * scale, witnessedTicks: 5 * scale, fixedPostTicks: 4 * scale },
+    ]);
+  });
+
+  it.each([-1, 1, 2, '1'])('rejects invalid serialized workday settlement markers (%j)', marker => {
     const payload = realPayload();
     payload.tick = TICKS_PER_DAY + 6 * TICKS_PER_HOUR;
     payload.lastWorkdaySettlementDay = marker;

@@ -202,7 +202,8 @@ describe('production pays only witnessed attendance (W-136)', () => {
     { case: 'a scheduled crew that never reached the post', worker: { scheduleWorkedTicksToday: 108 }, mobile: false, ticks: 0 },
     { case: 'a scheduled crew witnessed for five ticks', worker: { scheduleWorkedTicksToday: 108, schedulePresentTicksToday: 5 }, mobile: false, ticks: 5 },
     { case: 'a resolved day with no shift', worker: { scheduleWorkedTicksToday: 0, schedulePresentTicksToday: 0, scheduleLastWorkedHours: 9 }, mobile: false, ticks: 0 },
-    { case: 'a mobile hunter whose shift is the field', worker: { scheduleWorkedTicksToday: 108, schedulePresentTicksToday: 0 }, mobile: true, ticks: 108 },
+    { case: 'no mobile hunter without witnessed work', worker: { scheduleWorkedTicksToday: 108, schedulePresentTicksToday: 0 }, mobile: true, ticks: 0 },
+    { case: 'no oversized legacy aggregate', worker: { scheduleWorkedTicksToday: 108, schedulePresentTicksToday: TICKS_PER_DAY + 1 }, mobile: false, ticks: 0 },
     { case: 'a legacy save with only settled hours', worker: { scheduleLastWorkedHours: 6 }, mobile: false, ticks: 0 },
     { case: 'a deployed leader with stale settled hours', worker: { raidDeploymentId: 'outgoing_test', scheduleLastWorkedHours: 9, scheduleLastWorkedSiteId: 9101 }, mobile: false, ticks: 0 },
     { case: 'a deployed hunter with stale mobile rota', worker: { raidDeploymentId: 'outgoing_test', scheduleWorkedTicksToday: 108, scheduleLastWorkedHours: 9 }, mobile: true, ticks: 0 },
@@ -221,7 +222,8 @@ describe('production pays only witnessed attendance (W-136)', () => {
     const worker = createEntity(EntityType.Human, 100, 100, 9001, 100, false, { name: 'Worker', ageYears: 30 });
     Object.assign(worker, { age: 30, alive: true, isJuvenile: false, job: JobType.Hunter, workerBuildingId: hunt.id });
     const sites = new Map([[hunt.id, hunt], [farm.id, farm]]);
-    recordScheduleWorkTick(worker, 3 * TICKS_PER_HOUR);
+    recordScheduleWorkTick(worker, 5 * TICKS_PER_HOUR);
+    recordPresentWorkTick(worker, 3 * TICKS_PER_HOUR, hunt.id, 'field');
     Object.assign(worker, { job: JobType.Farmer, workerBuildingId: farm.id });
     recordScheduleWorkTick(worker, 4 * TICKS_PER_HOUR);
     const attendance = getWorkdayAttendance(worker, sites);

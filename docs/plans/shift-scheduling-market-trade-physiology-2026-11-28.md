@@ -65,6 +65,11 @@ D1–D8 are binding for implementation. No owner decision remains open. D5 delib
 
 **Owner clarification, 5 December 2026:** Use one actual-work attendance contract for all occupations, including smiths. Forge orders and the smith production bonus consume the same settled site/job hours and attendance share as ordinary production. A staffed but unattended post earns nothing; verified work survives later reassignment or custody. Keep 23:55 settlement, the existing interval and full-shift balance; no smith-only attendance rule.
 
+**Owner clarification, 5 December 2026 (Hunter and save review):** Supersedes any earlier rota-only mobile attendance language below. Hunters retain the actual Hunting Spot site/job provenance and field mobility, but only sampled field or post presence earns hours; scheduled ticks alone are never payable. Keep the existing day-close and shift cadence.
+
+**Save/rollback follow-up:** A modern ledger, explicit phase field or day receipt prevents legacy misclassification. An unclosed final-tick save runs the same `settleWorkday` owner without replaying the realtime sample. Old compatible aggregate-only saves retain already-paid history without new rewards. Phase booleans and the day receipt are normalized, obsolete scale counts are converted before qualification, and impossible aggregates are rejected. Fault injection after farm production demonstrated real worker rollback and exact replay; the restored optional state is not replaced with invented defaults. No early completion stamp can hide a partial crash.
+
+
 ## 1. Mandatory repository reconnaissance
 
 The GitHub planning pass inspected the template, AGENTS rules and target version, command-document sections, package scripts, relevant registry and ownership entries, source functions and the recursive tree of the pinned baseline. Source excerpts provide static evidence; no local checkout, gameplay reproduction, timing measurements or implementation tests have been run. This is not a completed execution audit.

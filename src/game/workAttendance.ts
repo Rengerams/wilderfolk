@@ -1,5 +1,5 @@
 import type { Building, Entity, WorkAttendanceSegment } from './gameTypes';
-import { BUILDING_JOB_TYPES, BuildingType, JobType, isJobType } from './gameTypes';
+import { BUILDING_JOB_TYPES, JobType, isJobType } from './gameTypes';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from './dayCycleClock';
 import { isPlayerHuman, isPlayerHumanShiftOwner } from './playerHuman';
 import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
@@ -8,31 +8,35 @@ function validSiteId(id: unknown): id is number {
   return typeof id === 'number' && Number.isSafeInteger(id) && id >= 0;
 }
 
-function attendanceTicks(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value)
-    ? Math.max(0, Math.min(TICKS_PER_DAY, Math.floor(value))) : 0;
+function attendanceTicks(value: unknown): number | undefined {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value)) return undefined;
+  return value >= 0 && value <= TICKS_PER_DAY ? value : undefined;
 }
 
 /** Preserve valid facts from disk; an impossible modern day must not fall back to legacy totals. */
-export function normalizeSavedWorkSegments(value: unknown): WorkAttendanceSegment[] | undefined {
+export function normalizeSavedWorkSegments(value: unknown, tickScale = 1): WorkAttendanceSegment[] | undefined {
   if (value === undefined) return undefined;
   if (!Array.isArray(value) || value.length > TICKS_PER_DAY) return [];
-  let scheduled = 0;
-  let witnessed = 0;
+  let totalScheduled = 0;
+  let totalWitnessed = 0;
   const rows: WorkAttendanceSegment[] = [];
   for (const raw of value) {
     if (!raw || typeof raw !== 'object') continue;
     const row = raw as Record<string, unknown>;
     const { siteId, job } = row;
-    const counts = [row.scheduledTicks, row.witnessedTicks, row.fixedPostTicks];
+    const scheduled = attendanceTicks(row.scheduledTicks);
+    const witnessed = attendanceTicks(row.witnessedTicks);
+    const fixedPost = attendanceTicks(row.fixedPostTicks);
     if (!validSiteId(siteId) || (job !== null && !isJobType(job))
-      || !counts.every((count): count is number =>
-        typeof count === 'number' && Number.isSafeInteger(count) && count >= 0 && count <= TICKS_PER_DAY)) continue;
-    const [scheduledTicks, witnessedTicks, fixedPostTicks] = counts;
+      || scheduled === undefined || witnessed === undefined || fixedPost === undefined) continue;
+    const scheduledTicks = scheduled * tickScale;
+    const witnessedTicks = witnessed * tickScale;
+    const fixedPostTicks = fixedPost * tickScale;
+    if (scheduledTicks > TICKS_PER_DAY || witnessedTicks > TICKS_PER_DAY || fixedPostTicks > TICKS_PER_DAY) return [];
     if (fixedPostTicks > witnessedTicks) continue;
-    scheduled += scheduledTicks;
-    witnessed += witnessedTicks;
-    if (scheduled > TICKS_PER_DAY || witnessed > TICKS_PER_DAY) return [];
+    totalScheduled += scheduledTicks;
+    totalWitnessed += witnessedTicks;
+    if (totalScheduled > TICKS_PER_DAY || totalWitnessed > TICKS_PER_DAY) return [];
     rows.push({ siteId, job, scheduledTicks, witnessedTicks, fixedPostTicks });
   }
   return rows;
@@ -40,8 +44,9 @@ export function normalizeSavedWorkSegments(value: unknown): WorkAttendanceSegmen
 
 /** Recover only provable current-day facts from a pre-segment save or fixture. */
 function legacyWorkSegments(entity: Entity): WorkAttendanceSegment[] {
-  const scheduled = attendanceTicks(entity.scheduleWorkedTicksToday);
-  const witnessed = attendanceTicks(entity.schedulePresentTicksToday);
+  const scheduled = attendanceTicks(entity.scheduleWorkedTicksToday ?? 0);
+  const witnessed = attendanceTicks(entity.schedulePresentTicksToday ?? 0);
+  if (scheduled === undefined || witnessed === undefined) return [];
   const scheduledSite = entity.scheduleWorkedSiteIdToday;
   const presentSite = entity.schedulePresentSiteIdToday;
   if (scheduledSite === -1 || presentSite === -1) return [];
@@ -148,10 +153,9 @@ export function getWorkdayAttendance(
     const job = isJobType(row.job) ? row.job : undefined;
     const expectedJob = site.completed ? BUILDING_JOB_TYPES[site.type] : JobType.Builder;
     if (job != null && job !== expectedJob && job !== JobType.Builder) continue;
-    const mobile = job === JobType.Hunter && site.completed && site.type === BuildingType.HuntingSpot;
-    const ticks = mobile ? attendanceTicks(row.scheduledTicks) : attendanceTicks(row.witnessedTicks);
+    const ticks = attendanceTicks(row.witnessedTicks) ?? 0;
     if (ticks <= 0) continue;
-    const fixedPostTicks = Math.min(ticks, attendanceTicks(row.fixedPostTicks));
+    const fixedPostTicks = Math.min(ticks, attendanceTicks(row.fixedPostTicks) ?? 0);
     const previous = entries.find(entry => entry.siteId === site.id && entry.job === job);
     if (previous) {
       previous.ticks = Math.min(TICKS_PER_DAY, previous.ticks + ticks);

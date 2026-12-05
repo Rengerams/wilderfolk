@@ -87,7 +87,7 @@ export function isValidHuntPrey(
 }
 
 export function markWildlifeDead(
-  ctx: TickContext,
+  ctx: Pick<TickContext, 'updatedBuildings' | 'entityById' | 'byType'>,
   entity: Entity,
   wildlifeDeathsThisTick?: Set<number>,
   tick?: number,
@@ -133,7 +133,7 @@ function retireWildlifeInState(state: WorldState, entity: Entity): void {
   unindexEntityFromState(state, entity.id);
 }
 
-export function syncEntityGrids(ctx: TickContext, entity: Entity): void {  syncSpatialGridEntity(entity, ctx.grassGrid, ctx.mobileGrid, ctx.treeGrid);
+export function syncEntityGrids(ctx: Pick<TickContext, 'grassGrid' | 'mobileGrid' | 'treeGrid'>, entity: Entity): void {  syncSpatialGridEntity(entity, ctx.grassGrid, ctx.mobileGrid, ctx.treeGrid);
 }
 
 /** Living player humans — includes same-tick newborns from newEntities and entityById. */

@@ -4,6 +4,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (5 Dec 2026):** Recover unfinished workday settlement on load, rescale valid saved attendance, reject impossible counters, and credit hunters only for witnessed work. Retrying a failed close restores the original saved state.
+
 - **Fixed (5 Dec 2026):** Loading an already-paid legacy workday preserves its attendance history without awarding another career day or applying idle skill decay.
 
 - **Fixed (5 Dec 2026):** The duty owner no longer forecasts ordinary shifts for visitors. Prison and venue travel use the shared departure time without changing routes or committed watches.

@@ -437,6 +437,7 @@
         "src/game/simWorker/gameWorker.ts",
         "src/game/simWorker/simPrep.ts",
         "src/game/simulation/humanPhysiology.ts",
+        "src/game/simulation/simulationEntities.ts",
         "src/game/skills.ts",
         "src/game/socialLife.ts",
         "src/game/tickLayerDaily.ts",
@@ -483,6 +484,8 @@
             ],
             "tests/production.attendancePacing.test.ts": [
               "production pays only witnessed attendance (W-136) keeps mobile attendance at the recorded Hunting Spot after reassignment without paying the new farm rota",
+              "production pays only witnessed attendance (W-136) pays no mobile hunter without witnessed work",
+              "production pays only witnessed attendance (W-136) pays no oversized legacy aggregate",
               "production pays only witnessed attendance (W-136) does not pay a deployed production leader from yesterday's nine-hour shift",
               "production pays only witnessed attendance (W-136) prices and teaches only the workers who attended, never an absent roster member"
             ],
@@ -603,7 +606,14 @@
             "tests/saveLoad.valueIntegrity.test.ts": [
               "workday and hospital duty save boundaries clears already paid legacy attendance before midnight without replaying career or idle decay (ticks before midnight: 1)",
               "workday and hospital duty save boundaries clears already paid legacy attendance before midnight without replaying career or idle decay (ticks before midnight: 2)",
+              "workday and hospital duty save boundaries settles a segment-ledger save with missing phase receipts at the boundary (1 ticks before midnight)",
+              "workday and hospital duty save boundaries settles a segment-ledger save with missing phase receipts at the boundary (2 ticks before midnight)",
+              "workday and hospital duty save boundaries settles a segment-ledger save with malformed phase receipts at the boundary (1 ticks before midnight)",
+              "workday and hospital duty save boundaries settles a segment-ledger save with malformed phase receipts at the boundary (2 ticks before midnight)",
+              "workday and hospital duty save boundaries rescales all witnessed segment counters in a 24-tick save",
+              "workday and hospital duty save boundaries rescales all witnessed segment counters in a 72-tick save",
               "workday and hospital duty save boundaries rejects invalid serialized workday settlement markers (-1)",
+              "workday and hospital duty save boundaries rejects invalid serialized workday settlement markers (1)",
               "workday and hospital duty save boundaries rejects invalid serialized workday settlement markers (2)",
               "workday and hospital duty save boundaries rejects invalid serialized workday settlement markers (\"1\")",
               "workday and hospital duty save boundaries does not pay an impossible multi-site attendance ledger (excess ticks 0)",
@@ -612,6 +622,7 @@
             "tests/workerMainThread.parity.test.ts": [
               "seeded worker versus main-thread parity persists the same colony across the witnessed workday close on the worker and main thread",
               "seeded worker versus main-thread parity persists the same colony across the witnessed workday close and midnight on the worker and main thread",
+              "seeded worker versus main-thread parity persists the same colony across a post-production failure and retry on the worker and main thread",
               "seeded worker versus main-thread parity persists the same colony across reloaded close at midnight on the worker and main thread",
               "seeded worker versus main-thread parity persists the same colony across reloaded close at 00:05 on the worker and main thread"
             ],

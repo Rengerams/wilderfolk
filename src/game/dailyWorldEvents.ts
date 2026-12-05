@@ -232,7 +232,7 @@ export function tickDailyWorldEvents(state: WorldState, ctx: TickContext, allAli
 }
 
 /** Settle ecology and its stage together, once after the day's applicable production pass. */
-export function settleDailyEcology(state: WorldState, ctx: TickContext, allAlive: Entity[]): void {
+export function settleDailyEcology(state: WorldState, ctx: Pick<TickContext, 'newEntities' | 'updatedBuildings'>, allAlive: Entity[]): void {
   tickEcosystemMetrics(state, countLivingPopulation(allAlive, ctx.newEntities), ctx.updatedBuildings);
   tickValleyEcologyStage(state);
   state.ecologySettlementPending = false;

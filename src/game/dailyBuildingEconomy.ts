@@ -359,9 +359,12 @@ export function tickStaticDaily(state: WorldState, season: Season): void {
   tickBlueberryRegrowth(state);
 }
 
+type DailyProductionContext = Pick<TickContext, 'updatedBuildings' | 'entityById' | 'byType'
+  | 'roadBuildings' | 'buildingById' | 'huntTargetByPreyId' | 'grassGrid' | 'mobileGrid' | 'treeGrid'>;
+
 export function tickDailyBuildingEconomy(
   state: WorldState,
-  ctx: TickContext,
+  ctx: DailyProductionContext,
   allAlive: Entity[],
 ): void {
   // Work settles after the last realtime sample, before construction and reset.
@@ -376,7 +379,7 @@ export function tickDailyBuildingEconomy(
 
 function tickBuildingProduction(
   state: WorldState,
-  ctx: TickContext,
+  ctx: DailyProductionContext,
   allAlive: Entity[],
 ): void {
   const { updatedBuildings, entityById, byType, roadBuildings } = ctx;
