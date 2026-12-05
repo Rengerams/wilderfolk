@@ -71,6 +71,7 @@ export type WorkerFeature = 'renderSoA_v1' | 'scentSidecar_v1';
 /* -------------------------------------------------------------------------- */
 /*  Host → Worker requests                                                    */
 /* -------------------------------------------------------------------------- */
+/** Full-world uploads carry a live, generated or canonically loaded world, not a save payload. */
 export type WorkerRequest =
   | {
       type: 'init';

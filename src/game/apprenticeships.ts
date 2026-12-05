@@ -1,3 +1,4 @@
+import { getWorkdayAttendance } from './workAttendance';
 import type { Building, Entity, WorldState } from './gameTypes';
 import { BUILDING_JOB_TYPES, EntityType, type JobType } from './gameTypes';
 import { increaseEntitySkill } from './skills';
@@ -99,10 +100,11 @@ export function advanceApprenticeships(
         const schedule = getWorkSchedule(state);
         const requiredTicks = Math.ceil((schedule.endHour - schedule.startHour) * TICKS_PER_HOUR / 2);
         // A bond is not attendance: apprentice AND master must have worked at this site today.
-        if ((currentApprentice.schedulePresentTicksToday ?? 0) >= requiredTicks
-          && currentApprentice.schedulePresentSiteIdToday === b.id
-          && (master.schedulePresentTicksToday ?? 0) >= requiredTicks
-          && master.schedulePresentSiteIdToday === b.id) {
+        const apprenticeTicks = getWorkdayAttendance(currentApprentice, buildingById).entries
+          .filter(entry => entry.siteId === b.id).reduce((sum, entry) => sum + entry.fixedPostTicks, 0);
+        const masterTicks = getWorkdayAttendance(master, buildingById).entries
+          .filter(entry => entry.siteId === b.id).reduce((sum, entry) => sum + entry.fixedPostTicks, 0);
+        if (apprenticeTicks >= requiredTicks && masterTicks >= requiredTicks) {
           teach(currentApprentice, master, job, state);
         }
         continue;

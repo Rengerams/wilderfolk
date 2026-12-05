@@ -57,11 +57,17 @@ function staffedWorld(
   worker!.genomeV2 = genomeFrom();
   worker!.workerBuildingId = options.completed === false ? undefined : SITE_ID;
   worker!.job = job;
-  // The shift is settled before the daily layer reads attendance, so the fixture states it directly.
-  worker!.scheduleLastWorkedHours = getWorkScheduleHours(getWorkSchedule(state));
+  // Explicit current-day witnessed work; absent construction remains uncredited.
+  if (options.completed !== false) {
+    worker!.scheduleWorkedTicksToday = getWorkScheduleHours(getWorkSchedule(state)) * TICKS_PER_HOUR;
+    worker!.scheduleWorkedSiteIdToday = SITE_ID;
+    worker!.scheduleWorkedJobToday = job;
+    worker!.schedulePresentTicksToday = worker!.scheduleWorkedTicksToday;
+    worker!.schedulePresentSiteIdToday = SITE_ID;
+  }
   state.buildings.find((b) => b.id === SITE_ID)!.occupants = [worker!.id];
   if (options.wood != null) state.resources.wood = options.wood;
-  // Production earns its shift at 18:00; unfinished construction earns it at 23:00.
+  // Both production and construction settle in order at the final daily tick.
   // `gameTick` advances the clock first, so choose the correct owner phase.
   state.tick = tickAtDailyPhase(1, options.completed === false ? 'construction' : 'production') - 1;
   return { state, worker: worker! };

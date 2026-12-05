@@ -3,7 +3,8 @@ name: Required calendar scheduler gate
 # Fast integration contract: real gameTick around day/year boundaries, no full two-year simulation.
 on:
   pull_request:
-    branches: [main]
+    branches: [main, impl/266-a1-duty, implement-pr268, impl/266-a2-hospital, impl/a1-a2-duty-hospital, impl/266-b-market]
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
   workflow_dispatch:

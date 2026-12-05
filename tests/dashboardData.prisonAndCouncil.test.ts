@@ -3,11 +3,12 @@
  * compares a day-old sample, not the previous `populationHistory` entry.
  */
 import { describe, expect, it } from 'vitest';
-import { initGame } from '../src/game/worldGen';
+import { createBuilding, initGame } from '../src/game/worldGen';
 import { collectDashboard, explainSettler } from '../src/game/dashboardData';
-import { EntityType } from '../src/game/gameTypes';
+import { BuildingType, EntityType, JobType } from '../src/game/gameTypes';
 import { createEntity } from '../src/game/entityFactory';
-import { TICKS_PER_DAY } from '../src/game/dayCycle';
+import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../src/game/dayCycleClock';
+import { recordPresentWorkTick, recordScheduleWorkTick } from '../src/game/workAttendance';
 import { isPlayerHuman } from '../src/game/playerHuman';
 import type { Entity, PopulationHistoryEntry, WorldState } from '../src/game/gameTypes';
 
@@ -142,11 +143,34 @@ describe('current work status is independent of historical attendance', () => {
     const settler = firstAdultSettler(state);
     settler.workerBuildingId = undefined;
     for (const building of state.buildings) building.occupants = building.occupants.filter(id => id !== settler.id);
-    settler.scheduleWorkedTicksToday = 12;
+    const farm = createBuilding(BuildingType.Farm, 100, 100, 90001);
+    farm.completed = true;
+    state.buildings.push(farm);
+    recordScheduleWorkTick(settler, TICKS_PER_HOUR, farm.id, JobType.Farmer);
+    recordPresentWorkTick(settler, TICKS_PER_HOUR, farm.id);
     const row = collectDashboard(state).settlers.find(s => s.id === settler.id)!;
     expect(row.hoursToday).toBeGreaterThan(0);
     expect(row.status).toBe(row.workReason.code);
     expect(row.status).not.toBe('working');
     expect(explainSettler(state, settler.id).find(line => line.label === 'Stamina')?.value).toBe(`${row.staminaPct}%`);
+  });
+});
+
+describe('dashboard witnessed attendance', () => {
+  it('shows only credited work in both the settler table and its explanation', () => {
+    const state = freshWorld();
+    const settler = firstAdultSettler(state);
+    const farm = createBuilding(BuildingType.Farm, 100, 100, 90002);
+    farm.completed = true;
+    state.buildings.push(farm);
+    settler.scheduleLastWorkedHours = 9;
+    recordScheduleWorkTick(settler, 3 * TICKS_PER_HOUR, farm.id, JobType.Farmer);
+
+    expect(collectDashboard(state).settlers.find(row => row.id === settler.id)?.hoursToday).toBe(0);
+    expect(explainSettler(state, settler.id).find(line => line.label === 'Work today')?.value).toBe('no work logged yet');
+
+    recordPresentWorkTick(settler, TICKS_PER_HOUR, farm.id);
+    expect(collectDashboard(state).settlers.find(row => row.id === settler.id)?.hoursToday).toBe(1);
+    expect(explainSettler(state, settler.id).find(line => line.label === 'Work today')?.value).toBe('1h logged');
   });
 });

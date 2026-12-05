@@ -1,23 +1,21 @@
 import type { Building, WorldState } from './gameTypes';
 import { getWorkshopRecipe } from './workshops';
-import { getWorkerSkillMultiplier } from './skills';
+import { getWorkerSkillMultiplier, getJobForBuilding } from './skills';
 import { ensureAdjacencyIndex, getAdjacencyMultiplierFromIndex } from './adjacencyIndex';
 import { getTerrainEfficiencyMultiplier } from './terrainSystems';
 import { getMultiplier } from './simHelpers';
-import { isPlayerHuman } from './playerHuman';
+import { isPlayerHumanShiftOwner } from './playerHuman';
 import { getHumanNeedsWorkMultiplier } from './simulation/humanPhysiology';
 import {
-  getScheduleProductivityMultiplier,
   getWorkdayAttendance,
   getWorkplacePresenceShare,
-} from './scheduleFatigue';
+} from './workAttendance';
 import { TICKS_PER_HOUR } from './dayCycle';
 import {
   getWorkHourProductionMultiplier,
   getWorkSchedule,
   getWorkScheduleHours,
 } from './workSchedule';
-import { getTownHallGovernanceEfficiency } from './townHall';
 
 const WORKSHOP_ECONOMY_CONFIG = {
   FESTIVAL_OUTPUT_MULTIPLIER: 1.5,
@@ -51,14 +49,18 @@ export function estimateWorkshopGold(
     return 0;
   }
 
-  // Production counts a workshop's crew by live work assignment and pays only the attendance it
-  // verified, so the estimate reads the same owner for the same day.
-  const assignedWorkers = state.entities.filter(
-    (entity) => entity.alive && isPlayerHuman(entity) && entity.workerBuildingId === building.id,
-  );
-  const attendingWorkers = assignedWorkers
-    .map((worker) => ({ worker, hours: getWorkdayAttendance(worker).ticks / TICKS_PER_HOUR }))
-    .filter((entry) => entry.hours > 0);
+  const buildingById = new Map(state.buildings.map(b => [b.id, b]));
+  const attendingWorkers = state.entities
+    .filter(worker => worker.alive && isPlayerHumanShiftOwner(worker)
+      && (worker.apprenticeOfId == null || building.occupants.includes(worker.id)))
+    .map(worker => ({
+      worker,
+      hours: getWorkdayAttendance(worker, buildingById).entries
+        .filter(entry => entry.siteId === building.id
+          && (entry.job == null || entry.job === getJobForBuilding(building.type)))
+        .reduce((sum, entry) => sum + entry.ticks / TICKS_PER_HOUR, 0),
+    }))
+    .filter(entry => entry.hours > 0);
   const actualWorkers = attendingWorkers.length;
   if (actualWorkers === 0 && !options.previewUnstaffed) {
     return 0;
@@ -79,11 +81,8 @@ export function estimateWorkshopGold(
     : 1.0;
   const goldMultiplier = getMultiplier(state, 'gold_production');
   const globalEfficiencyMultiplier = getMultiplier(state, 'global_efficiency');
-  // The three terms production applies every cycle that the estimate must also apply: schedule
-  // fatigue, attendance share, and the Town Hall's governance efficiency.
-  const fatigueMultiplier = actualWorkers > 0
-    ? attendingWorkers.reduce((sum, entry) => sum + Math.min(
-        getScheduleProductivityMultiplier(entry.worker), getHumanNeedsWorkMultiplier(entry.worker)), 0) / actualWorkers
+  const needsMultiplier = actualWorkers > 0
+    ? attendingWorkers.reduce((sum, entry) => sum + getHumanNeedsWorkMultiplier(entry.worker), 0) / actualWorkers
     : 1.0;
   // Attendance through the same `getWorkplacePresenceShare` rule production uses, so the estimate
   // cannot drift from real output; an unstaffed preview and a world with no settled day report a full shift.
@@ -92,13 +91,12 @@ export function estimateWorkshopGold(
     ? attendingWorkers.reduce((sum, entry) => sum + entry.hours, 0) / actualWorkers
     : 0;
   const presenceMultiplier = getWorkplacePresenceShare(
-    workedHours,
-    actualWorkers,
+    actualWorkers === 0 && options.previewUnstaffed ? getWorkScheduleHours(schedule) : workedHours,
+    effectiveWorkers,
     getWorkScheduleHours(schedule),
     options.previewUnstaffed === true || actualWorkers > 0,
   );
   const workHourMultiplier = getWorkHourProductionMultiplier(getWorkScheduleHours(schedule));
-  const governanceMultiplier = getTownHallGovernanceEfficiency(state, state.buildings);
 
   const laborScale =
     WORKSHOP_ECONOMY_CONFIG.BASE_WORKER_OUTPUT_FACTOR +
@@ -113,10 +111,9 @@ export function estimateWorkshopGold(
     skillMultiplier *
     goldMultiplier *
     globalEfficiencyMultiplier *
-    fatigueMultiplier *
+    needsMultiplier *
     workHourMultiplier *
-    presenceMultiplier *
-    governanceMultiplier;
+    presenceMultiplier;
 
   return Math.max(1, Math.floor(recipe.baseGold * combinedMultiplier));
 }

@@ -34,7 +34,7 @@ function addCompleted(state: WorldState, type: BuildingType): void {
 }
 
 describe('storage caps are recomputed by the daily economy owner', () => {
-  it('applies a Barn and a Silo bonus on the next colony-day boundary', () => {
+  it('applies a Barn and a Silo bonus on the next daily storage pass', () => {
     const state = initGame({ seed: FIXTURE_SEED });
     // World-gen seeds its caps from `computeStorageMax([])`. The wiring stays observable because the
     // Barn/Silo assertions below only hold if `updateStorageCaps` runs on the boundary.
@@ -42,7 +42,7 @@ describe('storage caps are recomputed by the daily economy owner', () => {
     addCompleted(state, BuildingType.Silo);
 
     // Land exactly on a day boundary when gameTick increments the tick.
-    state.tick = tickAtDailyPhase(1, 'production') - 1;
+    state.tick = tickAtDailyPhase(1, 'evening') - 1;
     gameTick(state);
 
     expect(state.storageMax.wood).toBe(800 + 300); // base + Barn
@@ -51,11 +51,11 @@ describe('storage caps are recomputed by the daily economy owner', () => {
     expect(state.foodSpoilageRate).toBeCloseTo(0.008); // Silo cut
   });
 
-  it('matches the pure formula after a day boundary', () => {
+  it('matches the pure formula after the daily storage pass', () => {
     const ticked = initGame({ seed: FIXTURE_SEED });
     addCompleted(ticked, BuildingType.WoodStorehouse);
     addCompleted(ticked, BuildingType.Store);
-    ticked.tick = tickAtDailyPhase(1, 'production') - 1;
+    ticked.tick = tickAtDailyPhase(1, 'evening') - 1;
     gameTick(ticked);
 
     const formula = initGame({ seed: FIXTURE_SEED });

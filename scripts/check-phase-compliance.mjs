@@ -1,0 +1,561 @@
+#!/usr/bin/env node
+/**
+ * Phase-compliance gate: the one machine-readable map from stable acceptance IDs to exact executable proof.
+ * Phase identity comes from the stacked head branch in the manifest, never from a PR title or a
+ * checkbox. An unknown phase requires a verified out-of-scope PR diff. Usage:
+ *   node scripts/check-phase-compliance.mjs [--branch=<name>] [--self-test]
+ * The proof run uses the repository's own vitest binary; no second test framework.
+ */
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
+
+const ROOT = process.cwd();
+const MANIFEST = path.join(ROOT, 'config', 'phase-compliance.json');
+/** The binding phase sequence from the canonical plan; an unlisted phase is a manifest defect. */
+const KNOWN_PHASES = new Set(['A1', 'A2', 'B', 'C']);
+const SCOPE_FILES_REQUIRED = ['.github/workflows/phase-compliance.yml', 'config/phase-compliance.json', 'scripts/check-phase-compliance.mjs'];
+const BOOKKEEPING_FILES = new Set(['CHANGELOG.md', 'OWNERSHIP_OVERVIEW.md', 'docs/BUG_REPORTS/SUMMARY.md']);
+const COMMIT_PATTERN = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
+const REQUIRED_IDS = {
+  A1: ['A1-duty-window', 'A1-duty-consumers', 'A1-duty-hotpath', 'ALL-guard-selftest'],
+  A2: ['A2-roster-rotation', 'A2-roster-transitions', 'A2-roster-persistence', 'ALL-ownership'],
+  B: ['B-market-bonus', 'B-shared-hub', 'B-civic-neutral', 'B-trade-lifecycle'],
+  C: ['C-attendance-facts', 'C-day-close', 'C-career-credit', 'C-fatigue-retired', 'C-save-worker'],
+};
+const SOURCE_GUARD_ID = 'ALL-guard-selftest';
+
+/** Exact repository-relative files: no globs, absolute locations or traversal. */
+function isScopePath(file) {
+  return typeof file === 'string' && /^[\w./-]+$/.test(file) &&
+    file.split('/').every((part) => part && part !== '.' && part !== '..');
+}
+
+/** Every defect in the manifest, or an empty list. `fileExists` is injectable for the self-test. */
+function validateManifest(manifest, fileExists = (file) => existsSync(path.join(ROOT, file))) {
+  const errors = [];
+  if (!manifest || typeof manifest !== 'object' || manifest.version !== 3) {
+    errors.push('manifest version must be 3');
+  }
+  const shared = manifest?.sharedScopeFiles;
+  if (!Array.isArray(shared) || new Set(shared).size !== shared.length || shared.some((file) => !isScopePath(file)) ||
+    !SCOPE_FILES_REQUIRED.every((file) => shared.includes(file))) {
+    errors.push('manifest.sharedScopeFiles must contain unique repository-relative paths and include the gate');
+  }
+  const phases = manifest?.phases;
+  if (!phases || typeof phases !== 'object' || Array.isArray(phases) || Object.keys(phases).length === 0) {
+    errors.push('manifest.phases is required');
+    return errors;
+  }
+  for (const phase of KNOWN_PHASES) {
+    if (!Object.hasOwn(phases, phase)) {
+      const later = [...KNOWN_PHASES].slice([...KNOWN_PHASES].indexOf(phase) + 1);
+      if (later.some((next) => Object.hasOwn(phases, next))) errors.push(`missing prerequisite phase "${phase}"`);
+    }
+  }
+  const combined = manifest.combined;
+  if (Object.hasOwn(phases, 'C') || combined !== undefined) {
+    if (!combined || !Number.isSafeInteger(combined.pullRequest) || combined.pullRequest <= 0 ||
+      typeof combined.branch !== 'string' || resolvePhase(manifest, combined.branch) !== 'C') {
+      errors.push('combined implementation must identify one registered C branch and its approved PR number');
+    }
+  }
+  const branches = new Set();
+  const acceptanceIds = new Set();
+  for (const [phase, entry] of Object.entries(phases)) {
+    if (!KNOWN_PHASES.has(phase)) errors.push(`unknown phase id "${phase}"`);
+    if (!entry || typeof entry !== 'object') {
+      errors.push(`phase ${phase} must be an object`);
+      continue;
+    }
+    if (!COMMIT_PATTERN.test(entry.cutoverCommit ?? '')) {
+      errors.push(`phase ${phase} needs an exact cutover commit for later dependency checks`);
+    }
+    const scope = entry.scopeFiles;
+    if (!Array.isArray(scope) || new Set(scope).size !== scope.length ||
+      scope.some((file) => !isScopePath(file) || (Array.isArray(shared) && shared.includes(file)))) {
+      errors.push(`phase ${phase} needs unique repository-relative scope paths not listed in shared scope`);
+    }
+    if (entry.scopeRegions !== undefined) {
+      const regions = entry.scopeRegions;
+      if (!regions || typeof regions !== 'object' || Array.isArray(regions) ||
+        Object.entries(regions).some(([file, spans]) => !Array.isArray(scope) || !scope.includes(file) ||
+          !Array.isArray(spans) || spans.length === 0 || spans.some(span => !Array.isArray(span) || span.length !== 2 ||
+            span[0] === span[1] || span.some(anchor => typeof anchor !== 'string' || !anchor.trim() || /[\r\n]/.test(anchor))))) {
+        errors.push(`phase ${phase} has invalid restricted source regions`);
+      }
+    }
+    if (!Array.isArray(entry.branches) || entry.branches.length === 0) {
+      errors.push(`phase ${phase} needs at least one stacked branch`);
+    } else {
+      for (const branch of entry.branches) {
+        if (typeof branch !== 'string' || branch.trim() !== branch || !branch) {
+          errors.push(`phase ${phase} has an invalid branch identity`);
+        } else if (branches.has(branch)) {
+          errors.push(`duplicate phase branch "${branch}"`);
+        } else {
+          branches.add(branch);
+        }
+      }
+    }
+    const ids = entry.ids;
+    if (!ids || typeof ids !== 'object' || Array.isArray(ids)) {
+      errors.push(`phase ${phase} needs an acceptance ID map`);
+      continue;
+    }
+    const required = REQUIRED_IDS[phase] ?? [];
+    for (const id of required) {
+      if (!Object.hasOwn(ids, id)) errors.push(`phase ${phase} missing required acceptance ID "${id}"`);
+    }
+    for (const [id, evidence] of Object.entries(ids)) {
+      if (!required.includes(id)) errors.push(`phase ${phase} has unexpected acceptance ID "${id}"`);
+      if (acceptanceIds.has(id)) errors.push(`duplicate acceptance id "${id}"`);
+      acceptanceIds.add(id);
+      const { files, cases, sourceGuardSelfTest } = evidence ?? {};
+      if (!Array.isArray(files) || new Set(files).size !== files.length ||
+        !cases || typeof cases !== 'object' || Array.isArray(cases)) {
+        errors.push(`acceptance ID ${id} needs unique proof files and a case map`);
+        continue;
+      }
+      if (id === SOURCE_GUARD_ID) {
+        if (sourceGuardSelfTest !== true || files.length > 0 || Object.keys(cases).length > 0) {
+          errors.push(`acceptance ID ${id} must use the existing source guard self-test and check only`);
+        }
+        continue;
+      }
+      if (sourceGuardSelfTest !== undefined || files.length === 0 || Object.keys(cases).length === 0) {
+        errors.push(`acceptance ID ${id} needs executable named tests`);
+      }
+      for (const file of files) {
+        if (typeof file !== 'string' || !/^tests\/[\w.-]+(?:\/[\w.-]+)*\.test\.tsx?$/.test(file) ||
+          file.split('/').some((part) => part === '.' || part === '..')) {
+          errors.push(`acceptance ID ${id} has invalid proof file "${file}"`);
+        } else if (!fileExists(file)) {
+          errors.push(`acceptance ID ${id} proof file is missing: ${file}`);
+        }
+      }
+      for (const [file, names] of Object.entries(cases)) {
+        if (!files.includes(file) || !Array.isArray(names) || names.length === 0 ||
+          new Set(names).size !== names.length ||
+          names.some((name) => typeof name !== 'string' || !name || name.trim() !== name)) {
+          errors.push(`acceptance ID ${id} has invalid or duplicate case names in "${file}"`);
+        }
+      }
+    }
+  }
+  return errors;
+}
+
+/** The phase a stacked branch belongs to, or `null` for an unknown branch. */
+function resolvePhase(manifest, branch) {
+  for (const [phase, entry] of Object.entries(manifest.phases)) {
+    if (Array.isArray(entry.branches) && entry.branches.includes(branch)) return phase;
+  }
+  return null;
+}
+
+/** Cumulative proof entries in the binding phase order. */
+function proofForPhase(manifest, phase) {
+  const criteria = [];
+  for (const predecessor of KNOWN_PHASES) {
+    criteria.push(...Object.entries(manifest.phases[predecessor].ids));
+    if (predecessor === phase) break;
+  }
+  return criteria;
+}
+
+/** Cumulative, deduplicated files for the existing Vitest run. */
+function proofFilesForPhase(manifest, phase) {
+  return [...new Set(proofForPhase(manifest, phase).flatMap(([, evidence]) => evidence.files))];
+}
+
+/** An exact case in the specified file must execute once and pass; skipped cases are not evidence. */
+function evaluateNamedProofs(criteria, report) {
+  const byFile = new Map();
+  for (const result of report?.testResults ?? []) {
+    const file = path.relative(ROOT, result.name).split(path.sep).join('/');
+    const counts = byFile.get(file) ?? new Map();
+    for (const test of result.assertionResults ?? []) {
+      const match = counts.get(test.fullName) ?? { total: 0, passed: 0 };
+      match.total++;
+      if (test.status === 'passed') match.passed++;
+      counts.set(test.fullName, match);
+    }
+    byFile.set(file, counts);
+  }
+  return criteria.filter(([, evidence]) => !evidence.sourceGuardSelfTest).map(([id, evidence]) => {
+    const missing = [];
+    let count = 0;
+    for (const [file, names] of Object.entries(evidence.cases)) {
+      for (const name of names) {
+        count++;
+        const match = byFile.get(file)?.get(name);
+        if (match?.total !== 1 || match.passed !== 1) missing.push(`${file} :: ${name}`);
+      }
+    }
+    return { id, count, missing };
+  });
+}
+
+/** Read a Git fact without a shell or mutable local ref assumptions. */
+function gitOutput(args) {
+  const result = spawnSync('git', args, { cwd: ROOT, encoding: 'utf8' });
+  if (result.status !== 0) throw new Error(result.error?.message ?? (result.stderr.trim() || `git ${args[0]} failed`));
+  return result.stdout;
+}
+
+/** PR changes since the real merge base, including both names of a moved file. */
+function readPrDiff(base, head) {
+  if (!COMMIT_PATTERN.test(base ?? '') || !COMMIT_PATTERN.test(head ?? '')) {
+    throw new Error('verified scope requires full PHASE_BASE_SHA and PHASE_HEAD_SHA commit IDs');
+  }
+  const mergeBase = gitOutput(['merge-base', base, head]).trim();
+  if (!COMMIT_PATTERN.test(mergeBase)) throw new Error('Git did not identify a usable merge base');
+  const files = gitOutput(['diff', '--name-only', '--no-renames', '-z', mergeBase, head, '--']).split('\0').filter(Boolean);
+  return { mergeBase, files };
+}
+
+/** A merged or stacked base must actually contain the recorded prerequisite. */
+function hasCutoverCommit(cutover, candidate) {
+  const result = spawnSync('git', ['merge-base', '--is-ancestor', cutover, candidate], { cwd: ROOT, encoding: 'utf8' });
+  if (result.status === 0) return true;
+  if (result.status === 1) return false;
+  throw new Error(`unverifiable prerequisite ${cutover.slice(0, 7)}: ${result.error?.message ?? result.stderr.trim()}`);
+}
+
+/** Bind the proof to the event's checkout and head, and allow only an ancestor event base. */
+function verifyActionsMerge(runSha, eventBase, eventHead, checkout, hasCommit = hasCutoverCommit) {
+  const [checkedOut, realBase, realHead, ...extra] = checkout.trim().split(/\s+/);
+  if (![runSha, eventBase, eventHead, realBase].every(sha => COMMIT_PATTERN.test(sha ?? '')) ||
+    checkedOut !== runSha || realHead !== eventHead || extra.length !== 0) {
+    throw new Error('checkout does not match the advertised PR merge result');
+  }
+  if (realBase !== eventBase && !hasCommit(eventBase, realBase)) {
+    throw new Error('PR merge base does not descend from the event base SHA');
+  }
+  return realBase;
+}
+
+/** File ownership is exact. Only bug reports use their existing dedicated documentation namespace. */
+function phaseScopePaths(manifest, phases) {
+  const scope = new Set(manifest.sharedScopeFiles);
+  for (const phase of phases) {
+    const entry = manifest.phases[phase];
+    for (const file of entry.scopeFiles) scope.add(file);
+    for (const evidence of Object.values(entry.ids)) {
+      for (const file of evidence.files) scope.add(file);
+    }
+  }
+  return scope;
+}
+
+/** Identify phase-specific changes in a PR on an unregistered branch. */
+function changedPhasePaths(manifest, files) {
+  const scope = phaseScopePaths(manifest, Object.keys(manifest.phases));
+  return files.filter((file) => scope.has(file) && !BOOKKEEPING_FILES.has(file));
+}
+
+/** Remove only the interiors of uniquely anchored spans, keeping all other content exact. */
+function outsideScopeRegions(source, spans) {
+  const lines = source.split(/\r?\n/);
+  const kept = [];
+  let from = 0;
+  for (const [start, end] of spans) {
+    const startLine = lines.indexOf(start);
+    const endLine = lines.indexOf(end);
+    if (startLine < from || endLine <= startLine || lines.lastIndexOf(start) !== startLine || lines.lastIndexOf(end) !== endLine) {
+      throw new Error('restricted source anchors are missing, ambiguous or out of order');
+    }
+    kept.push(...lines.slice(from, startLine + 1));
+    from = endLine;
+  }
+  kept.push(...lines.slice(from));
+  return kept.join('\n');
+}
+
+/** The combined PR is one explicit exception, not permission for any other mixed-phase diff. */
+function validatePrScope(manifest, { branch, phase, prNumber, baseRef, base, head, mergeBase, files },
+  hasCommit = hasCutoverCommit, readSource = (sha, file) => gitOutput(['show', `${sha}:${file}`])) {
+  const combined = manifest.combined?.branch === branch;
+  if (combined && String(manifest.combined.pullRequest) !== prNumber) {
+    throw new Error(`combined branch is authorized only for PR #${manifest.combined.pullRequest}`);
+  }
+  const sequence = [...KNOWN_PHASES];
+  const phaseIndex = sequence.indexOf(phase);
+  const predecessor = sequence[phaseIndex - 1];
+  if (baseRef !== 'main' && (combined || !predecessor || resolvePhase(manifest, baseRef) !== predecessor)) {
+    throw new Error(`wrong PR base "${baseRef}" for ${combined ? 'the combined implementation' : phase}; rebase onto main or the immediately preceding phase as applicable`);
+  }
+  if (mergeBase !== base) throw new Error('PR head does not contain its advertised base; rebase before running phase acceptance');
+  const phases = combined ? sequence : [phase];
+  const scope = phaseScopePaths(manifest, phases);
+  const escaped = files.filter((file) => !scope.has(file) && !/^docs\/bug_report\/[\w.-]+\.md$/.test(file));
+  if (escaped.length > 0) throw new Error(`${phase} out-of-scope paths: ${escaped.join(', ')}`);
+  if (!combined) {
+    for (const [file, spans] of Object.entries(manifest.phases[phase].scopeRegions ?? {})) {
+      if (!files.includes(file)) continue;
+      const before = outsideScopeRegions(readSource(base, file), spans);
+      const after = outsideScopeRegions(readSource(head, file), spans);
+      if (before !== after) throw new Error(`${phase} changes outside its approved section of ${file}`);
+    }
+  }
+  if (files.length === 0) throw new Error('registered phase has an empty PR diff');
+  for (const required of combined ? sequence : sequence.slice(0, phaseIndex)) {
+    const cutover = manifest.phases[required].cutoverCommit;
+    const candidate = combined ? head : base;
+    if (!hasCommit(cutover, candidate)) {
+      throw new Error(`${combined ? 'combined PR head' : 'PR base'} lacks implemented ${required} cutover ${cutover.slice(0, 7)}; reconcile any squash/rebase explicitly`);
+    }
+  }
+  return combined ? 'combined A1/A2/B/C' : phase;
+}
+
+function runSelfTest() {
+  const file = 'tests/workDuty.window.test.ts';
+  const name = 'suite exact case';
+  const proof = { files: [file], cases: { [file]: [name] } };
+  const manifest = {
+    version: 3,
+    sharedScopeFiles: [...SCOPE_FILES_REQUIRED, ...BOOKKEEPING_FILES],
+    phases: {
+      A1: {
+        branches: ['impl/266-a1-duty'],
+        cutoverCommit: 'a'.repeat(40),
+        scopeFiles: ['src/game/workDuty.ts'],
+        ids: {
+          'A1-duty-window': proof,
+          'A1-duty-consumers': proof,
+          'A1-duty-hotpath': proof,
+          [SOURCE_GUARD_ID]: { files: [], cases: {}, sourceGuardSelfTest: true },
+        },
+      },
+    },
+  };
+  const mutated = (evidence) => ({
+    ...manifest,
+    phases: { A1: { ...manifest.phases.A1, ids: { ...manifest.phases.A1.ids, 'A1-duty-window': evidence } } },
+  });
+  const cumulative = {
+    ...manifest,
+    phases: {
+      ...manifest.phases,
+      A2: {
+        branches: ['impl/266-a2-hospital'],
+        cutoverCommit: 'b'.repeat(40),
+        scopeFiles: ['src/game/hospitalShifts.ts'],
+        ids: Object.fromEntries(REQUIRED_IDS.A2.map((id) => [id, proof])),
+      },
+    },
+  };
+  cumulative.phases.A2.ids['A2-roster-rotation'] = {
+    files: ['tests/hospitalShifts.test.ts'], cases: { 'tests/hospitalShifts.test.ts': [name] },
+  };
+  const conflicting = structuredClone(cumulative);
+  conflicting.phases.A2.branches = manifest.phases.A1.branches;
+  conflicting.phases.A2.ids['A1-duty-window'] = proof;
+  const missingId = structuredClone(manifest);
+  delete missingId.phases.A1.ids['A1-duty-window'];
+  const skipCase = { fullName: name, status: 'pending' };
+  const passCase = { fullName: name, status: 'passed' };
+  const head = 'f'.repeat(40);
+  const base = 'a'.repeat(40);
+  const scoped = {
+    branch: 'impl/266-a2-hospital', phase: 'A2', prNumber: '1', base, head, mergeBase: base,
+    baseRef: 'impl/266-a1-duty', files: ['src/game/hospitalShifts.ts'],
+  };
+  const full = {
+    ...cumulative,
+    combined: { branch: 'plan/scheduling-market-physiology', pullRequest: 266 },
+    phases: {
+      ...cumulative.phases,
+      B: { branches: ['impl/266-b-market'], scopeFiles: ['src/game/tradeCaravans.ts'], cutoverCommit: 'c'.repeat(40), ids: {} },
+      C: { branches: ['impl/266-c-physiology', 'plan/scheduling-market-physiology'],
+        scopeFiles: ['src/game/workAttendance.ts'], cutoverCommit: 'd'.repeat(40), ids: {} },
+    },
+  };
+  const combined = { ...scoped, branch: full.combined.branch, phase: 'C', prNumber: '266',
+    baseRef: 'main', files: ['src/game/workDuty.ts', 'src/game/tradeCaravans.ts', 'src/game/workAttendance.ts'] };
+  const scopedFile = 'src/game/workDuty.ts';
+  const regionManifest = structuredClone(cumulative);
+  regionManifest.phases.A2.scopeFiles.push(scopedFile);
+  regionManifest.phases.A2.scopeRegions = { [scopedFile]: [['hospital start', 'prison start']] };
+  const oldSource = 'ordinary\nhospital start\nold adapter\nprison start\nnight watch';
+  const checkout = 'e'.repeat(40);
+  const eventBase = '0'.repeat(40);
+  const mergeCases = [
+    ['Actions verifies a pinned merge checkout', checkout, base, head, `${checkout} ${base} ${head}`, true],
+    ['Actions accepts an event base that advanced to the actual merge parent', checkout, eventBase, head, `${checkout} ${base} ${head}`, true],
+    ['Actions rejects an unrelated event base', checkout, eventBase, head, `${checkout} ${base} ${head}`, false, /does not descend/],
+    ['Actions rejects a checkout different from the run SHA', head, base, head, `${checkout} ${base} ${head}`, true, /does not match/],
+    ['Actions rejects a different head parent', checkout, base, head, `${checkout} ${base} ${eventBase}`, true, /does not match/],
+  ];
+  const scopeCases = [
+    ['A2 on verified A1 stack base passes', cumulative, scoped, true, 'A2'],
+    ['A2 on main with verified A1 passes', cumulative, { ...scoped, baseRef: 'main' }, true, 'A2'],
+    ['A2 can update only the hospital adapter in shared duty code', regionManifest, { ...scoped, files: [scopedFile] },
+      true, 'A2', oldSource.replace('old adapter', 'new adapter')],
+    ['A2 cannot change the prison caller beside its hospital adapter', regionManifest, { ...scoped, files: [scopedFile] },
+      true, /outside its approved section/, oldSource.replace('night watch', 'other watch')],
+    ['A2 requires uniquely identifiable source anchors', regionManifest, { ...scoped, files: [scopedFile] },
+      true, /anchors/, oldSource.replace('prison start', 'unrecognized anchor')],
+    ['rejects a repository base other than main or its preceding phase', cumulative, { ...scoped, baseRef: 'feature/other' }, true, /wrong PR base/],
+    ['rejects main without the earlier implementation', cumulative, { ...scoped, baseRef: 'main' }, false, /lacks implemented A1/],
+    ['rejects a named stack base without the earlier implementation', cumulative, scoped, false, /lacks implemented A1/],
+    ['rejects an A2 change in an unrelated A1 duty caller', cumulative, { ...scoped, files: ['src/game/workDuty.ts'] }, true, /out-of-scope/],
+    ['rejects a phase head behind its advertised base', cumulative, { ...scoped, mergeBase: '0'.repeat(40) }, true, /rebase/],
+    ['the actual combined PR may touch all four scopes', full, combined, true, 'combined A1/A2/B/C'],
+    ['a different PR cannot reuse the combined branch exception', full, { ...combined, prNumber: '267' }, true, /only for PR #266/],
+    ['combined PR head missing an approved cutover fails', full, combined, false, /combined PR head lacks implemented/],
+    ['standalone C cannot carry the whole combined diff', full, { ...combined, branch: 'impl/266-c-physiology' }, true, /out-of-scope/],
+    ['combined scope still rejects unrelated code', full, { ...combined, files: ['src/game/unrelated.ts'] }, true, /out-of-scope/],
+  ];
+  const cases = [
+    ...mergeCases.map(([label, run, event, prHead, parents, ancestor, expected]) => {
+      try {
+        const actual = verifyActionsMerge(run, event, prHead, parents, () => ancestor);
+        return [label, expected === undefined && actual === base];
+      } catch (error) {
+        return [label, expected instanceof RegExp && expected.test(error.message)];
+      }
+    }),
+    ...scopeCases.map(([label, sample, info, ancestor, expected, updatedSource]) => {
+      try {
+        return [label, validatePrScope(sample, info, () => ancestor, (sha) => sha === base ? oldSource : updatedSource) === expected];
+      } catch (error) {
+        return [label, expected instanceof RegExp && expected.test(error.message)];
+      }
+    }),
+    ['valid manifest passes', validateManifest(manifest, () => true).length === 0],
+    ['wrong version fails', validateManifest({ ...manifest, version: 1 }, () => true).length > 0],
+    ['unknown phase fails', validateManifest({ ...manifest, phases: { Z9: manifest.phases.A1 } }, () => true).length > 0],
+    ['missing phase fails', validateManifest({ ...cumulative, phases: { A2: cumulative.phases.A2 } }, () => true)
+      .some((error) => error.includes('missing prerequisite'))],
+    ['missing acceptance ID fails', validateManifest(missingId, () => true).some((error) => error.includes('missing required'))],
+    ['missing proof file fails', validateManifest(manifest, () => false).length > 0],
+    ['missing and duplicate case names fail', [[], [name, name]].every((names) =>
+      validateManifest(mutated({ ...proof, cases: { [file]: names } }), () => true).length > 0)],
+    ['branch and acceptance conflicts fail', ['duplicate phase branch', 'duplicate acceptance id'].every((reason) =>
+      validateManifest(conflicting, () => true).some((error) => error.includes(reason)))],
+    ['branch resolution is explicit', resolvePhase(manifest, 'impl/266-a1-duty') === 'A1' &&
+      resolvePhase(manifest, 'feature/unknown') === null],
+    ['scope distinguishes unrelated changes, owners, proofs and the gate',
+      changedPhasePaths(manifest, ['docs/unrelated.md', 'src/game/unrelated.ts', ...BOOKKEEPING_FILES]).length === 0 &&
+      changedPhasePaths(manifest, ['src/game/workDuty.ts', file, SCOPE_FILES_REQUIRED[0]]).length === 3],
+    ['downstream proof includes prerequisites once', proofForPhase(cumulative, 'A2').length === 8 &&
+      proofFilesForPhase(cumulative, 'A2').join(',') === `${file},tests/hospitalShifts.test.ts`],
+    ...[
+      ['records one passing exact case', [passCase], true],
+      ['rejects an absent case', [], false],
+      ['rejects a near-match case name', [{ ...passCase, fullName: `${name} renamed` }], false],
+      ['rejects a skipped exact case', [skipCase], false],
+      ['rejects duplicate exact cases', [passCase, passCase], false],
+    ].map(([label, assertionResults, shouldPass]) => [
+      label, (evaluateNamedProofs([['A1-duty-window', proof]], {
+        testResults: [{ name: path.join(ROOT, file), assertionResults }],
+      })[0].missing.length === 0) === shouldPass,
+    ]),
+  ];
+  for (const [label, passed] of cases) console.log(`${passed ? 'PASS' : 'FAIL'} ${label}`);
+  const failed = cases.filter(([, passed]) => !passed).length;
+  if (failed > 0) {
+    console.error(`phase-compliance self-test: FAILED (${failed} case(s))`);
+    process.exit(1);
+  }
+  console.log('phase-compliance self-test: PASS');
+}
+
+const args = process.argv.slice(2);
+if (args.includes('--self-test')) {
+  runSelfTest();
+  process.exit(0);
+}
+
+let manifest;
+try {
+  manifest = JSON.parse(readFileSync(MANIFEST, 'utf8'));
+} catch (error) {
+  console.error(`phase-compliance: cannot read ${path.relative(ROOT, MANIFEST)}: ${error.message}`);
+  process.exit(1);
+}
+const errors = validateManifest(manifest);
+if (errors.length > 0) {
+  console.error(`phase-compliance: invalid manifest\n  ${errors.join('\n  ')}`);
+  process.exit(1);
+}
+
+const branchFlag = args.find((arg) => arg.startsWith('--branch='));
+const branch = process.env.PHASE_BRANCH ?? process.env.GITHUB_HEAD_REF ?? branchFlag?.slice('--branch='.length);
+if (!branch) {
+  console.error('phase-compliance: no stacked branch identity (set PHASE_BRANCH or GITHUB_HEAD_REF)');
+  process.exit(1);
+}
+const phase = resolvePhase(manifest, branch);
+const eventBase = process.env.PHASE_BASE_SHA;
+const head = process.env.PHASE_HEAD_SHA;
+const baseRef = process.env.PHASE_BASE_REF;
+const prNumber = process.env.PHASE_PR_NUMBER;
+const inActions = process.env.GITHUB_ACTIONS === 'true';
+if (inActions || !phase || [eventBase, head, baseRef, prNumber].some(value => value !== undefined)) {
+  try {
+    if (!baseRef || !/^[1-9]\d*$/.test(prNumber ?? '')) throw new Error('verified scope requires the PR base ref and number');
+    const base = inActions
+      ? verifyActionsMerge(process.env.GITHUB_SHA, eventBase, head, gitOutput(['rev-list', '--parents', '-1', 'HEAD']))
+      : eventBase;
+    if (base !== eventBase) console.log(`phase-compliance: event base advanced from ${eventBase} to merge parent ${base}`);
+    const { mergeBase, files } = readPrDiff(base, head);
+    if (!phase) {
+      const scopedChanges = changedPhasePaths(manifest, files);
+      if (scopedChanges.length === 0) {
+        console.log(`phase-compliance: NOT_APPLICABLE — verified PR diff for "${branch}" has no phase-scope changes`);
+        process.exit(0);
+      }
+      throw new Error(`unknown phase for in-scope branch "${branch}": ${scopedChanges.join(', ')}`);
+    }
+    const identity = validatePrScope(manifest, { branch, phase, prNumber, baseRef, base, head, mergeBase, files });
+    console.log(`phase-compliance: scope PASS — ${identity}, PR #${prNumber}, base ${baseRef}@${base}, head ${head}`);
+  } catch (error) {
+    console.error(`phase-compliance: unable to verify PR scope: ${error.message}`);
+    process.exit(1);
+  }
+} else {
+  console.log('phase-compliance: LOCAL PROOF ONLY — PR ancestry and change scope not verified');
+}
+
+const criteria = proofForPhase(manifest, phase);
+const files = proofFilesForPhase(manifest, phase);
+console.log(`phase-compliance: ${phase} on ${branch} (${head ?? 'local checkout'}) — ${files.length} proof file(s)`);
+let failed = false;
+if (criteria.some(([id]) => id === SOURCE_GUARD_ID)) {
+  for (const guardArgs of [['--self-test'], []]) {
+    const command = ['scripts/check-source-guards.mjs', ...guardArgs];
+    console.log(`phase-compliance: ${SOURCE_GUARD_ID} RUN node ${command.join(' ')}`);
+    const guard = spawnSync(process.execPath, command, { cwd: ROOT, stdio: 'inherit' });
+    failed ||= guard.status !== 0;
+  }
+  console.log(`phase-compliance: ${SOURCE_GUARD_ID} ${failed ? 'FAIL' : 'PASS'}`);
+}
+
+const bin = path.join(ROOT, 'node_modules', 'vitest', 'vitest.mjs');
+const temp = mkdtempSync(path.join(tmpdir(), 'wilderfolk-phase-'));
+const reportPath = path.join(temp, 'results.json');
+try {
+  const testArgs = [bin, 'run', ...files, '--reporter=default', '--reporter=json', `--outputFile.json=${reportPath}`];
+  console.log(`phase-compliance: RUN node ${testArgs.join(' ')}`);
+  const result = spawnSync(process.execPath, testArgs, { cwd: ROOT, stdio: 'inherit' });
+  failed ||= result.status !== 0;
+  const report = JSON.parse(readFileSync(reportPath, 'utf8'));
+  for (const { id, count, missing } of evaluateNamedProofs(criteria, report)) {
+    console.log(`phase-compliance: ${id} ${missing.length ? 'FAIL' : 'PASS'} (${count - missing.length}/${count} named cases)`);
+    if (missing.length) {
+      console.error(`  Missing, duplicate, skipped or failed exact case:\n  ${missing.join('\n  ')}`);
+      failed = true;
+    }
+  }
+} catch (error) {
+  failed = true;
+  console.error(`phase-compliance: unable to verify executed test cases: ${error.message}`);
+} finally {
+  rmSync(temp, { recursive: true, force: true });
+}
+process.exitCode = failed ? 1 : 0;

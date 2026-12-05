@@ -501,16 +501,11 @@ function drawStatusBadge(
 
 export function drawTradeRouteLines(ctx: CanvasRenderingContext2D, state: RenderSnapshot, cw: number, ch: number) {
   if (state.camera.zoom < 0.35) return;
-  // `hx`/`hy` are read only from inside the routes loop below, so with no routes the two
-  // full-buildings scans that derive them cannot affect any output — this returns before them.
-  if (state.tradeRoutes.length === 0) return;
+  const hub = state.tradeHub;
+  if (!hub || state.tradeRoutes.length === 0) return;
   const cam = state.camera;
-  const hubTypes: BuildingType[] = [BuildingType.Market, BuildingType.Store, BuildingType.TownHall, BuildingType.Workshop];
-  let hub = state.buildings.find((b) => b.completed && hubTypes.includes(b.type));
-  if (!hub) hub = state.buildings.find((b) => b.completed);
-  if (!hub) return;
-  const hx = (hub.x + hub.width / 2 - cam.x) * cam.zoom + cw / 2;
-  const hy = (hub.y + hub.height / 2 - cam.y) * cam.zoom + ch / 2;
+  const hx = (hub.x - cam.x) * cam.zoom + cw / 2;
+  const hy = (hub.y - cam.y) * cam.zoom + ch / 2;
 
   for (const route of state.tradeRoutes) {
     if (!route.active || route.partnerX == null || route.partnerY == null) continue;

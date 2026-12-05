@@ -309,9 +309,9 @@ export function migrateVillageForgeOnLoad(state: WorldState): void {
 
 /**
  * Advances the active order once per forge production day. `productionDayTick` is the midnight
- * anchor the daily production pass owns, so the 18:00 phase gates on its own calendar day.
+ * anchor for the final daily pass. `workedCrew` is the canonical earned shift share times crew size.
  */
-export function tickVillageForge(state: WorldState, buildings: Building[], productionDayTick: number): void {
+export function tickVillageForge(state: WorldState, productionDayTick: number, workedCrew: number): void {
   if (!state?.villageForge) return;
   state.villageForge = normalizeForgeState(state.villageForge);
   const forge = state.villageForge;
@@ -323,16 +323,11 @@ export function tickVillageForge(state: WorldState, buildings: Building[], produ
     return;
   }
 
-  const smith = buildings?.find(
-    (b) => b.completed && b.type === BuildingType.Blacksmith && (b.occupants?.length ?? 0) > 0,
-  );
-  if (!smith) return;
+  if (!(workedCrew > 0) || !isProductionTick(productionDayTick, FORGE_PACE_INTERVAL_TICKS)) return;
 
-  if (!isProductionTick(productionDayTick, FORGE_PACE_INTERVAL_TICKS)) return;
-
-  // Extra staffed smiths speed the run (soft cap so 2–3 workers feel better than 1).
-  const crew = Math.max(1, Math.min(3, smith.occupants?.length ?? 1));
-  const pace = order.progressPerTick * (1 + (crew - 1) * 0.35);
+  // Keep full-shift crew pacing; fractionally earned shifts contribute proportionally.
+  const crew = Math.min(3, workedCrew);
+  const pace = order.progressPerTick * (Math.min(1, crew) + Math.max(0, crew - 1) * 0.35);
   forge.progress = Math.min(100, forge.progress + pace);
 
   // Progress only on Blacksmith panel / Village Armament — one toast type on finish.

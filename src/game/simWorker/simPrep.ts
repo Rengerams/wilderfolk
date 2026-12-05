@@ -113,6 +113,8 @@ type SimPrepKeys =
   | 'electionPromiseRecords'
   | 'renffrChatterUntilTick'
   | 'productionDeferred'
+  | 'constructionSettlementPending'
+  | 'lastWorkdaySettlementDay'
   | 'productionValleyStage'
   | 'lastProcessedCalendarDay'
   | 'lastWildlifeReplenishLogDay'
@@ -149,6 +151,8 @@ export function extractSimPrep(state: WorldState): SimPrepPayload {
     // Clone entity objects and isolate nested arrays/maps from in-place property mutations
     entities: profileSection('rollback.entities', () => (state.entities ?? []).map((e) => ({
       ...e,
+      scheduleWorkSegmentsToday: e.scheduleWorkSegmentsToday?.map(row => ({ ...row })),
+      hospitalDutyCommitment: e.hospitalDutyCommitment ? { ...e.hospitalDutyCommitment, previous: e.hospitalDutyCommitment.previous ? { ...e.hospitalDutyCommitment.previous } : undefined } : undefined,
       battleLeadershipAwards: e.battleLeadershipAwards ? { ...e.battleLeadershipAwards } : undefined,
       skills: e.skills ? { ...e.skills } : e.skills,
       careerHistory: e.careerHistory
@@ -183,6 +187,7 @@ export function extractSimPrep(state: WorldState): SimPrepPayload {
     buildings: profileSection('rollback.buildings', () => (state.buildings ?? []).map((b) => ({
       ...b,
       occupants: [...(b.occupants ?? [])],
+      hospitalDutyPlan: b.hospitalDutyPlan ? { ...b.hospitalDutyPlan, slots: [...b.hospitalDutyPlan.slots] } : undefined,
     }))),
 
     // Copy the elements, not just the arrays: the realtime layer decays these in place, so a
@@ -294,12 +299,14 @@ export function extractSimPrep(state: WorldState): SimPrepPayload {
       : structuredClone(state.electionPromiseRecords),
     renffrChatterUntilTick: state.renffrChatterUntilTick ?? 0,
     productionDeferred: state.productionDeferred,
+    constructionSettlementPending: state.constructionSettlementPending,
+    lastWorkdaySettlementDay: state.lastWorkdaySettlementDay,
     productionValleyStage: state.productionValleyStage,
     lastProcessedCalendarDay: state.lastProcessedCalendarDay ?? 0,
-    lastWildlifeReplenishLogDay: state.lastWildlifeReplenishLogDay ?? 0,
-    storyFlags: { ...(state.storyFlags ?? {}) },
+    lastWildlifeReplenishLogDay: state.lastWildlifeReplenishLogDay,
+    storyFlags: state.storyFlags && { ...state.storyFlags },
     inventionFair: state.inventionFair ? structuredClone(state.inventionFair) : null,
-    pendingStoryEvents: structuredClone(state.pendingStoryEvents ?? []),
+    pendingStoryEvents: state.pendingStoryEvents && structuredClone(state.pendingStoryEvents),
     guidedCampaign: state.guidedCampaign ? structuredClone(state.guidedCampaign) : undefined,
     workSchedule: getWorkSchedule(state),
     tavernSchedule: getVenueSchedule(state, 'tavern'),
@@ -428,6 +435,8 @@ export function applySimPrep(world: WorldState, prep: SimPrepPayload): void {
   else world.electionPromiseRecords = prep.electionPromiseRecords;
   world.renffrChatterUntilTick = prep.renffrChatterUntilTick;
   world.productionDeferred = prep.productionDeferred;
+  world.constructionSettlementPending = prep.constructionSettlementPending;
+  world.lastWorkdaySettlementDay = prep.lastWorkdaySettlementDay;
   world.productionValleyStage = prep.productionValleyStage;
   world.lastProcessedCalendarDay = prep.lastProcessedCalendarDay;
   world.lastWildlifeReplenishLogDay = prep.lastWildlifeReplenishLogDay;

@@ -80,23 +80,19 @@ import {
 } from './skills';
 import { readSkill } from './skillRead';
 import { assignMissingWorkers, getSmithBonus } from './workforce';
-import { isImprisoned } from './housingModel';
-import { isPlayerHuman } from './playerHuman';
-import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
+import { isPlayerHuman, isPlayerHumanShiftOwner } from './playerHuman';
 import { adjustHumanStamina, getHumanNeedsWorkMultiplier } from './simulation/humanPhysiology';
 import { grantHospitalIntervalReputation } from './hospitalCare';
 import {
-  getScheduleProductivityMultiplier,
   getWorkdayAttendance,
   getWorkplacePresenceShare,
-} from './scheduleFatigue';
+} from './workAttendance';
 import {
   getValleyHuntYieldMultiplier,
   getValleyFarmYieldMultiplier,
 } from './ecologyStage';
 import { tickElectionGossip } from './villageLeadership';
 import {
-  getTownHallGovernanceEfficiency,
   tickTownHallCivic,
 } from './townHall';
 import { addHuntVisual } from './huntvisuals';
@@ -188,10 +184,12 @@ function logCompletedBuildings(state: WorldState, completedToday: ReadonlyMap<Bu
   }
 }
 
-/** Construction / repair / winter decay — once at 23:00, after the latest legal shift. */
+/** Construction / repair / winter decay — once at 23:55, after the latest legal shift. */
 export function tickBuildingProgress(state: WorldState, buildingIndex?: ReadonlyMap<number, Building>): void {
+  const attendanceBuildingById = buildingIndex ?? new Map(state.buildings.map(b => [b.id, b]));
   const entityById = new Map<number, Entity>();
   const livingPlayerHumans: Entity[] = [];
+  const buildersBySite = new Map<number, Map<number, number>>();
 
   for (let i = 0; i < state.entities.length; i++) {
     const e = state.entities[i];
@@ -199,6 +197,14 @@ export function tickBuildingProgress(state: WorldState, buildingIndex?: Readonly
       entityById.set(e.id, e);
       if (isPlayerHuman(e)) {
         livingPlayerHumans.push(e);
+      }
+      if (!isPlayerHumanShiftOwner(e)) continue;
+      for (const entry of getWorkdayAttendance(e, attendanceBuildingById).entries) {
+        const site = attendanceBuildingById.get(entry.siteId);
+        if (!site || site.completed || (entry.job != null && entry.job !== JobType.Builder) || entry.fixedPostTicks <= 0) continue;
+        const shares = buildersBySite.get(site.id) ?? new Map<number, number>();
+        shares.set(e.id, (shares.get(e.id) ?? 0) + entry.fixedPostTicks);
+        buildersBySite.set(site.id, shares);
       }
     }
   }
@@ -220,15 +226,9 @@ export function tickBuildingProgress(state: WorldState, buildingIndex?: Readonly
       // Only witnessed attendance at this site counts; no previous-day hours fallback.
       // Builders have no ordinary workerBuildingId, but the attendance owner knows their site.
       const attendedShares = new Map<number, number>();
-      for (const id of building.occupants) {
-        if (attendedShares.has(id)) continue;
-        const worker = entityById.get(id);
-        if (!worker || !isPlayerHuman(worker) || worker.age < HUMAN_ADULT_MIN_AGE
-          || worker.prisonBuildingId != null || (worker.schedulePresentTicksToday ?? 0) <= 0) continue;
-        const attendance = getWorkdayAttendance(worker);
-        if (attendance.siteId !== building.id || attendance.ticks <= 0) continue;
+      for (const [id, fixedTicks] of buildersBySite.get(building.id) ?? []) {
         const share = getWorkplacePresenceShare(
-          attendance.ticks / TICKS_PER_HOUR, 1, ordinaryWorkHours, true,
+          fixedTicks / TICKS_PER_HOUR, 1, ordinaryWorkHours, true,
         );
         if (share > 0) attendedShares.set(id, share);
       }
@@ -347,7 +347,7 @@ export function tickBuildingProgress(state: WorldState, buildingIndex?: Readonly
 
 // ==================== STATIC / DAILY BOOKKEEPING ====================
 
-function tickStaticDaily(state: WorldState, season: Season): void {
+export function tickStaticDaily(state: WorldState, season: Season): void {
   // Recompute storage caps before spoilage; they derive from standing buildings, and today's
   // Barn already counts. Roll the ledger to today before anything records into it.
   rollEconomyLedgerForDay(state);
@@ -356,16 +356,18 @@ function tickStaticDaily(state: WorldState, season: Season): void {
   if (!state.electionCeremony) {
     tickElectionGossip(state);
   }
+  tickBlueberryRegrowth(state);
 }
+
+type DailyProductionContext = Pick<TickContext, 'updatedBuildings' | 'entityById' | 'byType'
+  | 'roadBuildings' | 'buildingById' | 'huntTargetByPreyId' | 'grassGrid' | 'mobileGrid' | 'treeGrid'>;
 
 export function tickDailyBuildingEconomy(
   state: WorldState,
-  ctx: TickContext,
+  ctx: DailyProductionContext,
   allAlive: Entity[],
 ): void {
-  // Evening production settles just before construction closes.
-  tickStaticDaily(state, ctx.season);
-  tickBlueberryRegrowth(state);
+  // Work settles after the last realtime sample, before construction and reset.
   // A site completed tonight cannot produce before tomorrow's evening pass.
   tickBuildingProduction(state, ctx, allAlive);
   // Recompute the ledger's food totals now that the day's production has run, so views read
@@ -377,15 +379,15 @@ export function tickDailyBuildingEconomy(
 
 function tickBuildingProduction(
   state: WorldState,
-  ctx: TickContext,
+  ctx: DailyProductionContext,
   allAlive: Entity[],
 ): void {
   const { updatedBuildings, entityById, byType, roadBuildings } = ctx;
-  // Construction finishes at 23:00, after this production pass, so only sites that
+  // Construction finishes at 23:55, after this production pass, so only sites that
   // completed on an earlier day can supply output, XP and operational bonuses.
   const operationalBuildings = updatedBuildings;
   const wildlifePreserves = getCompletedWildlifePreserves(operationalBuildings);
-  // Production runs at 18:00 or, for evening shifts, 23:00, while isProductionTick is anchored to midnight.
+  // Production runs at 23:55 while isProductionTick is anchored to midnight.
   // Align to the same calendar day's start to preserve weekdays and interval cadence.
   const productionDayTick = state.tick - (state.tick % TICKS_PER_DAY);
   // Preserve the pre-warning ecology stage only for the already-earned evening shift.
@@ -396,9 +398,7 @@ function tickBuildingProduction(
     (b) => b.type === BuildingType.Mill && isCompletedPlayerBuilding(b),
   );
   const millBonus = hasMill ? MILL_FOOD_PRODUCTION_MULT : 1.0;
-  const globalEff =
-    getMultiplier(state, 'global_efficiency') *
-    getTownHallGovernanceEfficiency(state, operationalBuildings);
+  const globalEff = getMultiplier(state, 'global_efficiency');
   const festivalMult = state.festival?.active ? 1.5 : 1.0;
 
   const playerWorkers = allAlive.filter(isPlayerHuman);
@@ -407,51 +407,62 @@ function tickBuildingProduction(
   // `playerWorkers` (from this tick's `allAlive`) may hold a corpse. Computed lazily and reused.
   let livingPlayerWorkers: Entity[] | undefined;
 
-  // Single-pass building worker count, schedule fatigue, and attendance aggregation.
+  // Single-pass current-day attendance and needs aggregation.
   // A settler parked at home, asleep, or walking the map contributes 0 worked hours.
   const buildingWorkerStats = new Map<
     number,
     {
       count: number;
-      fatigueSum: number;
+      needsSum: number;
       workedHoursSum: number;
-      workedCount: number;
+      attendanceShare: number;
       /** Exactly the workers counted as attending; skill and its bonus are paid only to them. */
       workedIds: Set<number>;
     }
   >();
-  for (let i = 0; i < playerWorkers.length; i++) {
-    const h = playerWorkers[i];
-    // `playerWorkers` already applies the colony-human owner's rule; do not re-test `h.faction`.
-    if (!h.alive) continue;
-    // A jailed settler keeps the reserved post but feeds no crew: they neither work nor attend.
-    if (isImprisoned(h)) continue;
-    const siteBuilding = h.workerBuildingId == null ? undefined : ctx.buildingById.get(h.workerBuildingId);
-    // Hunters are mobile: their shift is the work, not a fixed post. Every other trade is paid for
-    // the ticks it was verified at its post — an unsampled day's schedule credit pays nothing.
-    const attendance = getWorkdayAttendance(h, siteBuilding?.type === BuildingType.HuntingSpot);
-    const lastWorkedHours = attendance.ticks / TICKS_PER_HOUR;
-    if (lastWorkedHours <= 0) continue;
-    // Attribute the verified hours to the site they were worked at. `-1` means the
-    // settler changed sites; crediting that to the current building would be a guess.
-    const siteId = attendance.siteId ?? h.workerBuildingId;
-    if (siteId == null || siteId < 0) continue;
-    // Training attendance belongs to the mentor's site but does not occupy a production seat.
-    // A real roster member still contributes even if an old apprenticeship pointer survives.
-    if (h.apprenticeOfId != null && !ctx.buildingById.get(siteId)?.occupants.includes(h.id)) continue;
-
-    const current = buildingWorkerStats.get(siteId)
-      ?? { count: 0, fatigueSum: 0, workedHoursSum: 0, workedCount: 0, workedIds: new Set<number>() };
-    current.count += 1;
-    current.fatigueSum += Math.min(getScheduleProductivityMultiplier(h), getHumanNeedsWorkMultiplier(h));
-    current.workedHoursSum += lastWorkedHours;
-    current.workedCount += 1;
-    current.workedIds.add(h.id);
-    buildingWorkerStats.set(siteId, current);
+  // A temporary form change may remove the current job, but not already witnessed human work.
+  // The live-human list above is for services; it is not the earned-shift set.
+  for (let i = 0; i < allAlive.length; i++) {
+    const h = allAlive[i];
+    if (!isPlayerHumanShiftOwner(h)) continue;
+    const attendance = getWorkdayAttendance(h, ctx.buildingById);
+    for (const entry of attendance.entries) {
+      const siteId = entry.siteId;
+      const site = ctx.buildingById.get(siteId);
+      if (!site?.completed || !BUILDING_JOB_TYPES[site.type] || entry.job === JobType.Builder
+        || (entry.job != null && entry.job !== getJobForBuilding(site.type))) continue;
+      if (h.apprenticeOfId != null && !site.occupants.includes(h.id)) continue;
+      const current = buildingWorkerStats.get(siteId)
+        ?? { count: 0, needsSum: 0, workedHoursSum: 0, attendanceShare: 0, workedIds: new Set<number>() };
+      if (!current.workedIds.has(h.id)) {
+        current.count++;
+        current.needsSum += getHumanNeedsWorkMultiplier(h);
+        current.workedIds.add(h.id);
+      }
+      current.workedHoursSum += entry.ticks / TICKS_PER_HOUR;
+      buildingWorkerStats.set(siteId, current);
+    }
   }
 
+  const scheduleHours = getWorkScheduleHours(getWorkSchedule(state));
+  for (const stats of buildingWorkerStats.values()) {
+    stats.attendanceShare = getWorkplacePresenceShare(
+      stats.workedHoursSum / stats.count, stats.count, scheduleHours, stats.count > 0,
+    );
+  }
+  let forgeCrew = 0;
+  let smithCrew = 0;
+  for (const site of operationalBuildings) {
+    if (!site.completed || site.type !== BuildingType.Blacksmith) continue;
+    const stats = buildingWorkerStats.get(site.id);
+    if (!stats) continue;
+    const crew = stats.count * stats.attendanceShare;
+    // The global order still uses one shop: the first Blacksmith with earned work.
+    if (forgeCrew === 0) forgeCrew = crew;
+    smithCrew += crew;
+  }
   const adjacencyIndex = ensureAdjacencyIndex(state);
-  const smithBonus = getSmithBonus(operationalBuildings, playerWorkers);
+  const smithBonus = getSmithBonus(smithCrew);
 
   for (let b = 0; b < operationalBuildings.length; b++) {
     const building = operationalBuildings[b];
@@ -468,16 +479,9 @@ function tickBuildingProduction(
     const skillMult = getWorkerSkillMultiplier(state, building, entityById, 'production', workedIds);
     const productionJob = getJobForBuilding(building.type);
 
-    const fatigueMult = workers > 0 && stats ? stats.fatigueSum / workers : 1.0;
-    // The configured window sets the ceiling; attendance decides how much of it is earned.
-    // Shared with the workshop estimate through `getWorkplacePresenceShare`.
-    const scheduleHours = getWorkScheduleHours(getWorkSchedule(state));
-    const presenceMult = getWorkplacePresenceShare(
-      workers > 0 && stats ? stats.workedHoursSum / workers : 0,
-      workers,
-      scheduleHours,
-      (stats?.workedCount ?? 0) > 0,
-    );
+    const needsMult = workers > 0 && stats ? stats.needsSum / workers : 1.0;
+    // The same earned share prices production, the workshop forecast and the Blacksmith.
+    const presenceMult = stats?.attendanceShare ?? 0;
     const workHourMult = getWorkHourProductionMultiplier(scheduleHours);
 
     const totalMult =
@@ -486,7 +490,7 @@ function tickBuildingProduction(
       adjacencyMult *
       festivalMult *
       skillMult *
-      fatigueMult *
+      needsMult *
       workHourMult *
       presenceMult;
     const staffed = !BUILDING_JOB_TYPES[building.type] || workers > 0;
@@ -533,11 +537,10 @@ function tickBuildingProduction(
       const added = addProductionOutput(state, building, 'food', amount);
       recordFoodProduced(state, 'farms', added);
       if (added > 0 && productionJob) {
-        for (let o = 0; o < building.occupants.length; o++) {
-          if (workedIds && !workedIds.has(building.occupants[o])) continue;
+        for (const workerId of workedIds ?? building.occupants) {
           // Same contract as the construction-crew site above: pass the tick's id map so
           // `gainSkill` does not fall back to a `state.entities.find` per occupant.
-          gainSkill(state, building.occupants[o], productionJob, 0.2, entityById);
+          gainSkill(state, workerId, productionJob, 0.2, entityById);
         }
       }
     }
@@ -993,7 +996,7 @@ function tickBuildingProduction(
     // Silos are storage, not food producers; their food branch multiplied by zero workers.
   }
 
-  tickVillageForge(state, operationalBuildings, productionDayTick);
+  tickVillageForge(state, productionDayTick, forgeCrew);
 
   // Urban Planning: completed roads passively generate reputation (road_bonus research)
   const roadRepMult = getMultiplier(state, 'road_bonus');

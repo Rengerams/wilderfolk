@@ -4,7 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, impl/266-a1-duty, implement-pr268, impl/266-a2-hospital, impl/a1-a2-duty-hospital, impl/266-b-market]
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read

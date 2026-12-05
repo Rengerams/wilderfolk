@@ -171,7 +171,7 @@ describe('real gameTick calendar integration', () => {
       }
     });
 
-    it('SIM-02: real gameTick decays an unused skill exactly once at midnight', () => {
+    it('SIM-02: real gameTick decays an unused skill exactly once at day close', () => {
       const world = worldBeforeDay(7);
       const settler = world.entities.find((entity) => entity.alive && !entity.isJuvenile && isPlayerHuman(entity));
       expect(settler).toBeDefined();
@@ -179,6 +179,8 @@ describe('real gameTick calendar integration', () => {
       settler.job = undefined;
       settler.skills = { [JobType.Miner]: 50 };
 
+      world.tick = tickAtDailyPhase(6, 'workdayClose') - 1;
+      gameTick(world);
       gameTick(world);
 
       const afterMidnight = 50 - SKILL_IDLE_DECAY_PER_DAY;
@@ -238,6 +240,8 @@ describe('real gameTick calendar integration', () => {
         settler.skills = { [JobType.Miner]: 50 };
         const storedFood = world.resources.food;
 
+        world.tick = tickAtDailyPhase(day - 1, 'workdayClose') - 1;
+        gameTick(world);
         gameTick(world);
 
         expect(world.tick).toBe(day * TICKS_PER_DAY);

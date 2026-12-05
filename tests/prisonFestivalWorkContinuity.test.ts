@@ -267,6 +267,21 @@ describe('a prison is open 24 hours', () => {
     expect(prison.uncoveredPrisonHours ?? []).toEqual([]);
   });
 
+  it('settles 12 night-watch ticks before midnight and 96 on the following day', () => {
+    const { state, prison, nightGuard } = prisonWorld();
+    state.tick = 6 * TICKS_PER_DAY + 23 * TICKS_PER_HOUR - 1;
+    const midnight = 7 * TICKS_PER_DAY;
+    const prisoner = state.entities.find(entity => entity.prisonBuildingId === prison.id)!;
+    prisoner.prisonerUntilTick = midnight + TICKS_PER_DAY;
+    while (state.tick < midnight - 1) gameTick(state);
+    expect(nightGuard.scheduleLastWorkedHours).toBe(1);
+    expect(nightGuard.schedulePresentTicksToday).toBe(0);
+    gameTick(state);
+    expect(nightGuard.schedulePresentTicksToday).toBe(1);
+    while (state.tick < midnight + 8 * TICKS_PER_HOUR - 1) gameTick(state);
+    expect(nightGuard.schedulePresentTicksToday).toBe(96);
+  });
+
   it('holds the post at 02:00 — an hour inside the night shift, outside the work window', () => {
     const { state, prison, nightGuard } = prisonWorld();
     // From the top of the day, so the whole rotation is walked and every clock hour is sampled.

@@ -19,8 +19,13 @@ describe('selected human activity projection', () => {
     const projection = getHumanActivityProjection(world, human);
 
     expect(projection.activity).toBeTypeOf('string');
-    expect(projection.schedule.label).toMatch(/^\d{2}:00–\d{2}:00$/);
-    expect(projection.schedule.startHour).toBeLessThan(projection.schedule.endHour);
+    expect(projection.schedule.label).toMatch(/^(\d{2}:00–\d{2}:00|No assigned duty)$/);
+    if (projection.workplace) {
+      expect(projection.schedule.startHour).not.toBeNull();
+      expect(projection.schedule.startHour!).toBeLessThan(projection.schedule.endHour!);
+    } else {
+      expect(projection.schedule).toEqual({ label: 'No assigned duty', startHour: null, endHour: null, onShift: false });
+    }
     expect(projection.observedAtTick).toBe(world.tick);
     expect(projection.transition).toBeNull();
     expect(world.tick).toBe(before.tick);

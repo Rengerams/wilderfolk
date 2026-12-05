@@ -5,10 +5,10 @@
 import { describe, expect, it } from 'vitest';
 import { initGame } from '../src/game/worldGen';
 import { gameTick } from '../src/game/gameTick';
-import { BuildingType } from '../src/game/gameTypes';
+import { BuildingType, JobType } from '../src/game/gameTypes';
 import type { WorldState } from '../src/game/gameTypes';
 import { BUILDING_CONFIGS } from '../src/game/buildings';
-import { TICKS_PER_DAY, tickAtDailyPhase } from '../src/game/dayCycleClock';
+import { TICKS_PER_DAY, TICKS_PER_HOUR, tickAtDailyPhase } from '../src/game/dayCycleClock';
 import { PRODUCTION_INTERVAL, isProductionTick } from '../src/game/dayCycle';
 import { isPlayerHuman } from '../src/game/playerHuman';
 
@@ -51,7 +51,12 @@ function millWorld(wood: number): WorldState {
   state.buildings.find((building) => building.id === MILL_ID)!.occupants = [worker!.id];
   worker!.faction = undefined;
   // Simulate a completed real shift, not merely an assigned worker.
-  worker!.scheduleLastWorkedHours = 9;
+  worker!.job = JobType.Lumberjack;
+  worker!.scheduleWorkedJobToday = JobType.Lumberjack;
+  worker!.scheduleWorkedSiteIdToday = MILL_ID;
+  worker!.scheduleWorkedTicksToday = 9 * TICKS_PER_HOUR;
+  worker!.schedulePresentSiteIdToday = MILL_ID;
+  worker!.schedulePresentTicksToday = 9 * TICKS_PER_HOUR;
   state.resources.wood = wood;
   state.tick = tickAtDailyPhase(1, 'production') - 1;
   expect(isProductionTick(TICKS_PER_DAY, PRODUCTION_INTERVAL.lumber)).toBe(true);

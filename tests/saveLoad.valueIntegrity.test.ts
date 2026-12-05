@@ -4,13 +4,20 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { initGame, createBuilding } from '../src/game/worldGen';
+import { createEntity, finalizeSettlerAge } from '../src/game/entityFactory';
+import { rebuildEntityByIdMap } from '../src/game/entityIndex';
 import { createInitialView } from '../src/game/viewState';
 import { buildSaveData, loadGameFromParsed, loadGameFromParsedOutcome, describeSaveLoadOutcome } from '../src/game/saveLoad';
 import { getSimSeed, resetSimRng, setSimSeed } from '../src/game/simRng';
-import { BuildingType, MapSize, WeatherType, type GameEventLog, type WorldState } from '../src/game/gameTypes';
+import { BuildingType, EntityType, JobType, MapSize, WeatherType, type GameEventLog, type WorldState } from '../src/game/gameTypes';
 import { createEmptyLifetimeStats } from '../src/game/stats';
 import { addBigNews } from '../src/game/simEffects';
 import { logEvent, EVENT_LOG_MAX_ENTRIES } from '../src/game/eventLog';
+import { gameTick } from '../src/game/gameTick';
+import { TICKS_PER_DAY, TICKS_PER_HOUR, tickAtDailyPhase } from '../src/game/dayCycleClock';
+import { extractSimPrep } from '../src/game/simWorker/simPrep';
+import { doctorHospitalDuty, reconcileHospitalDutyPlan } from '../src/game/hospitalShifts';
+import { getWorkdayAttendance, recordScheduleWorkTick, recordPresentWorkTick } from '../src/game/workAttendance';
 
 let initialPayload: Record<string, unknown> | undefined;
 
@@ -585,5 +592,310 @@ describe('legacy spoilage defaults follow the economy owner', () => {
     expect(loaded).not.toBeNull();
     // The Silo's cut is part of the owner's rule, so a fixed 2% fallback would read 0.02 here.
     expect(loaded!.world.foodSpoilageRate).toBeCloseTo(0.008);
+  });
+});
+
+describe('workday and hospital duty save boundaries', () => {
+  it('strips retired schedule fatigue on load and on save without dropping witnessed work', () => {
+    const payload = realPayload();
+    payload.tick = TICKS_PER_DAY + 12 * TICKS_PER_HOUR;
+    const worker = (payload.entities as WorldState['entities']).find(entity => entity.type === EntityType.Human && entity.age >= 18)!;
+    const site = createBuilding(BuildingType.Farm, worker.x, worker.y, payload.nextEntityId as number);
+    Object.assign(site, { completed: true, occupants: [worker.id] });
+    payload.buildings = [site];
+    payload.nextEntityId = site.id + 1;
+    Object.assign(worker, { job: JobType.Farmer, workerBuildingId: site.id, scheduleFatigue: 99,
+      scheduleWorkedTicksToday: 60, scheduleWorkedSiteIdToday: site.id, scheduleWorkedJobToday: JobType.Farmer,
+      schedulePresentTicksToday: 36, schedulePresentSiteIdToday: site.id });
+    const world = buildWorld(payload)!;
+    const restored = world.entities.find(entity => entity.id === worker.id)!;
+    const witnessed = { schedulePresentTicksToday: 36, schedulePresentSiteIdToday: site.id };
+    expect(restored).toMatchObject(witnessed);
+    expect(restored).not.toHaveProperty('scheduleFatigue');
+
+    Object.assign(restored, { scheduleFatigue: 99 });
+    const saved = buildSaveData(world, createInitialView(world.width, world.height));
+    const savedWorker = (saved.entities as WorldState['entities']).find(entity => entity.id === worker.id)!;
+    expect(savedWorker).toMatchObject(witnessed);
+    expect(savedWorker).not.toHaveProperty('scheduleFatigue');
+  });
+
+  it.each([
+    { excess: 0, expected: TICKS_PER_DAY, sites: 2 },
+    { excess: 1, expected: 0, sites: 0 },
+  ])('does not pay an impossible multi-site attendance ledger (excess ticks $excess)', ({ excess, expected, sites }) => {
+    const payload = realPayload();
+    payload.tick = 2 * TICKS_PER_DAY - 2;
+    const worker = (payload.entities as WorldState['entities']).find(entity => entity.type === EntityType.Human && entity.age >= 18)!;
+    const farm = createBuilding(BuildingType.Farm, worker.x, worker.y, payload.nextEntityId as number);
+    const second = createBuilding(BuildingType.Farm, worker.x + 100, worker.y, farm.id + 1);
+    farm.completed = second.completed = true;
+    payload.buildings = [farm, second];
+    payload.nextEntityId = second.id + 1;
+    const half = TICKS_PER_DAY / 2;
+    Object.assign(worker, {
+      job: JobType.Farmer, workerBuildingId: farm.id,
+      scheduleWorkedTicksToday: half, scheduleWorkedSiteIdToday: farm.id, scheduleWorkedJobToday: JobType.Farmer,
+      schedulePresentTicksToday: half, schedulePresentSiteIdToday: farm.id,
+      scheduleWorkSegmentsToday: [farm, second].map((site, index) => {
+        const ticks = half + index * excess;
+        return { siteId: site.id, job: JobType.Farmer, scheduledTicks: ticks, witnessedTicks: ticks, fixedPostTicks: ticks };
+      }),
+    });
+    const world = buildWorld(JSON.parse(JSON.stringify(payload)))!;
+    const restored = world.entities.find(entity => entity.id === worker.id)!;
+    const attendance = getWorkdayAttendance(restored, new Map(world.buildings.map(site => [site.id, site])));
+    expect(attendance.ticks).toBe(expected);
+    expect(attendance.entries).toHaveLength(sites);
+    if (excess) expect(restored.scheduleWorkSegmentsToday).toEqual([]);
+  });
+
+  it.each([1, 2])('clears already paid legacy attendance before midnight without replaying career or idle decay (ticks before midnight: %i)', ticksBeforeMidnight => {
+    const payload = realPayload();
+    payload.tick = 2 * TICKS_PER_DAY - ticksBeforeMidnight;
+    delete payload.constructionSettlementPending;
+    delete payload.lastWorkdaySettlementDay;
+    payload.productionDeferred = false;
+    const adults = payload.entities as WorldState['entities'];
+    const worker = adults.find(entity => entity.type === EntityType.Human && entity.age >= 18)!;
+    const site = createBuilding(BuildingType.Farm, worker.x, worker.y, payload.nextEntityId as number);
+    Object.assign(site, { completed: true, occupants: [worker.id] });
+    payload.buildings = [site];
+    payload.nextEntityId = site.id + 1;
+    Object.assign(worker, { job: JobType.Farmer, workerBuildingId: site.id, scheduleWorkedTicksToday: 108,
+      scheduleWorkedSiteIdToday: site.id, scheduleWorkedJobToday: JobType.Farmer,
+      schedulePresentTicksToday: 48, schedulePresentSiteIdToday: site.id,
+      careerHistory: { [JobType.Farmer]: { days: 1, lastDay: 0 } },
+      skills: { [JobType.Farmer]: 30, [JobType.Builder]: 70 } });
+    const world = buildWorld(payload)!;
+    const restored = world.entities.find(entity => entity.id === worker.id)!;
+    if (ticksBeforeMidnight === 2) gameTick(world);
+    expect(restored.scheduleLastWorkedHours).toBe(4);
+    expect(restored.careerHistory?.[JobType.Farmer]).toEqual({ days: 1, lastDay: 0 });
+    expect(restored.skills?.[JobType.Builder]).toBe(70);
+    expect(world.lastWorkdaySettlementDay).toBe(1);
+    gameTick(world);
+    expect(world.tick).toBe(2 * TICKS_PER_DAY);
+    expect(restored.schedulePresentTicksToday).toBe(0);
+    expect(world.lastWorkdaySettlementDay).toBe(1);
+
+    // The following, genuinely worked day re-arms normal settlement and awards exactly one day.
+    world.tick = tickAtDailyPhase(2, 'evening') - 1;
+    gameTick(world);
+    expect(world.productionDeferred).toBe(true);
+    recordScheduleWorkTick(restored, 4 * TICKS_PER_HOUR, site.id, JobType.Farmer);
+    recordPresentWorkTick(restored, 4 * TICKS_PER_HOUR, site.id);
+    world.tick = tickAtDailyPhase(2, 'workdayClose') - 1;
+    gameTick(world);
+    expect(world.lastWorkdaySettlementDay).toBe(2);
+    expect(restored.careerHistory?.[JobType.Farmer]).toEqual({ days: 2, lastDay: 2 });
+  });
+
+  it.each([
+    { ticks: 1, shape: 'missing' }, { ticks: 2, shape: 'missing' },
+    { ticks: 1, shape: 'malformed' }, { ticks: 2, shape: 'malformed' },
+  ])('settles a segment-ledger save with $shape phase receipts at the boundary ($ticks ticks before midnight)', ({ ticks: ticksBeforeMidnight, shape }) => {
+    const payload = realPayload();
+    payload.tick = 2 * TICKS_PER_DAY - ticksBeforeMidnight;
+    delete payload.constructionSettlementPending;
+    delete payload.lastWorkdaySettlementDay;
+    delete payload.productionDeferred;
+    if (shape === 'malformed') {
+      payload.lastWorkdaySettlementDay = '1';
+      payload.productionDeferred = false;
+      payload.constructionSettlementPending = 'false';
+      payload.ecologySettlementPending = 'false';
+    }
+    const worker = (payload.entities as WorldState['entities']).find(entity => entity.type === EntityType.Human && entity.age >= 18)!;
+    const farm = createBuilding(BuildingType.Farm, worker.x, worker.y, payload.nextEntityId as number);
+    Object.assign(farm, { completed: true, occupants: [worker.id] });
+    payload.buildings = [farm];
+    payload.nextEntityId = farm.id + 1;
+    Object.assign(worker, { job: JobType.Farmer, workerBuildingId: farm.id });
+    recordScheduleWorkTick(worker, 108, farm.id, JobType.Farmer);
+    recordPresentWorkTick(worker, 48, farm.id);
+    const world = buildWorld(payload)!;
+    const restored = world.entities.find(entity => entity.id === worker.id)!;
+    if (ticksBeforeMidnight === 2) gameTick(world);
+    expect(world.economyLedger?.produced.farms).toBeGreaterThan(0);
+    expect(restored.careerHistory?.[JobType.Farmer]).toEqual({ days: 1, lastDay: 1 });
+    expect(world.lastWorkdaySettlementDay).toBe(1);
+    expect(restored.schedulePresentTicksToday).toBe(0);
+    const twice = buildWorld(JSON.parse(JSON.stringify(buildSaveData(world, createInitialView(world.width, world.height)))))!;
+    expect(twice.economyLedger?.produced.farms).toBe(world.economyLedger?.produced.farms);
+    expect(twice.entities.find(entity => entity.id === worker.id)?.careerHistory?.[JobType.Farmer]).toEqual({ days: 1, lastDay: 1 });
+  });
+
+  it.each([24, 72])('rescales all witnessed segment counters in a %i-tick save', ticksPerDay => {
+    const payload = realPayload();
+    payload._ticksPerDay = ticksPerDay;
+    payload.tick = ticksPerDay + ticksPerDay / 2;
+    const worker = (payload.entities as WorldState['entities']).find(entity => entity.type === EntityType.Human && entity.age >= 18)!;
+    worker.scheduleWorkSegmentsToday = [{ siteId: 7, job: JobType.Farmer, scheduledTicks: 6, witnessedTicks: 5, fixedPostTicks: 4 }];
+    const world = buildWorld(payload)!;
+    const scale = TICKS_PER_DAY / ticksPerDay;
+    expect(world.entities.find(entity => entity.id === worker.id)?.scheduleWorkSegmentsToday).toEqual([
+      { siteId: 7, job: JobType.Farmer, scheduledTicks: 6 * scale, witnessedTicks: 5 * scale, fixedPostTicks: 4 * scale },
+    ]);
+  });
+
+  it.each([-1, 1, 2, '1'])('rejects invalid serialized workday settlement markers (%j)', marker => {
+    const payload = realPayload();
+    payload.tick = TICKS_PER_DAY + 6 * TICKS_PER_HOUR;
+    payload.lastWorkdaySettlementDay = marker;
+    expect(buildWorld(payload)?.lastWorkdaySettlementDay).toBeUndefined();
+  });
+
+  it.each(['destination first', 'source first'])('preserves prior hospital rest through a real save and transfer (%s)', order => {
+    const world = buildWorld(realPayload())!;
+    const doctors = Array.from({ length: 3 }, (_, i) => {
+      const doctor = createEntity(EntityType.Human, 100, 100, world.nextEntityId++, 100, false, { name: `Doctor ${i + 1}` });
+      doctor.age = 30;
+      finalizeSettlerAge(doctor, world);
+      world.entities.push(doctor);
+      return doctor;
+    });
+    rebuildEntityByIdMap(world);
+    const source = createBuilding(BuildingType.Hospital, 100, 100, world.nextEntityId++);
+    const destination = createBuilding(BuildingType.Hospital, 300, 100, world.nextEntityId++);
+    Object.assign(source, { completed: true, occupants: doctors.map(doctor => doctor.id) });
+    Object.assign(destination, { completed: true, occupants: [] });
+    world.buildings.push(source, destination);
+    for (const doctor of doctors) Object.assign(doctor, { job: JobType.Doctor, workerBuildingId: source.id });
+    world.tick = 0;
+    reconcileHospitalDutyPlan(world, source);
+    world.tick = TICKS_PER_DAY;
+    reconcileHospitalDutyPlan(world, source);
+    const eveningDoctor = doctors[2];
+    const expectedCommitment = structuredClone(eveningDoctor.hospitalDutyCommitment);
+    expect(expectedCommitment?.startTick).toBe(TICKS_PER_DAY + 8 * TICKS_PER_HOUR);
+    expect(expectedCommitment?.previous?.endTick).toBe(TICKS_PER_DAY);
+
+    const serialized = buildSaveData(world, createInitialView(world.width, world.height));
+    const restored = buildWorld(JSON.parse(JSON.stringify(serialized)))!;
+    const doctor = restored.entities.find(entity => entity.id === eveningDoctor.id)!;
+    const formerWard = restored.buildings.find(building => building.id === source.id)!;
+    const newWard = restored.buildings.find(building => building.id === destination.id)!;
+    expect(doctor.hospitalDutyCommitment).toEqual(expectedCommitment);
+    expect(formerWard.hospitalDutyPlan?.slots[1]).toBe(doctor.id);
+    doctor.workerBuildingId = newWard.id;
+    formerWard.occupants = formerWard.occupants.filter(id => id !== doctor.id);
+    newWard.occupants = [doctor.id];
+    const wards = order === 'destination first' ? [newWard, formerWard] : [formerWard, newWard];
+    for (const ward of wards) reconcileHospitalDutyPlan(restored, ward);
+
+    expect(doctor.hospitalDutyCommitment).toEqual(expectedCommitment?.previous);
+    expect(formerWard.hospitalDutyPlan?.slots[1]).not.toBe(doctor.id);
+    expect(newWard.hospitalDutyPlan?.slots).toEqual([null, null, null]);
+    expect(doctorHospitalDuty(restored, newWard, doctor).current).toBeNull();
+  });
+
+  it.each(['missing', 'wrong ward'])('rejects a saved active rota slot with a %s commitment', kind => {
+    const payload = realPayload();
+    const tick = TICKS_PER_DAY + 6 * TICKS_PER_HOUR;
+    payload.tick = tick;
+    const worker = (payload.entities as WorldState['entities']).find(entity => entity.type === EntityType.Human && entity.age >= 18)!;
+    const source = createBuilding(BuildingType.Hospital, worker.x, worker.y, payload.nextEntityId as number);
+    const destination = createBuilding(BuildingType.Hospital, worker.x + 200, worker.y, source.id + 1);
+    Object.assign(source, { completed: true, occupants: [worker.id], hospitalDutyPlan: { day: 1, slots: [worker.id, null, null] } });
+    destination.completed = true;
+    Object.assign(worker, { job: JobType.Doctor, workerBuildingId: source.id });
+    if (kind === 'wrong ward') {
+      worker.hospitalDutyCommitment = { day: 0, hospitalId: destination.id, startTick: 8 * TICKS_PER_HOUR, endTick: 16 * TICKS_PER_HOUR };
+    }
+    payload.buildings = [source, destination];
+    payload.nextEntityId = destination.id + 1;
+    const world = buildWorld(JSON.parse(JSON.stringify(payload)))!;
+    const restored = world.entities.find(entity => entity.id === worker.id)!;
+    const formerWard = world.buildings.find(building => building.id === source.id)!;
+    const newWard = world.buildings.find(building => building.id === destination.id)!;
+    expect(formerWard.hospitalDutyPlan?.slots).toEqual([null, null, null]);
+    expect(doctorHospitalDuty(world, formerWard, restored).current).toBeNull();
+    expect(restored.hospitalDutyRestUntilTick).toBe(tick + 8 * TICKS_PER_HOUR);
+
+    formerWard.occupants = [];
+    restored.workerBuildingId = newWard.id;
+    newWard.occupants = [restored.id];
+    reconcileHospitalDutyPlan(world, newWard);
+    expect(doctorHospitalDuty(world, newWard, restored).current).toBeNull();
+  });
+
+  it('uses the post-transfer roster on the first realtime tick of a restored hospital shift', () => {
+    const world = buildWorld(realPayload())!;
+    const doctors = Array.from({ length: 5 }, (_, i) => {
+      const doctor = createEntity(EntityType.Human, 100, 100, world.nextEntityId++, 100, false, { name: `Boundary doctor ${i + 1}` });
+      doctor.age = 30;
+      finalizeSettlerAge(doctor, world);
+      world.entities.push(doctor);
+      return doctor;
+    });
+    rebuildEntityByIdMap(world);
+    const source = createBuilding(BuildingType.Hospital, 100, 100, world.nextEntityId++);
+    const destination = createBuilding(BuildingType.Hospital, 300, 100, world.nextEntityId++);
+    const [night, day, evening, spare, receivingNight] = doctors;
+    Object.assign(source, { completed: true, occupants: [night.id, day.id, evening.id, spare.id] });
+    Object.assign(destination, { completed: true, occupants: [receivingNight.id] });
+    world.buildings.push(destination, source);
+    for (const doctor of doctors.slice(0, 4)) Object.assign(doctor, { job: JobType.Doctor, workerBuildingId: source.id });
+    Object.assign(receivingNight, { job: JobType.Doctor, workerBuildingId: destination.id });
+    world.tick = 0;
+    reconcileHospitalDutyPlan(world, source);
+    reconcileHospitalDutyPlan(world, destination);
+    expect(source.hospitalDutyPlan?.slots[1]).toBe(day.id);
+
+    world.tick = 8 * TICKS_PER_HOUR - 1;
+    source.occupants = [night.id, evening.id, spare.id];
+    destination.occupants.push(day.id);
+    day.workerBuildingId = destination.id;
+    const saved = buildSaveData(world, createInitialView(world.width, world.height));
+    const restored = buildWorld(JSON.parse(JSON.stringify(saved)))!;
+    expect(restored.buildings.find(ward => ward.id === source.id)?.hospitalDutyPlan?.slots[1]).toBe(day.id);
+
+    gameTick(restored);
+    expect(restored.tick).toBe(8 * TICKS_PER_HOUR);
+    const former = restored.buildings.find(ward => ward.id === source.id)!;
+    const current = restored.buildings.find(ward => ward.id === destination.id)!;
+    const transferred = restored.entities.find(doctor => doctor.id === day.id)!;
+    expect(former.hospitalDutyPlan?.slots[1]).toBe(spare.id);
+    expect(current.hospitalDutyPlan?.slots[1]).toBe(day.id);
+    expect(doctorHospitalDuty(restored, former, transferred).current).toBeNull();
+    expect(doctorHospitalDuty(restored, current, transferred).current).toEqual({ startTick: restored.tick, endTick: 16 * TICKS_PER_HOUR });
+  });
+
+  it('resumes a verified active hospital duty after loading a save with no ward rota', () => {
+    const payload = realPayload();
+    payload.tick = TICKS_PER_DAY + 4 * TICKS_PER_HOUR;
+    const worker = (payload.entities as WorldState['entities']).find(entity => entity.type === EntityType.Human && entity.age >= 18)!;
+    const site = createBuilding(BuildingType.Hospital, worker.x, worker.y, payload.nextEntityId as number);
+    Object.assign(site, { completed: true, occupants: [worker.id] });
+    const window = { startTick: TICKS_PER_DAY, endTick: TICKS_PER_DAY + 8 * TICKS_PER_HOUR };
+    Object.assign(worker, { job: JobType.Doctor, workerBuildingId: site.id, hospitalDutyCommitment: { day: 1, hospitalId: site.id, ...window } });
+    payload.buildings = [site];
+    payload.nextEntityId = site.id + 1;
+    const world = buildWorld(JSON.parse(JSON.stringify(payload)))!;
+    const restored = world.entities.find(entity => entity.id === worker.id)!;
+    const ward = world.buildings.find(building => building.id === site.id)!;
+    expect(ward.hospitalDutyPlan).toBeUndefined();
+    expect(doctorHospitalDuty(world, ward, restored).current).toEqual(window);
+    gameTick(world);
+    expect(ward.hospitalDutyPlan?.slots).toEqual([worker.id, null, null]);
+    expect(restored.hospitalDutyCommitment).toEqual({ day: 1, hospitalId: site.id, ...window });
+  });
+
+  it.each([undefined, { day: 1, slots: {} }])('preserves rest and snapshots a legacy or invalid hospital plan (%j)', plan => {
+    const payload = realPayload();
+    payload.tick = TICKS_PER_DAY - 1;
+    const worker = (payload.entities as WorldState['entities']).find(entity => entity.type === EntityType.Human && entity.age >= 18)!;
+    const site = createBuilding(BuildingType.Hospital, worker.x, worker.y, payload.nextEntityId as number);
+    Object.assign(site, { completed: true, occupants: [worker.id], hospitalDutyPlan: plan });
+    Object.assign(worker, { job: JobType.Doctor, workerBuildingId: site.id });
+    payload.buildings = [site];
+    payload.nextEntityId = site.id + 1;
+    const world = buildWorld(payload)!;
+    expect(() => extractSimPrep(world)).not.toThrow();
+    const restored = world.entities.find(entity => entity.id === worker.id)!;
+    expect(restored.hospitalDutyRestUntilTick).toBe(TICKS_PER_DAY - 1 + 8 * TICKS_PER_HOUR);
+    gameTick(world);
+    expect(world.buildings.find(building => building.id === site.id)?.hospitalDutyPlan?.slots[0]).toBeNull();
   });
 });

@@ -2079,6 +2079,7 @@ export default function App() {
                   playClickSound();
                   applyGameAction({ proto: 1, op: 'queueForgeOrder', buildingId: selectedBuilding.id, orderId });
                 }}
+                onOpenTrade={handleOpenTrade}
                 onTownHallAction={(cmd) => {
                   playClickSound();
                   applyGameAction(cmd);

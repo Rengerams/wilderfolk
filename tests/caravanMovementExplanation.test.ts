@@ -50,6 +50,21 @@ describe('trade-caravan inspector', () => {
     expect(markup).not.toContain('Schedule');
   });
 
+  it('does not present another carrier’s active trip to a stale same-group entity', () => {
+    const state = initGame({ seed: 20261122 });
+    const route = initTradeRoutes()[0];
+    const carrier = {
+      id: state.nextEntityId++, type: EntityType.Human, alive: true,
+      x: 95, y: 95, faction: 'trade_caravan', groupId: route.id,
+    } as Entity;
+    state.entities.push(carrier);
+    Object.assign(route, { active: true, partnerX: 90, partnerY: 90, caravanCarrierId: carrier.id + 1 });
+    state.tradeRoutes = [route];
+    const explanation = explainHumanMovement(state, carrier.id);
+    expect(explanation.legLabel).toBeNull();
+    expect(explanation.lines).toContainEqual({ label: 'Trade route', value: 'No active route for this merchant.', tone: 'warn' });
+  });
+
   it('reports an orphan carrier as missing its route, not missing from the world', () => {
     const state = initGame({ seed: 20261122 });
     state.tradeRoutes = initTradeRoutes();
@@ -78,6 +93,7 @@ describe('trade-caravan inspector', () => {
       x: 90, y: 90, faction: 'trade_caravan', groupId: route.id,
     } as Entity;
     state.entities.push(carrier);
+    route.caravanCarrierId = carrier.id;
 
     const explanation = explainHumanMovement(state, carrier.id);
     expect(explanation.status).toBe('none');

@@ -9,7 +9,7 @@ import type { HumanActivityTarget } from './humanStatus';
 import { pickSocialImpulse } from './socialLife';
 import { socialImpulseNearbyAdults } from './humanLeisureBehavior';
 import { getRouteObstruction } from './pathfinding';
-import { getCaravanMoveTarget } from './tradeCaravans';
+import { findTradeRouteForCarrier, getCaravanMoveTarget } from './tradeCaravans';
 import type { ExplanationLine } from './explanationLines';
 
 type SettlerRouteStopKind = 'home' | 'workplace' | 'venue';
@@ -112,7 +112,7 @@ function settlerVenue(state: WorldState, settler: Entity): Building | undefined 
 export function explainHumanMovement(state: WorldState, settlerId: number): HumanMovementExplanation {
   const subject = state.entities.find((e) => e.id === settlerId && e.alive);
   if (subject?.faction === 'trade_caravan') {
-    const route = state.tradeRoutes.find((r) => r.id === subject.groupId && r.active);
+    const route = findTradeRouteForCarrier(state, subject);
     const target = getCaravanMoveTarget(state, subject);
     const leg = route?.caravanLeg ?? 'outbound';
     const waiting = leg === 'at_partner' || (route?.caravanWaitTicks ?? 0) > 0;

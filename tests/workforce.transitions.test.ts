@@ -40,7 +40,7 @@ import {
 import { buildConstructionCrewIndex, countWorkingAndIdleSettlers } from '../src/game/workforceSummary';
 import { collectSimulationInvariantErrors } from '../src/game/simulation/simulationInvariants';
 import { setHumanBirthFromAge } from '../src/game/dayCycle';
-import { recordScheduleWorkTick } from '../src/game/scheduleFatigue';
+import { recordScheduleWorkTick } from '../src/game/workAttendance';
 import { createBuilding, createEntity, initGame } from '../src/game/worldGen';
 import { setBuildingStaffingMode } from '../src/game/buildingConfigurationActions';
 import { isWorkerCommand, WORKER_CMD_PROTO } from '../src/game/simWorker/commands';
@@ -668,18 +668,13 @@ describe('prison occupant reconciliation (BUG 2026-08-20-prisoner-occupants-wipe
 });
 
 
-describe('blacksmith operational bonus during imprisonment', () => {
-  it('reserves the post without granting a bonus until the smith is released', () => {
-    const smith = human(31, { workerBuildingId: 32, job: JobType.Blacksmith });
-    const forge = building(32, BuildingType.Blacksmith, { occupants: [smith.id] });
-    expect(getSmithBonus([forge], [smith])).toBe(1.25);
-
-    smith.prisonBuildingId = 33;
-    expect(getSmithBonus([forge], [smith])).toBe(1);
-    expect(smith.workerBuildingId).toBe(forge.id);
-
-    smith.prisonBuildingId = undefined;
-    expect(getSmithBonus([forge], [smith])).toBe(1.25);
+describe('blacksmith operational bonus from earned shifts', () => {
+  it('scales with the canonical crew equivalent without changing the existing cap', () => {
+    expect(getSmithBonus(0)).toBe(1);
+    expect(getSmithBonus(0.5)).toBe(1.125);
+    expect(getSmithBonus(1)).toBe(1.25);
+    expect(getSmithBonus(2)).toBe(1.5);
+    expect(getSmithBonus(3)).toBe(1.5);
   });
 });
 

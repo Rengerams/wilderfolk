@@ -144,7 +144,8 @@ describe('story ecology adjustments survive the daily recompute (D-1)', () => {
     // be visible after the real daily boundary, not only when the metrics owner is called directly.
     const build = (seed: number) => {
       const world = settledWorld(seed).world;
-      world.tick = tickAtDailyPhase(1, 'worldEvents') - 1;
+      world.tick = tickAtDailyPhase(1, 'workdayClose') - 1;
+      world.ecologySettlementPending = true;
       return world;
     };
 
