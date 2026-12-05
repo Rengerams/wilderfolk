@@ -212,7 +212,9 @@
               "workday and hospital duty save boundaries preserves rest and snapshots a legacy or invalid hospital plan (undefined)",
               "workday and hospital duty save boundaries preserves rest and snapshots a legacy or invalid hospital plan ({\"day\":1,\"slots\":{}})",
               "workday and hospital duty save boundaries preserves prior hospital rest through a real save and transfer (destination first)",
-              "workday and hospital duty save boundaries preserves prior hospital rest through a real save and transfer (source first)"
+              "workday and hospital duty save boundaries preserves prior hospital rest through a real save and transfer (source first)",
+              "workday and hospital duty save boundaries rejects a saved active rota slot with a missing commitment",
+              "workday and hospital duty save boundaries rejects a saved active rota slot with a wrong ward commitment"
             ],
             "tests/workerMainThread.parity.test.ts": [
               "seeded worker versus main-thread parity persists the same colony across two calendar days on the worker and main thread"

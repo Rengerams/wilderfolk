@@ -686,6 +686,36 @@ describe('workday and hospital duty save boundaries', () => {
     expect(doctorHospitalDuty(restored, newWard, doctor).current).toBeNull();
   });
 
+  it.each(['missing', 'wrong ward'])('rejects a saved active rota slot with a %s commitment', kind => {
+    const payload = realPayload();
+    const tick = TICKS_PER_DAY + 6 * TICKS_PER_HOUR;
+    payload.tick = tick;
+    const worker = (payload.entities as WorldState['entities']).find(entity => entity.type === EntityType.Human && entity.age >= 18)!;
+    const source = createBuilding(BuildingType.Hospital, worker.x, worker.y, payload.nextEntityId as number);
+    const destination = createBuilding(BuildingType.Hospital, worker.x + 200, worker.y, source.id + 1);
+    Object.assign(source, { completed: true, occupants: [worker.id], hospitalDutyPlan: { day: 1, slots: [worker.id, null, null] } });
+    destination.completed = true;
+    Object.assign(worker, { job: JobType.Doctor, workerBuildingId: source.id });
+    if (kind === 'wrong ward') {
+      worker.hospitalDutyCommitment = { day: 0, hospitalId: destination.id, startTick: 8 * TICKS_PER_HOUR, endTick: 16 * TICKS_PER_HOUR };
+    }
+    payload.buildings = [source, destination];
+    payload.nextEntityId = destination.id + 1;
+    const world = buildWorld(JSON.parse(JSON.stringify(payload)))!;
+    const restored = world.entities.find(entity => entity.id === worker.id)!;
+    const formerWard = world.buildings.find(building => building.id === source.id)!;
+    const newWard = world.buildings.find(building => building.id === destination.id)!;
+    expect(formerWard.hospitalDutyPlan?.slots).toEqual([null, null, null]);
+    expect(doctorHospitalDuty(world, formerWard, restored).current).toBeNull();
+    expect(restored.hospitalDutyRestUntilTick).toBe(tick + 8 * TICKS_PER_HOUR);
+
+    formerWard.occupants = [];
+    restored.workerBuildingId = newWard.id;
+    newWard.occupants = [restored.id];
+    reconcileHospitalDutyPlan(world, newWard);
+    expect(doctorHospitalDuty(world, newWard, restored).current).toBeNull();
+  });
+
   it.each([undefined, { day: 1, slots: {} }])('preserves rest and snapshots a legacy or invalid hospital plan (%j)', plan => {
     const payload = realPayload();
     payload.tick = TICKS_PER_DAY - 1;
