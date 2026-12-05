@@ -238,6 +238,51 @@ describe('B-market-bonus — eligibility, research and live cargo', () => {
     } finally { lookup.mockRestore(); }
   });
 
+  it('reads the Market crew only at cargo decisions, not during travel or waits', () => {
+    const state = freshWorld();
+    const market = finishedBuilding(901, BuildingType.Market, { x: 200, y: 120 });
+    state.buildings = [market];
+    const carrier = caravanOn(state, 'trade_3', 'outbound');
+    const trade = route(state, 'trade_3');
+    const merchant = human(9001, { job: JobType.Merchant, workerBuildingId: market.id, skills: { [JobType.Merchant]: 100 } });
+    market.occupants = [merchant.id];
+    state.entities.push(merchant);
+    const lookup = vi.spyOn(rebuildEntityByIdMap(state), 'get');
+    Object.assign(state.resources, { gold: 0, iron: 0 });
+    Object.assign(state.storageMax, { gold: 500, iron: 500 });
+    try {
+      Object.assign(carrier, { x: 0, y: 0 });
+      tryAdvanceCaravanLeg(state, carrier);
+      expect(trade.caravanLeg).toBe('outbound');
+      Object.assign(carrier, { x: trade.partnerX, y: trade.partnerY });
+      tryAdvanceCaravanLeg(state, carrier);
+      expect(trade.caravanLeg).toBe('at_partner');
+      tryAdvanceCaravanLeg(state, carrier);
+      expect(lookup).not.toHaveBeenCalledWith(merchant.id);
+
+      const beforeCargo = lookup.mock.calls.length;
+      trade.caravanWaitTicks = 0;
+      tryAdvanceCaravanLeg(state, carrier);
+      expect(trade.caravanLeg).toBe('inbound');
+      expect(lookup.mock.calls.slice(beforeCargo)).toContainEqual([merchant.id]);
+
+      lookup.mockClear();
+      tryAdvanceCaravanLeg(state, carrier);
+      const home = getCaravanMoveTarget(state, carrier)!;
+      Object.assign(carrier, { x: home.x, y: home.y });
+      trade.caravanWaitTicks = 1;
+      tryAdvanceCaravanLeg(state, carrier);
+      expect(lookup).not.toHaveBeenCalledWith(merchant.id);
+      expect(state.resources.iron).toBe(0);
+
+      trade.caravanWaitTicks = 0;
+      tryAdvanceCaravanLeg(state, carrier);
+      expect(lookup).toHaveBeenCalledWith(merchant.id);
+      expect(state.resources).toMatchObject({ gold: 36, iron: 18 });
+      expect(trade.caravansCompleted).toBe(1);
+    } finally { lookup.mockRestore(); }
+  });
+
   it('rechecks the live merchant bonus and storage at home after a crew change in transit', () => {
     const state = freshWorld();
     const market = finishedBuilding(901, BuildingType.Market, { x: 200, y: 120 });

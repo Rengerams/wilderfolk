@@ -28,7 +28,8 @@ import type { SimulationFocus } from '../src/game/simFocus';
 import { TICKS_PER_DAY, TICKS_PER_HOUR, tickAtDailyPhase } from '../src/game/dayCycleClock';
 import { rebuildEntityByIdMap } from '../src/game/entityIndex';
 import { invalidateCachedEntityByType } from '../src/game/entityTypeCache';
-import { resetSimRng, setSimSeed } from '../src/game/simRng';
+import { resetSimRng, setSimSeed, stampWorldSimRng } from '../src/game/simRng';
+import { applySimPrep, extractSimPrep } from '../src/game/simWorker/simPrep';
 import { jobBuildingPriorityForPolicy } from '../src/game/workforcePolicy';
 import { getWorkdayAttendance, recordScheduleWorkTick, recordPresentWorkTick } from '../src/game/workAttendance';
 import { transformToWerewolfForm } from '../src/game/moonHowler';
@@ -273,6 +274,55 @@ describe('production pays only witnessed attendance (W-136)', () => {
     expect(absent.output).toBe(0);
     expect(absent.skill).toBeLessThanOrEqual(30);
     expect(absent.career).toBe(0);
+  });
+
+  it('restores a pre-close rollback snapshot and replays one earned settlement', () => {
+    const { state, worker, farm } = farmDay(false);
+    worker.needs = { nutrition: 100, rest: 100, stamina: 100, severeHungerTicks: 0 };
+    worker.skills = { [JobType.Farmer]: 30 };
+    state.tick = tickAtDailyPhase(1, 'workdayClose') - 1;
+    state.lastWorkdaySettlementDay = 0;
+    state.productionDeferred = true;
+    witnessSiteShift(worker, farm, 48, JobType.Farmer);
+    setSimSeed(TEST_SEED);
+    stampWorldSimRng(state);
+    const prep = extractSimPrep(state);
+    const startingFood = state.resources.food;
+    gameTick(state, ON_SCREEN);
+    const payout = {
+      food: state.resources.food,
+      farmOutput: state.economyLedger?.produced.farms,
+      skill: readSkill(worker, JobType.Farmer),
+      career: worker.careerHistory?.[JobType.Farmer]?.days,
+    };
+    expect(payout.food).toBeGreaterThan(startingFood);
+    expect(payout.farmOutput).toBeGreaterThan(0);
+    expect(payout.skill).toBeGreaterThan(30);
+    expect(payout.career).toBe(1);
+
+    applySimPrep(state, prep);
+    const restored = state.entities.find(entity => entity.id === worker.id)!;
+    expect(state.tick).toBe(tickAtDailyPhase(1, 'workdayClose') - 1);
+    expect(state.lastWorkdaySettlementDay).toBe(0);
+    expect(state.productionDeferred).toBe(true);
+    expect(state.resources.food).toBe(startingFood);
+    expect(restored.schedulePresentTicksToday).toBe(48);
+    expect(readSkill(restored, JobType.Farmer)).toBe(30);
+    expect(restored.careerHistory?.[JobType.Farmer]?.days ?? 0).toBe(0);
+
+    gameTick(state, ON_SCREEN);
+    expect(state.lastWorkdaySettlementDay).toBe(1);
+    expect(restored.schedulePresentTicksToday).toBe(0);
+    expect({
+      food: state.resources.food,
+      farmOutput: state.economyLedger?.produced.farms,
+      skill: readSkill(restored, JobType.Farmer),
+      career: restored.careerHistory?.[JobType.Farmer]?.days,
+    }).toEqual(payout);
+    gameTick(state, ON_SCREEN);
+    expect(state.tick).toBe(2 * TICKS_PER_DAY);
+    expect(readSkill(restored, JobType.Farmer)).toBe(payout.skill);
+    expect(restored.careerHistory?.[JobType.Farmer]?.days).toBe(1);
   });
 
   it('closes all 96 ticks of an evening hospital duty on the final tick', () => {

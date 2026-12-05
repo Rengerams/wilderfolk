@@ -13,6 +13,7 @@ import { resetSimRng, snapshotSimRng, type SimRngSnapshot } from '../src/game/si
 import { WORKER_PROTO, type WorkerRequest, type WorkerResponse } from '../src/game/simWorker/protocol';
 import { BuildingType, EntityType, JobType, type WorldState } from '../src/game/gameTypes';
 import { recordPresentWorkTick, recordScheduleWorkTick } from '../src/game/workAttendance';
+import { readSkill } from '../src/game/skillRead';
 
 const SEED = 4242;
 const TICKS = TICKS_PER_DAY * 2; // Two full 24-hour days, including both midnight boundaries
@@ -41,30 +42,46 @@ function installWorkerSelf(): { self: WorkerSelf; posted: WorkerResponse[] } {
 
 describe('seeded worker versus main-thread parity', () => {
   it.each([
-    { boundary: 'two calendar days', ticks: TICKS, closeFixture: false },
-    { boundary: 'the witnessed workday close', ticks: 1, closeFixture: true },
-    { boundary: 'the witnessed workday close and midnight', ticks: 2, closeFixture: true },
-  ])('persists the same colony across $boundary on the worker and main thread', async ({ ticks, closeFixture }) => {
+    { boundary: 'two calendar days', ticks: TICKS, closeFixture: false, alreadySettled: false, midnights: 2 },
+    { boundary: 'the witnessed workday close', ticks: 1, closeFixture: true, alreadySettled: false, midnights: 0 },
+    { boundary: 'the witnessed workday close and midnight', ticks: 2, closeFixture: true, alreadySettled: false, midnights: 1 },
+    { boundary: 'reloaded close at midnight', ticks: 1, closeFixture: true, alreadySettled: true, midnights: 1 },
+    { boundary: 'reloaded close at 00:05', ticks: 2, closeFixture: true, alreadySettled: true, midnights: 1 },
+  ])('persists the same colony across $boundary on the worker and main thread',
+    async ({ ticks, closeFixture, alreadySettled, midnights }) => {
     // ---- Main thread: the path `GameLoop.frame` takes with the worker unavailable. ----
     await loadNames().catch(() => {});
     resetSimRng();
     let mainThread = initGame({ skipTerrain: true, seed: SEED });
     const farmer = mainThread.entities.find(entity => entity.type === EntityType.Human && entity.age >= 18)!;
+    let settled: { farmOutput: number; skill: number } | undefined;
     if (closeFixture) {
       const farm = createBuilding(BuildingType.Farm, farmer.x, farmer.y, mainThread.nextEntityId++);
       Object.assign(farm, { completed: true, constructionProgress: 1, occupants: [farmer.id], staffingMode: 'manual' });
       mainThread.buildings.push(farm);
-      Object.assign(farmer, { job: JobType.Farmer, workerBuildingId: farm.id });
+      Object.assign(farmer, { job: JobType.Farmer, workerBuildingId: farm.id, skills: { [JobType.Farmer]: 30 } });
       recordScheduleWorkTick(farmer, 108, farm.id, JobType.Farmer);
       recordPresentWorkTick(farmer, 48, farm.id);
       mainThread.tick = TICKS_PER_DAY + WORKDAY_CLOSE_TICK - 1;
       mainThread.productionDeferred = true;
       mainThread.constructionSettlementPending = true;
       mainThread.lastWorkdaySettlementDay = 0;
+      if (alreadySettled) {
+        gameTick(mainThread);
+        expect(mainThread.tick).toBe(TICKS_PER_DAY + WORKDAY_CLOSE_TICK);
+        expect(mainThread.lastWorkdaySettlementDay).toBe(1);
+        expect(farmer.schedulePresentTicksToday).toBe(0);
+        expect(farmer.careerHistory?.[JobType.Farmer]?.days).toBe(1);
+        settled = { farmOutput: mainThread.economyLedger?.produced.farms ?? 0, skill: readSkill(farmer, JobType.Farmer) };
+        expect(settled.farmOutput).toBeGreaterThan(0);
+        expect(settled.skill).toBeGreaterThan(30);
+      }
       const saved = buildSaveData(mainThread, createInitialView(mainThread.width, mainThread.height));
       const loaded = loadGameFromParsedOutcome(JSON.parse(JSON.stringify(saved)));
       if (!loaded.ok) throw new Error(loaded.detail);
       mainThread = loaded.world;
+      expect(mainThread.lastWorkdaySettlementDay).toBe(alreadySettled ? 1 : 0);
+      expect(mainThread.entities.find(entity => entity.id === farmer.id)?.schedulePresentTicksToday).toBe(alreadySettled ? 0 : 48);
     }
     // Both engines must start from the very same generated world, as a real host upload does.
     const initialWorld = structuredClone(mainThread);
@@ -109,7 +126,7 @@ describe('seeded worker versus main-thread parity', () => {
     expect(seedWorldRng, 'the hand-off must carry RNG positions').toBeDefined();
     expect(mainThread.tick).toBe(initialWorld.tick + ticks);
     expect(Math.floor(mainThread.tick / TICKS_PER_DAY)).toBe(
-      Math.floor(initialWorld.tick / TICKS_PER_DAY) + (closeFixture ? ticks - 1 : 2),
+      Math.floor(initialWorld.tick / TICKS_PER_DAY) + midnights,
     );
     expect(mainThread.entities.length).toBeGreaterThan(2);
     expect(workerWorld.tick).toBe(mainThread.tick);
@@ -161,7 +178,14 @@ describe('seeded worker versus main-thread parity', () => {
       expect(restored.schedulePresentTicksToday).toBe(0);
       expect(restored.scheduleLastWorkedHours).toBe(4);
       expect(restored.careerHistory?.[JobType.Farmer]?.days).toBe(1);
-      if (ticks === 1) expect(workerWorld.economyLedger?.produced.farms).toBeGreaterThan(0);
+      if (settled) {
+        expect(readSkill(restored, JobType.Farmer)).toBe(settled.skill);
+        const ledger = workerWorld.economyLedger;
+        expect(ledger?.produced.farms ?? 0).toBe(ledger?.day === 1 ? settled.farmOutput : 0);
+      } else {
+        expect(readSkill(restored, JobType.Farmer)).toBeGreaterThan(30);
+        if (ticks === 1) expect(workerWorld.economyLedger?.produced.farms).toBeGreaterThan(0);
+      }
     }
 
   });

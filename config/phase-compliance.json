@@ -198,7 +198,9 @@
             ],
             "tests/saveLoad.valueIntegrity.test.ts": [
               "workday and hospital duty save boundaries preserves rest and snapshots a legacy or invalid hospital plan (undefined)",
-              "workday and hospital duty save boundaries preserves rest and snapshots a legacy or invalid hospital plan ({\"day\":1,\"slots\":{}})"
+              "workday and hospital duty save boundaries preserves rest and snapshots a legacy or invalid hospital plan ({\"day\":1,\"slots\":{}})",
+              "workday and hospital duty save boundaries preserves prior hospital rest through a real save and transfer (destination first)",
+              "workday and hospital duty save boundaries preserves prior hospital rest through a real save and transfer (source first)"
             ],
             "tests/workerMainThread.parity.test.ts": [
               "seeded worker versus main-thread parity persists the same colony across two calendar days on the worker and main thread"
@@ -238,7 +240,8 @@
               "B-market-bonus — eligibility, research and live cargo excludes dead, foreign, juvenile, jailed, deployed, unrostered and stale-assignment merchants",
               "B-market-bonus — eligibility, research and live cargo caps three skilled merchants at thirty percent and multiplies existing trade research",
               "B-market-bonus — eligibility, research and live cargo uses the warm entity index instead of scanning the population for every reward projection",
-              "B-market-bonus — eligibility, research and live cargo rechecks the live merchant bonus and storage at home after a crew change in transit"
+              "B-market-bonus — eligibility, research and live cargo rechecks the live merchant bonus and storage at home after a crew change in transit",
+              "B-market-bonus — eligibility, research and live cargo reads the Market crew only at cargo decisions, not during travel or waits"
             ]
           }
         },
@@ -362,7 +365,8 @@
               "production pays only witnessed attendance (W-136) settles both complete 15:00–21:00 shifts before midnight",
               "production pays only witnessed attendance (W-136) settles earned human farm output, skill and career credit after a Moon Howler transformation exactly once",
               "production pays only witnessed attendance (W-136) settles witnessed work after deployment without accruing new attendance",
-              "production pays only witnessed attendance (W-136) settles witnessed work after custody without accruing new attendance"
+              "production pays only witnessed attendance (W-136) settles witnessed work after custody without accruing new attendance",
+              "production pays only witnessed attendance (W-136) restores a pre-close rollback snapshot and replays one earned settlement"
             ],
             "tests/prisonFestivalWorkContinuity.test.ts": [
               "a prison is open 24 hours settles 12 night-watch ticks before midnight and 96 on the following day"
@@ -438,7 +442,9 @@
             ],
             "tests/workerMainThread.parity.test.ts": [
               "seeded worker versus main-thread parity persists the same colony across the witnessed workday close on the worker and main thread",
-              "seeded worker versus main-thread parity persists the same colony across the witnessed workday close and midnight on the worker and main thread"
+              "seeded worker versus main-thread parity persists the same colony across the witnessed workday close and midnight on the worker and main thread",
+              "seeded worker versus main-thread parity persists the same colony across reloaded close at midnight on the worker and main thread",
+              "seeded worker versus main-thread parity persists the same colony across reloaded close at 00:05 on the worker and main thread"
             ],
             "tests/saveLoad.workerRngSnapshot.test.ts": [
               "the saved RNG snapshot belongs to the world that was ticked continues the worker colony after a reload even though the saving realm never ticked it"

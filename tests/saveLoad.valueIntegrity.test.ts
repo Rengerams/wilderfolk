@@ -4,6 +4,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { initGame, createBuilding } from '../src/game/worldGen';
+import { createEntity, finalizeSettlerAge } from '../src/game/entityFactory';
+import { rebuildEntityByIdMap } from '../src/game/entityIndex';
 import { createInitialView } from '../src/game/viewState';
 import { buildSaveData, loadGameFromParsed, loadGameFromParsedOutcome, describeSaveLoadOutcome } from '../src/game/saveLoad';
 import { getSimSeed, resetSimRng, setSimSeed } from '../src/game/simRng';
@@ -14,6 +16,7 @@ import { logEvent, EVENT_LOG_MAX_ENTRIES } from '../src/game/eventLog';
 import { gameTick } from '../src/game/gameTick';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../src/game/dayCycleClock';
 import { extractSimPrep } from '../src/game/simWorker/simPrep';
+import { doctorHospitalDuty, reconcileHospitalDutyPlan } from '../src/game/hospitalShifts';
 
 let initialPayload: Record<string, unknown> | undefined;
 
@@ -637,6 +640,50 @@ describe('workday and hospital duty save boundaries', () => {
     expect(world.tick).toBe(2 * TICKS_PER_DAY);
     expect(restored.schedulePresentTicksToday).toBe(0);
     expect(world.lastWorkdaySettlementDay).toBe(1);
+  });
+
+  it.each(['destination first', 'source first'])('preserves prior hospital rest through a real save and transfer (%s)', order => {
+    const world = buildWorld(realPayload())!;
+    const doctors = Array.from({ length: 3 }, (_, i) => {
+      const doctor = createEntity(EntityType.Human, 100, 100, world.nextEntityId++, 100, false, { name: `Doctor ${i + 1}` });
+      doctor.age = 30;
+      finalizeSettlerAge(doctor, world);
+      world.entities.push(doctor);
+      return doctor;
+    });
+    rebuildEntityByIdMap(world);
+    const source = createBuilding(BuildingType.Hospital, 100, 100, world.nextEntityId++);
+    const destination = createBuilding(BuildingType.Hospital, 300, 100, world.nextEntityId++);
+    Object.assign(source, { completed: true, occupants: doctors.map(doctor => doctor.id) });
+    Object.assign(destination, { completed: true, occupants: [] });
+    world.buildings.push(source, destination);
+    for (const doctor of doctors) Object.assign(doctor, { job: JobType.Doctor, workerBuildingId: source.id });
+    world.tick = 0;
+    reconcileHospitalDutyPlan(world, source);
+    world.tick = TICKS_PER_DAY;
+    reconcileHospitalDutyPlan(world, source);
+    const eveningDoctor = doctors[2];
+    const expectedCommitment = structuredClone(eveningDoctor.hospitalDutyCommitment);
+    expect(expectedCommitment?.startTick).toBe(TICKS_PER_DAY + 8 * TICKS_PER_HOUR);
+    expect(expectedCommitment?.previous?.endTick).toBe(TICKS_PER_DAY);
+
+    const serialized = buildSaveData(world, createInitialView(world.width, world.height));
+    const restored = buildWorld(JSON.parse(JSON.stringify(serialized)))!;
+    const doctor = restored.entities.find(entity => entity.id === eveningDoctor.id)!;
+    const formerWard = restored.buildings.find(building => building.id === source.id)!;
+    const newWard = restored.buildings.find(building => building.id === destination.id)!;
+    expect(doctor.hospitalDutyCommitment).toEqual(expectedCommitment);
+    expect(formerWard.hospitalDutyPlan?.slots[1]).toBe(doctor.id);
+    doctor.workerBuildingId = newWard.id;
+    formerWard.occupants = formerWard.occupants.filter(id => id !== doctor.id);
+    newWard.occupants = [doctor.id];
+    const wards = order === 'destination first' ? [newWard, formerWard] : [formerWard, newWard];
+    for (const ward of wards) reconcileHospitalDutyPlan(restored, ward);
+
+    expect(doctor.hospitalDutyCommitment).toEqual(expectedCommitment?.previous);
+    expect(formerWard.hospitalDutyPlan?.slots[1]).not.toBe(doctor.id);
+    expect(newWard.hospitalDutyPlan?.slots).toEqual([null, null, null]);
+    expect(doctorHospitalDuty(restored, newWard, doctor).current).toBeNull();
   });
 
   it.each([undefined, { day: 1, slots: {} }])('preserves rest and snapshots a legacy or invalid hospital plan (%j)', plan => {
