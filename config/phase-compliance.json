@@ -314,6 +314,8 @@
               "B-market-bonus — eligibility, research and live cargo excludes dead, foreign, juvenile, jailed, deployed, unrostered and stale-assignment merchants",
               "B-market-bonus — eligibility, research and live cargo caps three skilled merchants at thirty percent and multiplies existing trade research",
               "B-market-bonus — eligibility, research and live cargo uses the warm entity index instead of scanning the population for every reward projection",
+              "B-market-bonus — eligibility, research and live cargo rebuilds the cold index once and keeps the following reward read indexed",
+              "B-market-bonus — eligibility, research and live cargo reprices the home crew after a real transfer and roster rebuild",
               "B-market-bonus — eligibility, research and live cargo rechecks the live merchant bonus and storage at home after a crew change in transit",
               "B-market-bonus — eligibility, research and live cargo reads the Market crew only at cargo decisions, not during travel or waits"
             ]
@@ -343,6 +345,9 @@
             "tests/tradeImports.iron.test.ts"
           ],
           "cases": {
+            "tests/production.attendancePacing.test.ts": [
+              "production pays only witnessed attendance (W-136) keeps farm output civic-neutral while a real festival still boosts it"
+            ],
             "tests/workshopEconomy.test.ts": [
               "the workshop gold estimate tracks production (L6) does not multiply unrelated workshop forecasts when officials are posted",
               "B-civic-neutral — actual and forecast workshop output does not change workshop gold when a fully staffed Town Hall includes the leader",
@@ -381,13 +386,15 @@
             "tests/tradeCaravan.carrierRetention.test.ts": [
               "a caravan carrier leaves through the tick spawn path resolves a caravan that cannot finish at its trip deadline and returns the reserved exports",
               "a caravan carrier leaves through the tick spawn path the carrier is still in the world after a full gameTick",
+              "a caravan carrier leaves through the tick spawn path retains over-cap exports after an abandoned trip and drains them before another departure",
               "a caravan carrier leaves through the tick spawn path clears a stale carrier ID without despawning an unrelated settler at the deadline"
             ],
             "tests/caravanMovementExplanation.test.ts": [
               "trade-caravan inspector does not present another carrier’s active trip to a stale same-group entity"
             ],
             "tests/tradeRouteRewards.copy.test.ts": [
-              "trade-route rewards are rendered from the owner names every non-zero resource, not just gold or stone"
+              "trade-route rewards are rendered from the owner names every non-zero resource, not just gold or stone",
+              "shows a live route leg but not the leg of an unrelated entity named by a stale carrier ID"
             ]
           }
         }

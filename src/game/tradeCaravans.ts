@@ -81,6 +81,7 @@ export function projectTradeRoutes(state: WorldState) {
     route,
     eligibility: canEstablishTradeRoute(state, route.id),
     reward: getTradeRouteReward(route, multiplier),
+    carrierLeg: route.active && findActiveTradeCarrier(state, route) ? (route.caravanLeg ?? 'outbound') : null,
   }));
 }
 

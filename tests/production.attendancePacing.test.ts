@@ -254,6 +254,38 @@ describe('production pays only witnessed attendance (W-136)', () => {
     return { state, farm, worker };
   }
 
+  it('keeps farm output civic-neutral while a real festival still boosts it', () => {
+    const outputs = [false, true].flatMap(staffed => [false, true].map(festival => {
+      const { state, worker, farm } = farmDay(false);
+      worker.needs = { nutrition: 100, rest: 100, stamina: 100, severeHungerTicks: 0 };
+      worker.skills = { [JobType.Farmer]: 30 };
+      const hall = completedBuilding(BuildingType.TownHall, 800, 700, 9102);
+      state.buildings.push(hall);
+      if (staffed) {
+        for (const id of [9201, 9202, 9203]) {
+          const official = createEntity(EntityType.Human, 800, 700, id, 100, false, { ageYears: 30 });
+          Object.assign(official, { job: JobType.Official, workerBuildingId: hall.id, skills: { [JobType.Official]: 100 } });
+          state.entities.push(official);
+          hall.occupants.push(official.id);
+        }
+        state.villageLeaderId = 9201;
+        state.entities[1].occupation = 'leader';
+      }
+      state.festival = festival ? { active: true, name: 'Test Festival', daysLeft: 2 } : null;
+      state.tick = tickAtDailyPhase(1, 'workdayClose') - 1;
+      state.productionDeferred = true;
+      witnessSiteShift(worker, farm, 108, JobType.Farmer);
+      rebuildEntityByIdMap(state);
+      invalidateCachedEntityByType(state);
+      setSimSeed(TEST_SEED);
+      gameTick(state, ON_SCREEN);
+      return state.economyLedger?.produced.farms ?? 0;
+    }));
+    expect(outputs[0]).toBeGreaterThan(0);
+    expect(outputs[1]).toBeGreaterThan(outputs[0]);
+    expect(outputs.slice(2)).toEqual(outputs.slice(0, 2));
+  });
+
   it('settles earned human farm output, skill and career credit after a Moon Howler transformation exactly once', () => {
     const run = (transformed: boolean, witnessed: boolean) => {
       const { state, worker, farm } = farmDay(false);

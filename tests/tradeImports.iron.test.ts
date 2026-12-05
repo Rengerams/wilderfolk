@@ -9,7 +9,8 @@ import { BuildingType, EntityType, JobType } from '../src/game/gameTypes';
 import { ensureFullTradeRoutes, initTradeRoutes } from '../src/game/economy';
 import { enrichTradeRoute, getCaravanMoveTarget, getTradeHubCenter, projectTradeRoutes, tryAdvanceCaravanLeg } from '../src/game/tradeCaravans';
 import { finishedBuilding, human } from '../src/test/factories';
-import { rebuildEntityByIdMap } from '../src/game/entityIndex';
+import { invalidateEntityByIdMap, rebuildEntityByIdMap } from '../src/game/entityIndex';
+import { assignWorkerTransition, syncJobBuildingOccupants, transferWorkerBetweenBuildings } from '../src/game/workforce';
 import { buildingAccessPoint } from '../src/game/buildingAccess';
 import { gameTick } from '../src/game/gameTick';
 import { applyWorkerCommand } from '../src/game/simWorker/commands';
@@ -286,7 +287,7 @@ describe('B-market-bonus — eligibility, research and live cargo', () => {
     let reads = 0;
     state.entities = new Proxy(state.entities, {
       get(target, prop, receiver) {
-        if (typeof prop === 'string' && /^\\d+$/.test(prop)) reads++;
+        if (typeof prop === 'string' && /^\d+$/.test(prop)) reads++;
         return Reflect.get(target, prop, receiver);
       },
     });
@@ -296,6 +297,44 @@ describe('B-market-bonus — eligibility, research and live cargo', () => {
       expect(lookup).toHaveBeenCalledTimes(2);
       expect(reads).toBe(0);
     } finally { lookup.mockRestore(); }
+  });
+
+  it('rebuilds the cold index once and keeps the following reward read indexed', () => {
+    const state = freshWorld();
+    const market = finishedBuilding(901, BuildingType.Market);
+    const worker = human(9001, { job: JobType.Merchant, workerBuildingId: market.id, skills: { [JobType.Merchant]: 100 } });
+    const entities = [worker, ...Array.from({ length: 200 }, (_, i) => human(10000 + i))];
+    state.buildings = [market];
+    market.occupants = [worker.id];
+    let reads = 0;
+    state.entities = new Proxy(entities, {
+      get(target, prop, receiver) {
+        if (typeof prop === 'string' && /^\d+$/.test(prop)) reads++;
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+    invalidateEntityByIdMap(state);
+    expect(projectTradeRoutes(state).find(e => e.route.id === 'trade_3')!.reward).toMatchObject({ gold: 36, iron: 18 });
+    expect(reads).toBe(entities.length);
+    expect(projectTradeRoutes(state).find(e => e.route.id === 'trade_3')!.reward).toMatchObject({ gold: 36, iron: 18 });
+    expect(reads).toBe(entities.length);
+  });
+
+  it('reprices the home crew after a real transfer and roster rebuild', () => {
+    const state = freshWorld();
+    const home = finishedBuilding(901, BuildingType.Market);
+    const other = finishedBuilding(902, BuildingType.Market);
+    const worker = human(9001, { skills: { [JobType.Merchant]: 100 } });
+    state.buildings = [home, other];
+    state.entities = [worker];
+    rebuildEntityByIdMap(state);
+    expect(assignWorkerTransition(worker, home)).toBe(true);
+    expect(projectTradeRoutes(state).find(e => e.route.id === 'trade_3')!.reward).toMatchObject({ gold: 36, iron: 18 });
+    transferWorkerBetweenBuildings(worker, home, other);
+    syncJobBuildingOccupants(state.entities, state.buildings);
+    expect(home.occupants).toEqual([]);
+    expect(other.occupants).toEqual([worker.id]);
+    expect(projectTradeRoutes(state).find(e => e.route.id === 'trade_3')!.reward).toMatchObject({ gold: 30, iron: 15 });
   });
 
   it('reads the Market crew only at cargo decisions, not during travel or waits', () => {
@@ -324,7 +363,7 @@ describe('B-market-bonus — eligibility, research and live cargo', () => {
       trade.caravanWaitTicks = 0;
       tryAdvanceCaravanLeg(state, carrier);
       expect(trade.caravanLeg).toBe('inbound');
-      expect(lookup.mock.calls.slice(beforeCargo)).toContainEqual([merchant.id]);
+      expect(lookup.mock.calls.slice(beforeCargo).filter(([id]) => id === merchant.id)).toHaveLength(1);
 
       lookup.mockClear();
       tryAdvanceCaravanLeg(state, carrier);
@@ -337,7 +376,7 @@ describe('B-market-bonus — eligibility, research and live cargo', () => {
 
       trade.caravanWaitTicks = 0;
       tryAdvanceCaravanLeg(state, carrier);
-      expect(lookup).toHaveBeenCalledWith(merchant.id);
+      expect(lookup.mock.calls.filter(([id]) => id === merchant.id)).toHaveLength(1);
       expect(state.resources).toMatchObject({ gold: 36, iron: 18 });
       expect(trade.caravansCompleted).toBe(1);
     } finally { lookup.mockRestore(); }

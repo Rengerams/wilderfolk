@@ -12,6 +12,8 @@ import { initTradeRoutes } from '../src/game/economy';
 import { LAYER_SYSTEMS_INTERVAL } from '../src/game/tickLayerSystems';
 import { HUMAN_ADULT_MIN_AGE } from '../src/game/daycycleconstants';
 import { byType } from '../src/test/factories';
+import { buildSaveData, loadGameFromParsedOutcome } from '../src/game/saveLoad';
+import { createInitialView } from '../src/game/viewState';
 
 const FIXTURE_SEED = 20240913;
 
@@ -138,18 +140,36 @@ describe('a caravan carrier leaves through the tick spawn path', () => {
     expect(trade.caravanCarrierId).toBeUndefined();
     expect(trade.pendingRefund).toBeDefined();
 
-    // Pending amounts survive a round-trip through the persisted route object.
-    trade.pendingRefund = structuredClone(trade.pendingRefund);
-    state.resources.wood -= expectedWood;
-    state.resources.food -= expectedFood;
-    trade.nextDepartureTick = state.tick + LAYER_SYSTEMS_INTERVAL * 10;
-    state.tick += LAYER_SYSTEMS_INTERVAL;
-    tickTradeCaravans(state, ctx, LAYER_SYSTEMS_INTERVAL);
+    // Exercise the real save boundary before freeing room, including a partial refund.
+    const save = buildSaveData(state, createInitialView(state.width, state.height));
+    const loaded = loadGameFromParsedOutcome(JSON.parse(JSON.stringify(save)));
+    if (!loaded.ok) throw new Error(loaded.detail);
+    const restored = loaded.world;
+    const restoredTrade = restored.tradeRoutes.find(r => r.id === trade.id)!;
+    expect(restoredTrade.pendingRefund).toEqual({ wood: expectedWood, food: expectedFood });
+    restored.resources.wood = restored.storageMax.wood - 1;
+    restored.resources.food = restored.storageMax.food;
+    restoredTrade.nextDepartureTick = restored.tick + 10 * LAYER_SYSTEMS_INTERVAL;
+    restored.tick += LAYER_SYSTEMS_INTERVAL;
+    tickTradeCaravans(restored, makeCtx(restored), LAYER_SYSTEMS_INTERVAL);
+    expect(restored.resources.wood).toBe(restored.storageMax.wood);
+    expect(restoredTrade.pendingRefund).toEqual({ wood: expectedWood - 1, food: expectedFood });
+    expect(restoredTrade.caravanCarrierId).toBeUndefined();
 
-    expect(trade.pendingRefund).toBeUndefined();
-    expect(state.resources.wood).toBe(state.storageMax.wood);
-    expect(state.resources.food).toBe(state.storageMax.food);
-    expect(trade.caravanCarrierId).toBeUndefined();
+    restored.resources.wood -= expectedWood;
+    restored.resources.food -= expectedFood;
+    restored.tick += LAYER_SYSTEMS_INTERVAL;
+    tickTradeCaravans(restored, makeCtx(restored), LAYER_SYSTEMS_INTERVAL);
+
+    expect(restoredTrade.pendingRefund).toBeUndefined();
+    expect(restored.resources.wood).toBe(restored.storageMax.wood - 1);
+    expect(restored.resources.food).toBe(restored.storageMax.food);
+    expect(restoredTrade.caravanCarrierId).toBeUndefined();
+    restored.tick += LAYER_SYSTEMS_INTERVAL;
+    tickTradeCaravans(restored, makeCtx(restored), LAYER_SYSTEMS_INTERVAL);
+    expect(restored.resources.wood).toBe(restored.storageMax.wood - 1);
+    expect(restored.resources.food).toBe(restored.storageMax.food);
+    expect(restoredTrade.caravansCompleted).toBe(0);
   });
 
   it('the carrier is still in the world after a full gameTick', () => {

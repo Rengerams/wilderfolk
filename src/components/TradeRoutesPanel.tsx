@@ -27,7 +27,7 @@ export default function TradeRoutesPanel({ state, onEstablishTradeRoute }: {
             ))}
 
             <div className="space-y-2">
-              {routes.map(({ route, eligibility, reward }) => {
+              {routes.map(({ route, eligibility, reward, carrierLeg }) => {
                 const canEstablish = eligibility.ok;
                 return (
                 <div key={route.id} className={`rounded-lg border p-2 text-[13px] ${
@@ -52,8 +52,8 @@ export default function TradeRoutesPanel({ state, onEstablishTradeRoute }: {
                   </p>
                   {route.active && (
                     <p className="text-emerald-300/80">
-                      {route.caravanCarrierId != null
-                        ? `🚚 Merchant en route (${route.caravanLeg === 'inbound' ? 'returning' : route.caravanLeg === 'at_partner' ? 'at partner' : 'outbound'})`
+                      {carrierLeg != null
+                        ? `🚚 Merchant en route (${carrierLeg === 'inbound' ? 'returning' : carrierLeg === 'at_partner' ? 'at partner' : 'outbound'})`
                         : `Trips completed: ${route.caravansCompleted ?? 0}`}
                     </p>
                   )}
