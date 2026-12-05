@@ -13,10 +13,6 @@ function attendanceTicks(value: unknown): number {
     ? Math.max(0, Math.min(TICKS_PER_DAY, Math.floor(value))) : 0;
 }
 
-function isSavedAttendanceCount(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= TICKS_PER_DAY;
-}
-
 /** Preserve valid facts from disk; an impossible modern day must not fall back to legacy totals. */
 export function normalizeSavedWorkSegments(value: unknown): WorkAttendanceSegment[] | undefined {
   if (value === undefined) return undefined;
@@ -26,10 +22,14 @@ export function normalizeSavedWorkSegments(value: unknown): WorkAttendanceSegmen
   const rows: WorkAttendanceSegment[] = [];
   for (const raw of value) {
     if (!raw || typeof raw !== 'object') continue;
-    const { siteId, job, scheduledTicks, witnessedTicks, fixedPostTicks } = raw as Record<string, unknown>;
+    const row = raw as Record<string, unknown>;
+    const { siteId, job } = row;
+    const counts = [row.scheduledTicks, row.witnessedTicks, row.fixedPostTicks];
     if (!validSiteId(siteId) || (job !== null && !isJobType(job))
-      || !isSavedAttendanceCount(scheduledTicks) || !isSavedAttendanceCount(witnessedTicks)
-      || !isSavedAttendanceCount(fixedPostTicks) || fixedPostTicks > witnessedTicks) continue;
+      || !counts.every((count): count is number =>
+        typeof count === 'number' && Number.isSafeInteger(count) && count >= 0 && count <= TICKS_PER_DAY)) continue;
+    const [scheduledTicks, witnessedTicks, fixedPostTicks] = counts;
+    if (fixedPostTicks > witnessedTicks) continue;
     scheduled += scheduledTicks;
     witnessed += witnessedTicks;
     if (scheduled > TICKS_PER_DAY || witnessed > TICKS_PER_DAY) return [];
