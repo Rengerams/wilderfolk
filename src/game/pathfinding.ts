@@ -10,7 +10,7 @@ import {
   isWalkableTerrainType,
   tileAt,
 } from './terrain/terrainGrid';
-import { profileStart, profileEnd } from './performanceProfiler';
+import { profileStart, profileEnd, profileDuration } from './performanceProfiler';
 import {
   recordFindPathCall,
   recordGridRebuild,
@@ -532,6 +532,8 @@ const DIR_DY = new Int8Array([0, 0, 1, -1, 1, -1, 1, -1]);
 
 /** Total node expansions one simulation tick may spend on resumable route searches. */
 const NAV_TICK_NODE_ALLOWANCE = 12000;
+/** Live allowance: the canonical constant, or the value a measurement harness scaled it to. */
+let navigationTickNodeAllowance = NAV_TICK_NODE_ALLOWANCE;
 /** One round-robin slice, so several waiting requests share the tick allowance. */
 const NAV_JOB_SLICE_NODES = 512;
 /** Immediate slice a brand-new job may spend, so a cheap route still answers its own tick. */
