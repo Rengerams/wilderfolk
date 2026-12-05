@@ -3,7 +3,7 @@
  * stood on the post. An escape frees one prisoner early; the settler stays in the colony.
  */
 import { restoreWorkerRosterAfterCustody } from './workforce';
-import type { Entity, WorldState } from './gameTypes';
+import type { Building, Entity, WorldState } from './gameTypes';
 import { BuildingType } from './gameTypes';
 import { isPlayerHuman } from './playerHuman';
 import { ensureEntityByIdMap } from './entityIndex';
@@ -49,17 +49,15 @@ function livingEntityById(
   return found?.alive ? found : undefined;
 }
 
-export function prisonGuardIds(state: WorldState, occupants: number[]): number[] {
+/** Resolve this post's legal watch crew; never infer its geometry from another roster. */
+export function prisonGuardIds(state: WorldState, prison: Pick<Building, 'occupants' | 'x' | 'y' | 'width' | 'height'>): number[] {
   const entityById = ensureEntityByIdMap(state);
   const ids: number[] = [];
-  for (const id of occupants) {
+  for (const id of prison.occupants ?? []) {
     const occupant = livingEntityById(state, entityById, id);
     if (occupant && isPlayerHuman(occupant) && occupant.job === 'prison_guard') ids.push(id);
   }
-  const prison = state.buildings.find(
-    (building) => building.type === BuildingType.Prison && occupants.some((id) => building.occupants?.includes(id)),
-  );
-  if (!prison || ids.length <= PRISON_GUARDS_MAX) return ids.slice(0, PRISON_GUARDS_MAX);
+  if (ids.length <= PRISON_GUARDS_MAX) return ids;
 
   // A legacy overfull roster (more guards than today's four posts) keeps its three closest as the watch
   // crew; adding a distant fourth to the rest rotation would strip the post for a week.
@@ -73,7 +71,7 @@ export function prisonGuardIds(state: WorldState, occupants: number[]): number[]
       const distanceB = Math.hypot(postX - guardB.x, postY - guardB.y);
       return distanceA - distanceB || a - b;
     })
-    .slice(0, ids.length > PRISON_GUARDS_MAX ? PRISON_GUARDS_FOR_FULL_COVERAGE : PRISON_GUARDS_MAX);
+    .slice(0, PRISON_GUARDS_FOR_FULL_COVERAGE);
 }
 
 function describeVacancy(roster: readonly PrisonRosterEntry[]): string {
@@ -104,7 +102,7 @@ export function tickPrisonPresence(state: WorldState): void {
     if (prison.type !== BuildingType.Prison || !prison.completed) continue;
     if (heldPrisoners(state, prison.id).length === 0) continue;
 
-    const guardIds = prisonGuardIds(state, prison.occupants ?? []);
+    const guardIds = prisonGuardIds(state, prison);
     // Any guard on the post covers the hour: the roster says who is expected, not who is allowed, and
     // every open hour carries an escape roll.
     const posted = guardIds.some((id) => {
@@ -133,7 +131,7 @@ export function tickPrisonGuardDuty(state: WorldState): void {
     const prisoners = heldPrisoners(state, prison.id);
     if (prisoners.length === 0) continue;
 
-    const roster = prisonRoster(prisonGuardIds(state, prison.occupants ?? []), state.tick);
+    const roster = prisonRoster(prisonGuardIds(state, prison), state.tick);
     // A shift with no guard on it has nobody on the post by definition, so it needs no sampling; a
     // staffed shift counts only the hours the hourly sampler found it empty.
     const uncoveredHours = [...new Set([...unguardedPrisonHours(roster), ...sampled])]

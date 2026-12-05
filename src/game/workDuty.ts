@@ -109,20 +109,17 @@ export function resolveShift(
 ): ShiftDuty {
   if (!workplace) return { onShift: false, current: null, ...(includeUpcoming ? { upcoming: null } : {}) };
   const tick = state.tick;
-  const hour = getHourOfDay(tick);
-  const schedule = getWorkSchedule(state);
-  const goWorkTime = isOnWorkScheduleShift(state);
   const completed = workplace?.completed === true;
   const isInnkeeper =
     entity.job === JobType.Innkeeper && workplace?.type === BuildingType.Tavern && completed;
   const isHotelier =
     entity.job === JobType.Hotelier && workplace?.type === BuildingType.Hotel && completed;
 
-  const venueIndex = workplace ? workplace.occupants.indexOf(entity.id) : -1;
-  const venueCount = workplace?.occupants.length ?? 0;
-  const venueKind = workplace ? VENUE_BY_BUILDING[workplace.type] : undefined;
+  const venueKind = VENUE_BY_BUILDING[workplace.type];
   const isVenueWorker = venueKind != null && (venueKind === 'tavern' ? isInnkeeper : isHotelier);
   if (venueKind != null && isVenueWorker) {
+    const venueIndex = workplace.occupants.indexOf(entity.id);
+    const venueCount = workplace.occupants.length;
     const workerWindow = venueIndex >= 0
       ? getVenueWorkerServiceWindow(state, venueKind, venueIndex, venueCount)
       : getVenueSchedule(state, venueKind);
@@ -152,7 +149,7 @@ export function resolveShift(
   if (isPrisonGuardAtPost) {
     const windows = prisonDutyWindows(
       entity.id,
-      prisonGuardIds(state, workplace?.occupants ?? []),
+      prisonGuardIds(state, workplace),
       tick,
       includeUpcoming,
     );
@@ -168,6 +165,9 @@ export function resolveShift(
     };
   }
 
+  const hour = getHourOfDay(tick);
+  const schedule = getWorkSchedule(state);
+  const goWorkTime = isOnWorkScheduleShift(state, hour);
   const ordinaryWorkplace =
     workplace != null
     && (!completed || (workplace.type !== BuildingType.Church

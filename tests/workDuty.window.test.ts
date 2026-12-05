@@ -83,6 +83,24 @@ function settler(id: number, overrides: Partial<Entity> = {}): Entity {
 }
 
 describe('A1 canonical duty windows', () => {
+  it('resolves special duty without reading the ordinary work schedule or scanning the buildings', () => {
+    const hospital = building(1, BuildingType.Hospital, { occupants: [11] });
+    const prison = building(2, BuildingType.Prison, { occupants: [12] });
+    const tavern = building(3, BuildingType.Tavern, { occupants: [13] });
+    const doctor = settler(11, { job: JobType.Doctor, workerBuildingId: hospital.id });
+    const guard = settler(12, { job: JobType.PrisonGuard, workerBuildingId: prison.id });
+    const innkeeper = settler(13, { job: JobType.Innkeeper, workerBuildingId: tavern.id });
+    const state = world(TICKS_PER_DAY, { entities: [doctor, guard, innkeeper], buildings: [hospital, prison, tavern] });
+    Object.defineProperty(state, 'workSchedule', { get: () => { throw new Error('ordinary schedule accessed'); } });
+    Object.defineProperty(state, 'buildings', { get: () => { throw new Error('building list scanned'); } });
+
+    expect(resolveShift(state, doctor, hospital).current?.kind).toBe('hospital');
+    state.tick += 7 * TICKS_PER_HOUR;
+    expect(resolveShift(state, guard, prison).current?.kind).toBe('prison');
+    state.tick += 12 * TICKS_PER_HOUR;
+    expect(resolveShift(state, innkeeper, tavern).current?.kind).toBe('venue');
+  });
+
   it('does not invent a future shift for an unassigned worker', () => {
     const worker = settler(1, { job: JobType.Farmer });
     const state = world(6 * TICKS_PER_HOUR, { entities: [worker] });

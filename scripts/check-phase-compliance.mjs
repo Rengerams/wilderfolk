@@ -224,6 +224,19 @@ function hasCutoverCommit(cutover, candidate) {
   throw new Error(`unverifiable prerequisite ${cutover.slice(0, 7)}: ${result.error?.message ?? result.stderr.trim()}`);
 }
 
+/** Bind the proof to the event's checkout and head, and allow only an ancestor event base. */
+function verifyActionsMerge(runSha, eventBase, eventHead, checkout, hasCommit = hasCutoverCommit) {
+  const [checkedOut, realBase, realHead, ...extra] = checkout.trim().split(/\s+/);
+  if (![runSha, eventBase, eventHead, realBase].every(sha => COMMIT_PATTERN.test(sha ?? '')) ||
+    checkedOut !== runSha || realHead !== eventHead || extra.length !== 0) {
+    throw new Error('checkout does not match the advertised PR merge result');
+  }
+  if (realBase !== eventBase && !hasCommit(eventBase, realBase)) {
+    throw new Error('PR merge base does not descend from the event base SHA');
+  }
+  return realBase;
+}
+
 /** File ownership is exact. Only bug reports use their existing dedicated documentation namespace. */
 function phaseScopePaths(manifest, phases) {
   const scope = new Set(manifest.sharedScopeFiles);
@@ -368,6 +381,15 @@ function runSelfTest() {
   regionManifest.phases.A2.scopeFiles.push(scopedFile);
   regionManifest.phases.A2.scopeRegions = { [scopedFile]: [['hospital start', 'prison start']] };
   const oldSource = 'ordinary\nhospital start\nold adapter\nprison start\nnight watch';
+  const checkout = 'e'.repeat(40);
+  const eventBase = '0'.repeat(40);
+  const mergeCases = [
+    ['Actions verifies a pinned merge checkout', checkout, base, head, `${checkout} ${base} ${head}`, true],
+    ['Actions accepts an event base that advanced to the actual merge parent', checkout, eventBase, head, `${checkout} ${base} ${head}`, true],
+    ['Actions rejects an unrelated event base', checkout, eventBase, head, `${checkout} ${base} ${head}`, false, /does not descend/],
+    ['Actions rejects a checkout different from the run SHA', head, base, head, `${checkout} ${base} ${head}`, true, /does not match/],
+    ['Actions rejects a different head parent', checkout, base, head, `${checkout} ${base} ${eventBase}`, true, /does not match/],
+  ];
   const scopeCases = [
     ['A2 on verified A1 stack base passes', cumulative, scoped, true, 'A2'],
     ['A2 on main with verified A1 passes', cumulative, { ...scoped, baseRef: 'main' }, true, 'A2'],
@@ -389,6 +411,14 @@ function runSelfTest() {
     ['combined scope still rejects unrelated code', full, { ...combined, files: ['src/game/unrelated.ts'] }, true, /out-of-scope/],
   ];
   const cases = [
+    ...mergeCases.map(([label, run, event, prHead, parents, ancestor, expected]) => {
+      try {
+        const actual = verifyActionsMerge(run, event, prHead, parents, () => ancestor);
+        return [label, expected === undefined && actual === base];
+      } catch (error) {
+        return [label, expected instanceof RegExp && expected.test(error.message)];
+      }
+    }),
     ...scopeCases.map(([label, sample, info, ancestor, expected, updatedSource]) => {
       try {
         return [label, validatePrScope(sample, info, () => ancestor, (sha) => sha === base ? oldSource : updatedSource) === expected];
@@ -461,21 +491,19 @@ if (!branch) {
   process.exit(1);
 }
 const phase = resolvePhase(manifest, branch);
-const base = process.env.PHASE_BASE_SHA;
+const eventBase = process.env.PHASE_BASE_SHA;
 const head = process.env.PHASE_HEAD_SHA;
 const baseRef = process.env.PHASE_BASE_REF;
 const prNumber = process.env.PHASE_PR_NUMBER;
 const inActions = process.env.GITHUB_ACTIONS === 'true';
-if (inActions || !phase || [base, head, baseRef, prNumber].some(value => value !== undefined)) {
+if (inActions || !phase || [eventBase, head, baseRef, prNumber].some(value => value !== undefined)) {
   try {
     if (!baseRef || !/^[1-9]\d*$/.test(prNumber ?? '')) throw new Error('verified scope requires the PR base ref and number');
+    const base = inActions
+      ? verifyActionsMerge(process.env.GITHUB_SHA, eventBase, head, gitOutput(['rev-list', '--parents', '-1', 'HEAD']))
+      : eventBase;
+    if (base !== eventBase) console.log(`phase-compliance: event base advanced from ${eventBase} to merge parent ${base}`);
     const { mergeBase, files } = readPrDiff(base, head);
-    if (inActions) {
-      const [, ...parents] = gitOutput(['rev-list', '--parents', '-1', 'HEAD']).trim().split(' ');
-      if (parents.length !== 2 || parents[0] !== base || parents[1] !== head) {
-        throw new Error('checkout does not match the advertised PR merge result');
-      }
-    }
     if (!phase) {
       const scopedChanges = changedPhasePaths(manifest, files);
       if (scopedChanges.length === 0) {

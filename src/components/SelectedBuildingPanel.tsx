@@ -171,7 +171,7 @@ export default function SelectedBuildingPanel({
     ? (state.graveRecords ?? []).filter((grave) => grave.faction === 'player' && grave.graveyardId === building.id)
     : [];
   const staffRosterIds = building.type === BuildingType.Prison
-    ? prisonGuardIds(state, building.occupants ?? [])
+    ? prisonGuardIds(state, building)
     : building.occupants;
   const builders = !building.completed
     ? state.entities.filter((e) => building.occupants.includes(e.id))

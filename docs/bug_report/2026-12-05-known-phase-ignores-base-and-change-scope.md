@@ -14,6 +14,8 @@
 - 2026-12-05 — open: the gate filtered unregistered branches but did not check a known phase against its actual PR base and allowed changes.
 - 2026-12-05 — resolved: known phases now require correct base ancestry and audited change boundaries.
 
+- 2026-12-05 — follow-up: GitHub supplied an event base of d18b0c5 while the merge checkout used its descendant eafb12b0. Pin the run SHA and validate the actual merge parent instead of requiring a stale event SHA to be identical.
+
 ## Observed behavior
 After resolving a phase by branch name, the previous runner proceeded to the cumulative proof regardless of the advertised base name or the paths changed.
 

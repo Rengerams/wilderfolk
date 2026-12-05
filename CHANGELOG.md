@@ -4,7 +4,9 @@
 
 ## 0.6.5.2 [Unreleased]
 
-- **Fixed (5 Dec 2026):** Phase checks reject a wrong or stale base, missing prior implementations and files outside the selected phase. The approved combined PR is checked as an explicit exception.
+- **Fixed (5 Dec 2026):** Prison shifts use their own post to rank legacy guard crews and no longer scan all colony buildings to rediscover it.
+
+- **Fixed (5 Dec 2026):** Phase checks reject a wrong or stale base, missing prior implementations and files outside the selected phase. The approved combined PR is checked as an explicit exception. The check uses the pinned GitHub merge base even if the event snapshot lags.
 
 - **Fixed (5 Dec 2026):** The phase gate verifies that each mapped test case actually ran and passed; a green suite no longer substitutes for a missing named proof.
 

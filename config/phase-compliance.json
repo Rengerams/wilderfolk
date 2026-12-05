@@ -26,6 +26,8 @@
         ".github/workflows/calendar-scheduler.yml",
         ".github/workflows/node.yml",
         "package.json",
+        "scripts/inspect-save.mts",
+        "scripts/perf-duty-lookup.mjs",
         "scripts/test.mjs",
         "src/components/SelectedBuildingPanel.tsx",
         "src/components/SelectedEntityPanel.tsx",
@@ -36,6 +38,7 @@
         "src/game/humanSchedule.ts",
         "src/game/humanStatus.ts",
         "src/game/humanTick.ts",
+        "src/game/prisonGuardDuty.ts",
         "src/game/prisonShifts.ts",
         "src/game/scheduleFeedback.ts",
         "src/game/venueSchedule.ts",
@@ -106,7 +109,8 @@
           "files": [
             "tests/workDuty.window.test.ts",
             "tests/hospitalShifts.test.ts",
-            "tests/workSchedule.bounds.test.ts"
+            "tests/workSchedule.bounds.test.ts",
+            "tests/prisonGuardOnDuty.postStay.test.ts"
           ],
           "cases": {
             "tests/hospitalShifts.test.ts": [
@@ -114,6 +118,12 @@
             ],
             "tests/workSchedule.bounds.test.ts": [
               "ordinary work window has no length restriction answers the per-tick read from one normalized schedule until the hours change"
+            ],
+            "tests/workDuty.window.test.ts": [
+              "A1 canonical duty windows resolves special duty without reading the ordinary work schedule or scanning the buildings"
+            ],
+            "tests/prisonGuardOnDuty.postStay.test.ts": [
+              "legacy prison crews are reduced to the closest stable watch crew keeps the three guards closest to the actual post when legacy prison rosters overlap"
             ]
           }
         },
