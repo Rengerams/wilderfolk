@@ -26,8 +26,11 @@ import {
   recordNavigationJobCreated,
   recordNavigationNodes,
   recordNavigationPending,
+  recordPortalRoute,
 } from './pathfindingMetrics';
 import { faceVelocity, ROAD_SPEED_MULT } from './simulation/movementSteering';
+import { OpenSetMinHeap } from './navigation/openSetHeap';
+import { getPortalGraph, PORTAL_CHUNK_CELLS, type PortalEdgeCost } from './navigation/portalGraph';
 
 /** Slope cost per unit elevation (0–100 scale) — steep climbs tax the route. */
 const SLOPE_UP_COST = 0.015;
@@ -515,113 +518,6 @@ const DIR_COUNT = 8;
 const DIR_DX = new Int8Array([1, -1, 0, 0, 1, 1, -1, -1]);
 const DIR_DY = new Int8Array([0, 0, 1, -1, 1, -1, 1, -1]);
 
-/** Deterministic binary min-heap in parallel arrays: no object or pair allocation per node. */
-class OpenSetMinHeap {
-  private nodes: Int32Array;
-  private costs: Float64Array;
-  private priorities: Float64Array;
-  private count = 0;
-  private poppedNode = -1;
-  private poppedCost = 0;
-
-  constructor(capacity = 1024) {
-    this.nodes = new Int32Array(capacity);
-    this.costs = new Float64Array(capacity);
-    this.priorities = new Float64Array(capacity);
-  }
-
-  get length(): number {
-    return this.count;
-  }
-
-  /** Node index of the entry the last `pop` removed. */
-  get lastNode(): number {
-    return this.poppedNode;
-  }
-
-  /** Path cost of the entry the last `pop` removed. */
-  get lastCost(): number {
-    return this.poppedCost;
-  }
-
-  reset(): void {
-    this.count = 0;
-    this.poppedNode = -1;
-    this.poppedCost = 0;
-  }
-
-  push(node: number, g: number, priority: number): void {
-    if (this.count === this.nodes.length) this.grow();
-    let index = this.count++;
-    this.nodes[index] = node;
-    this.costs[index] = g;
-    this.priorities[index] = priority;
-    while (index > 0) {
-      const parent = (index - 1) >> 1;
-      if (!this.isHigherPriority(index, parent)) break;
-      this.swap(index, parent);
-      index = parent;
-    }
-  }
-
-  pop(): void {
-    if (this.count === 0) {
-      this.poppedNode = -1;
-      this.poppedCost = 0;
-      return;
-    }
-    this.poppedNode = this.nodes[0]!;
-    this.poppedCost = this.costs[0]!;
-    this.count--;
-    if (this.count === 0) return;
-    this.nodes[0] = this.nodes[this.count]!;
-    this.costs[0] = this.costs[this.count]!;
-    this.priorities[0] = this.priorities[this.count]!;
-    let index = 0;
-    for (;;) {
-      const left = index * 2 + 1;
-      const right = left + 1;
-      let best = index;
-      if (left < this.count && this.isHigherPriority(left, best)) best = left;
-      if (right < this.count && this.isHigherPriority(right, best)) best = right;
-      if (best === index) break;
-      this.swap(index, best);
-      index = best;
-    }
-  }
-
-  private isHigherPriority(a: number, b: number): boolean {
-    const pa = this.priorities[a]!;
-    const pb = this.priorities[b]!;
-    return pa < pb || (pa === pb && this.nodes[a]! < this.nodes[b]!);
-  }
-
-  private swap(a: number, b: number): void {
-    const node = this.nodes[a]!;
-    this.nodes[a] = this.nodes[b]!;
-    this.nodes[b] = node;
-    const cost = this.costs[a]!;
-    this.costs[a] = this.costs[b]!;
-    this.costs[b] = cost;
-    const priority = this.priorities[a]!;
-    this.priorities[a] = this.priorities[b]!;
-    this.priorities[b] = priority;
-  }
-
-  private grow(): void {
-    const capacity = this.nodes.length * 2;
-    const nodes = new Int32Array(capacity);
-    nodes.set(this.nodes);
-    this.nodes = nodes;
-    const costs = new Float64Array(capacity);
-    costs.set(this.costs);
-    this.costs = costs;
-    const priorities = new Float64Array(capacity);
-    priorities.set(this.priorities);
-    this.priorities = priorities;
-  }
-}
-
 // --- Phase B: one bounded, resumable navigation allowance per simulation tick -----------------
 // Route demand inside a tick registers a job here instead of running an unbounded A* burst. The
 // tick closes by spending at most NAV_TICK_NODE_ALLOWANCE node expansions, round-robin, so every
@@ -829,6 +725,83 @@ function advanceNavigationJob(job: NavigationJob, slice: number): number {
   return step.value;
 }
 
+/**
+ * The hierarchy activates only on maps larger than any current preset: measured macro work on a
+ * 420×420 walled map is ~17× the fine search, so it stays opt-in until a benchmark justifies it.
+ */
+const PORTAL_MIN_GRID_CELLS = 400000;
+const PORTAL_MIN_TRIP_TILES = 96;
+/** A corridor's macro search may not expand more portals than a bounded fine search would allow. */
+const PORTAL_MAX_EXPANSIONS = 4096;
+
+/** Test seam: force the hierarchy on a small fixture without changing the measured activation. */
+let portalRouteForced = false;
+
+export function setPortalRouteForced(forced: boolean): void {
+  portalRouteForced = forced;
+}
+
+/** True when the portal hierarchy is worth attempting for this request. */
+function shouldUsePortalRoute(request: NavigationRequest): boolean {
+  if (request.purpose === 'goal') return false;
+  const { grid } = request;
+  if (!portalRouteForced && grid.cols * grid.rows < PORTAL_MIN_GRID_CELLS) return false;
+  if (grid.blocked[request.sy * grid.cols + request.sx] !== 0
+    || grid.blocked[request.ty * grid.cols + request.tx] !== 0) return false;
+  if (portalRouteForced) return true;
+  const adx = Math.abs(request.tx - request.sx);
+  const ady = Math.abs(request.ty - request.sy);
+  return Math.max(adx, ady) + 0.4142 * Math.min(adx, ady) >= PORTAL_MIN_TRIP_TILES;
+}
+
+/** Cells of the corridor's macro cells, so the fine kernel refines only the candidate region. */
+function corridorRegion(grid: PathGrid, chunks: readonly number[]): Uint8Array {
+  const region = new Uint8Array(grid.cols * grid.rows);
+  const chunkCols = Math.ceil(grid.cols / PORTAL_CHUNK_CELLS);
+  for (const chunk of chunks) {
+    const x0 = (chunk % chunkCols) * PORTAL_CHUNK_CELLS;
+    const y0 = Math.floor(chunk / chunkCols) * PORTAL_CHUNK_CELLS;
+    const x1 = Math.min(grid.cols, x0 + PORTAL_CHUNK_CELLS);
+    const y1 = Math.min(grid.rows, y0 + PORTAL_CHUNK_CELLS);
+    for (let y = y0; y < y1; y++) region.fill(1, y * grid.cols + x0, y * grid.cols + x1);
+  }
+  return region;
+}
+
+/**
+ * Refines a macro corridor with the one fine kernel. The refined cost is accepted only when it
+ * meets the corridor's admissible lower bound (a proven optimum); otherwise the unrestricted exact
+ * search finishes the request, so the hierarchy never changes a price or decides reachability.
+ */
+function* portalRouteSteps(
+  request: NavigationRequest,
+  scratch: SearchScratch,
+  firstSlice: number,
+): Generator<number, RouteSearchResult, number> {
+  const graph = getPortalGraph(request.grid, fineEdgeCost(request.grid));
+  const outcome = yield* graph.findCorridorSteps(request.sx, request.sy, request.tx, request.ty, {
+    maxWork: request.maxNodes,
+    maxExpansions: PORTAL_MAX_EXPANSIONS,
+    minStepCost: minFineStepCost(request.grid, pricedRoadMask(request.grid)),
+    firstSlice,
+  });
+  let nextSlice = Math.max(1, outcome.remainingSlice);
+  if (outcome.status === 'found') {
+    const region = corridorRegion(request.grid, outcome.corridor.chunks);
+    const refined = yield* searchRouteSteps(request.grid, request.sx, request.sy, request.tx, request.ty,
+      request.maxNodes, request.exact, request.keepFullPath, true, undefined, scratch,
+      nextSlice, region);
+    if (refined.path && refined.cost !== null && refined.cost <= outcome.corridor.lowerBound + 1e-6) {
+      recordPortalRoute();
+      return refined;
+    }
+    // The refined slice is spent; let the unrestricted search resume on the next ledger pass.
+    nextSlice = 1;
+  }
+  return yield* searchRouteSteps(request.grid, request.sx, request.sy, request.tx, request.ty,
+    request.maxNodes, request.exact, request.keepFullPath, true, undefined, scratch, nextSlice);
+}
+
 function createNavigationIterator(
   request: NavigationRequest,
   scratch: SearchScratch,
@@ -837,6 +810,9 @@ function createNavigationIterator(
   if (request.purpose === 'goal') {
     return goalRouteSteps(request.grid, request.sx, request.sy, request.tx, request.ty,
       request.goalBlocked === true, request.maxNodes, scratch, firstSlice);
+  }
+  if (shouldUsePortalRoute(request)) {
+    return portalRouteSteps(request, scratch, firstSlice);
   }
   return searchRouteSteps(request.grid, request.sx, request.sy, request.tx, request.ty,
     request.maxNodes, request.exact, request.keepFullPath, true, undefined, scratch, firstSlice);
@@ -1002,6 +978,59 @@ function pricedRoadMask(grid: PathGrid): Uint8Array | undefined {
   return grid.roadCost ?? (grid.roadSurfaces ? undefined : grid.road);
 }
 
+/** Directed fine step cost from (cx,cy) toward (cx+dx,cy+dy); Infinity when the edge is illegal. */
+function walkStepCost(
+  grid: PathGrid,
+  cx: number,
+  cy: number,
+  dx: number,
+  dy: number,
+  pricedRoad: Uint8Array | undefined,
+): number {
+  const nx = cx + dx;
+  const ny = cy + dy;
+  if (nx < 0 || ny < 0 || nx >= grid.cols || ny >= grid.rows) return Infinity;
+  const nIdx = ny * grid.cols + nx;
+  if (grid.blocked[nIdx]) return Infinity;
+  let step = dx !== 0 && dy !== 0 ? 1.4142 : 1;
+  // A built road is cheaper than open ground, so the route follows the player's own paths.
+  if (pricedRoad?.[nIdx]) step *= ROAD_STEP_COST;
+  if (grid.elevation) {
+    const cur = cy * grid.cols + cx;
+    const delta = grid.elevation[nIdx] - grid.elevation[cur];
+    // An impassable cliff: a single-tile elevation jump too steep to climb.
+    if (Math.abs(delta) > CLIFF_STEP && !grid.bridge?.[cur] && !grid.bridge?.[nIdx]) return Infinity;
+    step += delta > 0 ? delta * SLOPE_UP_COST : -delta * SLOPE_DOWN_COST;
+  }
+  return step;
+}
+
+/** Diagonal corner clearance: the same verdict the movement integrator applies to a step. */
+function walkDiagonalClear(grid: PathGrid, cx: number, cy: number, dx: number, dy: number): boolean {
+  if (dx === 0 || dy === 0) return true;
+  return !segmentCrossesBlocked(grid,
+    (cx + 0.5) * PATH_CELL, (cy + 0.5) * PATH_CELL,
+    (cx + dx + 0.5) * PATH_CELL, (cy + dy + 0.5) * PATH_CELL, false, true);
+}
+
+/**
+ * Smallest possible fine step cost, so the hierarchy's lower bound stays admissible when downhill
+ * slope discounts (and bridge spans over cliffs) undercut the flat step.
+ */
+function minFineStepCost(grid: PathGrid, pricedRoad: Uint8Array | undefined): number {
+  const base = pricedRoad ? ROAD_STEP_COST : 1;
+  return grid.elevation ? Math.max(0, base - 100 * SLOPE_DOWN_COST) : base;
+}
+
+/** The one fine edge rule the hierarchy reads, so macro costs cannot drift from A*. */
+function fineEdgeCost(grid: PathGrid): PortalEdgeCost {
+  const pricedRoad = pricedRoadMask(grid);
+  return (x, y, dx, dy) => {
+    const step = walkStepCost(grid, x, y, dx, dy, pricedRoad);
+    return step === Infinity || !walkDiagonalClear(grid, x, y, dx, dy) ? Infinity : step;
+  };
+}
+
 /**
  * The A* core as a resumable generator: it yields the nodes it just consumed when its slice is
  * spent, so one search can span several simulation ticks under the shared navigation ledger.
@@ -1020,8 +1049,9 @@ function* searchRouteSteps(
   targets: Uint8Array | undefined,
   scratch: SearchScratch | undefined,
   firstSlice: number,
+  region?: Uint8Array,
 ): Generator<number, RouteSearchResult, number> {
-  const { cols, rows, blocked, elevation } = grid;
+  const { cols, rows, elevation } = grid;
   // Generated grids distinguish partial footprint coverage from tile-centre speed
   // eligibility. Older test grids without surface geometry retain their road mask.
   const pricedRoad = pricedRoadMask(grid);
@@ -1151,34 +1181,21 @@ function* searchRouteSteps(
 
     const cx = cur % cols;
     const cy = (cur / cols) | 0;
-    const curElev = elevation ? elevation[cur] : 0;
 
     for (let dir = 0; dir < DIR_COUNT; dir++) {
       const dx = DIR_DX[dir]!;
       const dy = DIR_DY[dir]!;
+      const step = walkStepCost(grid, cx, cy, dx, dy, pricedRoad);
+      if (step === Infinity) continue;
       const nx = cx + dx;
       const ny = cy + dy;
-      if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
       const nIdx = ny * cols + nx;
-      if (blocked[nIdx]) continue;
-      let step = dx !== 0 && dy !== 0 ? 1.4142 : 1;
-      // A built road is cheaper than open ground, so the route follows the player's own paths.
-      if (pricedRoad?.[nIdx]) step *= ROAD_STEP_COST;
-      if (elevation) {
-        const nextElev = elevation[nIdx];
-        const delta = nextElev - curElev;
-        // An impassable cliff: a single-tile elevation jump too steep to climb.
-        if (Math.abs(delta) > CLIFF_STEP && !grid.bridge?.[cur] && !grid.bridge?.[nIdx]) continue;
-        step += delta > 0 ? delta * SLOPE_UP_COST : -delta * SLOPE_DOWN_COST;
-      }
-
+      if (region && region[nIdx] === 0) continue;
       const ng = scores[cur] + step;
       if (ng < (stamps[nIdx] === generation ? scores[nIdx] : Infinity)) {
         // Only a cost-improving edge can change the route. Keep the same exact
         // diagonal corner, cliff and body-clearance verdict before relaxing it.
-        if (dx !== 0 && dy !== 0 && segmentCrossesBlocked(grid,
-          (cx + 0.5) * PATH_CELL, (cy + 0.5) * PATH_CELL,
-          (nx + 0.5) * PATH_CELL, (ny + 0.5) * PATH_CELL, false, true)) continue;
+        if (!walkDiagonalClear(grid, cx, cy, dx, dy)) continue;
         scores[nIdx] = ng;
         parents[nIdx] = cur;
         stamps[nIdx] = generation;

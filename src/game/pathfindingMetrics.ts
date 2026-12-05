@@ -34,6 +34,10 @@ export interface PathfinderCounters {
   navigationPending: number;
   /** Nodes consumed by resumable navigation slices — the ledger's per-tick work. */
   navigationNodes: number;
+  /** Portal-graph chunks built lazily — the hierarchy's topology maintenance. */
+  portalChunks: number;
+  /** Routes answered by a completed portal corridor instead of a fine A* search. */
+  portalRoutes: number;
 }
 
 export interface PathfinderReport {
@@ -64,6 +68,8 @@ const COUNTER_KEYS = [
   'navigationCompleted',
   'navigationPending',
   'navigationNodes',
+  'portalChunks',
+  'portalRoutes',
 ] as const satisfies readonly (keyof PathfinderCounters)[];
 
 function createEmptyCounters(): PathfinderCounters {
@@ -82,6 +88,8 @@ function createEmptyCounters(): PathfinderCounters {
     navigationCompleted: 0,
     navigationPending: 0,
     navigationNodes: 0,
+    portalChunks: 0,
+    portalRoutes: 0,
   };
 }
 
@@ -209,6 +217,16 @@ export function recordNavigationPending(): void {
 export function recordNavigationNodes(count: number): void {
   if (!enabled || !Number.isFinite(count) || count <= 0) return;
   tickCounters.navigationNodes += count;
+}
+
+export function recordPortalChunk(): void {
+  if (!enabled) return;
+  tickCounters.portalChunks += 1;
+}
+
+export function recordPortalRoute(): void {
+  if (!enabled) return;
+  tickCounters.portalRoutes += 1;
 }
 
 /** Returns a detached snapshot of the current unflushed tick counters. */

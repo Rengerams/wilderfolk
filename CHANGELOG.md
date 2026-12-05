@@ -2,6 +2,7 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Performance (5 Dec 2026):** Add a gated chunk-portal hierarchy that proposes a macro corridor and admissible lower bound for long routes; the one A* kernel refines and certifies it, so prices and reachability never change.
 - **Performance (5 Dec 2026):** Replace per-search pathfinding bursts with one resumable route ledger per simulation tick: identical demand shares a job, each tick spends a bounded node allowance, and an unfinished route stays pending instead of restarting.
 - **Performance (5 Dec 2026):** Index spatial-grid membership by bucket slot so removals and same-cell updates skip bucket scans; entities with invalid coordinates now leave the index instead of lingering in query results.
 

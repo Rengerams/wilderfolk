@@ -1108,3 +1108,10 @@ Wall strips use a shared 30-unit corner lattice in `buildingRotation.snapBuildin
 Bridge drag placement uses `stripBuild`, `stripTopology.buildStripPlanFromDrag` and `buildingPlacementActions.placeStripChain`; straight horizontal/vertical spans, existing per-piece terrain/research/cost owner and atomic live preflight. Existing completed bridge path-grid rules remain unchanged.
 
 The vacancy succession suite owns the election test fixtures `makeWorld` and `vacancyYear` in `tests/vacancyElection.succession.test.ts`.
+
+## 2026-12-05 — hierarchical portal navigation (Phase C)
+
+| Decision | Owner | Cadence | Entry functions |
+| --- | --- | --- | --- |
+| Hierarchical portal navigation (Phase C) | `src/game/navigation/portalGraph.ts` + `src/game/navigation/openSetHeap.ts` + `src/game/pathfinding.ts` | on-demand inside the existing navigation ledger; activation is gated to maps larger than any current preset and can be forced by a test seam | `getPortalGraph`, `findCorridorSteps`, `ensureChunkSteps`, `spend`, `remaining`, `lower`, `heuristic`, `relax`, `relaxGoal`, `chunkIndexOfTile`, `localCell`, `OpenSetMinHeap`, `length`, `lastNode`, `lastCost`, `reset`, `push`, `pop`, `isHigherPriority`, `swap`, `grow`, `walkStepCost`, `walkDiagonalClear`, `fineEdgeCost`, `minFineStepCost`, `shouldUsePortalRoute`, `setPortalRouteForced`, `corridorRegion`, `portalRouteSteps`, `searchRouteSteps`, `createNavigationIterator` — chunk components and legal crossings are derived topology; the macro corridor and its octile lower bound never move a walker, and the one fine kernel refines and certifies the route; `OpenSetMinHeap` is the single open set shared by both searches. `tests/navigation.portalGraph.test.ts`. |
+| Portal hierarchy diagnostics | `src/game/pathfindingMetrics.ts` | existing tick/session flush only | `recordPortalChunk`, `recordPortalRoute`, `createEmptyCounters` — portal chunk builds and certified corridor routes are counted beside the existing navigation counters, with no second flush. |
