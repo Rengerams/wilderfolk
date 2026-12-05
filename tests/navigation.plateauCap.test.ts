@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   advanceNavigationTick,
   beginNavigationTick,
@@ -8,6 +8,7 @@ import {
   getNavigationTickWorkUsed,
   resetPathGridCaches,
   type PathGrid,
+  setNavigationTickNodeAllowanceForTests,
 } from '../src/game/pathfinding';
 
 /** A long non-axis-aligned open trip; any paved tile road-scales the heuristic so the plateau exceeds the old 131,072-node cap (plan §15.2). */
@@ -35,6 +36,9 @@ function referenceCost(): number {
   expect(cost).not.toBeNull();
   return cost as number;
 }
+
+beforeEach(() => setNavigationTickNodeAllowanceForTests(TICK_ALLOWANCE));
+afterEach(() => setNavigationTickNodeAllowanceForTests(0));
 
 describe('a wide equal-cost plateau never stalls a quote', () => {
   it('prices the road-scaled long open trip across ticks at the exact cost', () => {

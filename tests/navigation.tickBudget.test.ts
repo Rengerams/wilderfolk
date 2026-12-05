@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   advanceNavigationTick,
   beginNavigationTick,
@@ -10,9 +10,11 @@ import {
   getNavigationTickWorkUsed,
   resetPathGridCaches,
   setCurrentPathMap,
+  setNavigationTickNodeAllowanceForTests,
   steerWithPath,
   type PathGrid,
 } from '../src/game/pathfinding';
+import { getPerformanceSnapshot, setPerformanceProfilingEnabled } from '../src/game/performanceProfiler';
 import {
   getCurrentPathfinderTickCounters,
   resetPathfinderTickMetrics,
@@ -60,6 +62,9 @@ function referenceSearch(): { cost: number | null; nodes: number } {
   setPathfindingMetricsEnabled(false);
   return { cost, nodes };
 }
+
+beforeEach(() => setNavigationTickNodeAllowanceForTests(TICK_ALLOWANCE));
+afterEach(() => setNavigationTickNodeAllowanceForTests(0));
 
 describe('one bounded navigation allowance per tick', () => {
   it('bounds each tick and resumes the same search to the exact sync verdict', () => {
@@ -261,6 +266,44 @@ describe('one bounded navigation allowance per tick', () => {
       expect(getNavigationPendingJobCount()).toBe(0);
     } finally {
       endNavigationTick();
+      resetPathGridCaches();
+    }
+  });
+
+  it('scales the tick allowance from the measurement seam and restores the constant', () => {
+    resetPathGridCaches();
+    const grid = walledGrid();
+    setNavigationTickNodeAllowanceForTests(2000);
+    beginNavigationTick(1);
+    try {
+      expect(getNavigationQuote(grid, START, GOALS[0], { maxNodes: 1000 }).status).toBe('pending');
+      advanceNavigationTick();
+      expect(getNavigationTickWorkUsed()).toBeGreaterThan(0);
+      expect(getNavigationTickWorkUsed()).toBeLessThanOrEqual(2000);
+    } finally {
+      endNavigationTick();
+      setNavigationTickNodeAllowanceForTests(0);
+      resetPathGridCaches();
+    }
+  });
+
+  it('records the ledger wall time as one nav.ledger row per tick', () => {
+    resetPathGridCaches();
+    const grid = walledGrid();
+    setPerformanceProfilingEnabled(true);
+    try {
+      beginNavigationTick(1);
+      try {
+        getNavigationQuote(grid, START, GOALS[0], { maxNodes: 1000 });
+        advanceNavigationTick();
+      } finally {
+        endNavigationTick();
+      }
+      const ledger = getPerformanceSnapshot().sections.find((s) => s.name === 'nav.ledger');
+      expect(ledger?.calls).toBe(1);
+      expect(ledger?.totalMs).toBeGreaterThan(0);
+    } finally {
+      setPerformanceProfilingEnabled(false);
       resetPathGridCaches();
     }
   });

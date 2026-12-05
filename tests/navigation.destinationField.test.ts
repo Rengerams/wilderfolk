@@ -4,7 +4,7 @@
  * a legal loop-free route, that promotion needs real repeated demand, that a finite window or a
  * drained frontier never invents a price, and that a grid generation reset drops every field.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   advanceNavigationTick,
   beginNavigationTick,
@@ -18,6 +18,7 @@ import {
   setDestinationFieldCellLimitForTests,
   type NavigationQuote,
   type PathGrid,
+  setNavigationTickNodeAllowanceForTests,
 } from '../src/game/pathfinding';
 import {
   advanceDestinationField,
@@ -107,6 +108,9 @@ function runQuotes(
   }
   return { quotes, work };
 }
+
+beforeEach(() => setNavigationTickNodeAllowanceForTests(TICK_ALLOWANCE));
+afterEach(() => setNavigationTickNodeAllowanceForTests(0));
 
 describe('shared reverse destination field', () => {
   it('settles the exact forward cost in resumable slices with a loop-free legal successor chain', () => {

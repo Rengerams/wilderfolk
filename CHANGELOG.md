@@ -2,6 +2,7 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Performance (5 Dec 2026):** Raise the per-tick navigation allowance to 24,000 nodes from a measured New Frontier run: 2.5× more routes priced per tick for about 12 ms more tick time.
 - **Performance (5 Dec 2026):** Cut grass and tree grids over to write-through membership: the shared retirement owner removes dead scenery from its grid, so the realtime layer no longer rescans both static collections every tick.
 - **Fixed (5 Dec 2026):** Let a long road-scaled route search finish to the grid's cell ceiling instead of a fixed node cap, so a wide equal-cost plateau prices across ticks rather than stalling a walker forever.
 - **Performance (5 Dec 2026):** Share one bounded reverse destination field among walkers heading to the same goal after 8 live starts; it settles exact costs and legal successors once and falls back per-start beyond its window.

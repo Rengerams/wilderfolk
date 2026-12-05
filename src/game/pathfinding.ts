@@ -530,8 +530,9 @@ const DIR_DY = new Int8Array([0, 0, 1, -1, 1, -1, 1, -1]);
 // tick closes by spending at most NAV_TICK_NODE_ALLOWANCE node expansions, round-robin, so every
 // waiting walker or policy request progresses and no single search monopolises the tick.
 
-/** Total node expansions one simulation tick may spend on resumable route searches. */
-const NAV_TICK_NODE_ALLOWANCE = 12000;
+/** Node expansions one tick may spend on resumable searches. Measured on New Frontier: 24,000
+ * prices 2.5x the routes of 12,000 for ~12 ms/tick; 48,000 costs 31 ms more for 1 point of walkers. */
+const NAV_TICK_NODE_ALLOWANCE = 24000;
 /** Live allowance: the canonical constant, or the value a measurement harness scaled it to. */
 let navigationTickNodeAllowance = NAV_TICK_NODE_ALLOWANCE;
 /** One round-robin slice, so several waiting requests share the tick allowance. */
@@ -666,6 +667,8 @@ let navigationTickActive = false;
 let navigationTickNumber = 0;
 let navigationServiceCursor = 0;
 let navigationTickWorkUsed = 0;
+/** Ledger wall time this tick, summed across the in-tick kicks and the close-of-tick service. */
+let navigationTickWorkMs = 0;
 
 /** One destination's shared reverse field plus the tick it was last served in. */
 interface SharedDestinationField {
@@ -742,6 +745,7 @@ export function beginNavigationTick(tick: number): void {
   navigationTickActive = true;
   navigationTickNumber = tick;
   navigationTickWorkUsed = 0;
+  navigationTickWorkMs = 0;
   pruneDestinationDemand(tick);
   expireNavigationJobs(tick);
 }
@@ -764,6 +768,9 @@ export function getDestinationFieldCount(): number {
 /** Closes the ledger. Queued jobs survive and resume on the next tick. */
 export function endNavigationTick(): void {
   navigationTickActive = false;
+  // One row per running tick, so the section's average is the ledger's cost per tick.
+  profileDuration('nav.ledger', navigationTickWorkMs);
+  navigationTickWorkMs = 0;
 }
 
 export function isNavigationTickActive(): boolean {
@@ -814,6 +821,11 @@ export function setPortalRouteForced(forced: boolean): void {
 /** Test seam: shrink the shared field's window on a small fixture; 0 restores the measured limit. */
 export function setDestinationFieldCellLimitForTests(limit: number): void {
   fieldCellLimitForTests = Math.max(0, Math.floor(limit));
+}
+
+/** Measurement seam: scale the per-tick node allowance from a harness; 0 restores the constant. */
+export function setNavigationTickNodeAllowanceForTests(nodes: number): void {
+  navigationTickNodeAllowance = nodes > 0 ? Math.floor(nodes) : NAV_TICK_NODE_ALLOWANCE;
 }
 
 /** True when the portal hierarchy is worth attempting for this request. */
@@ -1039,12 +1051,8 @@ function serveDestinationField(
   if (!destinationDemandReached(key, request)) return null;
   const promoted = promoteDestinationField(request, key);
   const kick = Math.min(NAV_FIELD_SLICE_NODES,
-    Math.max(0, NAV_TICK_NODE_ALLOWANCE - navigationTickWorkUsed));
-  if (kick > 0) {
-    const slice = advanceDestinationField(promoted.field, kick);
-    navigationTickWorkUsed += slice.consumed;
-    recordNavigationNodes(slice.consumed);
-  }
+    Math.max(0, navigationTickNodeAllowance - navigationTickWorkUsed));
+  if (kick > 0) spendLedgerNodes(() => advanceDestinationField(promoted.field, kick).consumed);
   const route = readDestinationFieldRoute(promoted.field, request.sx, request.sy, request.keepFullPath);
   if (route) {
     recordDestinationFieldAnswer();
@@ -1093,11 +1101,9 @@ function requestNavigationRoute(request: NavigationRequest): RouteSearchResult |
   recordNavigationJobCreated();
   // Kick the new job inside the tick's remaining allowance: a cheap route answers its own tick,
   // and an unfinished one keeps its frontier for the close-of-tick service.
-  const kick = Math.min(NAV_JOB_KICK_NODES, Math.max(0, NAV_TICK_NODE_ALLOWANCE - navigationTickWorkUsed));
+  const kick = Math.min(NAV_JOB_KICK_NODES, Math.max(0, navigationTickNodeAllowance - navigationTickWorkUsed));
   if (kick > 0) {
-    const consumed = advanceNavigationJob(job, kick);
-    navigationTickWorkUsed += consumed;
-    recordNavigationNodes(consumed);
+    spendLedgerNodes(() => advanceNavigationJob(job, kick));
     if (job.done) {
       const result = job.result!;
       completeNavigationJob(job);
@@ -1122,13 +1128,23 @@ function clearNavigationState(): void {
   navigationServiceCursor = 0;
 }
 
+/** Runs one ledger slice and charges its nodes and wall time to this tick. */
+function spendLedgerNodes(run: () => number): number {
+  const startedAt = performance.now();
+  const consumed = run();
+  navigationTickWorkMs += performance.now() - startedAt;
+  navigationTickWorkUsed += consumed;
+  recordNavigationNodes(consumed);
+  return consumed;
+}
+
 /**
  * Spends the tick's allowance on queued jobs and shared destination fields, fair round-robin from
  * the last served position. A field that drained or filled its window is not advanced again.
  */
 export function advanceNavigationTick(): void {
   if (!navigationTickActive || (navigationJobs.size === 0 && destinationFields.size === 0)) return;
-  let remaining = Math.max(0, NAV_TICK_NODE_ALLOWANCE - navigationTickWorkUsed);
+  let remaining = Math.max(0, navigationTickNodeAllowance - navigationTickWorkUsed);
   let progressed = true;
   while (remaining > 0 && progressed) {
     progressed = false;
@@ -1143,11 +1159,9 @@ export function advanceNavigationTick(): void {
       if (slot < jobs.length) {
         const job = jobs[slot];
         if (!navigationJobs.has(job.key)) continue;
-        const consumed = advanceNavigationJob(job, Math.min(NAV_JOB_SLICE_NODES, remaining));
+        const consumed = spendLedgerNodes(() => advanceNavigationJob(job, Math.min(NAV_JOB_SLICE_NODES, remaining)));
         if (consumed > 0) {
           remaining -= consumed;
-          navigationTickWorkUsed += consumed;
-          recordNavigationNodes(consumed);
           progressed = true;
         }
         if (job.done) {
@@ -1156,12 +1170,11 @@ export function advanceNavigationTick(): void {
         }
       } else {
         const shared = fields[slot - jobs.length];
-        const slice = advanceDestinationField(shared.field, Math.min(NAV_FIELD_SLICE_NODES, remaining));
         shared.lastTouchedTick = navigationTickNumber;
-        if (slice.consumed > 0) {
-          remaining -= slice.consumed;
-          navigationTickWorkUsed += slice.consumed;
-          recordNavigationNodes(slice.consumed);
+        const consumed = spendLedgerNodes(() =>
+          advanceDestinationField(shared.field, Math.min(NAV_FIELD_SLICE_NODES, remaining)).consumed);
+        if (consumed > 0) {
+          remaining -= consumed;
           progressed = true;
         }
       }

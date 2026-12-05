@@ -5,7 +5,7 @@
  * service every long request without stalling, never exceed one tick's allowance, and never change
  * a price: every burst verdict equals the synchronous fine reference.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   advanceNavigationTick,
   beginNavigationTick,
@@ -17,6 +17,7 @@ import {
   isNavigationTickActive,
   resetPathGridCaches,
   type PathGrid,
+  setNavigationTickNodeAllowanceForTests,
 } from '../src/game/pathfinding';
 
 const SIDE = 420;
@@ -68,6 +69,9 @@ function burstRequests(): BurstRequest[] {
   }
   return requests;
 }
+
+beforeEach(() => setNavigationTickNodeAllowanceForTests(TICK_ALLOWANCE));
+afterEach(() => setNavigationTickNodeAllowanceForTests(0));
 
 describe('long-detour navigation burst', () => {
   it('services 200 simultaneous requests within one allowance per tick and at the exact reference price', () => {

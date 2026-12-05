@@ -4,7 +4,7 @@
  * cost, that a refined route is only accepted when it is proven optimal, and that an inconclusive
  * macro search never changes a price or invents an unreachable.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   advanceNavigationTick,
   beginNavigationTick,
@@ -15,6 +15,7 @@ import {
   resetPathGridCaches,
   setPortalRouteForced,
   type PathGrid,
+  setNavigationTickNodeAllowanceForTests,
 } from '../src/game/pathfinding';
 import { PortalGraph } from '../src/game/navigation/portalGraph';
 import {
@@ -81,6 +82,9 @@ function runQuote(grid: PathGrid, start: { x: number; y: number }, goal: { x: nu
     endNavigationTick();
   }
 }
+
+beforeEach(() => setNavigationTickNodeAllowanceForTests(TICK_ALLOWANCE));
+afterEach(() => setNavigationTickNodeAllowanceForTests(0));
 
 describe('hierarchical portal graph', () => {
   it('keeps the macro lower bound at or below the exact fine cost, including diagonal crossings', () => {
