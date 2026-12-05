@@ -284,7 +284,7 @@ function runWorldTick(state: WorldState, focus?: SimulationFocus): WorldState {
     if (e.alive) allAlive.push(e);
   }
 
-  assertSpatialGridInvariants(ctx.grassGrid, ctx.mobileGrid, allAlive);
+  assertSpatialGridInvariants(ctx.grassGrid, ctx.mobileGrid, ctx.treeGrid, allAlive);
   const counts = computePopulationCounts(allAlive);
   // Keep denormalized wildlife counts fresh before daily ecology stage
   state.wildlifeCounts = wildlifeCountsFromPopulation(counts);

@@ -331,6 +331,11 @@ export function applySimPrep(world: WorldState, prep: SimPrepPayload): void {
   world.speed = prep.speed;
 
   world.entities = prep.entities;
+  // The payload carries cloned entity objects: every derived spatial grid rebuilds against them.
+  world.grassGrid = undefined;
+  world.mobileGrid = undefined;
+  world.humanSocialGrid = undefined;
+  world.treeGrid = undefined;
   world.buildings = prep.buildings;
   world.deathParticles = prep.deathParticles;
   world.floatingTexts = prep.floatingTexts;

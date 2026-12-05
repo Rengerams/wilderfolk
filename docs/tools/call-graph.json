@@ -1,26 +1,26 @@
 {
  "generatedFrom": "src/**/*.{ts,tsx} + decisionRegistry.ts + OWNERSHIP_OVERVIEW.md",
- "generatedAt": "2026-12-05T16:42:40.084Z",
+ "generatedAt": "2026-12-05T16:55:57.262Z",
  "stats": {
   "files": 405,
   "functions": 3414,
-  "callEdges": 7370,
+  "callEdges": 7372,
   "withRecordedOwner": 3414,
-  "withExplicitEntry": 1722,
-  "withModuleOwner": 1692,
+  "withExplicitEntry": 1723,
+  "withModuleOwner": 1691,
   "withoutRecordedOwner": 0,
   "decisions": 511,
   "ambiguousCalls": 5,
   "injectedCallbackCalls": 189,
-  "externalMethodCalls": 9682,
+  "externalMethodCalls": 9686,
   "resolutionKinds": {
    "local": 4149,
-   "imported": 6052,
+   "imported": 6054,
    "namespace": 75,
    "methodThis": 280,
-   "methodInstance": 51,
+   "methodInstance": 52,
    "injectedCallback": 189,
-   "external": 9682,
+   "external": 9686,
    "uniqueName": 49
   }
  },
@@ -4735,9 +4735,12 @@
    ],
    "entryFunctions": [
     "ensureEntityByIdMap",
+    "id",
+    "index",
     "indexEntity",
     "indexLivingEntity",
-    "unindexEntityFromState"
+    "unindexEntityFromState",
+    "unindexLivingEntity"
    ]
   },
   {
@@ -7067,13 +7070,16 @@
    ],
    "entryFunctions": [
     "assertSpatialGridInvariants",
+    "eligible",
     "gridFeatureDisabled",
     "id",
     "isHumanSocialGridEntity",
     "rebuild",
     "reconcile",
+    "skip",
     "syncEntitySpatialGrid",
     "syncSpatialGridEntity",
+    "tick",
     "validateInvariant"
    ]
   },
@@ -24213,7 +24219,7 @@
     {
      "index": 442,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 109
+     "line": 113
     },
     {
      "index": 446,
@@ -24661,7 +24667,7 @@
     {
      "index": 441,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 60
+     "line": 61
     },
     {
      "index": 457,
@@ -25102,7 +25108,7 @@
     {
      "index": 445,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 415
+     "line": 419
     }
    ],
    "callees": [
@@ -25168,12 +25174,12 @@
     {
      "index": 443,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 268
+     "line": 272
     },
     {
      "index": 445,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 416
+     "line": 420
     }
    ],
    "callees": [
@@ -25368,9 +25374,9 @@
   {
    "name": "isStripSegmentTechUnlocked",
    "file": "src/game/buildingPlacementActions.ts",
-   "line": 38,
-   "bodyStart": 42,
-   "bodyEnd": 52,
+   "line": 39,
+   "bodyStart": 43,
+   "bodyEnd": 53,
    "exported": false,
    "kind": "function",
    "className": null,
@@ -25382,28 +25388,28 @@
     {
      "index": 443,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 257
+     "line": 261
     },
     {
      "index": 445,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 377
+     "line": 381
     }
    ],
    "callees": [
     {
      "index": 1686,
      "file": "src/game/placementUtils.ts",
-     "line": 49
+     "line": 50
     }
    ]
   },
   {
    "name": "clearTreesUnderFootprint",
    "file": "src/game/buildingPlacementActions.ts",
-   "line": 54,
-   "bodyStart": 57,
-   "bodyEnd": 94,
+   "line": 55,
+   "bodyStart": 58,
+   "bodyEnd": 98,
    "exported": false,
    "kind": "function",
    "className": null,
@@ -25415,48 +25421,53 @@
     {
      "index": 442,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 197
+     "line": 201
     },
     {
      "index": 445,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 437
+     "line": 441
     }
    ],
    "callees": [
     {
      "index": 423,
      "file": "src/game/buildingGeometry.ts",
-     "line": 60
+     "line": 61
+    },
+    {
+     "index": 792,
+     "file": "src/game/entityIndex.ts",
+     "line": 67
     },
     {
      "index": 2878,
      "file": "src/game/terrain/terrainGrid.ts",
-     "line": 76
+     "line": 80
     },
     {
      "index": 2888,
      "file": "src/game/terrain/terrainGrid.ts",
-     "line": 79
+     "line": 83
     },
     {
      "index": 2893,
      "file": "src/game/terrain/terrainGrid.ts",
-     "line": 85
+     "line": 89
     },
     {
      "index": 2883,
      "file": "src/game/terrain/terrainGrid.ts",
-     "line": 87
+     "line": 91
     }
    ]
   },
   {
    "name": "startBuilding",
    "file": "src/game/buildingPlacementActions.ts",
-   "line": 96,
-   "bodyStart": 107,
-   "bodyEnd": 214,
+   "line": 100,
+   "bodyStart": 111,
+   "bodyEnd": 218,
    "exported": true,
    "kind": "function",
    "className": null,
@@ -25475,106 +25486,106 @@
     {
      "index": 414,
      "file": "src/game/buildingConfig.ts",
-     "line": 109
+     "line": 113
     },
     {
      "index": 1688,
      "file": "src/game/placementUtils.ts",
-     "line": 111
+     "line": 115
     },
     {
      "index": 2044,
      "file": "src/game/research.ts",
-     "line": 113
+     "line": 117
     },
     {
      "index": 2339,
      "file": "src/game/simEffects.ts",
-     "line": 114
+     "line": 118
     },
     {
      "index": 446,
      "file": "src/game/buildingPlacementLabels.ts",
-     "line": 118
+     "line": 122
     },
     {
      "index": 2878,
      "file": "src/game/terrain/terrainGrid.ts",
-     "line": 149
+     "line": 153
     },
     {
      "index": 2896,
      "file": "src/game/terrain/terrainTraits.ts",
-     "line": 151
+     "line": 155
     },
     {
      "index": 2888,
      "file": "src/game/terrain/terrainGrid.ts",
-     "line": 152
+     "line": 156
     },
     {
      "index": 2893,
      "file": "src/game/terrain/terrainGrid.ts",
-     "line": 158
+     "line": 162
     },
     {
      "index": 2883,
      "file": "src/game/terrain/terrainGrid.ts",
-     "line": 159
+     "line": 163
     },
     {
      "index": 816,
      "file": "src/game/eventLog.ts",
-     "line": 166
+     "line": 170
     },
     {
      "index": 3332,
      "file": "src/game/worldGen.ts",
-     "line": 171
+     "line": 175
     },
     {
      "index": 1436,
      "file": "src/game/leaderHouseExpansion.ts",
-     "line": 176
+     "line": 180
     },
     {
      "index": 1198,
      "file": "src/game/housingPipeline.ts",
-     "line": 194
+     "line": 198
     },
     {
      "index": 1695,
      "file": "src/game/playerHuman.ts",
-     "line": 194
+     "line": 198
     },
     {
      "index": 441,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 197
+     "line": 201
     },
     {
      "index": 3290,
      "file": "src/game/workforce.ts",
-     "line": 200
+     "line": 204
     },
     {
      "index": 2338,
      "file": "src/game/simEffects.ts",
-     "line": 202
+     "line": 206
     },
     {
      "index": 2337,
      "file": "src/game/simEffects.ts",
-     "line": 212
+     "line": 216
     }
    ]
   },
   {
    "name": "buildStripPreview",
    "file": "src/game/buildingPlacementActions.ts",
-   "line": 216,
-   "bodyStart": 225,
-   "bodyEnd": 308,
+   "line": 220,
+   "bodyStart": 229,
+   "bodyEnd": 312,
    "exported": true,
    "kind": "function",
    "className": null,
@@ -25603,46 +25614,46 @@
     {
      "index": 2822,
      "file": "src/game/stripTopology.ts",
-     "line": 227
+     "line": 231
     },
     {
      "index": 2823,
      "file": "src/game/stripTopology.ts",
-     "line": 228
+     "line": 232
     },
     {
      "index": 452,
      "file": "src/game/buildingRotation.ts",
-     "line": 243
+     "line": 247
     },
     {
      "index": 1688,
      "file": "src/game/placementUtils.ts",
-     "line": 250
+     "line": 254
     },
     {
      "index": 440,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 257
+     "line": 261
     },
     {
      "index": 435,
      "file": "src/game/buildingMaintenanceActions.ts",
-     "line": 268
+     "line": 272
     },
     {
      "index": 3332,
      "file": "src/game/worldGen.ts",
-     "line": 273
+     "line": 277
     }
    ]
   },
   {
    "name": "worstStripRefusal",
    "file": "src/game/buildingPlacementActions.ts",
-   "line": 316,
-   "bodyStart": 318,
-   "bodyEnd": 323,
+   "line": 320,
+   "bodyStart": 322,
+   "bodyEnd": 327,
    "exported": false,
    "kind": "function",
    "className": null,
@@ -25654,7 +25665,7 @@
     {
      "index": 445,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 450
+     "line": 454
     }
    ],
    "callees": []
@@ -25662,9 +25673,9 @@
   {
    "name": "placeStripChain",
    "file": "src/game/buildingPlacementActions.ts",
-   "line": 325,
-   "bodyStart": 330,
-   "bodyEnd": 481,
+   "line": 329,
+   "bodyStart": 334,
+   "bodyEnd": 485,
    "exported": true,
    "kind": "function",
    "className": null,
@@ -25683,82 +25694,82 @@
     {
      "index": 2780,
      "file": "src/game/stripBuild.ts",
-     "line": 331
+     "line": 335
     },
     {
      "index": 1688,
      "file": "src/game/placementUtils.ts",
-     "line": 337
+     "line": 341
     },
     {
      "index": 452,
      "file": "src/game/buildingRotation.ts",
-     "line": 337
+     "line": 341
     },
     {
      "index": 2044,
      "file": "src/game/research.ts",
-     "line": 343
+     "line": 347
     },
     {
      "index": 2339,
      "file": "src/game/simEffects.ts",
-     "line": 344
+     "line": 348
     },
     {
      "index": 446,
      "file": "src/game/buildingPlacementLabels.ts",
-     "line": 345
+     "line": 349
     },
     {
      "index": 3332,
      "file": "src/game/worldGen.ts",
-     "line": 350
+     "line": 354
     },
     {
      "index": 440,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 377
+     "line": 381
     },
     {
      "index": 433,
      "file": "src/game/buildingMaintenanceActions.ts",
-     "line": 415
+     "line": 419
     },
     {
      "index": 435,
      "file": "src/game/buildingMaintenanceActions.ts",
-     "line": 416
+     "line": 420
     },
     {
      "index": 441,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 437
+     "line": 441
     },
     {
      "index": 444,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 450
+     "line": 454
     },
     {
      "index": 2338,
      "file": "src/game/simEffects.ts",
-     "line": 463
+     "line": 467
     },
     {
      "index": 2337,
      "file": "src/game/simEffects.ts",
-     "line": 478
+     "line": 482
     },
     {
      "index": 3290,
      "file": "src/game/workforce.ts",
-     "line": 479
+     "line": 483
     },
     {
      "index": 1695,
      "file": "src/game/playerHuman.ts",
-     "line": 479
+     "line": 483
     }
    ]
   },
@@ -25779,12 +25790,12 @@
     {
      "index": 442,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 118
+     "line": 122
     },
     {
      "index": 445,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 345
+     "line": 349
     },
     {
      "index": 1819,
@@ -25988,12 +25999,12 @@
     {
      "index": 443,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 243
+     "line": 247
     },
     {
      "index": 445,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 337
+     "line": 341
     },
     {
      "index": 1818,
@@ -30733,7 +30744,7 @@
     {
      "index": 2956,
      "file": "src/game/tickLayerRealtime.ts",
-     "line": 223
+     "line": 225
     },
     {
      "index": 3091,
@@ -39890,7 +39901,7 @@
     {
      "index": 2956,
      "file": "src/game/tickLayerRealtime.ts",
-     "line": 196
+     "line": 198
     }
    ],
    "callees": [
@@ -40143,9 +40154,9 @@
   {
    "name": "indexEntity",
    "file": "src/game/entityIndex.ts",
-   "line": 10,
-   "bodyStart": 10,
-   "bodyEnd": 12,
+   "line": 11,
+   "bodyStart": 11,
+   "bodyEnd": 13,
    "exported": false,
    "kind": "function",
    "className": null,
@@ -40157,7 +40168,7 @@
     {
      "index": 791,
      "file": "src/game/entityIndex.ts",
-     "line": 42
+     "line": 43
     }
    ],
    "callees": []
@@ -40165,9 +40176,9 @@
   {
    "name": "unindexEntity",
    "file": "src/game/entityIndex.ts",
-   "line": 15,
-   "bodyStart": 15,
-   "bodyEnd": 17,
+   "line": 16,
+   "bodyStart": 16,
+   "bodyEnd": 18,
    "exported": false,
    "kind": "function",
    "className": null,
@@ -40179,12 +40190,12 @@
     {
      "index": 788,
      "file": "src/game/entityIndex.ts",
-     "line": 20
+     "line": 21
     },
     {
      "index": 792,
      "file": "src/game/entityIndex.ts",
-     "line": 48
+     "line": 49
     }
    ],
    "callees": []
@@ -40192,9 +40203,9 @@
   {
    "name": "unindexEntityFromState",
    "file": "src/game/entityIndex.ts",
-   "line": 19,
-   "bodyStart": 19,
-   "bodyEnd": 21,
+   "line": 20,
+   "bodyStart": 20,
+   "bodyEnd": 22,
    "exported": true,
    "kind": "function",
    "className": null,
@@ -40228,21 +40239,21 @@
     {
      "index": 787,
      "file": "src/game/entityIndex.ts",
-     "line": 20
+     "line": 21
     },
     {
      "index": 789,
      "file": "src/game/entityIndex.ts",
-     "line": 20
+     "line": 21
     }
    ]
   },
   {
    "name": "ensureEntityByIdMap",
    "file": "src/game/entityIndex.ts",
-   "line": 27,
-   "bodyStart": 27,
-   "bodyEnd": 31,
+   "line": 28,
+   "bodyStart": 28,
+   "bodyEnd": 32,
    "exported": true,
    "kind": "function",
    "className": null,
@@ -40279,17 +40290,17 @@
     {
      "index": 788,
      "file": "src/game/entityIndex.ts",
-     "line": 20
+     "line": 21
     },
     {
      "index": 791,
      "file": "src/game/entityIndex.ts",
-     "line": 42
+     "line": 43
     },
     {
      "index": 792,
      "file": "src/game/entityIndex.ts",
-     "line": 48
+     "line": 49
     },
     {
      "index": 932,
@@ -40336,16 +40347,16 @@
     {
      "index": 793,
      "file": "src/game/entityIndex.ts",
-     "line": 30
+     "line": 31
     }
    ]
   },
   {
    "name": "invalidateEntityByIdMap",
    "file": "src/game/entityIndex.ts",
-   "line": 34,
-   "bodyStart": 34,
-   "bodyEnd": 37,
+   "line": 35,
+   "bodyStart": 35,
+   "bodyEnd": 38,
    "exported": true,
    "kind": "function",
    "className": null,
@@ -40365,9 +40376,9 @@
   {
    "name": "indexLivingEntity",
    "file": "src/game/entityIndex.ts",
-   "line": 40,
-   "bodyStart": 40,
-   "bodyEnd": 43,
+   "line": 41,
+   "bodyStart": 41,
+   "bodyEnd": 44,
    "exported": true,
    "kind": "function",
    "className": null,
@@ -40426,29 +40437,34 @@
     {
      "index": 786,
      "file": "src/game/entityIndex.ts",
-     "line": 42
+     "line": 43
     },
     {
      "index": 789,
      "file": "src/game/entityIndex.ts",
-     "line": 42
+     "line": 43
     }
    ]
   },
   {
    "name": "unindexLivingEntity",
    "file": "src/game/entityIndex.ts",
-   "line": 46,
-   "bodyStart": 46,
-   "bodyEnd": 49,
+   "line": 47,
+   "bodyStart": 47,
+   "bodyEnd": 51,
    "exported": true,
    "kind": "function",
    "className": null,
    "ownerKey": "Entity id index",
    "ownerSource": "OWNERSHIP_OVERVIEW.md",
-   "ownerHow": "module owner",
+   "ownerHow": "entry function",
    "cadence": "per add/remove (all spawn and kill paths)",
    "callers": [
+    {
+     "index": 441,
+     "file": "src/game/buildingPlacementActions.ts",
+     "line": 67
+    },
     {
      "index": 3320,
      "file": "src/game/worldEvents.ts",
@@ -40459,21 +40475,26 @@
     {
      "index": 787,
      "file": "src/game/entityIndex.ts",
-     "line": 48
+     "line": 49
     },
     {
      "index": 789,
      "file": "src/game/entityIndex.ts",
-     "line": 48
+     "line": 49
+    },
+    {
+     "index": 2671,
+     "file": "src/game/spatialGrid.ts",
+     "line": 50
     }
    ]
   },
   {
    "name": "rebuildEntityByIdMap",
    "file": "src/game/entityIndex.ts",
-   "line": 52,
-   "bodyStart": 55,
-   "bodyEnd": 63,
+   "line": 54,
+   "bodyStart": 57,
+   "bodyEnd": 65,
    "exported": true,
    "kind": "function",
    "className": null,
@@ -40485,7 +40506,7 @@
     {
      "index": 789,
      "file": "src/game/entityIndex.ts",
-     "line": 30
+     "line": 31
     },
     {
      "index": 2184,
@@ -41069,7 +41090,7 @@
     {
      "index": 2674,
      "file": "src/game/spatialGrid.ts",
-     "line": 750
+     "line": 764
     }
    ],
    "callees": []
@@ -41177,7 +41198,7 @@
     {
      "index": 442,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 166
+     "line": 170
     },
     {
      "index": 553,
@@ -51452,7 +51473,7 @@
     {
      "index": 2956,
      "file": "src/game/tickLayerRealtime.ts",
-     "line": 231
+     "line": 233
     },
     {
      "index": 3034,
@@ -57705,7 +57726,7 @@
     {
      "index": 442,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 194
+     "line": 198
     },
     {
      "index": 570,
@@ -65373,7 +65394,7 @@
     {
      "index": 2956,
      "file": "src/game/tickLayerRealtime.ts",
-     "line": 186
+     "line": 188
     }
    ],
    "callees": [
@@ -67118,7 +67139,7 @@
     {
      "index": 2956,
      "file": "src/game/tickLayerRealtime.ts",
-     "line": 265
+     "line": 267
     }
    ],
    "callees": [
@@ -67961,7 +67982,7 @@
     {
      "index": 2956,
      "file": "src/game/tickLayerRealtime.ts",
-     "line": 182
+     "line": 184
     }
    ],
    "callees": [
@@ -68602,7 +68623,7 @@
     {
      "index": 442,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 176
+     "line": 180
     },
     {
      "index": 1427,
@@ -75789,7 +75810,7 @@
     {
      "index": 2956,
      "file": "src/game/tickLayerRealtime.ts",
-     "line": 185
+     "line": 187
     },
     {
      "index": 3288,
@@ -75881,7 +75902,7 @@
     {
      "index": 2956,
      "file": "src/game/tickLayerRealtime.ts",
-     "line": 187
+     "line": 189
     },
     {
      "index": 3288,
@@ -76794,7 +76815,7 @@
     {
      "index": 440,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 49
+     "line": 50
     },
     {
      "index": 1688,
@@ -76879,17 +76900,17 @@
     {
      "index": 442,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 111
+     "line": 115
     },
     {
      "index": 443,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 250
+     "line": 254
     },
     {
      "index": 445,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 337
+     "line": 341
     },
     {
      "index": 1689,
@@ -78108,12 +78129,12 @@
     {
      "index": 442,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 194
+     "line": 198
     },
     {
      "index": 445,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 479
+     "line": 483
     },
     {
      "index": 471,
@@ -90306,12 +90327,12 @@
     {
      "index": 442,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 113
+     "line": 117
     },
     {
      "index": 445,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 343
+     "line": 347
     },
     {
      "index": 2463,
@@ -95971,7 +95992,7 @@
     {
      "index": 2491,
      "file": "src/game/simWorker/simPrep.ts",
-     "line": 456
+     "line": 461
     }
    ],
    "callees": []
@@ -96003,7 +96024,7 @@
     {
      "index": 2956,
      "file": "src/game/tickLayerRealtime.ts",
-     "line": 177
+     "line": 179
     }
    ],
    "callees": [
@@ -96031,7 +96052,7 @@
     {
      "index": 2956,
      "file": "src/game/tickLayerRealtime.ts",
-     "line": 178
+     "line": 180
     }
    ],
    "callees": []
@@ -96063,7 +96084,7 @@
     {
      "index": 2491,
      "file": "src/game/simWorker/simPrep.ts",
-     "line": 469
+     "line": 474
     }
    ],
    "callees": []
@@ -100406,12 +100427,12 @@
     {
      "index": 442,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 212
+     "line": 216
     },
     {
      "index": 445,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 478
+     "line": 482
     },
     {
      "index": 554,
@@ -100498,12 +100519,12 @@
     {
      "index": 442,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 202
+     "line": 206
     },
     {
      "index": 445,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 463
+     "line": 467
     },
     {
      "index": 1303,
@@ -100631,12 +100652,12 @@
     {
      "index": 442,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 114
+     "line": 118
     },
     {
      "index": 445,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 344
+     "line": 348
     },
     {
      "index": 463,
@@ -103818,7 +103839,7 @@
     {
      "index": 2490,
      "file": "src/game/simWorker/simPrep.ts",
-     "line": 442
+     "line": 447
     }
    ],
    "callees": [
@@ -107363,7 +107384,7 @@
    "file": "src/game/simWorker/simPrep.ts",
    "line": 323,
    "bodyStart": 323,
-   "bodyEnd": 448,
+   "bodyEnd": 453,
    "exported": true,
    "kind": "function",
    "className": null,
@@ -107387,26 +107408,26 @@
     {
      "index": 2398,
      "file": "src/game/simRng.ts",
-     "line": 442
+     "line": 447
     },
     {
      "index": 2491,
      "file": "src/game/simWorker/simPrep.ts",
-     "line": 446
+     "line": 451
     },
     {
      "index": 3342,
      "file": "src/game/worldRuntimeCaches.ts",
-     "line": 447
+     "line": 452
     }
    ]
   },
   {
    "name": "restoreScentGridSnapshot",
    "file": "src/game/simWorker/simPrep.ts",
-   "line": 454,
-   "bodyStart": 454,
-   "bodyEnd": 470,
+   "line": 459,
+   "bodyStart": 459,
+   "bodyEnd": 475,
    "exported": false,
    "kind": "function",
    "className": null,
@@ -107418,19 +107439,19 @@
     {
      "index": 2490,
      "file": "src/game/simWorker/simPrep.ts",
-     "line": 446
+     "line": 451
     }
    ],
    "callees": [
     {
      "index": 2199,
      "file": "src/game/scentGrid.ts",
-     "line": 456
+     "line": 461
     },
     {
      "index": 2202,
      "file": "src/game/scentGrid.ts",
-     "line": 469
+     "line": 474
     }
    ]
   },
@@ -114876,7 +114897,7 @@
     {
      "index": 2671,
      "file": "src/game/spatialGrid.ts",
-     "line": 559
+     "line": 573
     }
    ],
    "callees": []
@@ -114898,7 +114919,7 @@
     {
      "index": 2671,
      "file": "src/game/spatialGrid.ts",
-     "line": 558
+     "line": 572
     }
    ],
    "callees": []
@@ -114920,7 +114941,7 @@
     {
      "index": 2671,
      "file": "src/game/spatialGrid.ts",
-     "line": 560
+     "line": 574
     }
    ],
    "callees": []
@@ -114960,9 +114981,9 @@
   {
    "name": "syncEntitySpatialGrid",
    "file": "src/game/spatialGrid.ts",
-   "line": 462,
-   "bodyStart": 469,
-   "bodyEnd": 475,
+   "line": 465,
+   "bodyStart": 473,
+   "bodyEnd": 479,
    "exported": true,
    "kind": "function",
    "className": null,
@@ -114987,9 +115008,9 @@
   {
    "name": "viewportFromCamera",
    "file": "src/game/spatialGrid.ts",
-   "line": 484,
-   "bodyStart": 491,
-   "bodyEnd": 502,
+   "line": 488,
+   "bodyStart": 495,
+   "bodyEnd": 506,
    "exported": true,
    "kind": "function",
    "className": null,
@@ -115011,7 +115032,7 @@
     {
      "index": 2670,
      "file": "src/game/spatialGrid.ts",
-     "line": 519
+     "line": 523
     }
    ],
    "callees": []
@@ -115019,9 +115040,9 @@
   {
    "name": "collectGrassInViewport",
    "file": "src/game/spatialGrid.ts",
-   "line": 508,
-   "bodyStart": 518,
-   "bodyEnd": 545,
+   "line": 512,
+   "bodyStart": 522,
+   "bodyEnd": 549,
    "exported": true,
    "kind": "function",
    "className": null,
@@ -115045,26 +115066,26 @@
     {
      "index": 2669,
      "file": "src/game/spatialGrid.ts",
-     "line": 519
+     "line": 523
     },
     {
      "index": 2678,
      "file": "src/game/spatialGrid.ts",
-     "line": 525
+     "line": 529
     },
     {
      "index": 2688,
      "file": "src/game/spatialGrid.ts",
-     "line": 527
+     "line": 531
     }
    ]
   },
   {
    "name": "syncSpatialGridEntity",
    "file": "src/game/spatialGrid.ts",
-   "line": 547,
-   "bodyStart": 556,
-   "bodyEnd": 561,
+   "line": 555,
+   "bodyStart": 560,
+   "bodyEnd": 575,
    "exported": true,
    "kind": "function",
    "className": null,
@@ -115073,6 +115094,11 @@
    "ownerHow": "entry function",
    "cadence": "realtime (rebuild/reconcile per tick) + query helpers",
    "callers": [
+    {
+     "index": 792,
+     "file": "src/game/entityIndex.ts",
+     "line": 50
+    },
     {
      "index": 2624,
      "file": "src/game/simulation/simulationEntities.ts",
@@ -115088,26 +115114,26 @@
     {
      "index": 2664,
      "file": "src/game/spatialGrid.ts",
-     "line": 558
+     "line": 572
     },
     {
      "index": 2663,
      "file": "src/game/spatialGrid.ts",
-     "line": 559
+     "line": 573
     },
     {
      "index": 2665,
      "file": "src/game/spatialGrid.ts",
-     "line": 560
+     "line": 574
     }
    ]
   },
   {
    "name": "computeRoadLayoutStamp",
    "file": "src/game/spatialGrid.ts",
-   "line": 725,
-   "bodyStart": 725,
-   "bodyEnd": 737,
+   "line": 739,
+   "bodyStart": 739,
+   "bodyEnd": 751,
    "exported": true,
    "kind": "function",
    "className": null,
@@ -115127,9 +115153,9 @@
   {
    "name": "buildRoadAvoidanceIndex",
    "file": "src/game/spatialGrid.ts",
-   "line": 739,
-   "bodyStart": 743,
-   "bodyEnd": 746,
+   "line": 753,
+   "bodyStart": 757,
+   "bodyEnd": 760,
    "exported": true,
    "kind": "function",
    "className": null,
@@ -115159,9 +115185,9 @@
   {
    "name": "isSpatialInvariantCheckEnabled",
    "file": "src/game/spatialGrid.ts",
-   "line": 748,
-   "bodyStart": 748,
-   "bodyEnd": 758,
+   "line": 762,
+   "bodyStart": 762,
+   "bodyEnd": 772,
    "exported": false,
    "kind": "function",
    "className": null,
@@ -115174,16 +115200,16 @@
     {
      "index": 812,
      "file": "src/game/envFlags.ts",
-     "line": 750
+     "line": 764
     }
    ]
   },
   {
    "name": "assertSpatialGridInvariants",
    "file": "src/game/spatialGrid.ts",
-   "line": 762,
-   "bodyStart": 766,
-   "bodyEnd": 777,
+   "line": 776,
+   "bodyStart": 781,
+   "bodyEnd": 795,
    "exported": true,
    "kind": "function",
    "className": null,
@@ -115202,7 +115228,7 @@
     {
      "index": 2691,
      "file": "src/game/spatialGrid.ts",
-     "line": 770
+     "line": 785
     }
    ]
   },
@@ -115255,12 +115281,12 @@
     {
      "index": 2670,
      "file": "src/game/spatialGrid.ts",
-     "line": 525
+     "line": 529
     },
     {
      "index": 2692,
      "file": "src/game/spatialGrid.ts",
-     "line": 626
+     "line": 640
     }
    ],
    "callees": []
@@ -115538,7 +115564,7 @@
     {
      "index": 2670,
      "file": "src/game/spatialGrid.ts",
-     "line": 527
+     "line": 531
     }
    ],
    "callees": []
@@ -115651,7 +115677,7 @@
     {
      "index": 2675,
      "file": "src/game/spatialGrid.ts",
-     "line": 770
+     "line": 785
     }
    ],
    "callees": []
@@ -115659,9 +115685,9 @@
   {
    "name": "matchesLayout",
    "file": "src/game/spatialGrid.ts",
-   "line": 626,
-   "bodyStart": 626,
-   "bodyEnd": 632,
+   "line": 640,
+   "bodyStart": 640,
+   "bodyEnd": 646,
    "exported": false,
    "kind": "method",
    "className": "RoadAvoidanceIndex",
@@ -115674,16 +115700,16 @@
     {
      "index": 2678,
      "file": "src/game/spatialGrid.ts",
-     "line": 626
+     "line": 640
     }
    ]
   },
   {
    "name": "isNearRoad",
    "file": "src/game/spatialGrid.ts",
-   "line": 634,
-   "bodyStart": 634,
-   "bodyEnd": 665,
+   "line": 648,
+   "bodyStart": 648,
+   "bodyEnd": 679,
    "exported": false,
    "kind": "method",
    "className": "RoadAvoidanceIndex",
@@ -115696,21 +115722,21 @@
     {
      "index": 2698,
      "file": "src/game/spatialQueryMetrics.ts",
-     "line": 658
+     "line": 672
     },
     {
      "index": 2705,
      "file": "src/game/spatialQueryMetrics.ts",
-     "line": 658
+     "line": 672
     }
    ]
   },
   {
    "name": "applyAvoidance",
    "file": "src/game/spatialGrid.ts",
-   "line": 667,
-   "bodyStart": 667,
-   "bodyEnd": 722,
+   "line": 681,
+   "bodyStart": 681,
+   "bodyEnd": 736,
    "exported": false,
    "kind": "method",
    "className": "RoadAvoidanceIndex",
@@ -115729,12 +115755,12 @@
     {
      "index": 2698,
      "file": "src/game/spatialQueryMetrics.ts",
-     "line": 715
+     "line": 729
     },
     {
      "index": 2705,
      "file": "src/game/spatialQueryMetrics.ts",
-     "line": 715
+     "line": 729
     }
    ]
   },
@@ -115866,12 +115892,12 @@
     {
      "index": 2693,
      "file": "src/game/spatialGrid.ts",
-     "line": 658
+     "line": 672
     },
     {
      "index": 2694,
      "file": "src/game/spatialGrid.ts",
-     "line": 715
+     "line": 729
     }
    ],
    "callees": []
@@ -116080,12 +116106,12 @@
     {
      "index": 2693,
      "file": "src/game/spatialGrid.ts",
-     "line": 658
+     "line": 672
     },
     {
      "index": 2694,
      "file": "src/game/spatialGrid.ts",
-     "line": 715
+     "line": 729
     }
    ],
    "callees": []
@@ -116396,7 +116422,7 @@
     {
      "index": 2956,
      "file": "src/game/tickLayerRealtime.ts",
-     "line": 181
+     "line": 183
     }
    ],
    "callees": [
@@ -116549,7 +116575,7 @@
     {
      "index": 2956,
      "file": "src/game/tickLayerRealtime.ts",
-     "line": 188
+     "line": 190
     }
    ],
    "callees": [
@@ -119040,7 +119066,7 @@
     {
      "index": 445,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 331
+     "line": 335
     },
     {
      "index": 1441,
@@ -120574,7 +120600,7 @@
     {
      "index": 443,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 227
+     "line": 231
     }
    ],
    "callees": [
@@ -120632,7 +120658,7 @@
     {
      "index": 443,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 228
+     "line": 232
     },
     {
      "index": 2822,
@@ -122672,12 +122698,12 @@
     {
      "index": 441,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 76
+     "line": 80
     },
     {
      "index": 442,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 149
+     "line": 153
     },
     {
      "index": 1551,
@@ -122976,12 +123002,12 @@
     {
      "index": 441,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 87
+     "line": 91
     },
     {
      "index": 442,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 159
+     "line": 163
     },
     {
      "index": 2329,
@@ -123149,12 +123175,12 @@
     {
      "index": 441,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 79
+     "line": 83
     },
     {
      "index": 442,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 152
+     "line": 156
     }
    ],
    "callees": [
@@ -123334,12 +123360,12 @@
     {
      "index": 441,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 85
+     "line": 89
     },
     {
      "index": 442,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 158
+     "line": 162
     },
     {
      "index": 2144,
@@ -123491,7 +123517,7 @@
     {
      "index": 442,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 151
+     "line": 155
     },
     {
      "index": 1681,
@@ -125729,7 +125755,7 @@
    "file": "src/game/tickLayerRealtime.ts",
    "line": 79,
    "bodyStart": 79,
-   "bodyEnd": 266,
+   "bodyEnd": 268,
    "exported": true,
    "kind": "function",
    "className": null,
@@ -125838,62 +125864,62 @@
     {
      "index": 2200,
      "file": "src/game/scentGrid.ts",
-     "line": 177
+     "line": 179
     },
     {
      "index": 2201,
      "file": "src/game/scentGrid.ts",
-     "line": 178
+     "line": 180
     },
     {
      "index": 2716,
      "file": "src/game/spotlightLore.ts",
-     "line": 181
+     "line": 183
     },
     {
      "index": 1420,
      "file": "src/game/inventionFair.ts",
-     "line": 182
+     "line": 184
     },
     {
      "index": 1656,
      "file": "src/game/performanceProfiler.ts",
-     "line": 185
+     "line": 187
     },
     {
      "index": 1372,
      "file": "src/game/humanTick.ts",
-     "line": 186
+     "line": 188
     },
     {
      "index": 1657,
      "file": "src/game/performanceProfiler.ts",
-     "line": 187
+     "line": 189
     },
     {
      "index": 2719,
      "file": "src/game/spotlightLore.ts",
-     "line": 188
+     "line": 190
     },
     {
      "index": 782,
      "file": "src/game/entityCounts.ts",
-     "line": 196
+     "line": 198
     },
     {
      "index": 560,
      "file": "src/game/dailyEcology.ts",
-     "line": 223
+     "line": 225
     },
     {
      "index": 1065,
      "file": "src/game/historyRevisions.ts",
-     "line": 231
+     "line": 233
     },
     {
      "index": 1402,
      "file": "src/game/huntvisuals.ts",
-     "line": 265
+     "line": 267
     }
    ]
   },
@@ -139546,12 +139572,12 @@
     {
      "index": 442,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 200
+     "line": 204
     },
     {
      "index": 445,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 479
+     "line": 483
     },
     {
      "index": 467,
@@ -141424,17 +141450,17 @@
     {
      "index": 442,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 171
+     "line": 175
     },
     {
      "index": 443,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 273
+     "line": 277
     },
     {
      "index": 445,
      "file": "src/game/buildingPlacementActions.ts",
-     "line": 350
+     "line": 354
     }
    ],
    "callees": [
@@ -142087,7 +142113,7 @@
     {
      "index": 2490,
      "file": "src/game/simWorker/simPrep.ts",
-     "line": 447
+     "line": 452
     }
    ],
    "callees": [

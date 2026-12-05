@@ -14,6 +14,7 @@ import { getBuildingConfig } from './buildingConfig';
 import { refundBuildingCost, removeBuildingFromState } from './buildingMaintenanceActions';
 import { assignMissingResidences } from './housingPipeline';
 import { allPlayerHumans } from './playerHuman';
+import { unindexLivingEntity } from './entityIndex';
 import { notifyBuildingLocked } from './research';
 import { placementRotationFor, type BuildingRotation } from './buildingRotation';
 import { isStripBuildType, type StripBuildPreview, type StripSegment } from './stripBuild';
@@ -61,7 +62,10 @@ function clearTreesUnderFootprint(
 
   for (const entity of state.entities) {
     if (!entity.alive || entity.type !== EntityType.Tree) continue;
-    if (entity.x >= left && entity.x < right && entity.y >= top && entity.y < bottom) entity.alive = false;
+    // The shared retirement leaves the id map and the tree grid, so no stale index outlives the tree.
+    if (entity.x >= left && entity.x < right && entity.y >= top && entity.y < bottom) {
+      unindexLivingEntity(state, entity);
+    }
   }
 
   const map = state.worldMap;

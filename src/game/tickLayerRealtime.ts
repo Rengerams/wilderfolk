@@ -161,15 +161,17 @@ export function tickLayerRealtime(state: WorldState, ctx: TickContext): void {
   state.humanSocialGrid = humanSocialGrid;
   ctx.humanSocialGrid = humanSocialGrid;
 
+  // Grass and trees never move: their membership is write-through, so a reused grid skips the scan.
   const grassGrid = syncEntitySpatialGrid(
     state.grassGrid, width, height, ctx.byType[EntityType.Grass] ?? [], GRASS_CELL_SIZE,
-    isGrassGridEntity,
+    isGrassGridEntity, 'static',
   );
   state.grassGrid = grassGrid ?? undefined;
   ctx.grassGrid = grassGrid;
 
   const treeGrid = syncEntitySpatialGrid(
-    state.treeGrid, width, height, ctx.byType[EntityType.Tree] ?? [], TREE_CELL_SIZE, isTreeGridEntity,
+    state.treeGrid, width, height, ctx.byType[EntityType.Tree] ?? [], TREE_CELL_SIZE,
+    isTreeGridEntity, 'static',
   );
   state.treeGrid = treeGrid;
   ctx.treeGrid = treeGrid;

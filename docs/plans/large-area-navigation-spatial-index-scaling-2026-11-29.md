@@ -1,7 +1,7 @@
 # Wilderfolk — Large-area navigation and spatial-index scaling
 
 **Document type:** feature architecture and phased execution plan, based on [CODEBOT_FEATURE_TEMPLATE.md](./CODEBOT_FEATURE_TEMPLATE.md)
-**Status:** IN EXECUTION — A0 audit and phase A (spatial-index scaling) implemented on `68c461e`; phase B (one bounded, resumable route authority) implemented and verified on 2026-12-05 (§14); phase C (hierarchical portal graph) implemented and measured on 2026-12-05, gated above current map sizes because the measured macro work exceeds the fine search (§15); phase D (shared destination fields) implemented, measured and accepted on 2026-12-05 (§16). Every checkbox was re-checked against the source on 2026-12-05 (§13).
+**Status:** COMPLETE, awaiting merge acceptance — A0 audit and phase A (spatial-index scaling) implemented on `68c461e`, with the static write-through cutover delivered on 2026-12-05 (§17); phase B (one bounded, resumable route authority) implemented and verified on 2026-12-05 (§14); phase C (hierarchical portal graph) implemented and measured on 2026-12-05, gated above current map sizes because the measured macro work exceeds the fine search (§15); phase D (shared destination fields) implemented, measured and accepted on 2026-12-05 (§16). The entry/lifecycle/reset audit was re-run against the current HEAD on 2026-12-05 (§17.1); §13 is the earlier snapshot at `68c461e`.
 **Authority:** AGENTS.md, docs/command.md, OWNERSHIP_OVERVIEW.md and src/game/simulation/decisionRegistry.ts.
 **Evidence:** main tree `427771660bc9130dd9ac1d03d7c5a4411d657f9d` inspected 2026-11-29; execution re-read the current HEAD `eafb12b0` on 2026-12-05 and recorded its findings in §11; A landed on `68c461e` and was re-audited against the code on 2026-12-05 (§13).
 **Related design:** [shared navigation and commute authority](./shared-navigation-commute-authority-2026-11-06.md), [roads/walls/navigation architecture](../ROADS_WALLS_NAVIGATION_ARCHITECTURE.md), [pending walker search report](../bug_report/2026-11-22-pending-navigation-budget-stalls-walkers.md).
@@ -291,11 +291,11 @@ Planning checkpoint: new document only, source reconnaissance completed to the e
 
 - [x] Feature contract, AS-IS, TO-BE, migration and phase order recorded.
 - [x] A0: implementation-entry call-site/lifecycle/reset audit against current HEAD (§11).
-- [x] A: proximity slot-map cutover verified (§12). Static reconciliation deliberately retained.
+- [x] A: proximity slot-map cutover verified (§12); static write-through cutover delivered, so grass/tree grids are no longer reconciled every tick (§17).
 - [x] B: one deterministic bounded, resumable route authority verified (§14, burst in §15.1).
 - [x] C: hierarchy legality, exact pricing and invalidation verified (§15). Measured net work is 6–9× the fine search on the real Huge map and the corridor never certifies, so C is **not accepted for the active pipeline** and stays behind its gate.
 - [x] D: shared destination reuse and memory limits verified (§16).
-- [x] Both registers, changelog and applicable bug reports updated for A (no bug report: no user-visible defect proven).
+- [x] Both registers, changelog and applicable bug reports updated for A and the static cutover (no bug report: no user-visible defect proven; the stale-index paths are covered by tests).
 - [x] Targeted tests, types/lint for A recorded; seeded performance evidence now measured for B, C and D (§15.1, §16.3).
 - [x] No duplicate pipeline, new import cycle, stale cache or unapproved gameplay policy change.
 - [ ] Final review and merge acceptance.
@@ -419,8 +419,23 @@ Consequence: static (grass, tree) membership can hold a dead object until the ne
 
 ### 11.3 Declared limits for B (from A0, before any scheduler code)
 
-- Route work is currently bounded per invocation only: `PATH_MAX_SEARCH_NODES = 12000`, walker retry ceiling `PATH_MAX_WALK_RETRY_NODES = 96000`, commute pass `256` searches with `4000 → 131072` node ceiling. These are per-call numbers, not a per-tick total, which is exactly the gap B closes.
+- Route work was bounded per invocation only at A0: `PATH_MAX_SEARCH_NODES = 12000`, walker retry ceiling `PATH_MAX_WALK_RETRY_NODES = 96000`, commute pass `256` searches with a `4000 → 131072` node ceiling. These are per-call numbers, not a per-tick total, which is exactly the gap B closes.
 - No new constant was introduced in A; the slot map changes cost, not limits.
+
+**Delivered post-B limits (current HEAD, 2026-12-05).** The lines above are the A0 snapshot; these are the numbers the shipped pipeline actually uses, and none needed changing for acceptance:
+
+| Limit | Value | Owner |
+| --- | --- | --- |
+| Per-tick ledger allowance (all route work) | `NAV_TICK_NODE_ALLOWANCE = 12000` nodes, round-robin | `pathfinding.ts` |
+| New-job kick / service slice | `NAV_JOB_KICK_NODES = 512` / `NAV_JOB_SLICE_NODES = 512` | `pathfinding.ts` |
+| Queue and memory bounds | `NAV_JOB_LIMIT = 256` jobs, `NAV_ACTIVE_JOB_LIMIT = 6` live frontiers, `NAV_JOB_IDLE_TICKS = 240`, `NAV_COMPLETED_LIMIT = 512` cached verdicts | `pathfinding.ts` |
+| Exact quote/cost ceiling | `exactSearchNodeCap = max(131,072, cols × rows)` | `pathfinding.ts` |
+| Goal/blocked-goal ceiling | `SHARED_ROUTE_NODE_LIMIT = 131,072` | `pathfinding.ts` |
+| Walk budget (synchronous callers) | `PATH_MAX_SEARCH_NODES = 12000` floor, `PATH_SEARCH_NODES_BASE = 4000` + `100`/tile, `PATH_SEARCH_NODE_CEILING = 60000` | `pathfinding.ts` |
+| Commute sweep | `MAX_COMMUTE_ROUTE_SEARCHES_PER_PASS = 256` leg requests, `MAX_COMMUTE_ROUTE_SEARCH_NODES = 4000` for a synchronous preview quote | `commuteReach.ts` |
+| Shared destination field | promote at 8 distinct starts, `NAV_FIELD_DEMAND_TICKS = 32`, `NAV_FIELD_MAX_CELLS = 25000`, `NAV_FIELD_LIMIT = 4`, `NAV_FIELD_SLICE_NODES = 512`, `NAV_FIELD_MIN_TRIP_TILES = 32` | `pathfinding.ts` |
+
+The walker retry ladder (`PATH_MAX_WALK_RETRY_NODES = 96000`, `retryAfter`, `nextSearchBudget`) and the commute pass node escalation (`pendingNodeBudgets`, `terminalRouteBudgets`) were removed by B; no replacement constant was added for them. The burst, plateau and field measurements in §15–§16 all pass inside the limits above, so no limit was retuned for acceptance.
 
 ### 11.4 Measured baseline
 
@@ -478,7 +493,7 @@ Not run in A: full-year and long-run integration gates (no simulation behaviour 
 
 ### 12.4 Remaining work and next step
 
-Static-grid cutover (dropping per-tick reconciliation for grass/tree) stays blocked on the two uncovered writers in §11.2. Phase B — the aggregate, resumable navigation allowance — is the next checkpoint and starts from the measured baseline in §11.4; it needs the work-unit model, ledger and pending outcome described in §10.3 before any code.
+Static-grid cutover was blocked on the two uncovered writers in §11.2. Both now retire through the shared live-index owner and the cutover is delivered in §17. Phase B — the aggregate, resumable navigation allowance — starts from the measured baseline in §11.4.
 
 ## 13. Checkbox audit against the code (2026-12-05)
 
@@ -617,3 +632,47 @@ The field's cost is bounded by the reachable window, not by the number of walker
 ### 16.4 Acceptance verdict
 
 D is accepted into the active pipeline: exact price parity, legal loop-free routes, deterministic replay, bounded memory (4 × 25,000 cells), no field for short trips or small/incompatible demand, and a measured net reduction from 8 walkers upward. The corrected meter also re-baselines the long-detour burst: 180 cheap trips are now priced by tick 3 (p95) instead of tick 0, because their expansions are charged; long detours stay within 68 ticks of the 96-tick bound.
+
+## 17. Final review audit and static write-through cutover (2026-12-05, HEAD `4a36d06a`)
+
+### 17.1 Implementation-entry, lifecycle and reset audit against current HEAD
+
+| Boundary | Entry point checked now | Verdict |
+| --- | --- | --- |
+| Tick ledger open/close | `gameTick` opens `beginNavigationTick(state.tick)` and closes in `finally`; a paused or destroyed tick returns before opening | ✓ |
+| Ledger spend | `runWorldTick` calls `advanceNavigationTick()` once, before the metrics flush | ✓ |
+| Live route demand | `getNavigationQuote`, `findRouteCostOutcome`, `routeToBlockedGoal`, `steerWithPath` register on the ledger inside a tick; `getRouteObstruction` and previews run their own bounded search | ✓ |
+| Reset on grid replacement | `setCurrentPathMap` clears the waypoint cache and navigation state when the grid identity changes | ✓ |
+| Test seam | `resetPathGridCaches` clears grids, jobs, fields, the scratch pool and the current grid | ✓ |
+| Load / worker handoff / rollback | `hydrateWorldRuntimeCaches` drops every derived grid; `applySimPrep` now drops the spatial grids too, because the rollback payload carries cloned entity objects | ✓ fixed this turn |
+| Portal graph cache | `portalGraphs` is a WeakMap keyed by grid shape, so a new grid cannot read an old graph | ✓ |
+| Static grids | write-through membership; see §17.2 | ✓ |
+
+### 17.2 What changed
+
+- `syncEntitySpatialGrid` gained a `static` mode: a reused grass/tree grid is no longer rescanned, while a layout change still rebuilds. The mobile and social grids keep the per-tick reconcile.
+- `syncSpatialGridEntity` now removes a dead entity from every grid. It previously only seated live matches, so the per-tick reconcile was the only remover — that is what made the cutover unsafe.
+- `unindexLivingEntity` is the one live-index retirement: dead, out of the id map, out of every grid. `clearTreesUnderFootprint` uses it; the disaster killer already called it (that path is dormant while `HOSTILE_WEATHER_ENABLED` is false, and is covered through the retirement owner's test).
+- `applySimPrep` drops the four derived grids after restoring cloned entities, so a rollback cannot leave grids pointing at detached objects.
+- `assertSpatialGridInvariants` also validates the tree grid.
+- Static writer inventory after the cutover: spawn through `pushNewEntity` (ctx grids); grass death through `markGrassDead` + `syncEntityGrids` (both callers); tree death through the shared retirement; worldgen and blueberry spawns precede the first build; every world replacement drops the grids and rebuilds.
+
+### 17.3 Verification
+
+| Check | Result |
+| --- | --- |
+| `tests/spatialGrid.lifecycle.test.ts` | PASS 6/6 |
+| `tests/spatialGrid.staticCutover.test.ts` (new: shared retirement, building clears the trees under its footprint, static re-sync keeps owner membership) | PASS 3/3 |
+| Navigation suite (`tickBudget`, `destinationField`, `portalGraph`, `plateauCap`, `longDetourBurst`, `sharedRoutes`, `domainIntegration`, `adaptiveSpatialQuery.earlyStop`) | PASS 46/46 |
+| Worker/save/replay set (`workerMainThread.parity`, `workerHandoff.state`, `workerBoundary.closure`, `simPrep.rollbackClosure`, `simPrep.rollbackFields`, `workforce.deferredCommuteRetry`, `workforce.persistentCommute`, `virtualPlayer`, `saveLoad.commuteGrid`, `gameTick.layerOrder`, `buildingPlacement.chronicle`, `hostileWeather.disabled`, `renderer.frameOwnership`) | PASS 144/144 |
+| `npm test -- standard` (check, owners, semantic overlap, duplicates, strict cycles, dup, types, lint; 490 files / 3,693 tests) | PASS |
+| `npm test -- owners`, `npm test -- semantic` | PASS — every function owned, 0 unresolved overlaps |
+| `npm run build` (call graph, overlap gate against `origin/main`, node types, Vite bundle) | PASS |
+| `npm test -- invariant-test` (360 days / 103,680 ticks, seed 12345) | PASS — no invariant violations |
+| `SPATIAL_GRID_INVARIANT=on npm test -- colony-integration` (45-day bot-driven producer run plus persisted-bytes/RNG parity) | PASS 2/2; a scratch check confirms the flag really throws on a missing live grass, so the run exercised the grid invariant every tick |
+| Preview: fresh colony from the intro, canvas visible, clock 08:00 → 09:00, resources move | PASS — 0 console errors, 0 failed requests |
+| Seeded static-sync measurement (`npx tsx`, Huge 6144×4608, 300 ticks) | reconcile 0.3119 ms/tick → static 0.0004 ms/tick at worldgen (105 grass, 2,990 trees); 0.8362 → 0 ms/tick at a mature 4,000 grass + 3,000 trees |
+| Seeded colony harness `PERF_TICKS=40 PERF_WARMUP=8 PERF_SEED=12345 PERF_POPS=250` | avg 8.93 ms, p50 7.72, p95 17.46, max 26.26, 112.0 ticks/s, `deltaHash 9448a708d0f2c151` — recorded as the current state, not an improvement claim |
+| Registers / changelog / bug reports | `OWNERSHIP_OVERVIEW.md` grid and entity-id rows updated; `decisionRegistry.ts` unchanged (grid membership is not a gameplay decision); one changelog line; no bug report (no user-visible defect proven; the stale-index paths are covered by tests) |
+
+**Remaining:** final merge acceptance only.

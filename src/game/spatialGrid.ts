@@ -458,7 +458,10 @@ function resolveSpatialGrid<T extends SpatialGridEntity>(
   return new EntitySpatialGrid<T>(mapWidth, mapHeight, cellSize);
 }
 
-/** The one grid sync: a new layout rebuilds, a reused one reconciles mid-run spawns and removals. */
+/**
+ * The one grid sync: a new layout rebuilds, a reused moving grid reconciles, and a reused static
+ * grid is write-through — its membership is kept exact by the entity lifecycle owner.
+ */
 export function syncEntitySpatialGrid<T extends SpatialGridEntity>(
   existing: EntitySpatialGrid<T> | undefined,
   mapWidth: number,
@@ -466,11 +469,12 @@ export function syncEntitySpatialGrid<T extends SpatialGridEntity>(
   entities: Iterable<T>,
   cellSize: number,
   isGridEntity: (entity: T) => boolean,
+  mode: 'reconcile' | 'static' = 'reconcile',
 ): EntitySpatialGrid<T> | undefined {
   if (!USE_SPATIAL_GRID) return undefined;
   const grid = resolveSpatialGrid<T>(existing, mapWidth, mapHeight, cellSize);
   if (grid !== existing) grid.rebuild(entities, isGridEntity);
-  else grid.reconcile(entities, isGridEntity);
+  else if (mode === 'reconcile') grid.reconcile(entities, isGridEntity);
   return grid;
 }
 
@@ -544,20 +548,30 @@ export function collectGrassInViewport<T extends SpatialGridEntity>(
   return visible;
 }
 
+/**
+ * The one per-entity grid sync. A live eligible entity is (re)seated in its grids; a dead one is
+ * removed from all of them, because no alive-gated filter would ever match it again.
+ */
 export function syncSpatialGridEntity<T extends SpatialGridEntity>(
   entity: T,
   grassGrid?: EntitySpatialGrid<T>,
   mobileGrid?: EntitySpatialGrid<T>,
-  /**
-   * The tree grid. Required for a tree spawned mid-tick: the realtime layer reconciles the tree
-   * grid once per tick, so a same-tick spawn is invisible without this.
-   */
   treeGrid?: EntitySpatialGrid<T>,
 ): void {
   if (!USE_SPATIAL_GRID) return;
-  if (grassGrid && isGrassGridEntity(entity)) grassGrid.update(entity);
-  if (mobileGrid && isMobileGridEntity(entity)) mobileGrid.update(entity);
-  if (treeGrid && isTreeGridEntity(entity)) treeGrid.update(entity);
+  // A structuredClone of a WorldState turns a grid into a plain object; only a live grid is usable.
+  const grass = grassGrid instanceof EntitySpatialGrid ? grassGrid : undefined;
+  const mobile = mobileGrid instanceof EntitySpatialGrid ? mobileGrid : undefined;
+  const trees = treeGrid instanceof EntitySpatialGrid ? treeGrid : undefined;
+  if (!entity.alive) {
+    grass?.remove(entity);
+    mobile?.remove(entity);
+    trees?.remove(entity);
+    return;
+  }
+  if (grass && isGrassGridEntity(entity)) grass.update(entity);
+  if (mobile && isMobileGridEntity(entity)) mobile.update(entity);
+  if (trees && isTreeGridEntity(entity)) trees.update(entity);
 }
 
 // ============ ROAD SPATIAL INDEX ============
@@ -762,6 +776,7 @@ const SPATIAL_GRID_INVARIANT_CHECK = isSpatialInvariantCheckEnabled();
 export function assertSpatialGridInvariants<T extends SpatialGridEntity>(
   grassGrid: EntitySpatialGrid<T> | undefined,
   mobileGrid: EntitySpatialGrid<T> | undefined,
+  treeGrid: EntitySpatialGrid<T> | undefined,
   entities: Iterable<T>,
 ): void {
   if (!SPATIAL_GRID_INVARIANT_CHECK || !grassGrid || !mobileGrid) return;
@@ -769,7 +784,10 @@ export function assertSpatialGridInvariants<T extends SpatialGridEntity>(
   const list = [...entities].filter((e) => e.alive);
   const grassErrors = grassGrid.validateInvariant(list, isGrassGridEntity).map((msg) => `[grass] ${msg}`);
   const mobileErrors = mobileGrid.validateInvariant(list, isMobileGridEntity).map((msg) => `[mobile] ${msg}`);
-  const errors = [...grassErrors, ...mobileErrors];
+  const treeErrors = treeGrid
+    ? treeGrid.validateInvariant(list, isTreeGridEntity).map((msg) => `[tree] ${msg}`)
+    : [];
+  const errors = [...grassErrors, ...mobileErrors, ...treeErrors];
 
   if (errors.length > 0) {
     throw new Error(`Spatial grid invariant failed:\n${errors.slice(0, 8).join('\n')}`);
