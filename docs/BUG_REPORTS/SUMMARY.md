@@ -1,5 +1,7 @@
 # Bug report summary — one line per report
 
+**2026-12-05 — [Policy retarget retains an obsolete route](../bug_report/2026-12-05-policy-retarget-obsolete-route.md)**. Resolved in the experimental navigation queue. Verified with a failing base regression and passing updated test.
+
 **2026-12-04 — [Pending route discards commanded walk](../bug_report/2026-12-04-pending-walk-command-retention.md):** investigating; explicit pending steering verdict and retention of zero-velocity commands added, CI pending.
 
 **2026-12-04 — [Same-count stationary entity replacement leaves stale type references](../bug_report/2026-12-04-static-entity-same-count-replacement.md):** investigating; exact stationary roster validation and cell/slot membership proof added, integration regression and CI pending.

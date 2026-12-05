@@ -79,7 +79,7 @@ describe('shared navigation route authority — checkpoint A', () => {
         serviceNavigationTick(world);
         const report = getNavigationSliceReport(world)!;
         expect(report.chargedTickets).toBeLessThanOrEqual(1024);
-        expect(report.endpointSteps + report.actualPops + report.reconstructionSteps + report.publicationSteps)
+        expect(report.admissionSteps + report.endpointSteps + report.actualPops + report.reconstructionSteps + report.publicationSteps)
           .toBeLessThanOrEqual(report.chargedTickets);
         endpointSteps += report.endpointSteps;
         reconstructionSteps += report.reconstructionSteps;
@@ -149,6 +149,118 @@ describe('shared navigation route authority — checkpoint A', () => {
       expect(report.active).toBeLessThanOrEqual(2);
       expect(report.admitted).toBeLessThanOrEqual(2);
       expect(report.chargedTickets).toBeLessThanOrEqual(1024);
+    } finally { endNavigationTick(world); }
+  });
+
+  it('serves waiting requests in arrival order under fresh movement demand and coalesces retargets', () => {
+    const world = { tick: 0, worldMap: testWorldMap({ tilesX: 32, tilesY: 32 }), buildings: [] } as unknown as WorldState;
+    const first = { x: 0, y: 15 };
+    const second = { x: 1, y: 15 };
+    const obsolete = { x: 2, y: 15 };
+    const replacement = { x: 3, y: 15 };
+    const goal = { x: 16, y: 16 };
+    const ready: number[] = [];
+    for (let tick = 0; tick < 20 && ready.length < 3; tick++) {
+      world.tick = tick;
+      beginNavigationTick(world, true);
+      try {
+        const map = getCurrentPathGrid()!;
+        if (tick === 0) {
+          for (let i = 0; i < 200; i++) {
+            getNavigationQuote(map, { x: i % 32, y: Math.floor(i / 32) }, goal, { maxNodes: 1 });
+          }
+          for (const [id, start] of [first, second, obsolete].entries()) {
+            getNavigationQuote(map, start, goal, { maxNodes: 1, demand: { lane: 'movement', entityId: id } });
+          }
+          getNavigationQuote(map, replacement, goal, { maxNodes: 1, demand: { lane: 'movement', entityId: 2 } });
+          // Renew the first request after its peers without surrendering its place.
+          getNavigationQuote(map, first, goal, { maxNodes: 1, demand: { lane: 'movement', entityId: 0 } });
+        } else {
+          getNavigationQuote(map, { x: tick, y: 22 }, goal, { maxNodes: 1, demand: { lane: 'movement', entityId: 10 + tick } });
+        }
+        serviceNavigationTick(world);
+        const report = getNavigationSliceReport(world)!;
+        expect(report.chargedTickets).toBeLessThanOrEqual(1024);
+        expect(report.admissionSteps).toBeLessThanOrEqual(64);
+        if (tick === 0) {
+          expect(report.waiting).toBe(67);
+          expect(report.waitingOverflow).toBe(8);
+        }
+        expect(getNavigationQuote(map, obsolete, goal, { maxNodes: 0 }).status).toBe('pending');
+        for (const [index, point] of [first, second, replacement].entries()) {
+          if (!ready.includes(index) && getNavigationQuote(map, point, goal, { maxNodes: 0 }).status === 'priced') {
+            ready.push(index);
+          }
+        }
+      } finally { endNavigationTick(world); }
+    }
+    expect(ready).toEqual([0, 1, 2]);
+  });
+
+  it('bounds excess subscribers and releases waiters after a shared job completes', () => {
+    const world = { tick: 0, worldMap: testWorldMap({ tilesX: 24, tilesY: 24 }), buildings: [] } as unknown as WorldState;
+    const start = { x: 2, y: 2 };
+    const goal = { x: 10, y: 10 };
+    for (let tick = 0; tick < 3; tick++) {
+      world.tick = tick;
+      beginNavigationTick(world, true);
+      try {
+        const map = getCurrentPathGrid()!;
+        if (tick === 0) {
+          for (let id = 0; id < 641; id++) {
+            const demand = id % 2 ? { lane: 'policy' as const, subscriber: String(id) }
+              : { lane: 'movement' as const, entityId: id };
+            getNavigationQuote(map, start, goal, { maxNodes: 1, demand });
+          }
+        }
+        serviceNavigationTick(world);
+        const report = getNavigationSliceReport(world)!;
+        expect(report.waitingOverflow).toBe(tick === 0 ? 1 : 0);
+        expect(report.waiting).toBe(128 - 64 * tick);
+        expect(report.completed).toBe(tick === 0 ? 1 : 0);
+        expect(getNavigationQuote(map, start, goal, { maxNodes: 0 }).status).toBe('priced');
+      } finally { endNavigationTick(world); }
+    }
+  });
+
+  it('releases the obsolete policy job when its owner resolves a new same-tile target', () => {
+    const world = { tick: 0, worldMap: testWorldMap({ tilesX: 16, tilesY: 16 }), buildings: [] } as unknown as WorldState;
+    const start = { x: 1, y: 1 };
+    const goal = { x: 14, y: 14 };
+    const demand = { lane: 'policy' as const, subscriber: 'school' };
+    beginNavigationTick(world, true);
+    try {
+      const map = getCurrentPathGrid()!;
+      expect(getNavigationQuote(map, start, goal, { maxNodes: 1, demand }).status).toBe('pending');
+      expect(getNavigationQuote(map, start, start, { maxNodes: 1, demand }).status).toBe('priced');
+      serviceNavigationTick(world);
+      expect(getNavigationSliceReport(world)?.admitted).toBe(0);
+    } finally { endNavigationTick(world); }
+  });
+
+  it('cancels a waiting policy retarget only on live demand and discards old reservations on reset', () => {
+    const world = { tick: 0, worldMap: testWorldMap({ tilesX: 32, tilesY: 32 }), buildings: [] } as unknown as WorldState;
+    const goal = { x: 31, y: 31 };
+    beginNavigationTick(world, true);
+    try {
+      const map = getCurrentPathGrid()!;
+      for (let i = 0; i < 128; i++) {
+        getNavigationQuote(map, { x: i % 32, y: Math.floor(i / 32) }, goal, { maxNodes: 1 });
+      }
+      for (const subscriber of ['school', 'farm']) {
+        const demand = { lane: 'policy' as const, subscriber };
+        getNavigationQuote(map, { x: 15, y: 15 }, goal, { maxNodes: 1, demand });
+        getNavigationQuote(map, goal, goal, { maxNodes: subscriber === 'school' ? 1 : 0, demand });
+      }
+      serviceNavigationTick(world);
+      expect(getNavigationSliceReport(world)?.waiting).toBe(1);
+    } finally { endNavigationTick(world); }
+    resetWorldNavigationContext(world);
+    world.tick++;
+    beginNavigationTick(world, true);
+    try {
+      serviceNavigationTick(world);
+      expect(getNavigationSliceReport(world)).toMatchObject({ waiting: 0, admissionSteps: 0, queued: 0, completed: 0 });
     } finally { endNavigationTick(world); }
   });
 

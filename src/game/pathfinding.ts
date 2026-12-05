@@ -1152,6 +1152,7 @@ const NAVIGATION_SLICE_TICKETS = 1024;
 const NAVIGATION_QUANTUM_TICKETS = 64;
 const NAVIGATION_MAX_JOBS = 128;
 const NAVIGATION_MAX_SUBSCRIBERS = 512;
+const NAVIGATION_WAITERS_PER_LANE = 64;
 const NAVIGATION_MAX_CELLS = 1_000_000;
 const NAVIGATION_MAX_RESULT_TILES = 4096;
 const NAVIGATION_HEAP_ENTRIES = 65_536;
@@ -1160,16 +1161,18 @@ const NAVIGATION_SUBSCRIBER_TTL = 576;
 type NavigationLane = 'movement' | 'policy';
 type NavigationDemand = { lane: 'movement'; entityId: number } | { lane: 'policy'; subscriber: string };
 type RoutePoint = Readonly<{ x: number; y: number }>;
-interface QueuedNavigationRoute {
+interface NavigationRouteRequest {
   key: string;
   cacheKey: string;
   grid: PathGrid;
   start: RoutePoint;
   goal: RoutePoint;
   lane: NavigationLane;
-  subscribers: Set<string>;
   createdTick: number;
   endpointPolicy: 'exact' | 'walker';
+}
+interface QueuedNavigationRoute extends NavigationRouteRequest {
+  subscribers: Set<string>;
   actualStart?: RoutePoint;
   startSearch?: NearestWalkableSearch;
   standScan?: ReturnType<typeof standTargetBands>;
@@ -1188,6 +1191,10 @@ interface NavigationSubscription {
   seenTick: number;
   entityId?: number;
 }
+function navigationSubscriberKey(id: number | string): string {
+  return typeof id === 'number' ? 'walker:' + id : 'policy:' + id;
+}
+
 interface NavigationSliceReport {
   tick: number;
   chargedTickets: number;
@@ -1202,6 +1209,9 @@ interface NavigationSliceReport {
   admitted: number;
   completed: number;
   backpressure: number;
+  waiting: number;
+  waitingOverflow: number;
+  admissionSteps: number;
   complexityLimited: number;
   maxPendingAge: number;
   queued: number;
@@ -1213,6 +1223,10 @@ class WorldNavigationQueue {
   private grid: PathGrid | null = null;
   private readonly jobs = new Map<string, QueuedNavigationRoute>();
   private readonly subscriptions = new Map<string, NavigationSubscription>();
+  private readonly waiting: Record<NavigationLane, Map<string, { route: NavigationRouteRequest; subscription: NavigationSubscription }>> = {
+    movement: new Map(), policy: new Map(),
+  };
+  private nextAdmissionLane: NavigationLane = 'movement';
   private readonly active: Partial<Record<NavigationLane, QueuedNavigationRoute>> = {};
   caches = new WeakMap<PathGrid, SharedNavigationCache>();
   readonly waypoints = new Map<string, CachedPath>();
@@ -1220,7 +1234,7 @@ class WorldNavigationQueue {
   private tick = 0;
   private report: NavigationSliceReport = {
     tick: 0, chargedTickets: 0, actualPops: 0, expandedNodes: 0, neighborChecks: 0,
-    relaxations: 0, endpointSteps: 0, reconstructionSteps: 0, publicationSteps: 0, standBands: 0, admitted: 0, completed: 0, backpressure: 0, complexityLimited: 0,
+    relaxations: 0, endpointSteps: 0, reconstructionSteps: 0, publicationSteps: 0, standBands: 0, admitted: 0, completed: 0, backpressure: 0, waiting: 0, waitingOverflow: 0, admissionSteps: 0, complexityLimited: 0,
     maxPendingAge: 0, queued: 0, active: 0,
   };
 
@@ -1231,6 +1245,9 @@ class WorldNavigationQueue {
   selectGrid(grid: PathGrid | null): void {
     if (this.grid === grid) return;
     this.grid = grid;
+    this.waiting.movement.clear();
+    this.waiting.policy.clear();
+    this.nextAdmissionLane = 'movement';
     this.jobs.clear();
     this.subscriptions.clear();
     delete this.active.movement;
@@ -1247,7 +1264,7 @@ class WorldNavigationQueue {
     this.tick = tick;
     this.report = {
       tick, chargedTickets: 0, actualPops: 0, expandedNodes: 0, neighborChecks: 0,
-      relaxations: 0, endpointSteps: 0, reconstructionSteps: 0, publicationSteps: 0, standBands: 0, admitted: 0, completed: 0, backpressure: 0, complexityLimited: 0,
+      relaxations: 0, endpointSteps: 0, reconstructionSteps: 0, publicationSteps: 0, standBands: 0, admitted: 0, completed: 0, backpressure: 0, waiting: 0, waitingOverflow: 0, admissionSteps: 0, complexityLimited: 0,
       maxPendingAge: 0, queued: 0, active: 0,
     };
   }
@@ -1259,6 +1276,8 @@ class WorldNavigationQueue {
   }
 
   private removeSubscription(subscriber: string): void {
+    this.waiting.movement.delete(subscriber);
+    this.waiting.policy.delete(subscriber);
     const subscription = this.subscriptions.get(subscriber);
     if (!subscription) return;
     this.subscriptions.delete(subscriber);
@@ -1268,37 +1287,93 @@ class WorldNavigationQueue {
     if (job.subscribers.size === 0) this.removeJob(job);
   }
 
-  cancelWalker(entityId: number): void {
-    this.removeSubscription('walker:' + entityId);
+  cancelDemand(id: number | string | undefined): void {
+    if (id !== undefined) this.removeSubscription(navigationSubscriberKey(id));
   }
 
   request(grid: PathGrid, cacheKey: string, start: RoutePoint, goal: RoutePoint,
     demand?: NavigationDemand, endpointPolicy: 'exact' | 'walker' = 'exact'): NavigationQuote {
     const key = (grid === this.grid ? 'human:' : 'wildlife:') + cacheKey;
-    const subscriber = demand?.lane === 'movement' ? 'walker:' + demand.entityId
-      : 'policy:' + (demand?.subscriber ?? key);
-    const previous = this.subscriptions.get(subscriber);
-    if (previous && previous.jobKey !== key) this.removeSubscription(subscriber);
+    const subscriber = navigationSubscriberKey(demand?.lane === 'movement' ? demand.entityId : demand?.subscriber ?? key);
+    const lane = demand?.lane ?? 'policy';
+    const waiting = this.waiting[lane];
+    const previous = this.subscriptions.get(subscriber) ?? waiting.get(subscriber)?.subscription;
+    if (previous?.jobKey === key) {
+      previous.seenTick = this.tick;
+      if (waiting.has(subscriber)) this.report.backpressure++;
+      return { status: 'pending', reason: this.jobs.get(key)?.complexityLimited ? 'complexity-cap' : 'search-budget' };
+    }
+    if (previous) this.removeSubscription(subscriber);
     if (grid.cols * grid.rows > NAVIGATION_MAX_CELLS) {
       this.report.complexityLimited++;
       return { status: 'pending', reason: 'complexity-cap' };
     }
-    let job = this.jobs.get(key);
-    if ((!job && this.jobs.size >= NAVIGATION_MAX_JOBS)
-      || (!this.subscriptions.has(subscriber) && this.subscriptions.size >= NAVIGATION_MAX_SUBSCRIBERS)) {
+    // Joining an existing job uses no job slot. Leave the last subscriber slot for ordered admission.
+    const canJoin = this.jobs.has(key) && this.subscriptions.size < NAVIGATION_MAX_SUBSCRIBERS - 1;
+    const hasWaiters = this.waiting.movement.size > 0 || this.waiting.policy.size > 0;
+    const mustWait = !this.canSubscribe(key) || (hasWaiters && !canJoin);
+    if (mustWait) {
       this.report.backpressure++;
-      return { status: 'pending', reason: 'search-budget' };
+      if (waiting.size >= NAVIGATION_WAITERS_PER_LANE) {
+        this.report.waitingOverflow++;
+        return { status: 'pending', reason: 'search-budget' };
+      }
     }
+    const route = { key, cacheKey, grid, start: { ...start }, goal: { ...goal },
+      lane, createdTick: this.tick, endpointPolicy };
+    const subscription = { jobKey: key, seenTick: this.tick,
+      entityId: demand?.lane === 'movement' ? demand.entityId : undefined };
+    if (mustWait) waiting.set(subscriber, { route, subscription });
+    else this.attach(subscriber, route, subscription);
+    return { status: 'pending', reason: this.jobs.get(key)?.complexityLimited ? 'complexity-cap' : 'search-budget' };
+  }
+
+  private canSubscribe(key: string): boolean {
+    return this.subscriptions.size < NAVIGATION_MAX_SUBSCRIBERS
+      && (this.jobs.has(key) || this.jobs.size < NAVIGATION_MAX_JOBS);
+  }
+
+  private attach(subscriber: string, route: NavigationRouteRequest, subscription: NavigationSubscription): void {
+    let job = this.jobs.get(route.key);
     if (!job) {
-      job = { key, cacheKey, grid, start: { ...start }, goal: { ...goal },
-        lane: demand?.lane ?? 'policy', subscribers: new Set(), createdTick: this.tick,
-        endpointPolicy, bandIndex: 0, nodesInPriorBands: 0, complexityLimited: false };
-      this.jobs.set(key, job);
+      job = { ...route, subscribers: new Set(), bandIndex: 0, nodesInPriorBands: 0, complexityLimited: false };
+      this.jobs.set(route.key, job);
     }
     job.subscribers.add(subscriber);
-    this.subscriptions.set(subscriber, { jobKey: key, seenTick: this.tick,
-      entityId: demand?.lane === 'movement' ? demand.entityId : undefined });
-    return { status: 'pending', reason: job.complexityLimited ? 'complexity-cap' : 'search-budget' };
+    this.subscriptions.set(subscriber, subscription);
+  }
+
+  private expired(subscription: NavigationSubscription): boolean {
+    return this.tick - subscription.seenTick > NAVIGATION_SUBSCRIBER_TTL
+      || (subscription.entityId !== undefined && this.world.entityById !== undefined
+        && !this.world.entityById.get(subscription.entityId)?.alive);
+  }
+
+  private admitWaiting(): void {
+    let blockedLanes = 0;
+    while (blockedLanes < 2 && this.report.admissionSteps < NAVIGATION_QUANTUM_TICKETS
+      && this.report.chargedTickets < NAVIGATION_SLICE_TICKETS) {
+      const lane = this.nextAdmissionLane;
+      this.nextAdmissionLane = lane === 'movement' ? 'policy' : 'movement';
+      const waiting = this.waiting[lane];
+      const head = waiting.entries().next().value;
+      if (!head) {
+        blockedLanes++;
+        continue;
+      }
+      this.report.admissionSteps++;
+      this.report.chargedTickets++;
+      const [subscriber, { route, subscription }] = head;
+      if (!this.expired(subscription) && !this.caches.get(route.grid)?.entries.has(route.cacheKey)) {
+        if (!this.canSubscribe(route.key)) {
+          blockedLanes++;
+          continue;
+        }
+        this.attach(subscriber, route, subscription);
+      }
+      waiting.delete(subscriber);
+      blockedLanes = 0;
+    }
   }
 
   /** One active frontier per lane. FIFO admission; queued requests retain only endpoint data. */
@@ -1458,10 +1533,10 @@ class WorldNavigationQueue {
 
   service(): void {
     for (const [subscriber, subscription] of this.subscriptions) {
-      const dead = subscription.entityId !== undefined
-        && this.world.entityById !== undefined && !this.world.entityById.get(subscription.entityId)?.alive;
-      if (dead || this.tick - subscription.seenTick > NAVIGATION_SUBSCRIBER_TTL) this.removeSubscription(subscriber);
+      if (this.expired(subscription)) this.removeSubscription(subscriber);
     }
+    this.admitWaiting();
+    this.report.waiting = this.waiting.movement.size + this.waiting.policy.size;
     while (this.report.chargedTickets < NAVIGATION_SLICE_TICKETS) {
       const lane = this.nextLane;
       this.nextLane = lane === 'movement' ? 'policy' : 'movement';
@@ -1473,6 +1548,10 @@ class WorldNavigationQueue {
     }
     this.report.queued = this.jobs.size;
     this.report.active = Number(this.active.movement !== undefined) + Number(this.active.policy !== undefined);
+    for (const waiting of [this.waiting.movement, this.waiting.policy]) {
+      const oldest = waiting.values().next().value;
+      if (oldest) this.report.maxPendingAge = Math.max(this.report.maxPendingAge, this.tick - oldest.route.createdTick);
+    }
     for (const job of this.jobs.values()) {
       this.report.maxPendingAge = Math.max(this.report.maxPendingAge, this.tick - job.createdTick);
     }
@@ -1541,6 +1620,8 @@ export function getNavigationQuote(
 ): NavigationQuote {
   if (!grid) return { status: 'pending', reason: 'no-grid' };
   const scheduler = activeNavigation?.owns(grid) ? activeNavigation : undefined;
+  const cacheOnly = !Number.isFinite(limits.maxNodes) || Math.floor(limits.maxNodes) <= 0;
+  const requester = limits.demand?.lane === 'movement' ? limits.demand.entityId : limits.demand?.subscriber;
   const walker = scheduler !== undefined && limits.endpointPolicy === 'walker';
   const { cols, rows, blocked } = grid;
   if (![start.x, start.y, goal.x, goal.y].every(Number.isInteger)
@@ -1548,11 +1629,12 @@ export function getNavigationQuote(
     || start.x >= cols || goal.x >= cols || start.y >= rows || goal.y >= rows
     || (!walker && (blocked[start.y * cols + start.x] !== 0
       || blocked[goal.y * cols + goal.x] !== 0))) {
+    if (!cacheOnly) scheduler?.cancelDemand(requester);
     return { status: 'unreachable' };
   }
   const cacheStore = scheduler?.caches ?? sharedRouteCaches;
   let cache = cacheStore.get(grid);
-  if (!cache && (!Number.isFinite(limits.maxNodes) || Math.floor(limits.maxNodes) <= 0)) {
+  if (!cache && cacheOnly) {
     return { status: 'pending', reason: 'search-budget' };
   }
   if (!cache) {
@@ -1561,10 +1643,9 @@ export function getNavigationQuote(
   }
   const key = (walker ? 'walker:' : '') + `${start.x},${start.y}>${goal.x},${goal.y}`;
   const existing = cache.entries.get(key);
-  const cacheOnly = !Number.isFinite(limits.maxNodes) || Math.floor(limits.maxNodes) <= 0;
   if (existing) {
     if (!cacheOnly) {
-      if (limits.demand?.lane === 'movement') scheduler?.cancelWalker(limits.demand.entityId);
+      scheduler?.cancelDemand(requester);
       cache.entries.delete(key);
       cache.entries.set(key, existing);
     }
@@ -1576,7 +1657,7 @@ export function getNavigationQuote(
 
   let quote: Extract<NavigationQuote, { status: 'priced' | 'unreachable' }>;
   if (!walker && start.x === goal.x && start.y === goal.y) {
-    if (limits.demand?.lane === 'movement') scheduler?.cancelWalker(limits.demand.entityId);
+    scheduler?.cancelDemand(requester);
     quote = Object.freeze({ status: 'priced' as const, costTiles: 0,
       tiles: Object.freeze([Object.freeze({ x: start.x, y: start.y })]) });
   } else {
@@ -1855,7 +1936,7 @@ export function invalidateCommutePathsForWalker(entityId: number): void {
   for (const [key, route] of paths) {
     if (route.walkerId === entityId) paths.delete(key);
   }
-  activeNavigation?.cancelWalker(entityId);
+  activeNavigation?.cancelDemand(entityId);
 }
 
 
@@ -1940,18 +2021,18 @@ export function steerWithPath(
     entity.vx = 0;
     entity.vy = 0;
     paths.delete(cacheKey);
-    activeNavigation?.cancelWalker(entity.id);
+    activeNavigation?.cancelDemand(entity.id);
     return 'blocked';
   }
   if (dist <= PATH_ARRIVAL_DISTANCE_PX) {
     paths.delete(cacheKey);
-    activeNavigation?.cancelWalker(entity.id);
+    activeNavigation?.cancelDemand(entity.id);
     entity.vx = 0;
     entity.vy = 0;
     return 'arrived';
   }
   if (!grid) {
-    activeNavigation?.cancelWalker(entity.id);
+    activeNavigation?.cancelDemand(entity.id);
     return 'direct';
   }
 
@@ -2114,12 +2195,12 @@ export function steerWithPath(
     }
   }
   if (directBlocked) {
-    activeNavigation?.cancelWalker(entity.id);
+    activeNavigation?.cancelDemand(entity.id);
     entity.vx = 0;
     entity.vy = 0;
     return 'blocked';
   }
-  if (!considerRoadDetour) activeNavigation?.cancelWalker(entity.id);
+  if (!considerRoadDetour) activeNavigation?.cancelDemand(entity.id);
   return 'direct';
 }
 

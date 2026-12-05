@@ -427,6 +427,25 @@ The previous scan assembled all four rings and sorted the bands in one quantum. 
 - Previous and updated branches ran the same 250-resident colony with sliced navigation enabled (seed 12345, 12 warmup ticks, 576 measured ticks). Both ended with 252 residents, 226 buildings, 425 credited workdays and zero invariant errors. Per-tick queue reports and observed arrivals matched. Both reached 1,024 tickets and 128 jobs, with 599 completions and 81,426 backpressure responses. This colony recorded zero endpoint steps. The detour and corner fixtures exercise the changed path. Concurrent test workloads preclude a timing comparison.
 - B remains experimental. Fair overload re-admission, the rest of the navigation ledger, command migration and warm-pending continuation are still open. C and D depend on B acceptance.
 
+#### 10.1.13 B — bounded re-admission under saturation (2026-12-05)
+
+At 27cb2b4 a saturated caller could only race later callers on its next decision. The existing world queue now retains up to 64 excess subscriber requests per lane. The 128-job, 512-attached-subscriber and two-frontier limits still apply. Reservations contain endpoints and subscriber identity and allocate no frontier. Each lane admits in original request order. The service point alternates lanes and lends unused service to the other lane. Examining a nonempty head costs one ticket, including a blocked head, with a maximum of 64 such checks in the existing 1,024-ticket allowance. A caller can join an existing job without consuming a job slot while the final subscriber slot is reserved for ordered admission.
+
+Renewal retains the original position. Retargeting replaces the reservation. The service point checks expiry, death and completed cache evidence before attaching a waiter. Geometry changes and world reset clear pending reservations. Requests beyond a full lane return pending and increment `waitingOverflow`. Eventual admission requires capacity to become available. Report counts are calls, so one caller may contribute many times. The existing `backpressure` count includes remembered waiters and renewals.
+
+The mixed-demand regression fills the policy lane, renews and retargets waiting walkers, introduces fresh movement every tick and verifies completion in FIFO order. Other fixtures exercise subscriber saturation, completed-route deduplication, read-only observations, cancellation and reset. The explicit-policy retarget regression reproduces one wasted admission on 27cb2b4 and zero after the fix.
+
+Matched two-day colony simulations used seed 12345, 12 warmup ticks, 576 measured ticks and sliced navigation. The arrival column covers the single complete calendar day. The harness also records two partial-day windows.
+
+| Residents | Version | Completed routes | Full-day shift arrivals | Credited workdays | Backpressure calls | Waiting-list overflow |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 250 | 27cb2b4 | 599 | 77 | 425 | 81,426 | n/a |
+| 250 | Separate waiting lists | 531 | 95 | 425 | 86,141 | 55,564 |
+| 750 | 27cb2b4 | 654 | 191 | 1,240 | 226,153 | n/a |
+| 750 | Separate waiting lists | 559 | 187 | 1,240 | 236,837 | 201,828 |
+
+All four runs recorded zero invariant errors, a maximum of 1,024 tickets per tick and maximum pending age of 190 ticks. The updated runs charged 1,749 and 1,898 admission checks respectively. Peak waiting-list occupancy reached 128. A single shared waiting list in the initial 250-resident trial recorded 76 complete-day shift arrivals and let policy exhaust the waiting space. Separate lists provide each class a reservation under this load. Throughput and larger-colony arrivals remain open performance gates. Timing was measured under concurrent local workloads and cannot establish a speedup. The complete navigation ledger, policy caller lifetime, command migration and warm-pending continuation remain open before default activation or C/D.
+
 ### 10.2 A — slot-map and static lifecycle cutover
 
 One membership invariant: each eligible ID appears exactly once in its correct bucket and its reverse slot points at that exact current object. Swap/pop updates the moved ID's slot, and replacement with the same ID replaces the reference even within the same cell. A dead, invalid-coordinate, removed or newly ineligible entity must not remain a query result. Clear/rebuild resets both maps. Check all four grid types, including tree and human-social membership, not merely the existing grass/mobile invariant assertion.
