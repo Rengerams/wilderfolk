@@ -13,6 +13,7 @@ import { repairJuvenileAssignmentsOnLoad } from '../dayCycle';
 import { getAbsoluteCalendarDay, getTickOfDay, normalizeWorkdaySettlementDay, WORKDAY_CLOSE_TICK } from '../dayCycleClock';
 import { isWorkAttendanceSnapshotValid } from '../workAttendance';
 import { hasValidHospitalDutySnapshot } from '../hospitalShifts';
+import { hasValidPrisonDutySnapshot } from '../prisonGuardDuty';
 import { resetDialogueSessions } from '../humanChat';
 
 installDialogueBankPayload(canonicalDialogueBank);
@@ -219,6 +220,9 @@ function assertRuntimeWorldUpload(nextWorld: WorldState): void {
   }
   if (!hasValidHospitalDutySnapshot(nextWorld)) {
     throw new Error('Invalid worker world hospital duty receipts; use the save-load boundary');
+  }
+  if (!hasValidPrisonDutySnapshot(nextWorld)) {
+    throw new Error('Invalid worker world prison duty receipts; use the save-load boundary');
   }
 }
 

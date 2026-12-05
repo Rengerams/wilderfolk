@@ -48,7 +48,7 @@ import { reconcileHospitalDutyPlan } from './hospitalShifts';
 import { isSettlementDestroyed, tickRaidRecovery } from './raidAftermath';
 import { tickPendingRaidEvents, tickPendingOutgoingRaidEvents } from './frontierCombat';
 import { getTickOfDay, WORKDAY_CLOSE_TICK, isStartOfClockHour } from './dayCycleClock';
-import { tickPrisonPresence } from './prisonGuardDuty';
+import { reconcilePrisonDuty, tickPrisonPresence } from './prisonGuardDuty';
 import { tickWinterHeating } from './dailyBuildingEconomy';
 import {
   USE_SPATIAL_GRID,
@@ -189,6 +189,8 @@ function runWorldTick(state: WorldState, focus?: SimulationFocus): WorldState {
     else if (b.type === BuildingType.Hospital) {
       hasHospital = true;
       reconcileHospitalDutyPlan(state, b);
+    } else if (b.type === BuildingType.Prison) {
+      reconcilePrisonDuty(state, b);
     }
   }
 
