@@ -17,8 +17,8 @@ import type { CareerMilestones } from './careers/careerProgression';
 
 export { BuildingType, BUILDING_CONFIGS } from './buildings';
 export type { Building, BuildingConfig, StaffingMode } from './buildings';
-export { HUNTING_SPOT_PREY_OPTIONS } from './huntingSpots';
-export type { HuntingSpotPrey } from './huntingSpots';
+export { HUNTING_SPOT_PREY_OPTIONS } from './huntingSpotPrey';
+export type { HuntingSpotPrey } from './huntingSpotPrey';
 export { WORKSHOP_RECIPES, DEFAULT_WORKSHOP_RECIPE_ID, getWorkshopRecipe, formatRecipeInputs } from './workshops';
 export type { WorkshopRecipe } from './workshops';
 /** One letter of the Renffr sky omen (see renffrStar). */

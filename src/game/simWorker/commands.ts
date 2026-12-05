@@ -4,7 +4,7 @@ import type { WorldState, ForgeOrderId } from '../gameTypes';
 import type { BuildingType } from '../gameTypes';
 import { isBuildingType, isFiniteNumber, isNonEmptyString } from '../inputGuards';
 import type { HuntingSpotPrey } from '../gameTypes';
-import { isValidHuntingSpotPrey } from '../huntingSpots';
+import { isValidHuntingSpotPrey } from '../huntingSpotPrey';
 import type { BuildingRotation } from '../buildingRotation';
 import { MINE_ORES, type MineMode } from '../buildings';
 import { MAX_STRIP_SEGMENTS, type StripSegment } from '../stripBuild';

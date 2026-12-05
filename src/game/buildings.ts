@@ -1,4 +1,4 @@
-import type { HuntingSpotPrey } from './huntingSpots';
+import type { HuntingSpotPrey } from './huntingSpotPrey';
 
 export const BuildingType = {
   House: 'house',
