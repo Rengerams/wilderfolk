@@ -1,5 +1,7 @@
 # Bug report summary — one line per report
 
+**2026-12-05 — [Phase gate mistakes shared integration for a phase branch](../bug_report/2026-12-05-phase-gate-shared-integration.md):** resolved by replaying the complete shipped proof after verifying the main base and every phase cutover.
+
 **2026-12-05 — [Stale carrier identity can mutate the wrong actor](../bug_report/2026-12-05-stale-carrier-identity.md):** resolved by validating the live carrier identity before movement, delivery or timeout.
 
 **2026-12-05 — [Prison guard lookup can choose another post](../bug_report/2026-12-05-prison-guard-lookup-chooses-another-post.md):** resolved by using the assigned prison directly.

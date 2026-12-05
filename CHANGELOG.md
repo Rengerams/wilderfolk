@@ -4,6 +4,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (5 Dec 2026):** Shared integration changes on a base containing all approved phase cutovers now rerun the full phase regression proof instead of failing for an unknown branch. Protected owners, proof files and the workflow remain gated.
+
 - **Performance (5 Dec 2026):** Raise the per-tick navigation allowance to 24,000 nodes from a measured New Frontier run: 2.5× more routes priced per tick for about 12 ms more tick time.
 - **Performance (5 Dec 2026):** Cut grass and tree grids over to write-through membership: the shared retirement owner removes dead scenery from its grid, so the realtime layer no longer rescans both static collections every tick.
 - **Fixed (5 Dec 2026):** Let a long road-scaled route search finish to the grid's cell ceiling instead of a fixed node cap, so a wide equal-cost plateau prices across ticks rather than stalling a walker forever.
