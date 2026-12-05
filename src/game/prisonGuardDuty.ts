@@ -49,29 +49,65 @@ function livingEntityById(
   return found?.alive ? found : undefined;
 }
 
-/** Resolve this post's legal watch crew; never infer its geometry from another roster. */
-export function prisonGuardIds(state: WorldState, prison: Pick<Building, 'occupants' | 'x' | 'y' | 'width' | 'height'>): number[] {
-  const entityById = ensureEntityByIdMap(state);
-  const ids: number[] = [];
-  for (const id of prison.occupants ?? []) {
-    const occupant = livingEntityById(state, entityById, id);
-    if (occupant && isPlayerHuman(occupant) && occupant.job === 'prison_guard') ids.push(id);
-  }
-  if (ids.length <= PRISON_GUARDS_MAX) return ids;
+type PrisonPost = Pick<Building, 'occupants' | 'x' | 'y' | 'width' | 'height'>;
 
-  // A legacy overfull roster (more guards than today's four posts) keeps its three closest as the watch
-  // crew; adding a distant fourth to the rest rotation would strip the post for a week.
+function eligiblePrisonGuard(guard: Entity | undefined): guard is Entity {
+  return !!guard?.alive && isPlayerHuman(guard) && guard.job === 'prison_guard';
+}
+
+function comparePrisonGuardDistance(a: Entity, b: Entity, postX: number, postY: number): number {
+  return Math.hypot(postX - a.x, postY - a.y) - Math.hypot(postX - b.x, postY - b.y) || a.id - b.id;
+}
+
+/** Resolve the whole crew for hourly/daily settlement and display, not realtime duty queries. */
+export function prisonGuardIds(state: WorldState, prison: PrisonPost): number[] {
+  const entityById = ensureEntityByIdMap(state);
+  const guards: Entity[] = [];
+  for (const id of prison.occupants) {
+    const guard = livingEntityById(state, entityById, id);
+    if (eligiblePrisonGuard(guard)) guards.push(guard);
+  }
+  if (guards.length > PRISON_GUARDS_MAX) {
+    const postX = prison.x + prison.width / 2;
+    const postY = prison.y + prison.height / 2;
+    guards.sort((a, b) => comparePrisonGuardDistance(a, b, postX, postY));
+    guards.length = PRISON_GUARDS_FOR_FULL_COVERAGE;
+  }
+  return guards.map(guard => guard.id);
+}
+
+/** Read one guard's position mask, without creating or sorting an array for the post. */
+export function prisonGuardCrewPosition(
+  state: WorldState, prison: PrisonPost, guardId: number,
+): { size: number; positions: number } {
+  const byId = ensureEntityByIdMap(state);
+  const guard = byId.get(guardId);
+  if (!eligiblePrisonGuard(guard)) return { size: 0, positions: 0 };
+  let size = 0;
+  let matches = 0;
+  let positions = 0;
+  for (const id of prison.occupants) {
+    if (!eligiblePrisonGuard(byId.get(id))) continue;
+    if (id === guardId) {
+      matches++;
+      if (size < PRISON_GUARDS_MAX) positions |= 1 << size;
+    }
+    size++;
+  }
+  if (size <= PRISON_GUARDS_MAX || matches === 0) return { size, positions };
+
+  // Match the sorted legacy three-closest roster without sorting it.
   const postX = prison.x + prison.width / 2;
   const postY = prison.y + prison.height / 2;
-  return ids
-    .sort((a, b) => {
-      const guardA = livingEntityById(state, entityById, a)!;
-      const guardB = livingEntityById(state, entityById, b)!;
-      const distanceA = Math.hypot(postX - guardA.x, postY - guardA.y);
-      const distanceB = Math.hypot(postX - guardB.x, postY - guardB.y);
-      return distanceA - distanceB || a - b;
-    })
-    .slice(0, PRISON_GUARDS_FOR_FULL_COVERAGE);
+  let rank = 0;
+  for (const id of prison.occupants) {
+    if (id === guardId) continue;
+    const candidate = byId.get(id);
+    if (eligiblePrisonGuard(candidate) && comparePrisonGuardDistance(candidate, guard, postX, postY) < 0) rank++;
+  }
+  positions = 0;
+  for (let i = rank; i < Math.min(rank + matches, PRISON_GUARDS_FOR_FULL_COVERAGE); i++) positions |= 1 << i;
+  return { size: PRISON_GUARDS_FOR_FULL_COVERAGE, positions };
 }
 
 function describeVacancy(roster: readonly PrisonRosterEntry[]): string {

@@ -785,6 +785,15 @@ const SOURCE_ROWS = [
     ],
   },
   {
+    id: 'prison-duty-does-not-build-full-roster',
+    checks: [
+      { file: 'src/game/workDuty.ts', contains: 'prisonGuardCrewPosition(state, workplace, entity.id)',
+        notMatches: /\bprisonGuardIds\s*\(/, example: 'prisonGuardIds(state, workplace)' },
+      { file: 'src/game/workDuty.ts', notMatches: /\bconst toWindow\b/,
+        example: 'const toWindow = (window) => window;' },
+    ],
+  },
+  {
     id: 'trade-route-presentation-uses-shared-owner',
     checks: [
       { file: 'src/components/tabPanels/ProgressTabPanel.tsx', contains: '<TradeRoutesPanel ',

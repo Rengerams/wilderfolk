@@ -4,6 +4,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (5 Dec 2026):** A prison duty query reads only the selected guard’s crew position instead of rebuilding the post’s full roster or creating a local converter. Prior-night watches, rest weeks and legacy crew order are unchanged.
+
 - **Fixed (5 Dec 2026):** Prison duty reads the relevant weekly crew position directly. Tests pin prior-night coverage and verify that a failed workday close rolls back even after career credit and attendance reset.
 
 - **Fixed (5 Dec 2026):** The simulation worker rejects raw saves and invalid attendance or hospital receipts before replacing the running colony.

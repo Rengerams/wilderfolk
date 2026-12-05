@@ -6,8 +6,8 @@ import { HUMAN_ADULT_MIN_AGE, MOON_HOWLER_NIGHT_START, NIGHT_END } from './daycy
 import { isOnMoonHowlerNightShift } from './humanSchedule';
 import { getWorkSchedule, isOnWorkScheduleShift, type WorkSchedule } from './workSchedule';
 import { getVenueWorkerServiceWindow } from './venueSchedule';
-import { prisonDutyWindows } from './prisonShifts';
-import { prisonGuardIds } from './prisonGuardDuty';
+import { prisonDutyForGuard } from './prisonShifts';
+import { prisonGuardCrewPosition } from './prisonGuardDuty';
 import { isBarracksGuard } from './defenseStructures';
 import { doctorHospitalDuty } from './hospitalShifts';
 import { resolveHumanWorkplace } from './workforceSummary';
@@ -19,6 +19,11 @@ interface DutyWindow {
   startTick: number;
   endTick: number;
   kind: 'day' | 'venue' | 'prison' | 'hospital';
+}
+
+/** Project the prison owner's timing without allocating a mapping closure per query. */
+function prisonWindow(window: NonNullable<ReturnType<typeof prisonDutyForGuard>['current']>): DutyWindow {
+  return { startTick: window.startTick, endTick: window.endTick, kind: 'prison' };
 }
 
 /** Whether the current duty or its next departure falls within the quoted commute. */
@@ -34,7 +39,7 @@ export interface ShiftDuty {
   current: DutyWindow | null;
   /** The next strictly future shift, present only when the caller opted into lookahead. */
   upcoming?: DutyWindow | null;
-  prisonDuty?: ReturnType<typeof prisonDutyWindows>['current'];
+  prisonDuty?: ReturnType<typeof prisonDutyForGuard>['current'];
   moonPriestDuty?: boolean;
   patrolAssignment?: boolean;
 }
@@ -157,19 +162,13 @@ export function resolveShift(
   }
 
   if (isPrisonGuardAtPost) {
-    const windows = prisonDutyWindows(
-      entity.id,
-      prisonGuardIds(state, workplace),
-      tick,
-      includeUpcoming,
-    );
-    const toWindow = (window: { startTick: number; endTick: number }): DutyWindow =>
-      ({ startTick: window.startTick, endTick: window.endTick, kind: 'prison' });
+    const crew = prisonGuardCrewPosition(state, workplace, entity.id);
+    const windows = prisonDutyForGuard(crew.positions, crew.size, tick, includeUpcoming);
     return {
       onShift: windows.current != null,
-      current: windows.current ? toWindow(windows.current) : null,
+      current: windows.current ? prisonWindow(windows.current) : null,
       ...(includeUpcoming
-        ? { upcoming: windows.upcoming ? toWindow(windows.upcoming) : null }
+        ? { upcoming: windows.upcoming ? prisonWindow(windows.upcoming) : null }
         : {}),
       ...(windows.current ?? windows.upcoming ? { prisonDuty: windows.current ?? windows.upcoming } : {}),
     };

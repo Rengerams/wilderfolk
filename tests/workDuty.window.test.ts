@@ -2,7 +2,7 @@
  * A1 duty contract: one absolute current window, opt-in upcoming lookahead, no default future scan.
  * The windows come from the existing schedule owners, never from a second scheduler.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import SelectedEntityPanel from '../src/components/SelectedEntityPanel';
@@ -12,6 +12,7 @@ import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../src/game/dayCycleClock';
 import { getHumanActivityProjection } from '../src/game/humanStatus';
 import { hospitalDoctorRoster, reconcileHospitalDutyPlan } from '../src/game/hospitalShifts';
 import { prisonRoster } from '../src/game/prisonShifts';
+import * as prisonGuardDuty from '../src/game/prisonGuardDuty';
 import { buildingAccessPoint } from '../src/game/buildingAccess';
 import { resolveShift } from '../src/game/workDuty';
 
@@ -99,6 +100,34 @@ describe('A1 canonical duty windows', () => {
     expect(resolveShift(state, guard, prison).current?.kind).toBe('prison');
     state.tick += 12 * TICKS_PER_HOUR;
     expect(resolveShift(state, innkeeper, tavern).current?.kind).toBe('venue');
+  });
+
+  it('uses the post roster without constructing the full crew on the duty path', () => {
+    const prison = building(2, BuildingType.Prison, { occupants: [11, 12, 13, 14, 15, 16, 999] });
+    const guards = [11, 12, 13, 14, 15, 16].map((id, i) => settler(id, {
+      x: 120 - i * 5, y: 120, job: JobType.PrisonGuard, workerBuildingId: prison.id,
+      alive: id !== 16,
+    }));
+    const state = world(7 * TICKS_PER_DAY, { entities: guards, buildings: [prison] });
+    // The full roster is the reference for a legacy overfull post.
+    const crew = prisonGuardDuty.prisonGuardIds(state, prison);
+    expect(crew).toEqual([11, 12, 13]);
+    const fullRoster = vi.spyOn(prisonGuardDuty, 'prisonGuardIds').mockImplementation(() => {
+      throw new Error('duty query constructed a full crew');
+    });
+    try {
+      expect(resolveShift(state, guards[2], prison)).toMatchObject({
+        onShift: true, current: { startTick: state.tick - TICKS_PER_HOUR, kind: 'prison' },
+      });
+      expect(resolveShift(state, guards[4], prison, true)).toEqual({
+        onShift: false, current: null, upcoming: null,
+      });
+      guards[2].alive = false;
+      expect(resolveShift(state, guards[2], prison)).toEqual({ onShift: false, current: null });
+      expect(fullRoster).not.toHaveBeenCalled();
+    } finally {
+      fullRoster.mockRestore();
+    }
   });
 
   it('does not invent a future shift for an unassigned worker', () => {

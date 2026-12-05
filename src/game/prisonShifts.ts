@@ -104,12 +104,11 @@ function prisonWatchPosition(slot: number, week: number): number {
   return (((slot - week) % count) + count) % count;
 }
 
-/** Read one active crew position without building a roster array. */
-function prisonGuardAtPosition(guardIds: readonly number[], position: number, week: number): number | undefined {
-  const size = guardIds.length;
-  if (position >= Math.min(size, PRISON_SHIFTS.length)) return undefined;
+/** Convert an active position to its index in the posted crew. */
+function prisonCrewIndexAtPosition(size: number, position: number, week: number): number {
+  if (position >= Math.min(size, PRISON_SHIFTS.length)) return -1;
   const start = size <= PRISON_SHIFTS.length ? 0 : ((week % size) + size) % size;
-  return guardIds[(start + position) % size];
+  return (start + position) % size;
 }
 
 /** The guards on duty this week, in crew order, preserving the post's roster order. */
@@ -117,7 +116,7 @@ export function prisonOnDutyGuards(guardIds: readonly number[], tick: number): n
   const week = prisonWeekIndex(tick);
   const out: number[] = [];
   for (let position = 0; position < Math.min(guardIds.length, PRISON_SHIFTS.length); position++) {
-    const guardId = prisonGuardAtPosition(guardIds, position, week);
+    const guardId = guardIds[prisonCrewIndexAtPosition(guardIds.length, position, week)];
     if (guardId !== undefined) out.push(guardId);
   }
   return out;
@@ -137,7 +136,7 @@ export function prisonRoster(guardIds: readonly number[], tick: number): PrisonR
   const week = prisonWeekIndex(tick);
   return PRISON_SHIFTS.map((shift, slot) => ({
     shift,
-    guardId: prisonGuardAtPosition(guardIds, prisonWatchPosition(slot, week), week) ?? null,
+    guardId: guardIds[prisonCrewIndexAtPosition(guardIds.length, prisonWatchPosition(slot, week), week)] ?? null,
   }));
 }
 
@@ -157,12 +156,13 @@ export interface PrisonDutyWindow {
  * watch only; lookahead is opt-in. This is a projection only: no second scheduler or
  * saved state.
  */
-export function prisonDutyWindows(
-  guardId: number,
-  guardIds: readonly number[],
+export function prisonDutyForGuard(
+  crewPositions: number,
+  crewSize: number,
   tick: number,
-  includeUpcoming = true,
+  includeUpcoming = false,
 ): { current: PrisonDutyWindow | null; upcoming: PrisonDutyWindow | null } {
+  if (crewPositions === 0) return { current: null, upcoming: null };
   let current: PrisonDutyWindow | null = null;
   let upcoming: PrisonDutyWindow | null = null;
   const dayStart = Math.floor(tick / TICKS_PER_DAY) * TICKS_PER_DAY;
@@ -173,7 +173,8 @@ export function prisonDutyWindows(
     if (tick >= lastStart && tick < lastStart + 9 * TICKS_PER_HOUR) {
       // The initial night started before tick zero but belongs to the first simulated crew.
       const week = prisonWeekIndex(Math.max(0, lastStart));
-      if (prisonGuardAtPosition(guardIds, prisonWatchPosition(slot, week), week) === guardId) {
+      const position = prisonCrewIndexAtPosition(crewSize, prisonWatchPosition(slot, week), week);
+      if (position >= 0 && (crewPositions & (1 << position)) !== 0) {
         // The earlier overlapping shift remains the guard's current duty until it ends.
         if (!current || lastStart < current.startTick) {
           current = {
@@ -185,7 +186,8 @@ export function prisonDutyWindows(
     if (includeUpcoming) {
       const nextStart = tick < todayStart ? todayStart : todayStart + TICKS_PER_DAY;
       const week = prisonWeekIndex(nextStart);
-      if (prisonGuardAtPosition(guardIds, prisonWatchPosition(slot, week), week) === guardId
+      const position = prisonCrewIndexAtPosition(crewSize, prisonWatchPosition(slot, week), week);
+      if (position >= 0 && (crewPositions & (1 << position)) !== 0
         && (!upcoming || nextStart < upcoming.startTick)) {
         upcoming = {
           shift, startTick: nextStart, endTick: nextStart + 9 * TICKS_PER_HOUR, onShift: false,
@@ -194,16 +196,6 @@ export function prisonDutyWindows(
     }
   }
   return { current, upcoming };
-}
-
-/** The guard's watch: the active shift when there is one, otherwise the next upcoming watch. */
-export function prisonDutyForGuard(
-  guardId: number,
-  guardIds: readonly number[],
-  tick: number,
-): PrisonDutyWindow | null {
-  const { current, upcoming } = prisonDutyWindows(guardId, guardIds, tick, true);
-  return current ?? upcoming;
 }
 
 /** Every hour with no guard holding a shift that covers it. */

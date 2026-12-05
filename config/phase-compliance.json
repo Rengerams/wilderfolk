@@ -127,10 +127,11 @@
               "ordinary work window has no length restriction answers the per-tick read from one normalized schedule until the hours change"
             ],
             "tests/workDuty.window.test.ts": [
+              "A1 canonical duty windows uses the post roster without constructing the full crew on the duty path",
               "A1 canonical duty windows resolves special duty without reading the ordinary work schedule or scanning the buildings"
             ],
             "tests/prisonShifts.test.ts": [
-              "the roster covers the day current-only reads one crew position across the weekly midnight rotation"
+              "the roster covers the day current-only keeps the prior-night guard without selecting upcoming relief"
             ],
             "tests/prisonGuardOnDuty.postStay.test.ts": [
               "legacy prison crews are reduced to the closest stable watch crew keeps the three guards closest to the actual post when legacy prison rosters overlap"
