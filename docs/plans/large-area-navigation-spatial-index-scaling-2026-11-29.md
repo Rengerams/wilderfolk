@@ -294,9 +294,9 @@ Planning checkpoint: new document only, source reconnaissance completed to the e
 - [x] A: proximity slot-map cutover verified (§12). Static reconciliation deliberately retained.
 - [x] B: one deterministic bounded, resumable route authority verified (§14, burst in §15.1).
 - [x] C: hierarchy legality, exact pricing and invalidation verified (§15). Measured net work is 6–9× the fine search on the real Huge map and the corridor never certifies, so C is **not accepted for the active pipeline** and stays behind its gate.
-- [ ] D: shared destination reuse and memory limits verified.
+- [x] D: shared destination reuse and memory limits verified (§16).
 - [x] Both registers, changelog and applicable bug reports updated for A (no bug report: no user-visible defect proven).
-- [x] Targeted tests, types/lint for A recorded; seeded performance evidence now measured for B and C (§15.1), D still open.
+- [x] Targeted tests, types/lint for A recorded; seeded performance evidence now measured for B, C and D (§15.1, §16.3).
 - [x] No duplicate pipeline, new import cycle, stale cache or unapproved gameplay policy change.
 - [ ] Final review and merge acceptance.
 
@@ -514,12 +514,12 @@ Each §9 gate and §10.7 checkpoint was re-checked against the tree at `68c461e`
 
 **Deviations from §10.3 (deliberate, documented):**
 - The kernel lives in `pathfinding.ts`, not a new `navigation/routeSearch.ts`: every legality, cost and heap helper it needs is internal to that owner, and extraction would relocate the whole edge contract for no behavioural gain.
-- A complexity-capped job is kept in an explicit unresolved set and never published as unreachable (no false no-route), rather than being retried at a larger budget.
+- A complexity-capped job is kept in an explicit unresolved set and never published as unreachable (no false no-route). The exact quote search now runs to a grid-derived ceiling (`exactSearchNodeCap`, the grid's cell count) so a wide road-scaled plateau finishes across ticks instead of being capped; the unresolved set remains only as a safety net for a pathological case.
 - A pending route is not cached in the walker waypoint cache across ticks; the request is re-made each tick and the registry dedups it, which keeps the cache free of a second pending-state owner.
 
 **Verification:** `tsc -p tsconfig.app.json` clean; `npm test -- owners`, `types`, `lint`, `dup`, `cycles` and `check` pass; `tests/navigation.tickBudget.test.ts` (cap per tick, multi-tick resumption to the exact sync cost, dedup, concurrent completion, pending walker then path, definitive unreachable, reset, workspace reuse across a map-size change — the last fails without the fix); the navigation/commute/movement/worker-parity regression set; and the full unit suite (485 files, 3673 tests, all passing). The standard `npm test` gate still stops at the semantic-overlap step because this sandbox has no `origin/main`, as recorded in §11/§13. Two tests that encoded the removed escalation ladder and the second fallback search were rewritten to the new contract; the single-tick assignment tests confirmed that cheap routes still resolve in their own tick.
 
-**Still open:** phase D (shared destination fields), the §9 acceptance harnesses (long-detour burst, 1,000/2,000 population tiers) and the full build gate, which is blocked by the pre-existing semantic-overlap check in this sandbox.
+**Closed since this record:** phase D (shared destination fields) is implemented and accepted (§16); the §9 acceptance harnesses (long-detour burst, 1,000/2,000 population tiers) are measured (§15.1); the full build gate now passes; and the wide-plateau stall is fixed (§15.2). Only the final merge acceptance remains, which is the owner's decision.
 
 ## 15. Phase C execution record — hierarchical portal graph (2026-12-05)
 
@@ -573,7 +573,15 @@ These are single-run figures on this sandbox with no before/after pair for the s
 
 **Meter correction (§16.3).** The per-tick work figures above were read from a ledger that did not charge a search which finished inside its first slice, so cheap trips looked free. §16.3 fixes the meter and records the honest numbers; the D gate below is measured with it.
 
-**Open item found by the measurement (not fixed).** The fine kernel expands the whole equal-cost plateau on long non-axis-aligned open routes: a 570×410 open trip on a 615×461 grid spent the entire 131,072-node cap without a price, while a pure diagonal of the same length took 571 expansions. Breaking priority ties at a fixed resolution and preferring the larger `g` collapsed that to 571 expansions at an identical cost, but on the walled burst it regressed service (11 of 200 requests stopped pricing, long-detour p95 178 ticks), so the change was reverted. A safe fix needs a wall-aware bound rather than a greedy tie-break, which is what D's shared reverse field provides; the tie-break must not be reintroduced without that evidence.
+**Wide-plateau stall — found by the measurement, fixed on 2026-12-05 (§15.2).** The fine kernel expands the whole equal-cost plateau on long non-axis-aligned open routes: a 570×410 open trip on a 615×461 grid spent the entire 131,072-node cap without a price, while a pure diagonal of the same length took 571 expansions. Breaking priority ties at a fixed resolution and preferring the larger `g` collapsed that to 571 expansions at an identical cost, but on the walled burst it regressed service (11 of 200 requests stopped pricing, long-detour p95 178 ticks), so that tie-break stays out.
+
+### 15.2 Wide-plateau stall fix (2026-12-05)
+
+**Cause.** Any paved tile makes `pricedRoadMask` truthy, which scales the octile heuristic by the 1.5× road discount. That widens the set of cells with `f < C*` far past the fixed `SHARED_ROUTE_NODE_LIMIT` (131,072); the search hit the cap, `completeNavigationJob` added the request to `unresolvedNavigationRoutes`, and every later tick returned pending immediately, so the walker never priced. Measured on a 615×461 open grid with one irrelevant paved tile: 210,786 expansions to finish, versus 97,086 with no road; the fixed cap left it pending at 400 ticks.
+
+**Fix.** `exactSearchNodeCap` sets the exact quote/cost search's ceiling to the grid's cell count (`max(131,072, cols × rows)`). Under a consistent heuristic A* expands each cell at most once, so a reachable goal is always popped before the ceiling and an unreachable one drains the frontier; the cap can no longer strand a reachable request. The ledger spreads the wide plateau across ticks under the existing 12,000-node allowance, the completed-route cache serves repeats, and D's shared field serves repeated goals.
+
+**Verification.** `tests/navigation.plateauCap.test.ts` reproduces the stall and asserts the road-bearing trip prices at the exact no-road cost (706.952…) within the allowance, no tick exceeds 12,000 nodes, and two identical generations repeat the price. Ledger measurement: priced after 18 ticks, previously pending at 400. The greedy tie-break stays out.
 
 ## 16. Phase D execution record — shared destination fields (2026-12-05)
 

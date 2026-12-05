@@ -1531,6 +1531,11 @@ const SHARED_ROUTE_TILE_LIMIT = 131072;
 const SHARED_ROUTE_NODE_LIMIT = 131072;
 let sharedRouteCaches = new WeakMap<PathGrid, SharedNavigationCache>();
 
+/** Exact-search node ceiling: a consistent heuristic expands each cell at most once, so the cell count lets a wide road-scaled plateau finish instead of stalling forever. */
+function exactSearchNodeCap(grid: PathGrid): number {
+  return Math.max(SHARED_ROUTE_NODE_LIMIT, grid.cols * grid.rows);
+}
+
 /** One directed, immutable and generation-scoped route quote from the existing A*. */
 export function getNavigationQuote(
   grid: PathGrid | null,
@@ -1568,7 +1573,7 @@ export function getNavigationQuote(
     // Inside a tick the ledger's resumable job is the only route owner: no synchronous A* burst.
     const pending = requestNavigationRoute({
       grid, sx: start.x, sy: start.y, tx: goal.x, ty: goal.y,
-      maxNodes: SHARED_ROUTE_NODE_LIMIT, exact: true, keepFullPath: true, purpose: 'quote',
+      maxNodes: exactSearchNodeCap(grid), exact: true, keepFullPath: true, purpose: 'quote',
     });
     if (!pending) return { status: 'pending', reason: 'search-budget' };
     return publishNavigationQuote(grid, start, goal, pending);
@@ -1662,7 +1667,7 @@ export function findRouteCostOutcome(
   if (sx === tx && sy === ty) return { cost: null, budgetExhausted: false };
   if (navigationTickActive && !preview) {
     const pending = requestNavigationRoute({
-      grid, sx, sy, tx, ty, maxNodes: SHARED_ROUTE_NODE_LIMIT,
+      grid, sx, sy, tx, ty, maxNodes: exactSearchNodeCap(grid),
       exact: true, keepFullPath: false, purpose: 'cost',
     });
     if (!pending) return { cost: null, budgetExhausted: true };

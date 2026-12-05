@@ -2,6 +2,7 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (5 Dec 2026):** Let a long road-scaled route search finish to the grid's cell ceiling instead of a fixed node cap, so a wide equal-cost plateau prices across ticks rather than stalling a walker forever.
 - **Performance (5 Dec 2026):** Share one bounded reverse destination field among walkers heading to the same goal after 8 live starts; it settles exact costs and legal successors once and falls back per-start beyond its window.
 - **Fixed (5 Dec 2026):** Charge every route-search expansion to the tick allowance, including a search that finishes inside its first slice, so the ledger's stated bound is real.
 - **Performance (5 Dec 2026):** Add a long-detour burst acceptance test: 200 concurrent route requests stay inside one per-tick allowance and price exactly; keep the portal hierarchy gated off because measured macro work is 6–9× the fine search and never certifies.
