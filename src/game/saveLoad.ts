@@ -28,6 +28,7 @@ import {
 import { displayYear, getTickOfDay, WORKDAY_CLOSE_TICK } from './dayCycleClock';
 import { repairHospitalDutyOnLoad } from './hospitalShifts';
 import { settleDailyVillageWorkAttendance } from './dailyWorkAttendance';
+import { normalizeSavedWorkSegments } from './workAttendance';
 import { mergeCombatResearchNodes } from './combat';
 import { loadAutoSavePreference } from './preferences';
 import { logEvent, repairEventLogOnLoad, syncEventLogIdFromState } from './eventLog';
@@ -187,11 +188,7 @@ function migrateEntityPersistedFields(entity: Entity, saved: Partial<Entity>): v
       ? saved.scheduleWorkedJobToday : undefined;
     entity.scheduleLastWorkedJob = validJob(saved.scheduleLastWorkedJob)
       ? saved.scheduleLastWorkedJob : undefined;
-    entity.scheduleWorkSegmentsToday = Array.isArray(saved.scheduleWorkSegmentsToday)
-      ? saved.scheduleWorkSegmentsToday.slice(0, TICKS_PER_DAY).filter(row => row != null
-        && Number.isSafeInteger(row.siteId) && row.siteId >= 0 && validJob(row.job)
-        && [row.scheduledTicks, row.witnessedTicks, row.fixedPostTicks].every(n => Number.isSafeInteger(n) && n >= 0 && n <= TICKS_PER_DAY)
-        && row.fixedPostTicks <= row.witnessedTicks).map(row => ({ ...row })) : undefined;
+    entity.scheduleWorkSegmentsToday = normalizeSavedWorkSegments(saved.scheduleWorkSegmentsToday);
   }
   // Copy the saved map before removing obsolete keys; the parsed input remains untouched.
   if (entity.skills && typeof entity.skills === 'object') entity.skills = { ...entity.skills };

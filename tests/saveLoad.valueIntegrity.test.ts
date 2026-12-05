@@ -17,6 +17,7 @@ import { gameTick } from '../src/game/gameTick';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../src/game/dayCycleClock';
 import { extractSimPrep } from '../src/game/simWorker/simPrep';
 import { doctorHospitalDuty, reconcileHospitalDutyPlan } from '../src/game/hospitalShifts';
+import { getWorkdayAttendance } from '../src/game/workAttendance';
 
 let initialPayload: Record<string, unknown> | undefined;
 
@@ -617,6 +618,36 @@ describe('workday and hospital duty save boundaries', () => {
     const savedWorker = (saved.entities as WorldState['entities']).find(entity => entity.id === worker.id)!;
     expect(savedWorker).toMatchObject(witnessed);
     expect(savedWorker).not.toHaveProperty('scheduleFatigue');
+  });
+
+  it.each([
+    { excess: 0, expected: TICKS_PER_DAY, sites: 2 },
+    { excess: 1, expected: 0, sites: 0 },
+  ])('does not pay an impossible multi-site attendance ledger (excess ticks $excess)', ({ excess, expected, sites }) => {
+    const payload = realPayload();
+    payload.tick = 2 * TICKS_PER_DAY - 2;
+    const worker = (payload.entities as WorldState['entities']).find(entity => entity.type === EntityType.Human && entity.age >= 18)!;
+    const farm = createBuilding(BuildingType.Farm, worker.x, worker.y, payload.nextEntityId as number);
+    const second = createBuilding(BuildingType.Farm, worker.x + 100, worker.y, farm.id + 1);
+    farm.completed = second.completed = true;
+    payload.buildings = [farm, second];
+    payload.nextEntityId = second.id + 1;
+    const half = TICKS_PER_DAY / 2;
+    Object.assign(worker, {
+      job: JobType.Farmer, workerBuildingId: farm.id,
+      scheduleWorkedTicksToday: half, scheduleWorkedSiteIdToday: farm.id, scheduleWorkedJobToday: JobType.Farmer,
+      schedulePresentTicksToday: half, schedulePresentSiteIdToday: farm.id,
+      scheduleWorkSegmentsToday: [farm, second].map((site, index) => {
+        const ticks = half + index * excess;
+        return { siteId: site.id, job: JobType.Farmer, scheduledTicks: ticks, witnessedTicks: ticks, fixedPostTicks: ticks };
+      }),
+    });
+    const world = buildWorld(JSON.parse(JSON.stringify(payload)))!;
+    const restored = world.entities.find(entity => entity.id === worker.id)!;
+    const attendance = getWorkdayAttendance(restored, new Map(world.buildings.map(site => [site.id, site])));
+    expect(attendance.ticks).toBe(expected);
+    expect(attendance.entries).toHaveLength(sites);
+    if (excess) expect(restored.scheduleWorkSegmentsToday).toEqual([]);
   });
 
   it('clears already paid legacy attendance before the next midnight sample', () => {

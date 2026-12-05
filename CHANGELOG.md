@@ -4,6 +4,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (5 Dec 2026):** Loading no longer pays more than a day of work spread across multiple sites in invalid attendance data. Valid multi-site work is retained.
+
 - **Fixed (5 Dec 2026):** A hospital transfer on the first tick of a shift updates both rosters before work is sampled. A shift that already began still cannot be reassigned.
 
 - **Fixed (5 Dec 2026):** Only the assigned caravan can advance or deliver a trade route. A stale carrier ID can no longer despawn a settler or credit a delivery through the wrong caravan.

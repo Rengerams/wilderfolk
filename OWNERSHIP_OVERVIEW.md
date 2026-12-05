@@ -1115,11 +1115,11 @@ The vacancy succession suite owns the election test fixtures `makeWorld` and `va
 
 ### Phase C — attendance ownership
 
-`workAttendance.ts` owns `validSiteId`, `attendanceTicks`, `legacyWorkSegments`, `ensureWorkSegments`, `attendanceRecorderEligible`, `recordScheduleWorkTick`, `recordPresentWorkTick`, `getWorkdayAttendance`, `getPracticedJobForCompletedDay`, `getWorkplacePresenceShare` and `settleDailyWorkAttendance`. `dailyWorkAttendance.ts` owns `settleDailyVillageWorkAttendance`. `tickLayerDaily` arms the daily consumers at 18:00, invokes `tickStaticDaily` for bookkeeping, and settles work at `WORKDAY_CLOSE_TICK` before resetting the ledger. Human needs alone affect productivity. Historic work is not payable. The former independent fatigue owner and its UI are retired.
+`workAttendance.ts` owns `validSiteId`, `attendanceTicks`, `isSavedAttendanceCount`, `normalizeSavedWorkSegments`, `legacyWorkSegments`, `ensureWorkSegments`, `attendanceRecorderEligible`, `recordScheduleWorkTick`, `recordPresentWorkTick`, `getWorkdayAttendance`, `getPracticedJobForCompletedDay`, `getWorkplacePresenceShare` and `settleDailyWorkAttendance`. `dailyWorkAttendance.ts` owns `settleDailyVillageWorkAttendance`. `tickLayerDaily` arms the daily consumers at 18:00, invokes `tickStaticDaily` for bookkeeping, and settles work at `WORKDAY_CLOSE_TICK` before resetting the ledger. Human needs alone affect productivity. Historic work is not payable. The former independent fatigue owner and its UI are retired.
 
 | Decision | Owner | Cadence | Entry functions |
 | --- | --- | --- | --- |
 | Hospital and venue duty adapters | `src/game/workDuty.ts` | Read-only duty projection | `dayWindow`, `venueWindow`, `upcomingDayWindow`, `moonDutyWindow`, `toWindow` |
-| Witnessed work ledger | `src/game/workAttendance.ts` | Realtime recording and final daily close | `validSiteId`, `attendanceTicks`, `legacyWorkSegments`, `ensureWorkSegments`, `attendanceRecorderEligible` |
+| Witnessed work ledger | `src/game/workAttendance.ts` | Realtime recording and final daily close | `validSiteId`, `attendanceTicks`, `isSavedAttendanceCount`, `normalizeSavedWorkSegments`, `legacyWorkSegments`, `ensureWorkSegments`, `attendanceRecorderEligible` |
 | Affair encounter availability | `src/game/humanTick.ts` | Read-only realtime encounter query | `canMeetAffair` |
 | Town Hall perk copy | `src/game/townHall.ts` | Read-only civic projection | `describeTownHallPerks` |

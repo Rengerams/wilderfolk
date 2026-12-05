@@ -544,7 +544,9 @@
           ],
           "cases": {
             "tests/saveLoad.valueIntegrity.test.ts": [
-              "workday and hospital duty save boundaries clears already paid legacy attendance before the next midnight sample"
+              "workday and hospital duty save boundaries clears already paid legacy attendance before the next midnight sample",
+              "workday and hospital duty save boundaries does not pay an impossible multi-site attendance ledger (excess ticks 0)",
+              "workday and hospital duty save boundaries does not pay an impossible multi-site attendance ledger (excess ticks 1)"
             ],
             "tests/workerMainThread.parity.test.ts": [
               "seeded worker versus main-thread parity persists the same colony across the witnessed workday close on the worker and main thread",

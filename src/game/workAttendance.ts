@@ -13,6 +13,31 @@ function attendanceTicks(value: unknown): number {
     ? Math.max(0, Math.min(TICKS_PER_DAY, Math.floor(value))) : 0;
 }
 
+function isSavedAttendanceCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= TICKS_PER_DAY;
+}
+
+/** Preserve valid facts from disk; an impossible modern day must not fall back to legacy totals. */
+export function normalizeSavedWorkSegments(value: unknown): WorkAttendanceSegment[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length > TICKS_PER_DAY) return [];
+  let scheduled = 0;
+  let witnessed = 0;
+  const rows: WorkAttendanceSegment[] = [];
+  for (const raw of value) {
+    if (!raw || typeof raw !== 'object') continue;
+    const { siteId, job, scheduledTicks, witnessedTicks, fixedPostTicks } = raw as Record<string, unknown>;
+    if (!validSiteId(siteId) || (job !== null && !isJobType(job))
+      || !isSavedAttendanceCount(scheduledTicks) || !isSavedAttendanceCount(witnessedTicks)
+      || !isSavedAttendanceCount(fixedPostTicks) || fixedPostTicks > witnessedTicks) continue;
+    scheduled += scheduledTicks;
+    witnessed += witnessedTicks;
+    if (scheduled > TICKS_PER_DAY || witnessed > TICKS_PER_DAY) return [];
+    rows.push({ siteId, job, scheduledTicks, witnessedTicks, fixedPostTicks });
+  }
+  return rows;
+}
+
 /** Recover only provable current-day facts from a pre-segment save or fixture. */
 function legacyWorkSegments(entity: Entity): WorkAttendanceSegment[] {
   const scheduled = attendanceTicks(entity.scheduleWorkedTicksToday);
