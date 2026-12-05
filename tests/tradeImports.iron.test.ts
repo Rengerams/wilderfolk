@@ -74,6 +74,31 @@ describe('a trade round trip credits everything the route advertises', () => {
     expect(state.resources.iron).toBe(15);
   });
 
+  it('ignores a stale carrier with the same route and credits only the assigned arrival', () => {
+    const state = freshWorld();
+    const carrier = caravanOn(state, 'trade_3', 'inbound');
+    const trade = route(state, 'trade_3');
+    const home = getTradeHubCenter(state);
+    const stale = human(state.nextEntityId++, { faction: 'trade_caravan', groupId: trade.id, x: home.x, y: home.y });
+    state.entities.push(stale);
+    Object.assign(state.resources, { gold: 0, iron: 0 });
+    Object.assign(state.storageMax, { gold: 500, iron: 500 });
+
+    const staleTarget = getCaravanMoveTarget(state, stale);
+    tryAdvanceCaravanLeg(state, stale);
+    expect(trade.caravanCarrierId).toBe(carrier.id);
+    expect(staleTarget).toBeNull();
+    expect(trade.caravanLeg).toBe('inbound');
+    expect(state.resources).toMatchObject({ gold: 0, iron: 0 });
+    expect(stale.alive).toBe(true);
+
+    Object.assign(carrier, { x: home.x, y: home.y });
+    tryAdvanceCaravanLeg(state, carrier);
+    tryAdvanceCaravanLeg(state, stale);
+    expect(trade.caravansCompleted).toBe(1);
+    expect(state.resources).toMatchObject({ gold: 30, iron: 15 });
+  });
+
   it('keeps inbound cargo on the carrier when storage fills during the return trip', () => {
     const state = freshWorld();
     const carrier = caravanOn(state, 'trade_3', 'at_partner');

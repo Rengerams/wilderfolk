@@ -191,6 +191,10 @@
               "A2 roster transition safety ignores occupant reordering and restores a removed doctor without touching started slots",
               "A2 roster transition safety treats a dead doctor as ineligible but keeps the committed shift",
               "A2 roster transition safety never gives a transferred doctor a second shift or less than eight hours of rest",
+              "A2 roster transition safety moves an unstarted 16:00 receipt without depending on destination-first=false",
+              "A2 roster transition safety moves an unstarted 16:00 receipt without depending on destination-first=true",
+              "A2 roster transition safety moves an unstarted 8:00 receipt without depending on destination-first=false",
+              "A2 roster transition safety moves an unstarted 8:00 receipt without depending on destination-first=true",
               "A2 roster transition safety retains yesterday’s rest when an unstarted reservation is cancelled during transfer",
               "A2 roster transition safety rotates safely across the cycle wrap with eight hours between day-6 and day-7 shifts",
               "A2 upcoming duty skips an unsafe projected shift instead of promising less than eight hours of rest"
@@ -217,7 +221,8 @@
               "workday and hospital duty save boundaries preserves prior hospital rest through a real save and transfer (source first)",
               "workday and hospital duty save boundaries rejects a saved active rota slot with a missing commitment",
               "workday and hospital duty save boundaries rejects a saved active rota slot with a wrong ward commitment",
-              "workday and hospital duty save boundaries resumes a verified active hospital duty after loading a save with no ward rota"
+              "workday and hospital duty save boundaries resumes a verified active hospital duty after loading a save with no ward rota",
+              "workday and hospital duty save boundaries uses the post-transfer roster on the first realtime tick of a restored hospital shift"
             ],
             "tests/workerMainThread.parity.test.ts": [
               "seeded worker versus main-thread parity persists the same colony across two calendar days on the worker and main thread"
@@ -268,6 +273,7 @@
         "src/game/buildings.ts",
         "src/game/dailyBuildingEconomy.ts",
         "src/game/focusHints.ts",
+        "src/game/movementExplanation.ts",
         "src/game/renderSnapshot.ts",
         "src/game/renderer/humans.ts",
         "src/game/townHall.ts",
@@ -335,7 +341,8 @@
             "tests/tradeRoutes.bootstrap.test.ts",
             "tests/tradeImports.iron.test.ts",
             "tests/tradeCaravan.carrierRetention.test.ts",
-            "tests/tradeRouteRewards.copy.test.ts"
+            "tests/tradeRouteRewards.copy.test.ts",
+            "tests/caravanMovementExplanation.test.ts"
           ],
           "cases": {
             "tests/tradeRoutes.eligibility.test.ts": [
@@ -345,12 +352,17 @@
             ],
             "tests/tradeImports.iron.test.ts": [
               "a trade round trip credits everything the route advertises Ironport pays the iron it advertises",
+              "a trade round trip credits everything the route advertises ignores a stale carrier with the same route and credits only the assigned arrival",
               "a trade round trip credits everything the route advertises keeps inbound cargo on the carrier when storage fills during the return trip",
               "a trade round trip credits everything the route advertises makes the caravan wait when the iron store is full, instead of dropping the cargo"
             ],
             "tests/tradeCaravan.carrierRetention.test.ts": [
               "a caravan carrier leaves through the tick spawn path resolves a caravan that cannot finish at its trip deadline and returns the reserved exports",
-              "a caravan carrier leaves through the tick spawn path the carrier is still in the world after a full gameTick"
+              "a caravan carrier leaves through the tick spawn path the carrier is still in the world after a full gameTick",
+              "a caravan carrier leaves through the tick spawn path clears a stale carrier ID without despawning an unrelated settler at the deadline"
+            ],
+            "tests/caravanMovementExplanation.test.ts": [
+              "trade-caravan inspector does not present another carrier’s active trip to a stale same-group entity"
             ],
             "tests/tradeRouteRewards.copy.test.ts": [
               "trade-route rewards are rendered from the owner names every non-zero resource, not just gold or stone"

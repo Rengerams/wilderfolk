@@ -253,7 +253,8 @@ describe('A2 roster transition safety', () => {
     reconcileHospitalDutyPlan(dayZero, first);
     expect(first.hospitalDutyPlan?.slots).toEqual([1, null, null]);
 
-    // Transfer to the second hospital mid-day: the same calendar day is already committed.
+    // The first sample has already run: same-day duty is no longer a reservation.
+    dayZero.tick += 1;
     x.workerBuildingId = 43;
     second.occupants = [1];
     first.occupants = [];
@@ -269,6 +270,37 @@ describe('A2 roster transition safety', () => {
       startTick: TICKS_PER_DAY, endTick: TICKS_PER_DAY + 8 * TICKS_PER_HOUR,
     });
     expect(x.hospitalDutyCommitment?.hospitalId).toBe(43);
+  });
+
+  it.each([
+    { hour: 8, destinationFirst: true },
+    { hour: 8, destinationFirst: false },
+    { hour: 16, destinationFirst: true },
+    { hour: 16, destinationFirst: false },
+  ])('moves an unstarted $hour:00 receipt without depending on destination-first=$destinationFirst', ({ hour, destinationFirst }) => {
+    const { ward, doctors } = stableThree();
+    const slot = hour / HOSPITAL_SHIFT_HOURS;
+    const outgoing = doctors[slot];
+    const replacement = doctors[3];
+    // Before the boundary, destination coverage ends at the slot the doctor will fill.
+    const destCrew = [10, 11].slice(0, slot).map(id => doctor(id, 43));
+    const destination = hospital(destCrew.map(entity => entity.id), 43);
+    planForDay(destination, destCrew, 0);
+    const state = at(0, hour, ward, [...doctors, ...destCrew]);
+    state.buildings.push(destination);
+    ward.occupants = ward.occupants.filter(id => id !== outgoing.id);
+    outgoing.workerBuildingId = destination.id;
+    destination.occupants.push(outgoing.id);
+
+    for (const hospital of destinationFirst ? [destination, ward] : [ward, destination]) {
+      reconcileHospitalDutyPlan(state, hospital);
+    }
+
+    expect(ward.hospitalDutyPlan?.slots[slot]).toBe(replacement.id);
+    expect(destination.hospitalDutyPlan?.slots[slot]).toBe(outgoing.id);
+    expect(doctorHospitalDuty(state, ward, outgoing).current).toBeNull();
+    expect(doctorHospitalDuty(state, destination, outgoing).current).toEqual(hospitalDutyWindow(0, slot));
+    expect(doctorHospitalDuty(state, ward, replacement).current).toEqual(hospitalDutyWindow(0, slot));
   });
 
   it('retains yesterday’s rest when an unstarted reservation is cancelled during transfer', () => {

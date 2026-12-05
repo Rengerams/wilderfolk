@@ -4,6 +4,10 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (5 Dec 2026):** A hospital transfer on the first tick of a shift updates both rosters before work is sampled. A shift that already began still cannot be reassigned.
+
+- **Fixed (5 Dec 2026):** Only the assigned caravan can advance or deliver a trade route. A stale carrier ID can no longer despawn a settler or credit a delivery through the wrong caravan.
+
 - **Fixed (5 Dec 2026):** A hospital without a rota no longer assigns a shift that already began. Loading a missing rota recovers active and scheduled shifts only when the doctor’s existing commitment matches.
 
 - **Fixed (5 Dec 2026):** Loading a hospital rota now drops slots without a matching doctor commitment and protects rest when a recently started shift cannot be verified.

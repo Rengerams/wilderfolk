@@ -69,6 +69,20 @@ describe('a caravan carrier leaves through the tick spawn path', () => {
     expect(ctx.entityById.get(spawned[0].id)).toBe(spawned[0]);
   });
 
+  it('clears a stale carrier ID without despawning an unrelated settler at the deadline', () => {
+    const state = makeDepartingWorld(LAYER_SYSTEMS_INTERVAL);
+    const route = state.tradeRoutes[0];
+    const settler = state.entities.find(entity => entity.type === 'human' && entity.alive)!;
+    Object.assign(route, { caravanCarrierId: settler.id, caravanLeg: 'inbound', nextDepartureTick: state.tick });
+
+    tickTradeCaravans(state, makeCtx(state), LAYER_SYSTEMS_INTERVAL);
+
+    expect(settler.alive).toBe(true);
+    expect(route.caravanCarrierId).toBeUndefined();
+    expect(route.caravanLeg).toBeUndefined();
+    expect(route.nextDepartureTick).toBeGreaterThan(state.tick);
+  });
+
   it('resolves a caravan that cannot finish at its trip deadline and returns the reserved exports', () => {
     const state = makeDepartingWorld(LAYER_SYSTEMS_INTERVAL);
     const ctx = makeCtx(state);

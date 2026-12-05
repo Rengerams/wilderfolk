@@ -1,5 +1,7 @@
 # Bug report summary — one line per report
 
+**2026-12-05 — [Stale carrier identity can mutate the wrong actor](../bug_report/2026-12-05-stale-carrier-identity.md):** resolved by validating the live carrier identity before movement, delivery or timeout.
+
 **2026-12-05 — [Prison guard lookup can choose another post](../bug_report/2026-12-05-prison-guard-lookup-chooses-another-post.md):** resolved by using the assigned prison directly.
 
 **2026-12-05 — [Known phase ignores base and change scope](../bug_report/2026-12-05-known-phase-ignores-base-and-change-scope.md):** resolved by explicit scope, cutover ancestry and combined-PR checks.

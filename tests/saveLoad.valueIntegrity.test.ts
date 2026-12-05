@@ -716,6 +716,48 @@ describe('workday and hospital duty save boundaries', () => {
     expect(doctorHospitalDuty(world, newWard, restored).current).toBeNull();
   });
 
+  it('uses the post-transfer roster on the first realtime tick of a restored hospital shift', () => {
+    const world = buildWorld(realPayload())!;
+    const doctors = Array.from({ length: 5 }, (_, i) => {
+      const doctor = createEntity(EntityType.Human, 100, 100, world.nextEntityId++, 100, false, { name: `Boundary doctor ${i + 1}` });
+      doctor.age = 30;
+      finalizeSettlerAge(doctor, world);
+      world.entities.push(doctor);
+      return doctor;
+    });
+    rebuildEntityByIdMap(world);
+    const source = createBuilding(BuildingType.Hospital, 100, 100, world.nextEntityId++);
+    const destination = createBuilding(BuildingType.Hospital, 300, 100, world.nextEntityId++);
+    const [night, day, evening, spare, receivingNight] = doctors;
+    Object.assign(source, { completed: true, occupants: [night.id, day.id, evening.id, spare.id] });
+    Object.assign(destination, { completed: true, occupants: [receivingNight.id] });
+    world.buildings.push(destination, source);
+    for (const doctor of doctors.slice(0, 4)) Object.assign(doctor, { job: JobType.Doctor, workerBuildingId: source.id });
+    Object.assign(receivingNight, { job: JobType.Doctor, workerBuildingId: destination.id });
+    world.tick = 0;
+    reconcileHospitalDutyPlan(world, source);
+    reconcileHospitalDutyPlan(world, destination);
+    expect(source.hospitalDutyPlan?.slots[1]).toBe(day.id);
+
+    world.tick = 8 * TICKS_PER_HOUR - 1;
+    source.occupants = [night.id, evening.id, spare.id];
+    destination.occupants.push(day.id);
+    day.workerBuildingId = destination.id;
+    const saved = buildSaveData(world, createInitialView(world.width, world.height));
+    const restored = buildWorld(JSON.parse(JSON.stringify(saved)))!;
+    expect(restored.buildings.find(ward => ward.id === source.id)?.hospitalDutyPlan?.slots[1]).toBe(day.id);
+
+    gameTick(restored);
+    expect(restored.tick).toBe(8 * TICKS_PER_HOUR);
+    const former = restored.buildings.find(ward => ward.id === source.id)!;
+    const current = restored.buildings.find(ward => ward.id === destination.id)!;
+    const transferred = restored.entities.find(doctor => doctor.id === day.id)!;
+    expect(former.hospitalDutyPlan?.slots[1]).toBe(spare.id);
+    expect(current.hospitalDutyPlan?.slots[1]).toBe(day.id);
+    expect(doctorHospitalDuty(restored, former, transferred).current).toBeNull();
+    expect(doctorHospitalDuty(restored, current, transferred).current).toEqual({ startTick: restored.tick, endTick: 16 * TICKS_PER_HOUR });
+  });
+
   it('resumes a verified active hospital duty after loading a save with no ward rota', () => {
     const payload = realPayload();
     payload.tick = TICKS_PER_DAY + 4 * TICKS_PER_HOUR;

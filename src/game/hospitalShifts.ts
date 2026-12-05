@@ -170,8 +170,8 @@ function isRestedFor(doctor: Entity, day: number, startTick: number, nowTick: nu
   if (startTick < (doctor.hospitalDutyRestUntilTick ?? 0)) return false;
   if (projectedEnd !== undefined) return projectedEnd + HOSPITAL_REST_TICKS <= startTick;
   const reservation = commitmentOf(doctor);
-  // An unstarted reservation at a former workplace cannot block a transfer; retain prior rest.
-  const last = reservation && reservation.startTick > nowTick && reservation.hospitalId !== doctor.workerBuildingId
+  // This owner reconciles before the current tick samples duty, so an exact-start reservation is still unstarted.
+  const last = reservation && reservation.startTick >= nowTick && reservation.hospitalId !== doctor.workerBuildingId
     ? reservation.previous : reservation;
   if (!last) return true;
   if (last.day === day) return false;
@@ -258,9 +258,8 @@ function ensureHospitalDutyPlan(state: WorldState, hospital: Building) {
 }
 
 /**
- * Roster-change reconciliation: only slots that have not started may change. A vacated future slot
- * is freed and offered to the next eligible rested doctor; a started slot keeps its commitment and
- * stays uncovered when that doctor became ineligible.
+ * Runs before realtime samples this tick. Exact-start slots may still change; once their first
+ * sample is past, the receipt is retained and an ineligible doctor cannot be replaced mid-shift.
  */
 export function reconcileHospitalDutyPlan(state: WorldState, hospital: Building): void {
   const plan = ensureHospitalDutyPlan(state, hospital);
@@ -270,7 +269,7 @@ export function reconcileHospitalDutyPlan(state: WorldState, hospital: Building)
   let vacancyInputs: string | undefined;
   for (let slot = 0; slot < HOSPITAL_SHIFTS_PER_DAY; slot++) {
     const window = hospitalDutyWindow(day, slot);
-    if (window.startTick <= state.tick) continue;
+    if (window.startTick < state.tick) continue;
     const committedId = slots[slot];
     if (committedId != null) {
       const doctor = entities.get(committedId);

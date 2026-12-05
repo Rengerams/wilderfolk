@@ -216,30 +216,19 @@ function removeCarrier(state: WorldState, route: TradeRoute, entity: Entity): vo
  * The bounded resolution for a caravan that cannot finish: return its reserved exports, despawn the
  * carrier and put the route back on its normal departure cadence.
  */
-function abandonCaravan(state: WorldState, route: TradeRoute): void {
-  const carrierId = route.caravanCarrierId;
-  const carrier = carrierId == null
-    ? undefined
-    : ensureEntityByIdMap(state).get(carrierId)
-      ?? state.entities.find((entity) => entity.alive && entity.id === carrierId);
+function abandonCaravan(state: WorldState, route: TradeRoute, carrier: Entity): void {
   refundExports(state, route);
   const cargoStatus = route.pendingRefund
     ? 'exports queued until storage has room'
     : 'exports returned to storage';
-  if (carrier) {
-    addFloatingText(
-      state,
-      carrier.x,
-      carrier.y - 20,
-      `↩ ${route.targetName} caravan turned back — ${cargoStatus}`,
-      '#f59e0b',
-    );
-    removeCarrier(state, route, carrier);
-  } else {
-    route.caravanCarrierId = undefined;
-    route.caravanLeg = undefined;
-    route.caravanWaitTicks = undefined;
-  }
+  addFloatingText(
+    state,
+    carrier.x,
+    carrier.y - 20,
+    `↩ ${route.targetName} caravan turned back — ${cargoStatus}`,
+    '#f59e0b',
+  );
+  removeCarrier(state, route, carrier);
   scheduleTradeRouteDeparture(state, route);
   logEvent(
     state,
@@ -399,21 +388,25 @@ function spawnCaravan(state: WorldState, route: TradeRoute, ctx: TickContext): b
   return true;
 }
 
-function hasActiveCarrier(state: WorldState, route: TradeRoute): boolean {
-  if (route.caravanCarrierId == null) return false;
-  // `entityById` is the canonical id → living-entity map; the `state.entities` scan is the
-  // map-miss fallback, and `?.alive` guards a corpse the map may still hold.
+/** Route identity belongs to its current live carrier, not any entity with a matching group. */
+function isTradeCarrierForRoute(route: TradeRoute, carrier: Entity): boolean {
+  return carrier.alive && carrier.faction === 'trade_caravan'
+    && carrier.groupId === route.id && carrier.id === route.caravanCarrierId;
+}
+
+function findActiveTradeCarrier(state: WorldState, route: TradeRoute): Entity | undefined {
   const carrierId = route.caravanCarrierId;
+  if (carrierId == null) return undefined;
   const indexed = ensureEntityByIdMap(state).get(carrierId);
-  if (indexed) return indexed.alive;
-  return state.entities.some((e) => e.alive && e.id === carrierId);
+  if (indexed) return isTradeCarrierForRoute(route, indexed) ? indexed : undefined;
+  return state.entities.find(entity => isTradeCarrierForRoute(route, entity));
 }
 
 /**
  * Age a docked caravan's wait by `step` ticks, owned by the systems layer because the countdown is
  * measured in ticks while the per-human throttle only reaches an off-screen caravan every 24.
  */
-function countDownCaravanWait(state: WorldState, route: TradeRoute, step: number): void {
+function countDownCaravanWait(state: WorldState, route: TradeRoute, carrier: Entity, step: number): void {
   const wasWaiting = (route.caravanWaitTicks ?? 0) > 0;
   if (wasWaiting) {
     route.caravanWaitTicks = Math.max(0, (route.caravanWaitTicks ?? 0) - step);
@@ -423,11 +416,6 @@ function countDownCaravanWait(state: WorldState, route: TradeRoute, step: number
   // Partner unloads once its wait expires; at home, retry only after a full-store cooldown.
   if (leg !== 'at_partner' && !(leg === 'inbound' && wasWaiting)) return;
 
-  const carrierId = route.caravanCarrierId;
-  if (carrierId == null) return;
-  const carrier =
-    ensureEntityByIdMap(state).get(carrierId) ?? state.entities.find((e) => e.alive && e.id === carrierId);
-  if (!carrier?.alive) return;
   tryAdvanceCaravanLeg(state, carrier);
 }
 
@@ -444,7 +432,8 @@ export function tickTradeCaravans(
     if (!route.active) continue;
     enrichTradeRoute(route, state, i);
 
-    if (!hasActiveCarrier(state, route)) {
+    const carrier = findActiveTradeCarrier(state, route);
+    if (!carrier) {
       // A carrier that vanished mid-trip must not keep the trip deadline as its departure gate.
       if (route.caravanCarrierId != null) route.nextDepartureTick = undefined;
       route.caravanCarrierId = undefined;
@@ -462,19 +451,23 @@ export function tickTradeCaravans(
     // Bounded resolution: a trip past its deadline returns the reserved exports and frees the route.
     route.nextDepartureTick ??= state.tick + caravanTripDeadlineTicks(state, route);
     if (state.tick >= route.nextDepartureTick) {
-      abandonCaravan(state, route);
+      abandonCaravan(state, route, carrier);
       continue;
     }
 
-    countDownCaravanWait(state, route, step);
+    countDownCaravanWait(state, route, carrier, step);
   }
+}
+
+export function findTradeRouteForCarrier(state: WorldState, carrier: Entity): TradeRoute | undefined {
+  return state.tradeRoutes.find(route => route.active && isTradeCarrierForRoute(route, carrier));
 }
 
 export function getCaravanMoveTarget(
   state: WorldState,
   entity: Entity,
 ): { x: number; y: number; speedMult: number } | null {
-  const route = state.tradeRoutes.find((r) => r.id === entity.groupId && r.active);
+  const route = findTradeRouteForCarrier(state, entity);
   if (!route || route.partnerX == null || route.partnerY == null) return null;
 
   const leg = route.caravanLeg ?? 'outbound';
@@ -486,7 +479,7 @@ export function getCaravanMoveTarget(
 }
 
 export function tryAdvanceCaravanLeg(state: WorldState, entity: Entity): void {
-  const route = state.tradeRoutes.find((r) => r.id === entity.groupId && r.active);
+  const route = findTradeRouteForCarrier(state, entity);
   if (!route || route.partnerX == null || route.partnerY == null) return;
 
   const leg = route.caravanLeg ?? 'outbound';
