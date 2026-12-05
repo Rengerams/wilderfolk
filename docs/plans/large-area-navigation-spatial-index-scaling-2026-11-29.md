@@ -1,9 +1,9 @@
 # Wilderfolk — Large-area navigation and spatial-index scaling
 
 **Document type:** feature architecture and phased execution plan, based on [CODEBOT_FEATURE_TEMPLATE.md](./CODEBOT_FEATURE_TEMPLATE.md)
-**Status:** IN EXECUTION — A0 audit and phase A (spatial-index scaling) implemented and verified on `eafb12b0`; phases B–D not started.
+**Status:** IN EXECUTION — A0 audit and phase A (spatial-index scaling) implemented on `68c461e` and verified against the code; phases B–D not started. Every checkbox was re-checked against the source on 2026-12-05 (§13).
 **Authority:** AGENTS.md, docs/command.md, OWNERSHIP_OVERVIEW.md and src/game/simulation/decisionRegistry.ts.
-**Evidence:** main tree `427771660bc9130dd9ac1d03d7c5a4411d657f9d` inspected 2026-11-29; execution re-read the current HEAD `eafb12b0` on 2026-12-05 and recorded its findings in §11.
+**Evidence:** main tree `427771660bc9130dd9ac1d03d7c5a4411d657f9d` inspected 2026-11-29; execution re-read the current HEAD `eafb12b0` on 2026-12-05 and recorded its findings in §11; A landed on `68c461e` and was re-audited against the code on 2026-12-05 (§13).
 **Related design:** [shared navigation and commute authority](./shared-navigation-commute-authority-2026-11-06.md), [roads/walls/navigation architecture](../ROADS_WALLS_NAVIGATION_ARCHITECTURE.md), [pending walker search report](../bug_report/2026-11-22-pending-navigation-budget-stalls-walkers.md).
 
 ## 0. Feature contract
@@ -478,4 +478,23 @@ Not run in A: full-year and long-run integration gates (no simulation behaviour 
 ### 12.4 Remaining work and next step
 
 Static-grid cutover (dropping per-tick reconciliation for grass/tree) stays blocked on the two uncovered writers in §11.2. Phase B — the aggregate, resumable navigation allowance — is the next checkpoint and starts from the measured baseline in §11.4; it needs the work-unit model, ledger and pending outcome described in §10.3 before any code.
+
+## 13. Checkbox audit against the code (2026-12-05)
+
+Each §9 gate and §10.7 checkpoint was re-checked against the tree at `68c461e`, not against the earlier record.
+
+| Gate | Code evidence checked now | Verdict |
+| --- | --- | --- |
+| §9 feature contract / AS-IS / TO-BE / migration / phase order | Sections 0–4 present and consistent with the phase table | ✓ ticked |
+| §9 A0 audit | §11 inventory matches current call sites (spot-checked `pathfinding.ts`, `commuteReach.ts`, `spatialGrid.ts`) | ✓ ticked |
+| §9 A proximity slot-map cutover | `spatialGrid.ts` keeps `entityCell`/`entityStored`/`entitySlot`, swap/pop `removeFromBucket` writes the moved id's slot, same-id same-cell replacement goes through the slot, `update` drops dead/non-finite entities, `validateInvariant` asserts the reverse slot; `npx vitest run tests/spatialGrid.lifecycle.test.ts` re-run 2026-12-05 → 6/6 pass | ✓ ticked |
+| §9 B bounded resumable route authority | No `beginNavigationTick`/`endNavigationTick`/`advanceRouteSearch` in `src`; `src/game/navigation/` absent; `pathfinding.ts` still caps per invocation and `commuteReach.ts` still owns `pendingNodeBudgets`/`terminalRouteBudgets` pass counters | ☐ genuinely open |
+| §9 C hierarchical portal graph | No `portalGraph.ts`, no `tests/navigation.portalGraph.test.ts`, no hierarchy in `pathfinding.ts` | ☐ genuinely open |
+| §9 D shared destination fields | No `destinationField.ts`, no `tests/navigation.destinationField.test.ts` | ☐ genuinely open |
+| §9 registers and changelog for A | `OWNERSHIP_OVERVIEW.md` spatial-grid row records the O(1) slot membership and lifecycle test; `CHANGELOG.md` 0.6.5.2 carries the performance line; `decisionRegistry.ts` correctly unchanged | ✓ ticked |
+| §9 A tests/types/lint recorded | Lifecycle suite re-run PASS; the §12.2 types/lint/source-guard results stand for the unchanged A code | ✓ ticked |
+| §9 no duplicate pipeline / new cycle | Branch diff touches only `spatialGrid.ts`, the lifecycle test, docs and the dev compose file — no second grid, edge predicate or route authority | ✓ ticked |
+| §9 final review and merge | Not reachable yet: `check-function-overlap.mjs` cannot resolve `origin/main` in this sandbox (no fetched remote), so the full build gate cannot go green here; §11.4 1,000/2,000 tiers and the long-detour burst remain unrun | ☐ genuinely open |
+
+**Outcome:** all six ticked boxes are backed by code and a re-run check on `68c461e`. The four open boxes are backed by absent modules and unchanged per-invocation budget code, so no additional box can honestly be ticked without implementing B–D.
 
