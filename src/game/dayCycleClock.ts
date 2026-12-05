@@ -46,6 +46,13 @@ export function getAbsoluteCalendarDay(tick: number): number {
   return Math.floor(tick / TICKS_PER_DAY);
 }
 
+/** A receipt can only name a day whose final sample has already elapsed. */
+export function normalizeWorkdaySettlementDay(value: unknown, tick: number, finalOffset = WORKDAY_CLOSE_TICK): number | undefined {
+  const latest = getAbsoluteCalendarDay(tick) - (getTickOfDay(tick) < finalOffset ? 1 : 0);
+  if (typeof value !== 'number' || !Number.isSafeInteger(value)) return undefined;
+  return value >= 0 && value <= latest ? value : undefined;
+}
+
 export function getWeekday(tick: number): number {
   return ((getAbsoluteCalendarDay(tick) % 7) + 7) % 7;
 }

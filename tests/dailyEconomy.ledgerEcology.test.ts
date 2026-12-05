@@ -729,6 +729,7 @@ describe('daily production tax and hunting research regressions', () => {
       const hunter = human(1, {
         workerBuildingId: 10, job: JobType.Hunter, energy: 100, maxEnergy: 100, speed: 0,
         scheduleWorkedTicksToday: 8 * TICKS_PER_HOUR, scheduleWorkedSiteIdToday: 10, scheduleWorkedJobToday: JobType.Hunter,
+        schedulePresentTicksToday: 8 * TICKS_PER_HOUR, schedulePresentSiteIdToday: 10,
         // Isolate staffed production from famine-driven free hunting.
         needs: { nutrition: 100, rest: 100, stamina: 100, severeHungerTicks: 0 },
       });

@@ -42,6 +42,18 @@ export function normalizeSavedWorkSegments(value: unknown, tickScale = 1): WorkA
   return rows;
 }
 
+/** Validate a snapshot at a trusted timeline resolution without inferring any work. */
+export function isWorkAttendanceSnapshotValid(entity: Entity, ticksPerDay = TICKS_PER_DAY): boolean {
+  const rows = entity.scheduleWorkSegmentsToday;
+  if (rows !== undefined) return Array.isArray(rows) && normalizeSavedWorkSegments(rows)?.length === rows.length;
+  for (const raw of [entity.scheduleWorkedTicksToday, entity.schedulePresentTicksToday]) {
+    if (raw === undefined) continue;
+    const ticks = attendanceTicks(raw);
+    if (ticks === undefined || ticks > ticksPerDay) return false;
+  }
+  return true;
+}
+
 /** Recover only provable current-day facts from a pre-segment save or fixture. */
 function legacyWorkSegments(entity: Entity): WorkAttendanceSegment[] {
   const scheduled = attendanceTicks(entity.scheduleWorkedTicksToday ?? 0);

@@ -410,6 +410,7 @@
       ],
       "cutoverCommit": "1bb5d9a4bbd1eda2a1e911f42106f3a129de7655",
       "scopeFiles": [
+        "docs/tools/semantic-overlap-reviewed.json",
         "scripts/perf-population-colony.mts",
         "src/components/WorkSchedulePanel.tsx",
         "src/components/SelectedBuildingPanel.tsx",
@@ -428,6 +429,7 @@
         "src/game/forge.ts",
         "src/game/gameTypes.ts",
         "src/game/humanTick.ts",
+        "src/game/hospitalShifts.ts",
         "src/game/saveLoad.ts",
         "src/game/saveSchema.ts",
         "src/game/scheduleFatigue.ts",
@@ -435,6 +437,7 @@
         "src/game/simBuffers/simDelta.ts",
         "src/game/simWorker/GameWorkerHost.ts",
         "src/game/simWorker/gameWorker.ts",
+        "src/game/simWorker/protocol.ts",
         "src/game/simWorker/simPrep.ts",
         "src/game/simulation/humanPhysiology.ts",
         "src/game/simulation/simulationEntities.ts",
@@ -598,11 +601,15 @@
         "C-save-worker": {
           "files": [
             "tests/saveLoad.valueIntegrity.test.ts",
+            "tests/gameWorker.seed.test.ts",
             "tests/workerMainThread.parity.test.ts",
             "tests/saveLoad.workerRngSnapshot.test.ts",
             "tests/saveMigration.schoolUntil18.test.ts"
           ],
           "cases": {
+            "tests/gameWorker.seed.test.ts": [
+              "worker copy boundaries refuses raw saves and invalid attendance or hospital data on all upload paths"
+            ],
             "tests/saveLoad.valueIntegrity.test.ts": [
               "workday and hospital duty save boundaries clears already paid legacy attendance before midnight without replaying career or idle decay (ticks before midnight: 1)",
               "workday and hospital duty save boundaries clears already paid legacy attendance before midnight without replaying career or idle decay (ticks before midnight: 2)",

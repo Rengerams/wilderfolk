@@ -25,13 +25,13 @@ import {
   TICKS_PER_DAY, LEGACY_TICKS_PER_DAY, DAYS_PER_YEAR,
   repairJuvenileAssignmentsOnLoad, getColonyDay, setHumanBirthFromAge,
 } from './dayCycle';
-import { DAILY_PHASE_HOURS, displayYear, getTickOfDay, TICKS_PER_HOUR, WORKDAY_CLOSE_TICK } from './dayCycleClock';
+import { DAILY_PHASE_HOURS, displayYear, getTickOfDay, normalizeWorkdaySettlementDay, TICKS_PER_HOUR, WORKDAY_CLOSE_TICK } from './dayCycleClock';
 import { repairHospitalDutyOnLoad } from './hospitalShifts';
 import { settleDailyVillageWorkAttendance } from './dailyWorkAttendance';
 import { settleWorkday } from './tickLayerDaily';
 import { buildEntityByType } from './simFocus';
 import { buildHuntTargetByPreyIndex } from './simulation/simulationEntities';
-import { normalizeSavedWorkSegments } from './workAttendance';
+import { isWorkAttendanceSnapshotValid, normalizeSavedWorkSegments } from './workAttendance';
 import { mergeCombatResearchNodes } from './combat';
 import { loadAutoSavePreference } from './preferences';
 import { logEvent, repairEventLogOnLoad, syncEventLogIdFromState } from './eventLog';
@@ -192,6 +192,11 @@ function migrateEntityPersistedFields(entity: Entity, saved: Partial<Entity>, ti
     entity.scheduleLastWorkedJob = validJob(saved.scheduleLastWorkedJob)
       ? saved.scheduleLastWorkedJob : undefined;
     entity.scheduleWorkSegmentsToday = normalizeSavedWorkSegments(saved.scheduleWorkSegmentsToday, tickScale);
+    if (entity.scheduleWorkSegmentsToday === undefined && !isWorkAttendanceSnapshotValid(entity, TICKS_PER_DAY / tickScale)) {
+      entity.scheduleWorkSegmentsToday = [];
+      entity.scheduleWorkedTicksToday = 0;
+      entity.schedulePresentTicksToday = 0;
+    }
   }
   // Copy the saved map before removing obsolete keys; the parsed input remains untouched.
   if (entity.skills && typeof entity.skills === 'object') entity.skills = { ...entity.skills };
@@ -1641,9 +1646,7 @@ export function loadGameFromParsedOutcome(parsed: Record<string, unknown>): Save
     const closeOffset = getTickOfDay(loadedTick);
     const closeDay = getAbsoluteCalendarDay(loadedTick);
     const savedFinalOffset = TICKS_PER_DAY - TICKS_PER_DAY / savedTicksPerDay;
-    const latestCompletedDay = closeDay - (closeOffset < savedFinalOffset ? 1 : 0);
-    world.lastWorkdaySettlementDay = typeof savedSettlementDay === 'number' && Number.isSafeInteger(savedSettlementDay)
-      && savedSettlementDay >= 0 && savedSettlementDay <= latestCompletedDay ? savedSettlementDay : undefined;
+    world.lastWorkdaySettlementDay = normalizeWorkdaySettlementDay(savedSettlementDay, loadedTick, savedFinalOffset);
     if (modernWorkday && world.lastWorkdaySettlementDay !== closeDay
       && closeOffset >= DAILY_PHASE_HOURS.evening * TICKS_PER_HOUR) {
       // A ledger with missing construction state cannot have a trusted phase receipt.

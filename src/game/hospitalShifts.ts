@@ -102,6 +102,35 @@ function ownsHospitalSlot(
     && commitment.startTick === window.startTick && commitment.endTick === window.endTick;
 }
 
+function hasValidPreviousDuty(commitment: NonNullable<Entity['hospitalDutyCommitment']>): boolean {
+  const prior = commitment.previous;
+  return prior === undefined || (isDutyInterval(prior) && prior.day < commitment.day
+    && prior.endTick + HOSPITAL_REST_TICKS <= commitment.startTick);
+}
+
+function isHospitalRestDeadline(restUntil: number, tick: number): boolean {
+  return Number.isSafeInteger(restUntil) && restUntil >= 0 && restUntil <= tick + HOSPITAL_REST_TICKS;
+}
+
+/** Validate live receipts without rewriting commitments or imposing a save-only rest delay. */
+export function hasValidHospitalDutySnapshot(state: WorldState): boolean {
+  const day = getAbsoluteCalendarDay(state.tick);
+  for (const hospital of state.buildings) {
+    const plan = hospital.hospitalDutyPlan;
+    if (plan === undefined) continue;
+    if (!plan || hospital.type !== BuildingType.Hospital || !hospital.completed
+      || !Number.isSafeInteger(plan.day) || plan.day < 0 || plan.day > day || !planFor(hospital, plan.day)) return false;
+  }
+  for (const entity of state.entities) {
+    const commitment = entity.hospitalDutyCommitment;
+    if (commitment !== undefined && (!commitment || !isDutyInterval(commitment) || commitment.day > day
+      || !hasValidPreviousDuty(commitment))) return false;
+    const restUntil = entity.hospitalDutyRestUntilTick;
+    if (restUntil !== undefined && !isHospitalRestDeadline(restUntil, state.tick)) return false;
+  }
+  return true;
+}
+
 /** Validate save data before snapshotting it and reserve rest when prior duty is unknown. */
 export function repairHospitalDutyOnLoad(state: WorldState): void {
   const hospitals = new Map<number, Building>();
@@ -120,14 +149,11 @@ export function repairHospitalDutyOnLoad(state: WorldState): void {
     entities.set(doctor.id, doctor);
     const commitment = commitmentOf(doctor);
     if (!commitment || commitment.day > day) delete doctor.hospitalDutyCommitment;
-    else if (commitment.previous && (!isDutyInterval(commitment.previous)
-      || commitment.previous.day >= commitment.day
-      || commitment.previous.endTick + HOSPITAL_REST_TICKS > commitment.startTick)) {
+    else if (!hasValidPreviousDuty(commitment)) {
       delete commitment.previous;
     }
     const restUntil = doctor.hospitalDutyRestUntilTick;
-    if (restUntil != null && (!Number.isSafeInteger(restUntil) || restUntil < 0
-      || restUntil > state.tick + HOSPITAL_REST_TICKS)) {
+    if (restUntil !== undefined && !isHospitalRestDeadline(restUntil, state.tick)) {
       delete doctor.hospitalDutyRestUntilTick;
     }
     const hospital = hospitals.get(doctor.workerBuildingId ?? -1);

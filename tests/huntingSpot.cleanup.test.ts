@@ -68,6 +68,8 @@ function human(id: number, overrides: Partial<Entity> = {}): Entity {
     scheduleWorkedTicksToday: 96,
     scheduleWorkedSiteIdToday: 10,
     scheduleWorkedJobToday: JobType.Hunter,
+    schedulePresentTicksToday: 96,
+    schedulePresentSiteIdToday: 10,
     ...overrides,
   } as Entity;
 }
