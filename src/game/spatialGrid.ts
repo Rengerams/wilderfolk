@@ -99,6 +99,12 @@ export class EntitySpatialGrid<T extends SpatialGridEntity = SpatialGridEntity> 
    */
   private readonly entityStored = new Map<number, T>();
 
+  /**
+   * entity id → its index inside the bucket at `entityCell`. The reverse slot turns removal and
+   * same-cell replacement into O(1) work instead of a bucket scan on every move.
+   */
+  private readonly entitySlot = new Map<number, number>();
+
   /** Scratch buffers reused during reconcile() to prevent GC churn every tick. */
   private readonly scratchSeen = new Set<number>();
   private readonly scratchStaleIds: number[] = [];
@@ -141,6 +147,7 @@ export class EntitySpatialGrid<T extends SpatialGridEntity = SpatialGridEntity> 
     }
     this.entityCell.clear();
     this.entityStored.clear();
+    this.entitySlot.clear();
   }
 
   /** Remove an entity from its current cell bucket (no-op if absent). */
@@ -148,15 +155,19 @@ export class EntitySpatialGrid<T extends SpatialGridEntity = SpatialGridEntity> 
     this.removeById(entity.id);
   }
 
+  /** Swap/pop removal: the moved tail entry inherits the vacated slot, so no scan is needed. */
   private removeFromBucket(cellIdx: number, id: number): void {
+    const pos = this.entitySlot.get(id);
+    if (pos === undefined) return;
     const bucket = this.cells[cellIdx];
-    const pos = bucket.findIndex((e) => e.id === id);
-    if (pos >= 0) {
-      const last = bucket.pop()!;
-      if (pos < bucket.length) {
-        bucket[pos] = last;
-      }
+    const lastIndex = bucket.length - 1;
+    if (pos !== lastIndex) {
+      const moved = bucket[lastIndex]!;
+      bucket[pos] = moved;
+      this.entitySlot.set(moved.id, pos);
     }
+    bucket.pop();
+    this.entitySlot.delete(id);
   }
 
   private removeById(id: number): void {
@@ -175,23 +186,27 @@ export class EntitySpatialGrid<T extends SpatialGridEntity = SpatialGridEntity> 
     const newIdx = row * this.cols + col;
 
     const existingIdx = this.entityCell.get(entity.id);
-    if (existingIdx === newIdx) {
-      // Same cell: the bucket may hold an older object with this id. The stored reference makes
-      // the stable-object case O(1); otherwise replace the bucket entry by id.
-      if (this.entityStored.get(entity.id) === entity) return;
-      const bucket = this.cells[newIdx];
-      const pos = bucket.findIndex((e) => e.id === entity.id);
-      if (pos >= 0) {
-        bucket[pos] = entity;
+    if (existingIdx !== undefined) {
+      // Stable object in an unchanged cell: nothing to do, not even a map write.
+      if (existingIdx === newIdx && this.entityStored.get(entity.id) === entity) return;
+      const slot = this.entitySlot.get(entity.id);
+      if (slot === undefined) {
+        // No bucket entry behind the id mapping: drop the stale mapping, then seat it below.
+        this.entityCell.delete(entity.id);
+        this.entityStored.delete(entity.id);
+      } else if (existingIdx === newIdx) {
+        // A replacement object with the same id takes over the same bucket slot.
+        this.cells[newIdx]![slot] = entity;
         this.entityStored.set(entity.id, entity);
         return;
+      } else {
+        this.removeFromBucket(existingIdx, entity.id);
       }
-      // The id map said this cell but the bucket has no entry: re-seat it below.
-    } else if (existingIdx !== undefined) {
-      this.removeFromBucket(existingIdx, entity.id);
     }
 
-    this.cells[newIdx].push(entity);
+    const bucket = this.cells[newIdx]!;
+    bucket.push(entity);
+    this.entitySlot.set(entity.id, bucket.length - 1);
     this.entityCell.set(entity.id, newIdx);
     this.entityStored.set(entity.id, entity);
   }
@@ -200,7 +215,8 @@ export class EntitySpatialGrid<T extends SpatialGridEntity = SpatialGridEntity> 
    * Incremental move — fast bucket transfer without object allocations.
    */
   update(entity: T): void {
-    if (!entity.alive) {
+    // Dead or unplaceable entities leave the index instead of lingering at stale coordinates.
+    if (!entity.alive || !Number.isFinite(entity.x) || !Number.isFinite(entity.y)) {
       this.removeById(entity.id);
       return;
     }
@@ -382,13 +398,21 @@ export class EntitySpatialGrid<T extends SpatialGridEntity = SpatialGridEntity> 
     }
 
     const seen = new Set<number>();
-    for (const bucket of this.cells) {
-      for (const entity of bucket) {
+    for (let cellIdx = 0; cellIdx < this.cells.length; cellIdx++) {
+      const bucket = this.cells[cellIdx]!;
+      for (let slot = 0; slot < bucket.length; slot++) {
+        const entity = bucket[slot]!;
         if (seen.has(entity.id)) {
           errors.push(`duplicate entity ${entity.id} in grid`);
           continue;
         }
         seen.add(entity.id);
+        if (this.entityCell.get(entity.id) !== cellIdx) {
+          errors.push(`slot cell mismatch for entity ${entity.id}`);
+        }
+        if (this.entitySlot.get(entity.id) !== slot) {
+          errors.push(`slot index mismatch for entity ${entity.id}`);
+        }
         if (!expected.has(entity.id)) {
           if (entity.alive) {
             errors.push(`orphan entity ${entity.id} in grid`);
