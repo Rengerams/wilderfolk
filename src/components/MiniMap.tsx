@@ -38,7 +38,6 @@ export function computeMiniMapViewportRect(
  * Mini-map terrain tints come from the canonical terrain palette (`terrainAtlas.terrainPaletteHex`),
  * which is exhaustive by construction — no local table.
  */
-
 function paintMiniMapTerrain(surface: CanvasSurface, map: WorldState['worldMap'], dpr: number): void {
   const ctx = getCanvasContext(surface);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -59,6 +58,149 @@ function paintMiniMapTerrain(surface: CanvasSurface, map: WorldState['worldMap']
   }
 }
 
+/** Paint state belongs to this mounted canvas, not React or the simulation. */
+class MiniMapCanvasPainter {
+  private frameCounter = 0;
+  private lastPaint: MiniMapPaintKey | undefined;
+  private terrain: CanvasSurface | undefined;
+  private animates = false;
+
+  private readonly canvasRef: RefObject<HTMLCanvasElement | null>;
+  private readonly worldRef: RefObject<WorldState>;
+  private readonly viewRef: RefObject<ViewState>;
+  private readonly mapCanvasRef: RefObject<HTMLCanvasElement | null> | undefined;
+
+  constructor(
+    canvasRef: RefObject<HTMLCanvasElement | null>,
+    worldRef: RefObject<WorldState>,
+    viewRef: RefObject<ViewState>,
+    mapCanvasRef?: RefObject<HTMLCanvasElement | null>,
+  ) {
+    this.canvasRef = canvasRef;
+    this.worldRef = worldRef;
+    this.viewRef = viewRef;
+    this.mapCanvasRef = mapCanvasRef;
+  }
+
+  dispose(): void {
+    disposeCanvasSurface(this.terrain);
+    this.terrain = undefined;
+    this.lastPaint = undefined;
+  }
+
+  paintFrame(revision: number): void {
+    this.frameCounter++;
+    if (this.lastPaint && !shouldRepaintMiniMap(this.frameCounter)) return;
+    const world = this.worldRef.current;
+    const camera = this.viewRef.current?.camera;
+    const canvas = this.canvasRef.current;
+    if (!world || !camera || !canvas) return;
+
+    const mapCanvas = this.mapCanvasRef?.current;
+    const camRect = computeMiniMapViewportRect(
+      mapCanvas?.offsetWidth || mapCanvas?.clientWidth || 0,
+      mapCanvas?.offsetHeight || mapCanvas?.clientHeight || 0,
+      world.width, world.height, camera,
+    );
+    const dpr = getRenderDpr();
+    const map = world.worldMap;
+    const terrainRevision = getTerrainRevision();
+    const pulse = Math.sin(this.frameCounter / 5) > 0 ? 3 : 2;
+    const next = { world, map, tick: world.tick, revision, terrainRevision, dpr, viewport: camRect, pulse };
+    if (!shouldPaintMiniMap(this.lastPaint, next, this.animates)) return;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const paintStart = profileStart();
+    fitCanvasToDpr(canvas, W, H);
+    if (!this.terrain || !this.lastPaint || this.lastPaint.map !== map || this.lastPaint.dpr !== dpr || this.lastPaint.terrainRevision !== terrainRevision) {
+      disposeCanvasSurface(this.terrain);
+      this.terrain = createCanvasSurface(canvas.width, canvas.height);
+      paintMiniMapTerrain(this.terrain, map, dpr);
+    }
+    this.lastPaint = next;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(this.terrain, 0, 0, W, H);
+    const scaleX = W / world.width;
+    const scaleY = H / world.height;
+    this.animates = false;
+    let leaderSx = -1;
+    let leaderSy = -1;
+    for (const e of world.entities) {
+      if (!e.alive || e.type === EntityType.Grass) continue;
+      // Away with the war-band: no village dot while deployed.
+      if (e.raidDeploymentId) continue;
+      const sx = e.x * scaleX;
+      const sy = e.y * scaleY;
+      if (e.type === EntityType.Tree) {
+        ctx.fillStyle = '#14532d';
+        ctx.fillRect(sx - 1, sy - 1, 2, 2);
+      } else if (e.type === EntityType.Human || e.type === EntityType.Werewolf) {
+        const isLeader = world.villageLeaderId === e.id && !e.faction;
+        if (isLeader) {
+          leaderSx = sx;
+          leaderSy = sy;
+        }
+        if (e.type === EntityType.Werewolf) {
+          if (isActiveMoonHowler(e)) {
+            // Pulsing red dot — a Moon Howler is hunting right now.
+            this.animates = true;
+            ctx.fillStyle = '#ef4444';
+            ctx.fillRect(sx - pulse, sy - pulse, pulse * 2, pulse * 2);
+          } else {
+            ctx.fillStyle = isLeader ? '#fde047' : (SPECIES_CONFIG[e.type]?.color ?? '#7c6f9a');
+            ctx.fillRect(sx - 1, sy - 1, isLeader ? 3 : 2, isLeader ? 3 : 2);
+          }
+        } else {
+          ctx.fillStyle = e.faction === 'visitor' ? '#22d3ee' : isLeader ? '#fde047' : '#fbbf24';
+          ctx.fillRect(sx - 1, sy - 1, isLeader ? 3 : 2, isLeader ? 3 : 2);
+        }
+      } else {
+        const speciesCfg = SPECIES_CONFIG[e.type];
+        if (!speciesCfg) continue;
+        ctx.fillStyle = speciesCfg.color;
+        ctx.fillRect(sx - 1, sy - 1, 2, 2);
+      }
+    }
+
+    // Village head — gold ring so they stand out on the mini-map
+    if (leaderSx >= 0) {
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(leaderSx + 0.5, leaderSy + 0.5, 4, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(leaderSx + 0.5, leaderSy + 0.5, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    for (const b of world.buildings) {
+      if (!b.completed) continue;
+      const buildingCfg = BUILDING_CONFIGS[b.type];
+      if (!buildingCfg) continue;
+      const sx = b.x * scaleX;
+      const sy = b.y * scaleY;
+      ctx.fillStyle = buildingCfg.backgroundColor;
+      ctx.fillRect(sx - 2, sy - 2, 4, 3);
+    }
+
+    ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(camRect.x, camRect.y, camRect.width, camRect.height);
+    ctx.strokeStyle = '#fde68a';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(camRect.x, camRect.y, camRect.width, camRect.height);
+
+    // Inner rim
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.strokeRect(0.5, 0.5, W - 1, H - 1);
+    profileEnd('render.minimap', paintStart);
+  }
+}
+
 export default function MiniMap({
   worldRef,
   viewRef,
@@ -76,128 +218,12 @@ export default function MiniMap({
   mapCanvasRef?: RefObject<HTMLCanvasElement | null>;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const frameCounter = useRef(0);
-
   useEffect(() => {
-    let lastPaint: MiniMapPaintKey | undefined;
-    let terrain: CanvasSurface | undefined;
-    let animates = false;
-
-    const draw = (revision: number) => {
-      frameCounter.current++;
-      if (lastPaint && !shouldRepaintMiniMap(frameCounter.current)) return;
-      const world = worldRef.current;
-      const camera = viewRef.current?.camera;
-      const canvas = canvasRef.current;
-      if (!world || !camera || !canvas) return;
-
-      const mapCanvas = mapCanvasRef?.current;
-      const camRect = computeMiniMapViewportRect(
-        mapCanvas?.offsetWidth || mapCanvas?.clientWidth || 0,
-        mapCanvas?.offsetHeight || mapCanvas?.clientHeight || 0,
-        world.width, world.height, camera,
-      );
-      const dpr = getRenderDpr();
-      const map = world.worldMap;
-      const terrainRevision = getTerrainRevision();
-      const pulse = Math.sin(frameCounter.current / 5) > 0 ? 3 : 2;
-      const next = { world, map, tick: world.tick, revision, terrainRevision, dpr, viewport: camRect, pulse };
-      if (!shouldPaintMiniMap(lastPaint, next, animates)) return;
-
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      const paintStart = profileStart();
-      fitCanvasToDpr(canvas, W, H);
-      if (!terrain || !lastPaint || lastPaint.map !== map || lastPaint.dpr !== dpr || lastPaint.terrainRevision !== terrainRevision) {
-        disposeCanvasSurface(terrain);
-        terrain = createCanvasSurface(canvas.width, canvas.height);
-        paintMiniMapTerrain(terrain, map, dpr);
-      }
-      lastPaint = next;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(terrain, 0, 0, W, H);
-      const scaleX = W / world.width;
-      const scaleY = H / world.height;
-      animates = false;
-      let leaderSx = -1;
-      let leaderSy = -1;
-      for (const e of world.entities) {
-        if (!e.alive || e.type === EntityType.Grass) continue;
-        // Away with the war-band: no village dot while deployed.
-        if (e.raidDeploymentId) continue;
-        const sx = e.x * scaleX;
-        const sy = e.y * scaleY;
-        if (e.type === EntityType.Tree) {
-          ctx.fillStyle = '#14532d';
-          ctx.fillRect(sx - 1, sy - 1, 2, 2);
-        } else if (e.type === EntityType.Human || e.type === EntityType.Werewolf) {
-          const isLeader = world.villageLeaderId === e.id && !e.faction;
-          if (isLeader) {
-            leaderSx = sx;
-            leaderSy = sy;
-          }
-          if (e.type === EntityType.Werewolf) {
-            if (isActiveMoonHowler(e)) {
-              // Pulsing red dot — a Moon Howler is hunting right now.
-              animates = true;
-              ctx.fillStyle = '#ef4444';
-              ctx.fillRect(sx - pulse, sy - pulse, pulse * 2, pulse * 2);
-            } else {
-              ctx.fillStyle = isLeader ? '#fde047' : (SPECIES_CONFIG[e.type]?.color ?? '#7c6f9a');
-              ctx.fillRect(sx - 1, sy - 1, isLeader ? 3 : 2, isLeader ? 3 : 2);
-            }
-          } else {
-            ctx.fillStyle = e.faction === 'visitor' ? '#22d3ee' : isLeader ? '#fde047' : '#fbbf24';
-            ctx.fillRect(sx - 1, sy - 1, isLeader ? 3 : 2, isLeader ? 3 : 2);
-          }
-        } else {
-          const speciesCfg = SPECIES_CONFIG[e.type];
-          if (!speciesCfg) continue;
-          ctx.fillStyle = speciesCfg.color;
-          ctx.fillRect(sx - 1, sy - 1, 2, 2);
-        }
-      }
-
-      // Village head — gold ring so they stand out on the mini-map
-      if (leaderSx >= 0) {
-        ctx.strokeStyle = '#fbbf24';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(leaderSx + 0.5, leaderSy + 0.5, 4, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.fillStyle = '#fde047';
-        ctx.beginPath();
-        ctx.arc(leaderSx + 0.5, leaderSy + 0.5, 1.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      for (const b of world.buildings) {
-        if (!b.completed) continue;
-        const buildingCfg = BUILDING_CONFIGS[b.type];
-        if (!buildingCfg) continue;
-        const sx = b.x * scaleX;
-        const sy = b.y * scaleY;
-        ctx.fillStyle = buildingCfg.backgroundColor;
-        ctx.fillRect(sx - 2, sy - 2, 4, 3);
-      }
-
-      ctx.strokeStyle = 'rgba(0,0,0,0.55)';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(camRect.x, camRect.y, camRect.width, camRect.height);
-      ctx.strokeStyle = '#fde68a';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(camRect.x, camRect.y, camRect.width, camRect.height);
-
-      // Inner rim
-      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
-      ctx.strokeRect(0.5, 0.5, W - 1, H - 1);
-      profileEnd('render.minimap', paintStart);
-    };
-    registerMiniMapFrameDraw(draw);
+    const painter = new MiniMapCanvasPainter(canvasRef, worldRef, viewRef, mapCanvasRef);
+    registerMiniMapFrameDraw(painter.paintFrame.bind(painter));
     return () => {
       registerMiniMapFrameDraw(null);
-      disposeCanvasSurface(terrain);
+      painter.dispose();
     };
   }, [worldRef, viewRef, mapCanvasRef]);
 
