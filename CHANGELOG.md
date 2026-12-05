@@ -4,7 +4,7 @@
 
 ## 0.6.5.2 [Unreleased]
 
-- **Fixed (5 Dec 2026):** Keep queued routes alive under load, reserve capacity for work commutes, and resume offscreen walks when their route becomes ready. The navigation budget is unchanged.
+- **Fixed (5 Dec 2026):** Keep queued routes alive under load, reserve capacity for work commutes, and resume offscreen walks when their route becomes ready. Work commutes retain their quoted pace through arrival; navigation budget is unchanged.
 
 - **Fixed (5 Dec 2026):** Doctors and prison guards share the eight-hour rest rule across posts and jobs. Started watches remain committed, and the prison keeps its weekly rotation and overlapping handovers.
 

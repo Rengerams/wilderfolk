@@ -15,8 +15,10 @@ Replay the affected New Frontier save from tick 150228 through tick 150444 with 
 
 ## Expected behavior and fix
 
-Enforce admission caps before allocating a job, retain live frontiers, and service work commutes, other walking and background pricing on the same ledger. A busy ledger does not spend route work on optional short safe detours. Walking requests reuse shared route evidence and resume pending commanded walks without waking resting settlers. No new scheduler, save data or work-hour rules.
+Enforce admission caps before allocating a job, retain live frontiers, and service work commutes, other walking and background pricing on the same ledger. A busy ledger does not spend route work on optional short safe detours. Walking requests reuse shared route evidence and resume pending commanded walks without waking resting settlers. Keep the priced pace on direct work approaches, clamping the last step to the destination rather than applying leisure easing. No new scheduler, save data or work-hour rules.
 
 ## Verification
 
 Same-save replay, same per-tick allowance: first-60 wait-person-ticks fell from 14,900 to 11,106; peak queued jobs over the whole run fell from 2,065 to 223. Of 308 ordinary workers, workplace presence rose from 80 to 106 at 07:00, from 199 to 261 at 08:00, and from 274 to 285 at 09:00. This is a presence snapshot, not a proof of each worker's punctuality. The longest observed pending streak increased from 94 to 106 ticks, so the change does not guarantee every journey arrives on time. Tests cover bounded admission, route continuity under edits and offscreen resumption.
+
+The existing S-14 gameTick regression caught an approach slowing from 24.64 to 14 px/tick after the routing change exposed the direct leg. It now checks the same unmodified minimum-speed contract.

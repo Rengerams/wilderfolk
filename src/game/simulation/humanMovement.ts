@@ -536,9 +536,10 @@ export function commuteHumanToBuilding(
     return false;
   }
 
-  if (dist > COMMUTE_CONFIG.LONG_RANGE_DIST
+  // Work travel is priced at this pace through arrival, not just on the long leg.
+  if (commute || dist > COMMUTE_CONFIG.LONG_RANGE_DIST
     || (building.type === BuildingType.School && !building.occupants.includes(entity.id))) {
-    const step = Math.min(dist, moveSpeed * COMMUTE_CONFIG.PATH_STEER_SPEED_RATIO);
+    const step = Math.min(dist, pace);
     entity.vx = (dx / dist) * step;
     entity.vy = (dy / dist) * step;
     faceVelocity(entity);
