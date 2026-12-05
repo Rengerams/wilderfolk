@@ -62,13 +62,21 @@ function venueWindow(startHour: number, endHour: number, tick: number): DutyWind
   return dayWindow(Math.ceil(startHour), Math.ceil(endHour), tick, 'venue');
 }
 
-/** The next workday's ordinary window strictly after `tick`, searching at most one week. */
-function upcomingDayWindow(schedule: WorkSchedule, tick: number): DutyWindow | null {
+/** The next assigned start, bounded by the ordinary workweek even for priests. */
+function upcomingDayWindow(schedule: WorkSchedule, tick: number, includeMoonDuty = false): DutyWindow | null {
   const dayStart = getAbsoluteCalendarDay(tick) * TICKS_PER_DAY;
   const duration = Math.max(0, schedule.endHour - schedule.startHour);
   for (let offset = 0; offset <= 8; offset++) {
-    const start = dayStart + offset * TICKS_PER_DAY + schedule.startHour * TICKS_PER_HOUR;
-    if (start > tick && isWorkDay(start)) {
+    const day = dayStart + offset * TICKS_PER_DAY;
+    const start = day + schedule.startHour * TICKS_PER_HOUR;
+    const eligible = start > tick && isWorkDay(start);
+    if (includeMoonDuty) {
+      const moonStart = day + MOON_HOWLER_NIGHT_START * TICKS_PER_HOUR;
+      if (moonStart > tick && (!eligible || moonStart < start) && isOnMoonHowlerNightShift(moonStart)) {
+        return moonDutyWindow(moonStart);
+      }
+    }
+    if (eligible) {
       return {
         startTick: start,
         endTick: start + duration * TICKS_PER_HOUR,
@@ -195,7 +203,7 @@ export function resolveShift(
   return {
     onShift,
     current,
-    ...(includeUpcoming ? { upcoming: ordinaryWorkplace || patrolAssignment || isPriest || (entity.job === JobType.Official && workplace.type === BuildingType.TownHall && completed) ? upcomingDayWindow(schedule, tick) : null } : {}),
+    ...(includeUpcoming ? { upcoming: ordinaryWorkplace || patrolAssignment || isPriest || (entity.job === JobType.Official && workplace.type === BuildingType.TownHall && completed) ? upcomingDayWindow(schedule, tick, isPriest) : null } : {}),
     ...(moonPriestDuty ? { moonPriestDuty } : {}),
     ...(patrolAssignment ? { patrolAssignment } : {}),
   };

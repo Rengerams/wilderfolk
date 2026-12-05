@@ -276,7 +276,8 @@ export function reconcileHospitalDutyPlan(state: WorldState, hospital: Building)
       const commitment = doctor ? commitmentOf(doctor) : undefined;
       const ownsSlot = ownsHospitalSlot(commitment, hospital.id, day, window);
       if (ownsSlot && isEligibleHospitalDoctor(hospital, doctor)) continue;
-      if (ownsSlot && doctor && commitment) doctor.hospitalDutyCommitment = commitment.previous;
+      // A stale live-index entry must not rewrite a dead doctor’s receipt.
+      if (ownsSlot && doctor?.alive && commitment) doctor.hospitalDutyCommitment = commitment.previous;
       if (slots === plan.slots) slots = [...slots];
       slots[slot] = null;
     }

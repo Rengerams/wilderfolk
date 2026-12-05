@@ -147,6 +147,24 @@ describe('A1 canonical duty windows', () => {
     expect((weekendDuty.upcoming!.startTick % TICKS_PER_DAY) / TICKS_PER_HOUR).toBe(7);
   });
 
+  it('forecasts the actual Moon Howler night before the next ordinary priest shift', () => {
+    const church = building(31, BuildingType.Church, { occupants: [8] });
+    const priest = settler(8, { job: JobType.Priest, workerBuildingId: church.id });
+    const day = 14 * TICKS_PER_DAY;
+    const state = world(day + 21 * TICKS_PER_HOUR, { entities: [priest], buildings: [church] });
+    const night = { startTick: day + 22 * TICKS_PER_HOUR, endTick: day + 30 * TICKS_PER_HOUR, kind: 'day' };
+    expect(resolveShift(state, priest, church)).toEqual({ onShift: false, current: null });
+    expect(resolveShift(state, priest, church, true).upcoming).toEqual(night);
+    state.tick = night.startTick;
+    const atStart = resolveShift(state, priest, church, true);
+    expect(atStart).toMatchObject({ onShift: true, moonPriestDuty: true, current: night });
+    expect(atStart.upcoming?.startTick).toBeGreaterThan(night.startTick);
+    state.tick = day + 26 * TICKS_PER_HOUR;
+    expect(resolveShift(state, priest, church).current).toEqual(night);
+    state.tick = night.endTick;
+    expect(resolveShift(state, priest, church).current).toBeNull();
+  });
+
   it('keeps whole-hour venue eligibility for fractional crew windows', () => {
     const tavern = building(1, BuildingType.Tavern, { occupants: [1, 2, 3, 4] });
     const innkeeper = settler(2, { job: JobType.Innkeeper, workerBuildingId: tavern.id });

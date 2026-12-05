@@ -8,6 +8,7 @@ import { BuildingType, EntityType, JobType } from '../src/game/gameTypes';
 import { TICKS_PER_DAY, TICKS_PER_HOUR, getAbsoluteCalendarDay } from '../src/game/dayCycleClock';
 import { applySimPrep, extractSimPrep } from '../src/game/simWorker/simPrep';
 import { invalidateEntityByIdMap } from '../src/game/entityIndex';
+import { assignWorkerTransition, clearWorkerAssignment, restoreWorkerRosterAfterCustody } from '../src/game/workforce';
 import {
   HOSPITAL_MIN_REST_HOURS,
   HOSPITAL_SHIFT_HOURS,
@@ -339,6 +340,82 @@ describe('A2 roster transition safety', () => {
     expect(state.entities[2].hospitalDutyCommitment).toEqual(commitment);
     expect(state.entities[2].raidDeploymentId).toBeUndefined();
   });
+
+  it.each(['insert', 'remove', 'replace', 'reorder', 'custody', 'deployment', 'death', 'empty and refill'] as const)(
+    'preserves committed duty and deterministic rollback across roster sizes and boundaries (%s)', mutation => {
+      const shiftTicks = HOSPITAL_SHIFT_HOURS * TICKS_PER_HOUR;
+      const restTicks = HOSPITAL_MIN_REST_HOURS * TICKS_PER_HOUR;
+      for (let size = 1; size <= 5; size++) {
+        if (size === 5 && mutation === 'insert') continue;
+        for (const offset of [0, 1, shiftTicks - 1, shiftTicks, shiftTicks + 1, 2 * shiftTicks - 1, 2 * shiftTicks, 2 * shiftTicks + 1]) {
+          const { ward, doctors } = stableRoster(size);
+          planForDay(ward, doctors, 0);
+          const stablePlan = planForDay(ward, doctors, 1)!;
+          const additional = doctor(size + 1);
+          clearWorkerAssignment(additional);
+          const state = at(1, 0, ward, [...doctors, additional]);
+          state.tick += offset;
+          const slot = Math.floor(offset / shiftTicks);
+          const subjectId = stablePlan.slots[slot] ?? doctors[0].id;
+          const snapshot = extractSimPrep(state);
+          const context = `roster size ${size}, tick ${offset}`;
+          let originalResult: unknown;
+
+          for (let replay = 0; replay < 2; replay++) {
+            if (replay) applySimPrep(state, snapshot);
+            const currentWard = state.buildings[0];
+            const subject = state.entities.find(entity => entity.id === subjectId)!;
+            const candidate = state.entities.find(entity => entity.id === additional.id)!;
+            if (mutation === 'remove' || mutation === 'replace') clearWorkerAssignment(subject, state.buildings);
+            if (mutation === 'insert' || mutation === 'replace') expect(assignWorkerTransition(candidate, currentWard)).toBe(true);
+            if (mutation === 'reorder') currentWard.occupants.reverse();
+            if (mutation === 'custody') subject.prisonBuildingId = 99;
+            if (mutation === 'deployment') subject.raidDeploymentId = 'outgoing_test';
+            if (mutation === 'death') subject.alive = false;
+            if (mutation === 'empty and refill') {
+              for (const id of [...currentWard.occupants]) {
+                clearWorkerAssignment(state.entities.find(entity => entity.id === id)!, state.buildings);
+              }
+              reconcileHospitalDutyPlan(state, currentWard);
+              expect(hospitalDoctorRoster(state, currentWard), context).toEqual([]);
+              expect(assignWorkerTransition(candidate, currentWard)).toBe(true);
+            }
+            reconcileHospitalDutyPlan(state, currentWard);
+            if (mutation === 'custody' || mutation === 'deployment' || mutation === 'death' || mutation === 'remove') {
+              expect(doctorHospitalDuty(state, currentWard, subject).current, context).toBeNull();
+            }
+            if (mutation === 'custody') {
+              delete subject.prisonBuildingId;
+              restoreWorkerRosterAfterCustody(subject, state.buildings);
+              reconcileHospitalDutyPlan(state, currentWard);
+            }
+            if (mutation === 'deployment') {
+              delete subject.raidDeploymentId;
+              reconcileHospitalDutyPlan(state, currentWard);
+            }
+
+            const committed = currentWard.hospitalDutyPlan!.slots;
+            expect(new Set(committed.filter(id => id != null)).size, context).toBe(committed.filter(id => id != null).length);
+            if (mutation === 'reorder') expect(committed, context).toEqual(stablePlan.slots);
+            for (const [index, id] of committed.entries()) {
+              const window = hospitalDutyWindow(1, index);
+              if (window.startTick < state.tick) expect(id, context).toBe(stablePlan.slots[index]);
+              if (id == null) continue;
+              const receipt = state.entities.find(entity => entity.id === id)?.hospitalDutyCommitment;
+              expect(receipt, context).toMatchObject({ day: 1, hospitalId: currentWard.id, ...window });
+              if (receipt?.previous) expect(receipt.previous.endTick + restTicks, context).toBeLessThanOrEqual(window.startTick);
+            }
+            const result = structuredClone({
+              slots: committed, roster: hospitalDoctorRoster(state, currentWard),
+              receipts: state.entities.map(entity => entity.hospitalDutyCommitment),
+            });
+            if (replay) expect(result, context).toEqual(originalResult);
+            else originalResult = result;
+          }
+        }
+      }
+    },
+  );
 
   it('rotates safely across the cycle wrap with eight hours between day-6 and day-7 shifts', () => {
     const { ward, doctors } = stableRoster(3);

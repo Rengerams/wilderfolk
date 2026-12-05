@@ -61,6 +61,7 @@
               "A1 canonical duty windows does not invent a future shift for an unassigned worker",
               "A1 canonical duty windows reports an absent shift before the window opens and the next workday after it closes",
               "A1 canonical duty windows keeps whole-hour venue eligibility for fractional crew windows",
+              "A1 canonical duty windows forecasts the actual Moon Howler night before the next ordinary priest shift",
               "A1 canonical duty windows gives a doctor the actual hospital window and the next midnight shift, not ordinary hours"
             ]
           }
@@ -191,6 +192,14 @@
               "A2 roster transition safety ignores occupant reordering and restores a removed doctor without touching started slots",
               "A2 roster transition safety treats a dead doctor as ineligible but keeps the committed shift",
               "A2 roster transition safety never gives a transferred doctor a second shift or less than eight hours of rest",
+              "A2 roster transition safety preserves committed duty and deterministic rollback across roster sizes and boundaries (insert)",
+              "A2 roster transition safety preserves committed duty and deterministic rollback across roster sizes and boundaries (remove)",
+              "A2 roster transition safety preserves committed duty and deterministic rollback across roster sizes and boundaries (replace)",
+              "A2 roster transition safety preserves committed duty and deterministic rollback across roster sizes and boundaries (reorder)",
+              "A2 roster transition safety preserves committed duty and deterministic rollback across roster sizes and boundaries (custody)",
+              "A2 roster transition safety preserves committed duty and deterministic rollback across roster sizes and boundaries (deployment)",
+              "A2 roster transition safety preserves committed duty and deterministic rollback across roster sizes and boundaries (death)",
+              "A2 roster transition safety preserves committed duty and deterministic rollback across roster sizes and boundaries (empty and refill)",
               "A2 roster transition safety moves an unstarted 16:00 receipt without depending on destination-first=false",
               "A2 roster transition safety moves an unstarted 16:00 receipt without depending on destination-first=true",
               "A2 roster transition safety moves an unstarted 8:00 receipt without depending on destination-first=false",

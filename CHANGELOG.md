@@ -4,6 +4,10 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (5 Dec 2026):** Priest duty lookahead now includes the real full-moon night shift when it starts before the next ordinary shift.
+
+- **Fixed (5 Dec 2026):** Hospital rollback now preserves a doctor’s existing receipt after death regardless of whether the entity index still contains that doctor.
+
 - **Fixed (5 Dec 2026):** Loading no longer pays more than a day of work spread across multiple sites in invalid attendance data. Valid multi-site work is retained.
 
 - **Fixed (5 Dec 2026):** A hospital transfer on the first tick of a shift updates both rosters before work is sampled. A shift that already began still cannot be reassigned.
