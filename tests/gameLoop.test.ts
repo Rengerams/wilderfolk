@@ -450,7 +450,7 @@ describe('gameLoop.commandDispatch.test.ts', () => {
       }
     });
 
-    it('does not replay a timed-out command but retains later queued commands', async () => {
+    it.each(['worker error', 'frame watchdog'])('drops the timed-out command after a %s and retains the queue', async (timeoutSource) => {
       const world = makeWorldForEntities([human(1)], [
         finishedBuilding(2, BuildingType.Farm), finishedBuilding(3, BuildingType.Quarry),
       ]);
@@ -463,6 +463,7 @@ describe('gameLoop.commandDispatch.test.ts', () => {
         workerEnabled: boolean; workerHost: unknown; workerRecoveryTimer: ReturnType<typeof setTimeout> | null;
         registerWorkerHandlers: (g: number) => void; flushDeferredWorkerCommands: () => void;
         deferredWorkerCommands: Array<{ cmd: WorkerCommand }>; commandChain: Promise<void>;
+        frame: (time: number) => void; lastWorkerCommandRequest: number;
       };
       internals.workerEnabled = true;
       internals.workerHost = stalled.host;
@@ -475,8 +476,21 @@ describe('gameLoop.commandDispatch.test.ts', () => {
       await Promise.resolve();
       expect(stalled.host.sendCommand).toHaveBeenCalledWith(timedOut);
       vi.stubGlobal('Worker', class {});
+      vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1));
+      vi.stubGlobal('cancelAnimationFrame', vi.fn());
+      const clock = vi.spyOn(performance, 'now').mockReturnValue(15_000);
       try {
-        stalled.fireFault('command', 'Worker command timed out (op=demolishBuilding)');
+        if (timeoutSource === 'frame watchdog') {
+          Object.assign(stalled.host, {
+            hasTickInFlight: () => false,
+            getTicksInFlight: () => 0,
+            hasCommandInFlight: () => true,
+        });
+          internals.lastWorkerCommandRequest = 0;
+          internals.frame(1_000);
+        } else {
+          stalled.fireFault('command', 'Worker command timed out (op=demolishBuilding)');
+        }
         expect(internals.deferredWorkerCommands.map((entry) => entry.cmd)).toEqual([queued]);
         expect(loop.getWorld().buildings.some((building) => building.id === 2)).toBe(true);
         if (internals.workerRecoveryTimer) clearTimeout(internals.workerRecoveryTimer);
@@ -501,6 +515,7 @@ describe('gameLoop.commandDispatch.test.ts', () => {
         expect(loop.getWorld().buildings.some((building) => building.id === 2)).toBe(true);
         expect(loop.getWorld().buildings.some((building) => building.id === 3)).toBe(false);
       } finally {
+        clock.mockRestore();
         loop.stop();
         vi.unstubAllGlobals();
       }

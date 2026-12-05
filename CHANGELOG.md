@@ -4,6 +4,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (5 Dec 2026):** The simulation worker no longer repeats an unconfirmed command after its watchdog times out. Recovery restores confirmed state and preserves later queued commands.
+
 - **Fixed (5 Dec 2026):** Remove a worker command lint warning while keeping compile-time validation that every command is registered. Runtime command handling is unchanged.
 
 - **Fixed (5 Dec 2026):** Shared integration changes on a base containing all approved phase cutovers now rerun the full phase regression proof instead of failing for an unknown branch. Protected owners, proof files and the workflow remain gated.

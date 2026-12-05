@@ -1,5 +1,7 @@
 # Bug report summary — one line per report
 
+**2026-12-05 — [Worker watchdog replays its timed-out command](../bug_report/2026-12-05-worker-watchdog-replays-command.md):** resolved by using the existing command-fault rollback for frame watchdog expirations.
+
 **2026-12-05 — [Phase gate mistakes shared integration for a phase branch](../bug_report/2026-12-05-phase-gate-shared-integration.md):** resolved by replaying the complete shipped proof after verifying the main base and every phase cutover.
 
 **2026-12-05 — [Stale carrier identity can mutate the wrong actor](../bug_report/2026-12-05-stale-carrier-identity.md):** resolved by validating the live carrier identity before movement, delivery or timeout.

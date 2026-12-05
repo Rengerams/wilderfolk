@@ -1123,7 +1123,9 @@ export class GameLoop {
         console.warn(
           `[GameLoop] Worker silent ${silenceMs.toFixed(0)}ms with ${this.workerHost.getTicksInFlight?.() ?? 'unknown'} tick(s) in flight (threshold ${stallMs.toFixed(0)}ms, last measured tick latency ${this.workerTickLatencyMs.toFixed(0)}ms, command in flight=${this.workerHost.hasCommandInFlight?.() ? 'yes' : 'no'}, hidden=${pageHidden()})`,
         );
-        this.fallbackFromWorker(commandStalled ? 'Worker command stalled' : 'Worker tick stalled');
+        // Like an explicit command fault, a stalled in-flight command must not be replayed.
+        // Ticks can still recover without losing player commands that never reached the worker.
+        this.fallbackFromWorker(commandStalled ? 'Worker command stalled' : 'Worker tick stalled', commandStalled);
       }
     }
 
