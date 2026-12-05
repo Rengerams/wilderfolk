@@ -394,6 +394,8 @@ export interface Entity {
   /** Last committed hospital shift; bounds the doctor's rest and one-shift-per-day. */
   hospitalDutyCommitment?: HospitalDutyCommitment;
   hospitalDutyRestUntilTick?: number;
+  /** Most recent started watch, retained through transfers and job changes. Replaced, never mutated. */
+  prisonDutyCommitment?: Readonly<{ prisonId: number; startTick: number; endTick: number }>;
   departedAlive?: boolean;
   battleLeadershipAwards?: Record<string, number>;
   promiseLeadershipMerit?: number;

@@ -82,7 +82,7 @@ export const ENTITY_PERSISTED_FIELDS = [
   'scheduleWorkedTicksToday', 'schedulePresentTicksToday', 'schedulePresentSiteIdToday', 'scheduleLastWorkedHours',
   'scheduleWorkedSiteIdToday', 'scheduleLastWorkedSiteId',
   'scheduleWorkedJobToday', 'scheduleLastWorkedJob', 'scheduleWorkSegmentsToday',
-  'hospitalDutyCommitment', 'hospitalDutyRestUntilTick',
+  'hospitalDutyCommitment', 'hospitalDutyRestUntilTick', 'prisonDutyCommitment',
   'battleLeadershipMerit',
   'raidDeploymentId', 'departedAlive', 'battleLeadershipAwards',
   'promiseLeadershipMerit',

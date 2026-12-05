@@ -23,6 +23,29 @@ const POST_CUTOVER_INTEGRATION = new Set([
   'src/game/simWorker/simPrep.ts',
   'src/game/simulation/decisionRegistry.ts',
 ]);
+// The owner approved the shared duty-rest follow-up on the already open PR, not a phase reopen.
+const SHARED_DUTY_REST_PR = {
+  branch: 'refactor/rename-hunting-spot-prey',
+  number: '283',
+  files: new Set([
+    'src/components/SelectedBuildingPanel.tsx',
+    'src/game/buildings.ts',
+    'src/game/gameTick.ts',
+    'src/game/gameTypes.ts',
+    'src/game/hospitalShifts.ts',
+    'src/game/prisonGuardDuty.ts',
+    'src/game/prisonShifts.ts',
+    'src/game/saveLoad.ts',
+    'src/game/saveSchema.ts',
+    'src/game/simBuffers/simDelta.ts',
+    'src/game/simWorker/gameWorker.ts',
+    'src/game/simulation/decisionRegistry.ts',
+    'src/game/workDuty.ts',
+    'src/game/workSchedule.ts',
+    'tests/hospitalShifts.test.ts',
+    'tests/prisonShifts.test.ts',
+  ]),
+};
 const COMMIT_PATTERN = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
 const REQUIRED_IDS = {
   A1: ['A1-duty-window', 'A1-duty-consumers', 'A1-duty-hotpath', 'ALL-guard-selftest'],
@@ -294,12 +317,14 @@ function onlyRepointsModuleRenames(file, before, after, renames) {
 }
 
 /** Shared integration or a verified mechanical update replays the shipped proof. */
-function unregisteredProofPhase(manifest, { branch, baseRef, base, head, mergeBase, files },
+function unregisteredProofPhase(manifest, { branch, prNumber, baseRef, base, head, mergeBase, files },
   hasCommit = hasCutoverCommit, readRenames = readUnprotectedModuleRenames,
   readSource = (sha, file) => gitOutput(['show', `${sha}:${file}`])) {
   const scopedChanges = changedPhasePaths(manifest, files);
   if (scopedChanges.length === 0) return null;
-  const protectedEdits = scopedChanges.filter(file => !POST_CUTOVER_INTEGRATION.has(file));
+  const approvedDutyFollowUp = branch === SHARED_DUTY_REST_PR.branch && prNumber === SHARED_DUTY_REST_PR.number;
+  const protectedEdits = scopedChanges.filter(file =>
+    !POST_CUTOVER_INTEGRATION.has(file) && !(approvedDutyFollowUp && SHARED_DUTY_REST_PR.files.has(file)));
   if (protectedEdits.length > 0) {
     const renames = readRenames(manifest, mergeBase, head);
     const permitted = renames.size > 0 && protectedEdits.every(file =>
@@ -492,6 +517,12 @@ function runSelfTest() {
     ['import repoint to another module fails', plainImport.replace('huntingSpots', 'otherPrey'), renamedImportSource, /unknown phase/],
   ];
   const integrationCases = [
+    ['the approved follow-up replays shipped proofs', { ...integration, branch: SHARED_DUTY_REST_PR.branch,
+      prNumber: SHARED_DUTY_REST_PR.number, files: ['src/game/hospitalShifts.ts'] }, '', 'C'],
+    ['another PR cannot claim the approved follow-up', { ...integration, branch: SHARED_DUTY_REST_PR.branch,
+      prNumber: '284', files: ['src/game/hospitalShifts.ts'] }, '', /unknown phase/],
+    ['the approved follow-up cannot change attendance owners', { ...integration, branch: SHARED_DUTY_REST_PR.branch,
+      prNumber: SHARED_DUTY_REST_PR.number, files: ['src/game/workAttendance.ts'] }, '', /unknown phase/],
     ['shared integration is covered by all shipped phase proofs', integration, '', 'C'],
     ['unrelated changes still do not run the phase proofs', { ...integration, files: ['src/game/navigation.ts'] }, '', null],
     ['shared integration cannot open a phase-owned module', { ...integration, files: [tick, 'src/game/workAttendance.ts'] }, '', /unknown phase/],

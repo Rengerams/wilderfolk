@@ -133,11 +133,9 @@ const WORKER_COMMAND_OPS = [
   'setWorkforcePolicy',
   'setWorkforceFocus',
 ] as const satisfies readonly WorkerCommand['op'][];
-const WORKER_COMMAND_OP_SET = new Set<WorkerCommand['op']>(WORKER_COMMAND_OPS);
-
 type MissingOps = Exclude<WorkerCommand['op'], (typeof WORKER_COMMAND_OPS)[number]>;
-const _EXHAUSTIVE_OPS_CHECK: MissingOps extends never ? true : false = true;
-void _EXHAUSTIVE_OPS_CHECK;
+const WORKER_COMMAND_OP_SET: [MissingOps] extends [never] ? Set<WorkerCommand['op']> : never =
+  new Set<WorkerCommand['op']>(WORKER_COMMAND_OPS);
 
 // Lazy resolver to avoid eagerly evaluating command-related module dependencies.
 let forgeOrderIdsSet: Set<string> | null = null;

@@ -1154,3 +1154,12 @@ The plateau-cap acceptance suite owns its fixtures `openGrid` and `referenceCost
 | Witnessed work ledger | `src/game/workAttendance.ts` | Realtime recording and final daily close | `validSiteId`, `attendanceTicks`, `isWorkAttendanceSnapshotValid`, `normalizeSavedWorkSegments`, `legacyWorkSegments`, `ensureWorkSegments`, `attendanceRecorderEligible`, `getWorkplacePresenceShare` |
 | Affair encounter availability | `src/game/humanTick.ts` | Read-only realtime encounter query | `canMeetAffair` |
 | Town Hall perk copy | `src/game/townHall.ts` | Read-only civic projection | `describeTownHallPerks` |
+
+
+## 2026-12-05 — shared special-duty rest
+
+| Decision | Owner | Cadence | Entry functions |
+| --- | --- | --- | --- |
+| Rest between committed shifts | `src/game/workSchedule.ts` | Read-only on a proposed start | `hasSpecialDutyRest` with `MIN_SPECIAL_DUTY_REST_HOURS` and `MIN_SPECIAL_DUTY_REST_TICKS`. Hospital `isRestedFor` retains daily rotation limits; `canStartPrisonWatch` applies the same rest length across career/site changes. |
+| Committed prison watch | `src/game/prisonGuardDuty.ts` | Existing building pass before movement at watch starts; initialize missing legacy state once | `reconcilePrisonDuty`, `eligibleGuardAtPrison`, `currentCommittedPrisonWatch`, `projectPrisonDutyRoster`, `isValidPrisonWatch`, `hasValidPrisonDutySnapshot`, `repairPrisonDutyOnLoad` keep an immutable started receipt, expose actual active coverage, and reject malformed snapshots. `prisonShifts.prisonWatchStartTick` and `prisonWatchEndTick` own wrapping interval math. `workDuty.resolveShift` remains the shared reader. |
+| Rest policy verification | `tests/prisonShifts.test.ts`, `tests/hospitalShifts.test.ts` | Acceptance | Exercises transfer, profession change, exact rest boundary and persisted watch shape. The existing `unregisteredProofPhase` enforces explicit PR identity and replays shipped proofs. |

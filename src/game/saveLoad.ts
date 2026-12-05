@@ -27,6 +27,7 @@ import {
 } from './dayCycle';
 import { DAILY_PHASE_HOURS, displayYear, getTickOfDay, normalizeWorkdaySettlementDay, TICKS_PER_HOUR, WORKDAY_CLOSE_TICK } from './dayCycleClock';
 import { repairHospitalDutyOnLoad } from './hospitalShifts';
+import { repairPrisonDutyOnLoad } from './prisonGuardDuty';
 import { settleDailyVillageWorkAttendance } from './dailyWorkAttendance';
 import { settleWorkday } from './tickLayerDaily';
 import { buildEntityByType } from './simFocus';
@@ -1846,6 +1847,7 @@ export function loadGameFromParsedOutcome(parsed: Record<string, unknown>): Save
     // The restored map, not the previous session's navigation grid, decides new job reachability.
     setCurrentPathMap(world.worldMap, world.buildings);
     assignMissingWorkers(world.entities.filter(isPlayerHuman), world.buildings, world);
+    repairPrisonDutyOnLoad(world);
     repairHospitalDutyOnLoad(world);
     if (world.lastWorkdaySettlementDay !== closeDay && closeOffset === WORKDAY_CLOSE_TICK) {
       const byId = new Map(world.buildings.map(building => [building.id, building]));

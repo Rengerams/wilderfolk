@@ -20,8 +20,8 @@ import { citizenFullName, formatCitizenName, SETTLER_NAME_FALLBACK } from '../ga
 import { isProductionBuildingType } from '../game/buildCatalog';
 import { BUILDING_TYPE_CODES, MINE_ORES, mineOreForMode, type MineMode } from '../game/buildings';
 import { canHostTownFestival, describeTownHallPerks, TOWN_HALL_FESTIVAL_COST, TOWN_HALL_FESTIVAL_DAYS } from '../game/townHall';
-import { offDutyPrisonGuards, prisonPrisonerCapacity, prisonRoster, prisonShiftsAtHour, vacantPrisonShifts } from '../game/prisonShifts';
-import { prisonGuardIds } from '../game/prisonGuardDuty';
+import { prisonPrisonerCapacity, prisonShiftsAtHour, vacantPrisonShifts } from '../game/prisonShifts';
+import { prisonGuardIds, projectPrisonDutyRoster } from '../game/prisonGuardDuty';
 import { describeHotelRoster, getHotelRoster, isSettlerLodgingAtHotel } from '../game/hotelStay';
 
 import { describeHospitalReputation, describeHospitalRoster, getHospitalRoster } from '../game/hospitalCare';
@@ -307,8 +307,7 @@ export default function SelectedBuildingPanel({
         )}
         {building.completed && building.type === BuildingType.Prison && (() => {
           const byId = ensureEntityByIdMap(state);
-          const roster = prisonRoster(staffRosterIds, state.tick);
-          const resting = offDutyPrisonGuards(staffRosterIds, state.tick);
+          const { roster, resting } = projectPrisonDutyRoster(state, building, staffRosterIds);
           const vacant = vacantPrisonShifts(roster);
           const onPostNow = prisonShiftsAtHour(getHourOfDay(state.tick));
           return (
@@ -328,13 +327,13 @@ export default function SelectedBuildingPanel({
                     <span className={guard ? 'text-emerald-300' : 'text-amber-400'}>
                       {guard ? (guard.name ?? SETTLER_NAME_FALLBACK) : 'no guard'}
                     </span>
-                    {onDuty && <span className="text-[10px] text-sky-300"> · on post now</span>}
+                    {onDuty && guard && <span className="text-[10px] text-sky-300"> · on duty now</span>}
                   </p>
                 );
               })}
               {resting.length > 0 && (
                 <p className="text-[10px] text-stone-400">
-                  Off duty today:{' '}
+                  No watch shown:{' '}
                   {resting.map((id) => byId.get(id)?.name ?? SETTLER_NAME_FALLBACK).join(' · ')}
                 </p>
               )}

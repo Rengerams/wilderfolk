@@ -172,6 +172,8 @@ export interface Building {
   huntingSpotInReachTick?: number;
   /** Prison only — clock hours of the current day that nobody stood on the post (see `prisonGuardDuty`). */
   uncoveredPrisonHours?: number[];
+  /** Once initialized, only recorded watch starts confer current prison duty. */
+  prisonDutyInitialized?: true;
   /** Mine only — extracts stone (default) or iron. */
   mineMode?: MineMode;
   /** Hospital only — the day's committed doctor rota owned by `hospitalShifts`. */
