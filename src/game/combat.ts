@@ -114,6 +114,10 @@ export function getCounterAttackChance(state: WorldState): number {
   return hasIronSwords(state) ? 0.55 : 0.45;
 }
 
+function canUseIronSword(state: WorldState, role: Entity['job'], duty: ReturnType<typeof resolveArmedDuty>): boolean {
+  return role === JobType.Soldier && duty === 'military' && hasIronSwords(state);
+}
+
 /**
  * One read-only encounter profile. Technology is availability, not personal equipment.
  * Physiology is a native reserve for humans and the existing metabolic reserve for predators.
@@ -139,7 +143,7 @@ export function resolvePredatorCombatChances(
   let block = 0.05; // adult unarmed self-defence, never military gear
   if (duty === 'military') {
     // Research alone is not a forged weapon or suit of armour.
-    counter = hasIronSwords(state) ? Math.min(0.55, getCounterAttackChance(state))
+    counter = canUseIronSword(state, human.job, duty) ? Math.min(0.55, getCounterAttackChance(state))
       : hasIronSpears(state) ? Math.min(0.45, getCounterAttackChance(state))
       : hasStoneSpears(state) ? 0.15 : 0;
     block = hasScaleMail(state) ? Math.min(0.72, getPredatorBlockChance(state))
@@ -314,8 +318,12 @@ export function getArmamentSteps(state: WorldState): ArmamentStep[] {
   ];
 }
 
-export function getHumanArmamentLabel(state: WorldState): string | null {
-  const weapon = hasIronSwords(state)
+/**
+ * Without a subject this is village availability; the personal card only reports an in-use sword.
+ */
+export function getHumanArmamentLabel(state: WorldState, human?: Entity): string | null {
+  if (human && !canUseIronSword(state, human.job, resolveArmedDuty(state, human))) return null;
+  const weapon = (human !== undefined || hasIronSwords(state))
     ? 'Iron sword'
     : hasIronSpears(state)
       ? 'Iron spear'

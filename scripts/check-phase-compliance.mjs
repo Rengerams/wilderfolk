@@ -23,6 +23,11 @@ const POST_CUTOVER_INTEGRATION = new Set([
   'src/game/simWorker/simPrep.ts',
   'src/game/simulation/decisionRegistry.ts',
 ]);
+const EQUIPMENT_PANEL = 'src/components/SelectedEntityPanel.tsx';
+const EQUIPMENT_SPAN = [[
+  '          <p className="text-amber-300">⚔️ In combat</p>',
+  '        {entity.tamedBy && (',
+]];
 const COMMIT_PATTERN = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
 const REQUIRED_IDS = {
   A1: ['A1-duty-window', 'A1-duty-consumers', 'A1-duty-hotpath', 'ALL-guard-selftest'],
@@ -263,10 +268,14 @@ function changedPhasePaths(manifest, files) {
 }
 
 /** Shared integration can replay the shipped proof without claiming an implementation phase. */
-function unregisteredProofPhase(manifest, { branch, baseRef, base, mergeBase, files }, hasCommit = hasCutoverCommit) {
+function unregisteredProofPhase(manifest, { branch, baseRef, base, head, mergeBase, files },
+  hasCommit = hasCutoverCommit, readSource = (sha, file) => gitOutput(['show', `${sha}:${file}`])) {
   const scopedChanges = changedPhasePaths(manifest, files);
   if (scopedChanges.length === 0) return null;
-  if (scopedChanges.some(file => !POST_CUTOVER_INTEGRATION.has(file))) {
+  if (scopedChanges.some(file => !POST_CUTOVER_INTEGRATION.has(file)
+    && (file !== EQUIPMENT_PANEL
+      || outsideScopeRegions(readSource(mergeBase, file), EQUIPMENT_SPAN)
+        !== outsideScopeRegions(readSource(head, file), EQUIPMENT_SPAN)))) {
     throw new Error(`unknown phase for in-scope branch "${branch}": ${scopedChanges.join(', ')}`);
   }
   if (baseRef !== 'main' || mergeBase !== base) {
@@ -453,6 +462,15 @@ function runSelfTest() {
     ['shared integration cannot use a stale merge base', { ...integration, mergeBase: eventBase }, '', /advertised main base/],
     ['shared integration fails if any phase cutover is absent', integration, 'b'.repeat(40), /lacks implemented A2/],
   ];
+  const displayManifest = structuredClone(integrationManifest);
+  displayManifest.phases.A1.scopeFiles.push(EQUIPMENT_PANEL);
+  const displayInfo = { ...integration, files: [EQUIPMENT_PANEL] };
+  const [[displayStart, displayEnd]] = EQUIPMENT_SPAN;
+  const oldDisplay = ['before', displayStart, 'old gear', displayEnd, 'other duty'].join('\n');
+  const displayCases = [
+    ['non-duty gear display still runs shipped proof', oldDisplay.replace('old gear', 'new gear'), 'C'],
+    ['non-duty display cannot also edit duty text', oldDisplay.replace('other duty', 'changed duty'), /unknown phase/],
+  ];
   const cases = [
     ...mergeCases.map(([label, run, event, prHead, parents, ancestor, expected]) => {
       try {
@@ -472,6 +490,15 @@ function runSelfTest() {
     ...integrationCases.map(([label, info, missing, expected]) => {
       try {
         const actual = unregisteredProofPhase(integrationManifest, info, cutover => cutover !== missing);
+        return [label, expected === actual];
+      } catch (error) {
+        return [label, expected instanceof RegExp && expected.test(error.message)];
+      }
+    }),
+    ...displayCases.map(([label, after, expected]) => {
+      try {
+        const actual = unregisteredProofPhase(displayManifest, displayInfo, () => true,
+          sha => sha === base ? oldDisplay : after);
         return [label, expected === actual];
       } catch (error) {
         return [label, expected instanceof RegExp && expected.test(error.message)];
