@@ -35,6 +35,8 @@ jobs:
       - name: Validate the phase manifest and run its proof files
         env:
           PHASE_BRANCH: ${{ github.head_ref }}
+          PHASE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PHASE_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           node scripts/check-phase-compliance.mjs --self-test
           node scripts/check-phase-compliance.mjs

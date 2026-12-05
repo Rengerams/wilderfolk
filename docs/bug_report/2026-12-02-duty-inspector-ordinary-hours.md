@@ -16,10 +16,14 @@
 
 - 2026-12-04 — resolved: follow-up makes the duty projection read-only even on cold start; the simulation owns commitment.
 
+- 2026-12-05 — resolved: special-duty labels now include the canonical times the inspector displays.
+
 ## Observed behavior
 The inspector's schedule row was built from `getWorkScheduleLabel(getWorkSchedule(state))` for every workplace that was not a venue. A doctor on the 08:00–16:00 or 00:00–08:00 hospital rota, and a prison guard on a 23:00–08:00 watch, therefore displayed the ordinary 07:00–16:00 window even while their `onShift` flag was correct.
 
 The same shift timing was also recomputed in several places: `humanTick` scanned two calendar days for a doctor's next start and called a separate hospital commute predicate, `workAbsence` repeated the hospital on-shift and commute checks, and `workAbsence` re-exported `resolveShift`. Each duplicate could drift from the roster owner.
+
+On PR #266 the projection later carried the correct numeric fields but omitted them from special-duty labels. The panel renders only the label and status, so the times were not visible.
 
 ## Expected behavior
 The inspector must show the effective duty window produced by the workplace's policy owner. `workDuty.resolveShift` is the single duty interface: `state.tick` is the only time input, the current absolute window is always returned, and an upcoming window is returned only when a caller opts in. Current-only queries must not search a future calendar.
@@ -27,10 +31,10 @@ The inspector must show the effective duty window produced by the workplace's po
 ## Reproduction steps
 1. Create a completed Hospital with five posted doctors and set the tick to 10:00 on a workday.
 2. Read `getHumanActivityProjection` for the doctor assigned the 08:00–16:00 slot.
-3. Before the fix the schedule label read `07:00–16:00`; after the fix it reads `Hospital shift`, 08:00–16:00.
+3. Before the fix the schedule label read `07:00–16:00`; after the follow-up it reads `Hospital shift · 08:00–16:00 · on shift`.
 
 ## Evidence
-`tests/workDuty.window.test.ts` asserts the doctor's projection schedule is `{ label: 'Hospital shift', startHour: 8, endHour: 16, onShift: true }` and that a prison guard's current window spans midnight. `tests/hospitalShifts.test.ts` now reads the absolute `doctorHospitalDuty` window for the pre-midnight commute.
+`tests/workDuty.window.test.ts` asserts the doctor's projection schedule is `{ label: 'Hospital shift · 08:00–16:00', startHour: 8, endHour: 16, onShift: true }` and that a prison guard's current window spans midnight. `tests/hospitalShifts.test.ts` now reads the absolute `doctorHospitalDuty` window for the pre-midnight commute.
 
 ## Root cause
 The projection did not consume the duty owner's actual window; it substituted the ordinary schedule, and the duty timing was duplicated across realtime, absence and projection callers.
@@ -39,6 +43,8 @@ The projection did not consume the duty owner's actual window; it substituted th
 `workDuty.resolveShift` now returns one `ShiftDuty` with an absolute `DutyWindow` (`startTick`, exclusive `endTick`, kind) and an opt-in upcoming window. `hospitalShifts.doctorHospitalDuty` and `prisonShifts.prisonDutyWindows` expose the hospital and prison absolute intervals from their existing owners. The duplicated hospital on-shift/commute predicates and the `workAbsence` re-export were removed, and every consumer was migrated to the duty result.
 
 Follow-up in 92c829c / 75c16cf removes plan initialization from query paths. Cold-start duty can be projected without persisted writes; the existing simulation pass reconciles the plan before realtime.
+
+The subsequent projection fix formats the already-derived hours through the existing schedule label helper and renders them through the unchanged inspector. Regression coverage includes an overnight prison watch and a venue crew window.
 
 ## Save/migration impact
 None. All duty state is derived; no persisted field changed.

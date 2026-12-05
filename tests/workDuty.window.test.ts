@@ -3,6 +3,9 @@
  * The windows come from the existing schedule owners, never from a second scheduler.
  */
 import { describe, expect, it } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import SelectedEntityPanel from '../src/components/SelectedEntityPanel';
 import type { Building, Entity, WorldState } from '../src/game/gameTypes';
 import { BuildingType, EntityType, JobType, Season, WeatherType } from '../src/game/gameTypes';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../src/game/dayCycleClock';
@@ -30,6 +33,7 @@ function world(tick: number, overrides: Partial<WorldState> = {}): WorldState {
     populationHistory: [],
     foodHistory: [],
     tradeRoutes: [],
+    unlockedTechs: [],
     resources: { wood: 0, stone: 0, food: 100, gold: 0, iron: 0 },
     storageMax: { wood: 0, stone: 0, food: 500, gold: 0, iron: 0 },
     humanPopulation: 1,
@@ -136,6 +140,7 @@ describe('A1 canonical duty windows', () => {
     expect(before.upcoming).toEqual({ startTick: 19 * TICKS_PER_HOUR, endTick: 20 * TICKS_PER_HOUR, kind: 'venue' });
 
     const inside = world(19 * TICKS_PER_HOUR, { entities: [innkeeper], buildings: [tavern] });
+    expect(getHumanActivityProjection(inside, innkeeper).schedule.label).toBe('Individual venue shift · 19:00–20:00');
     expect(resolveShift(inside, innkeeper, tavern).current).toEqual({
       startTick: 19 * TICKS_PER_HOUR,
       endTick: 20 * TICKS_PER_HOUR,
@@ -187,6 +192,7 @@ describe('A1 canonical duty windows', () => {
 
     const mondayMidnight = world(TICKS_PER_DAY, { entities: guards, buildings: [prison] });
     expect(resolveShift(mondayMidnight, nightGuard, prison).current).toEqual(first.current);
+    expect(getHumanActivityProjection(mondayMidnight, nightGuard).schedule.label).toBe('Prison watch · 23:00–08:00');
   });
 
   it('shows the actual duty interval in the inspector instead of the ordinary schedule', () => {
@@ -207,10 +213,12 @@ describe('A1 canonical duty windows', () => {
 
     const projection = getHumanActivityProjection(state, doctor);
     expect(projection.schedule).toMatchObject({
-      label: 'Hospital shift',
+      label: 'Hospital shift · 08:00–16:00',
       startHour: 8,
       endHour: 16,
       onShift: true,
     });
+    const inspector = renderToStaticMarkup(createElement(SelectedEntityPanel, { entity: doctor, allEntities: doctors, state }));
+    expect(inspector).toContain('Hospital shift · 08:00–16:00 · on shift');
   });
 });

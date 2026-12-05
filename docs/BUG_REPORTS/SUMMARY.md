@@ -1,5 +1,7 @@
 # Bug report summary — one line per report
 
+**2026-12-05 — [Phase gate rejects unrelated PRs](../bug_report/2026-12-05-phase-gate-rejects-unrelated-prs.md):** resolved by a verified merge-base diff, with fail-closed checks for ambiguous scope.
+
 **2026-12-04 — [Township hint lists a retired Town Hall trade perk](../bug_report/2026-12-04-township-hint-stale-trade-perk.md):** resolved; the focus hint describes current civic roles.
 
 **2026-12-04 — [Unused realtime duty lookahead](../bug_report/2026-12-04-unused-realtime-duty-lookahead.md):** resolved; construction and active prison watches stay current-only.
@@ -28,7 +30,7 @@
 
 **2026-12-02 — [Hospital rota never rotates with three doctors](../bug_report/2026-12-02-hospital-rota-three-doctor-no-rotation.md):** resolved; committed rotation and previous-rest preservation across cancelled reservations; CI passes on fd28a48.
 
-**2026-12-02 — [Inspector shows ordinary work hours for hospital and prison workers](../bug_report/2026-12-02-duty-inspector-ordinary-hours.md):** resolved; canonical duty projection is read-only, simulation commits the rota; CI passes on fd28a48.
+**2026-12-02 — [Inspector shows ordinary work hours for hospital and prison workers](../bug_report/2026-12-02-duty-inspector-ordinary-hours.md):** resolved; the inspector label now displays canonical shift hours, and simulation still owns rota commitments.
 
 **2026-12-04 — [Affair regression helpers missing ownership registrations](../bug_report/2026-12-04-affair-test-helper-ownership.md):** investigating; exact test function owners registered, CI pending.
 

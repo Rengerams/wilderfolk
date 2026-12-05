@@ -4,6 +4,10 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (5 Dec 2026):** The settler inspector shows the real clock range for hospital, prison and individual venue shifts.
+
+- **Fixed (5 Dec 2026):** The phase check now accepts unregistered PRs only when their verified diff is outside phase scope.
+
 - **Fixed (4 Dec 2026):** The township hint describes the Town Hall’s civic roles after caravan rewards moved to the Market.
 
 - **Fixed (4 Dec 2026):** Construction crews and active prison watches skip unused future-duty searches while retaining their current shift and witnessed attendance.

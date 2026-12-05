@@ -313,10 +313,15 @@ export function getHumanActivityProjection(
   const dutyWindow = shift.current ?? shift.upcoming ?? null;
   const dutyStartHour = dutyWindow ? getHourOfDay(dutyWindow.startTick) : null;
   const dutyEndHour = dutyWindow ? getHourOfDay(dutyWindow.endTick) : null;
-  const dutyLabel = !dutyWindow ? 'No assigned duty' : dutyWindow.kind === 'venue' ? 'Individual venue shift'
+  const dutyKindLabel = dutyWindow?.kind === 'venue' ? 'Individual venue shift'
     : dutyWindow?.kind === 'hospital' ? 'Hospital shift'
       : dutyWindow?.kind === 'prison' ? 'Prison watch'
-        : getWorkScheduleLabel({ startHour: getHourOfDay(dutyWindow.startTick), endHour: getHourOfDay(dutyWindow.endTick) });
+        : null;
+  const dutyRange = dutyStartHour !== null && dutyEndHour !== null
+    ? getWorkScheduleLabel({ startHour: dutyStartHour, endHour: dutyEndHour })
+    : null;
+  const dutyLabel = dutyRange === null ? 'No assigned duty'
+    : dutyKindLabel === null ? dutyRange : `${dutyKindLabel} · ${dutyRange}`;
 
   return {
     activity,
