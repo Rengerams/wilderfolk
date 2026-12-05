@@ -1,9 +1,9 @@
 import type { Building, WildlifeCounts, WorldState } from './gameTypes';
 import { BuildingType, BUILDING_CONFIGS, MAP_SIZE_DIMENSIONS, MapSize } from './gameTypes';
-import { getWorkdayAttendance } from './scheduleFatigue';
+import { getWorkdayAttendance } from './workAttendance';
 import { TICKS_PER_HOUR } from './dayCycleClock';
 import { getWorkSchedule, getWorkScheduleHours } from './workSchedule';
-import { isPlayerHuman } from './playerHuman';
+import { isPlayerHumanShiftOwner } from './playerHuman';
 import type { PopulationCounts } from './entityCounts';
 import type { EcosystemMetrics } from './ecologyTypes';
 import { hasTech } from './simHelpers';
@@ -149,11 +149,12 @@ export function calculateEcosystemMetrics(
   const mediumMapScale = Math.min(1, MEDIUM_MAP_AREA / mapArea);
   const shiftHours = Math.max(1, getWorkScheduleHours(getWorkSchedule(state)));
   const workedHoursBySite = new Map<number, number>();
+  const buildingById = new Map(state.buildings.map(b => [b.id, b]));
   for (const worker of state.entities ?? []) {
-    if (!worker.alive || !isPlayerHuman(worker) || worker.prisonBuildingId != null) continue;
-    const attendance = getWorkdayAttendance(worker);
-    if (attendance.siteId == null || attendance.siteId < 0 || attendance.ticks <= 0) continue;
-    workedHoursBySite.set(attendance.siteId, (workedHoursBySite.get(attendance.siteId) ?? 0) + attendance.ticks / TICKS_PER_HOUR);
+    if (!isPlayerHumanShiftOwner(worker)) continue;
+    for (const entry of getWorkdayAttendance(worker, buildingById).entries) {
+      workedHoursBySite.set(entry.siteId, (workedHoursBySite.get(entry.siteId) ?? 0) + entry.ticks / TICKS_PER_HOUR);
+    }
   }
 
   // Single-pass building scan

@@ -25,7 +25,13 @@ import {
   TICKS_PER_DAY, LEGACY_TICKS_PER_DAY, DAYS_PER_YEAR,
   repairJuvenileAssignmentsOnLoad, getColonyDay, setHumanBirthFromAge,
 } from './dayCycle';
-import { displayYear } from './dayCycleClock';
+import { DAILY_PHASE_HOURS, displayYear, getTickOfDay, normalizeWorkdaySettlementDay, TICKS_PER_HOUR, WORKDAY_CLOSE_TICK } from './dayCycleClock';
+import { repairHospitalDutyOnLoad } from './hospitalShifts';
+import { settleDailyVillageWorkAttendance } from './dailyWorkAttendance';
+import { settleWorkday } from './tickLayerDaily';
+import { buildEntityByType } from './simFocus';
+import { buildHuntTargetByPreyIndex } from './simulation/simulationEntities';
+import { isWorkAttendanceSnapshotValid, normalizeSavedWorkSegments } from './workAttendance';
 import { mergeCombatResearchNodes } from './combat';
 import { loadAutoSavePreference } from './preferences';
 import { logEvent, repairEventLogOnLoad, syncEventLogIdFromState } from './eventLog';
@@ -52,13 +58,13 @@ import { normalizeMarks } from './personalMarks';
 import { syncResearchUnlocks } from './research';
 import { assignMissingWorkers, restoreWorkerRosterAfterCustody } from './workforce';
 import { syncBigNewsIdFromState } from './simEffects';
-import { rebuildEntityByIdMap } from './entityIndex';
+import { ensureEntityByIdMap, rebuildEntityByIdMap } from './entityIndex';
 import {
   getCampDistancePixels,
   getCampDistanceTiles,
   getIncomingRaidExpireTicks,
 } from './frontierCombat';
-import { computeWildlifeCounts } from './entityCounts';
+import { computePopulationCounts, computeWildlifeCounts, wildlifeCountsFromPopulation } from './entityCounts';
 import { BASE_IRON_STORAGE, computeStorageMax, ensureFullTradeRoutes, updateStorageCaps } from './economy';
 import { enrichTradeRoute, scheduleTradeRouteDeparture } from './tradeCaravans';
 import { rebuildBeautyGridFromWorld } from './beautyGrid';
@@ -139,7 +145,7 @@ function backfillLegacySettlerDNA(entities: Entity[]): number {
 }
 
 /** Restore entity fields that must survive save/load (see ENTITY_PERSISTED_FIELDS). */
-function migrateEntityPersistedFields(entity: Entity, saved: Partial<Entity>): void {
+function migrateEntityPersistedFields(entity: Entity, saved: Partial<Entity>, tickScale: number): void {
   for (const key of ENTITY_PERSISTED_FIELDS) {
     const value = saved[key];
     if (value !== undefined) {
@@ -185,6 +191,12 @@ function migrateEntityPersistedFields(entity: Entity, saved: Partial<Entity>): v
       ? saved.scheduleWorkedJobToday : undefined;
     entity.scheduleLastWorkedJob = validJob(saved.scheduleLastWorkedJob)
       ? saved.scheduleLastWorkedJob : undefined;
+    entity.scheduleWorkSegmentsToday = normalizeSavedWorkSegments(saved.scheduleWorkSegmentsToday, tickScale);
+    if (entity.scheduleWorkSegmentsToday === undefined && !isWorkAttendanceSnapshotValid(entity, TICKS_PER_DAY / tickScale)) {
+      entity.scheduleWorkSegmentsToday = [];
+      entity.scheduleWorkedTicksToday = 0;
+      entity.schedulePresentTicksToday = 0;
+    }
   }
   // Copy the saved map before removing obsolete keys; the parsed input remains untouched.
   if (entity.skills && typeof entity.skills === 'object') entity.skills = { ...entity.skills };
@@ -335,6 +347,8 @@ export function buildSaveData(world: WorldState, view: ViewState): Record<string
   const persistable = stripRuntimeWorldFields(world);
   return {
     ...mergeForSave(persistable, view),
+    constructionSettlementPending: world.constructionSettlementPending ?? true,
+    entities: persistable.entities.map(({ scheduleFatigue: _retired, ...entity }: Entity & { scheduleFatigue?: unknown }) => entity),
     // Shipped beside the world rather than inside the runtime-key allow-list: it is rebuilt into a
     // `ScentGrid` on load, so the JSON carries a plain cell array, never a live typed array.
     scentGrid: serializeScentGridForSave(world.scentGrid),
@@ -1468,6 +1482,20 @@ export function loadGameFromParsedOutcome(parsed: Record<string, unknown>): Save
       || source._ticksPerDay === 72
       ? source._ticksPerDay
       : TICKS_PER_DAY;
+    const savedSettlementDay = worldData.lastWorkdaySettlementDay;
+    const savedEntities = worldData.entities ?? [];
+    const modernWorkday = Object.hasOwn(worldData, 'constructionSettlementPending')
+      || Object.hasOwn(worldData, 'lastWorkdaySettlementDay')
+      || savedEntities.some(entity => entity && Object.hasOwn(entity, 'scheduleWorkSegmentsToday'));
+    const legacyAttendance = !modernWorkday && (source._saveFormatVersion === SAVE_FORMAT_VERSION
+      || (typeof source._version === 'string' && LEGACY_SAVE_GAME_VERSION_SET.has(source._version)))
+      && savedEntities.some(entity => entity
+        && (Object.hasOwn(entity, 'scheduleWorkedTicksToday') || Object.hasOwn(entity, 'schedulePresentTicksToday')));
+    const savedProductionPending = typeof worldData.productionDeferred === 'boolean' ? worldData.productionDeferred : undefined;
+    const savedConstructionPending = typeof worldData.constructionSettlementPending === 'boolean'
+      ? worldData.constructionSettlementPending : undefined;
+    const savedEcologyPending = typeof worldData.ecologySettlementPending === 'boolean'
+      ? worldData.ecologySettlementPending : undefined;
     const autoSave = typeof worldData.autoSave === 'boolean'
       ? worldData.autoSave
       : loadAutoSavePreference();
@@ -1505,7 +1533,9 @@ export function loadGameFromParsedOutcome(parsed: Record<string, unknown>): Save
       tavernSchedule: normalizeVenueSchedule(worldData.tavernSchedule, 'tavern'),
       hotelSchedule: normalizeVenueSchedule(worldData.hotelSchedule, 'hotel'),
       tick: loadedTick,
-      productionDeferred: worldData.productionDeferred === true,
+      productionDeferred: savedProductionPending ?? false,
+      constructionSettlementPending: savedConstructionPending,
+      lastWorkdaySettlementDay: undefined,
       productionValleyStage: worldData.productionDeferred === true
         && typeof worldData.productionValleyStage === 'string'
         && valleyStageIndex(worldData.productionValleyStage as NonNullable<WorldState['valleyStage']>) >= 0
@@ -1527,7 +1557,7 @@ export function loadGameFromParsedOutcome(parsed: Record<string, unknown>): Save
       screenShakeImpulse: 0,
       festival: normalizeFestivalState(worldData.festival),
       settledEcology: normalizeSettledEcology(worldData.settledEcology),
-      ecologySettlementPending: worldData.ecologySettlementPending === undefined ? undefined : worldData.ecologySettlementPending === true && worldData.productionDeferred === true,
+      ecologySettlementPending: savedEcologyPending === undefined ? undefined : savedEcologyPending && savedProductionPending === true,
       townHallFestivalCooldownUntilTick: worldData.townHallFestivalCooldownUntilTick ?? 0,
       // A save written before `storageMax` existed falls back to the owner's cap rule
       // (`computeStorageMax`) rather than a copy; a save that carries its own numbers keeps them.
@@ -1560,7 +1590,7 @@ export function loadGameFromParsedOutcome(parsed: Record<string, unknown>): Save
         // repaired for every element here; `...e` still wins over every default the payload carries.
         // Retired and foreign-only keys leave in this copy: a later `delete` would put every entity
         // into dictionary-mode properties and slow the whole session.
-        const { traits: _retiredTraits, ...e } = saved;
+        const { traits: _retiredTraits, scheduleFatigue: _retiredScheduleFatigue, ...e } = saved as typeof saved & { scheduleFatigue?: unknown };
         let fields: Partial<Entity> = e;
         if (isForeignFaction(e.faction)) {
           const { genomeV2: _genome, marks: _marks, ...neutral } = e;
@@ -1583,7 +1613,7 @@ export function loadGameFromParsedOutcome(parsed: Record<string, unknown>): Save
         // they are repaired for those species alone rather than for every element.
         if (entity.type === EntityType.Human) entity.generation ??= 0;
         if (TICKED_SPECIES.has(entity.type)) entity.animFrame ??= 0;
-        migrateEntityPersistedFields(entity, fields);
+        migrateEntityPersistedFields(entity, fields, TICKS_PER_DAY / savedTicksPerDay);
         // Convert legacy reserves at the load boundary before form synchronization or tick migration.
         // Persisted native needs take precedence; player wire slots never become a second reserve.
         if (isPlayerHuman(entity)) {
@@ -1613,6 +1643,21 @@ export function loadGameFromParsedOutcome(parsed: Record<string, unknown>): Save
 
     migrateTickTimeline(world, savedTicksPerDay);
     loadedTick = world.tick;
+    const closeOffset = getTickOfDay(loadedTick);
+    const closeDay = getAbsoluteCalendarDay(loadedTick);
+    const savedFinalOffset = TICKS_PER_DAY - TICKS_PER_DAY / savedTicksPerDay;
+    world.lastWorkdaySettlementDay = normalizeWorkdaySettlementDay(savedSettlementDay, loadedTick, savedFinalOffset);
+    if (modernWorkday && world.lastWorkdaySettlementDay !== closeDay
+      && closeOffset >= DAILY_PHASE_HOURS.evening * TICKS_PER_HOUR) {
+      // A ledger with missing construction state cannot have a trusted phase receipt.
+      const hasUnsettledSegments = savedConstructionPending === undefined
+        && world.entities.some(entity => entity.scheduleWorkSegmentsToday?.some(row => row.witnessedTicks > 0));
+      world.productionDeferred = hasUnsettledSegments || (savedProductionPending ?? true);
+      world.constructionSettlementPending = savedConstructionPending ?? true;
+      world.ecologySettlementPending = savedEcologyPending ?? true;
+    } else {
+      world.constructionSettlementPending ??= modernWorkday || closeOffset < 23 * TICKS_PER_HOUR;
+    }
     world.dayInYear = getCalendarDay(loadedTick);
     world.year = Math.floor(loadedTick / (TICKS_PER_DAY * DAYS_PER_YEAR));
     if (typeof world.lastProcessedCalendarDay !== 'number') {
@@ -1801,6 +1846,31 @@ export function loadGameFromParsedOutcome(parsed: Record<string, unknown>): Save
     // The restored map, not the previous session's navigation grid, decides new job reachability.
     setCurrentPathMap(world.worldMap, world.buildings);
     assignMissingWorkers(world.entities.filter(isPlayerHuman), world.buildings, world);
+    repairHospitalDutyOnLoad(world);
+    if (world.lastWorkdaySettlementDay !== closeDay && closeOffset === WORKDAY_CLOSE_TICK) {
+      const byId = new Map(world.buildings.map(building => [building.id, building]));
+      const allAlive = world.entities.filter(entity => entity.alive && !entity.departedAlive);
+      const playerHumans = allAlive.filter(isPlayerHuman);
+      if (modernWorkday) {
+        const byType = buildEntityByType(allAlive);
+        settleWorkday(world, {
+          byType, buildingById: byId, playerHumans, newEntities: [],
+          entityById: ensureEntityByIdMap(world), updatedBuildings: world.buildings,
+          roadBuildings: world.buildings.filter(building => building.completed
+            && (building.type === BuildingType.Road || building.type === BuildingType.Bridge)),
+          huntTargetByPreyId: buildHuntTargetByPreyIndex(byType),
+        }, allAlive);
+        const counts = computePopulationCounts(world.entities);
+        world.humanPopulation = counts.humans;
+        world.wildlifeCounts = wildlifeCountsFromPopulation(counts);
+        world.simRng = snapshotSimRng();
+      } else if (legacyAttendance && savedProductionPending !== true) {
+        // The pre-ledger scheduler already paid the day. Recover its history without new rewards.
+        settleDailyVillageWorkAttendance(world, playerHumans, byId,
+          allAlive.filter(entity => entity.type === EntityType.Werewolf), 'history-only');
+        world.lastWorkdaySettlementDay = closeDay;
+      }
+    }
     return { ok: true, world, view };
   } catch (e) {
     console.error('Save load failed:', e);

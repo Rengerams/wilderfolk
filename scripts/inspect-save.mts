@@ -435,7 +435,7 @@ function reportPrisonEscapeWatch(world: WorldState, days: number): void {
   console.log(`\nprison escape watch — ${days} day(s) from tick ${world.tick}`);
   console.log('  prisons at load (completed, player, occupied):');
   for (const prison of prisons()) {
-    const guards = prisonGuardIds(world, prison.occupants ?? []);
+    const guards = prisonGuardIds(world, prison);
     const roster = prisonRoster(guards, world.tick);
     console.log(
       `    #${prison.id} at ${prison.x},${prison.y} · occupants ${(prison.occupants ?? []).length}`
@@ -456,7 +456,7 @@ function reportPrisonEscapeWatch(world: WorldState, days: number): void {
   for (let day = 0; day < days; day++) {
     // A prisoner per staffed prison: without one the sampler and the roll both skip the building.
     for (const prison of prisons()) {
-      if (prisonGuardIds(world, prison.occupants ?? []).length === 0) continue;
+      if (prisonGuardIds(world, prison).length === 0) continue;
       if (world.entities.some((e) => e.alive && e.prisonBuildingId === prison.id)) continue;
       const settler = world.entities.find(
         (e) => e.alive && isPlayerHuman(e) && !e.isJuvenile && e.job !== JobType.PrisonGuard
@@ -489,7 +489,7 @@ function reportPrisonEscapeWatch(world: WorldState, days: number): void {
             reason: unguardedReason(
               world,
               prison,
-              prisonGuardIds(world, prison.occupants ?? []),
+              prisonGuardIds(world, prison),
               hour,
             ),
           });
@@ -497,7 +497,7 @@ function reportPrisonEscapeWatch(world: WorldState, days: number): void {
         running.set(prison.id, set);
         if (!rolledNow) continue;
         // The roll's own hour set: the day's samples unioned with every vacant shift's hours.
-        const guards = prisonGuardIds(world, prison.occupants ?? []);
+        const guards = prisonGuardIds(world, prison);
         const roster = prisonRoster(guards, world.tick);
         const vacantHours = new Set<number>();
         for (const entry of roster) {

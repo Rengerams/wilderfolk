@@ -3,10 +3,10 @@
  * a store with no room records less than the same catch with room.
  */
 import { describe, expect, it } from 'vitest';
-import { BuildingType, EntityType } from '../src/game/gameTypes';
+import { BuildingType, EntityType, JobType } from '../src/game/gameTypes';
 import type { Building, Entity, WorldState } from '../src/game/gameTypes';
 import { PRODUCTION_INTERVAL, TICKS_PER_DAY, isProductionTick } from '../src/game/dayCycle';
-import { tickAtDailyPhase } from '../src/game/dayCycleClock';
+import { tickAtDailyPhase, TICKS_PER_HOUR } from '../src/game/dayCycleClock';
 import { gameTick } from '../src/game/gameTick';
 import { initGame } from '../src/game/worldGen';
 import { seededRandomForRun, setSimSeed } from '../src/game/simRng';
@@ -38,14 +38,19 @@ const INTERVAL: Record<SpotKind, number> = {
  * `maxAge` and `reproductionCooldown` are required by the real `gameTick`: an absent cooldown is
  * `NaN`, which makes every downstream comparison false.
  */
-function human(id: number): Entity {
+function human(id: number, type: SpotKind): Entity {
   return {
     id, type: EntityType.Human, x: 100, y: 100, energy: 0, maxEnergy: 0, age: 30,
     birthYear: 0, birthMonth: 0, birthDay: 0, alive: true, size: 10, speed: 2, vx: 0, vy: 0,
     flash: 0, animFrame: 0, spriteAngle: 0, childrenIds: [], generation: 0, isJuvenile: false,
     maxAge: 90, reproductionCooldown: 0,
     workerBuildingId: SPOT_ID,
-    scheduleLastWorkedHours: 8,
+    job: type === BuildingType.HuntingSpot ? JobType.Hunter : JobType.Fisher,
+    scheduleWorkedJobToday: type === BuildingType.HuntingSpot ? JobType.Hunter : JobType.Fisher,
+    scheduleWorkedSiteIdToday: SPOT_ID,
+    scheduleWorkedTicksToday: 8 * TICKS_PER_HOUR,
+    schedulePresentSiteIdToday: SPOT_ID,
+    schedulePresentTicksToday: 8 * TICKS_PER_HOUR,
     // Keep meal withdrawals from changing the storage headroom under test.
     needs: { nutrition: 100, rest: 100, stamina: 100, severeHungerTicks: 0 },
   };
@@ -79,7 +84,9 @@ interface Harvest {
 function harvest(tick: number, food: number, type: SpotKind): Harvest {
   const state = initGame({ villageName: 'Ledger', size: 'medium', seed: FIXTURE_SEED });
   state.tick = tick - 1; // `gameTick` increments first, so the shot key uses `tick`
-  state.entities = [...Array.from({ length: CREW }, (_, i) => human(i + 1)), deer(PREY_ID)];
+  state.entities = [...Array.from({ length: CREW }, (_, i) => human(i + 1, type)), deer(PREY_ID)];
+  state.villageLeaderId = null;
+  state.productionDeferred = true;
   /**
    * Re-index after replacing `entities` wholesale: `ensureEntityByIdMap` trusts only the map built
    * for this world object, so the spot's crew would otherwise resolve to absent settlers.

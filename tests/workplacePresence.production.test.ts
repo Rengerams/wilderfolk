@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getWorkplacePresenceShare } from '../src/game/scheduleFatigue';
+import { getWorkplacePresenceShare } from '../src/game/workAttendance';
 
 describe('workplace production requires attendance', () => {
   it('does not produce from an assignment without any recorded shift', () => {

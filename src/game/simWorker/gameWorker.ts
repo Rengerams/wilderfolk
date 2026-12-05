@@ -10,6 +10,9 @@ import { adoptSimSeedFromWorld, restoreSimRng, stampWorldSimRng } from '../simRn
 import { snapshotHistoryRevisions, type HistoryRevisions } from '../historyRevisions';
 import { areNamesLoaded, loadNames } from '../nameLoader';
 import { repairJuvenileAssignmentsOnLoad } from '../dayCycle';
+import { getAbsoluteCalendarDay, getTickOfDay, normalizeWorkdaySettlementDay, WORKDAY_CLOSE_TICK } from '../dayCycleClock';
+import { isWorkAttendanceSnapshotValid } from '../workAttendance';
+import { hasValidHospitalDutySnapshot } from '../hospitalShifts';
 import { resetDialogueSessions } from '../humanChat';
 
 installDialogueBankPayload(canonicalDialogueBank);
@@ -192,9 +195,35 @@ function packAndPostTickResult(
 /* -------------------------------------------------------------------------- */
 /*  Session reset                                                             */
 /* -------------------------------------------------------------------------- */
+/** The port accepts generated, hydrated or running worlds, never disk saves or broken receipts. */
+function assertRuntimeWorldUpload(nextWorld: WorldState): void {
+  if (!nextWorld || !Array.isArray(nextWorld.entities) || !Array.isArray(nextWorld.buildings)
+    || Object.hasOwn(nextWorld, '_saveFormatVersion') || Object.hasOwn(nextWorld, '_version')) {
+    throw new Error('Worker upload needs a runtime world; disk saves must use the save-load boundary');
+  }
+  if (!Number.isSafeInteger(nextWorld.tick) || nextWorld.tick < 0) throw new Error('Invalid worker world tick');
+  const marker = nextWorld.lastWorkdaySettlementDay;
+  if (marker !== undefined && normalizeWorkdaySettlementDay(marker, nextWorld.tick) === undefined) {
+    throw new Error('Invalid worker world settlement day; use the save-load boundary');
+  }
+  const pending = [nextWorld.productionDeferred, nextWorld.constructionSettlementPending, nextWorld.ecologySettlementPending];
+  if (pending.some(value => value !== undefined && typeof value !== 'boolean')) {
+    throw new Error('Invalid worker world settlement flags; use the save-load boundary');
+  }
+  if (nextWorld.entities.some(entity => !isWorkAttendanceSnapshotValid(entity))) {
+    throw new Error('Invalid worker world attendance ledger; use the save-load boundary');
+  }
+  if (getTickOfDay(nextWorld.tick) === WORKDAY_CLOSE_TICK && marker !== getAbsoluteCalendarDay(nextWorld.tick)
+    && (pending.includes(true) || nextWorld.entities.some(entity => entity.scheduleWorkSegmentsToday?.some(row => row.witnessedTicks > 0)))) {
+    throw new Error('Worker world has an unfinished workday at the final tick; use the save-load boundary');
+  }
+  if (!hasValidHospitalDutySnapshot(nextWorld)) {
+    throw new Error('Invalid worker world hospital duty receipts; use the save-load boundary');
+  }
+}
+
 function resetWorkerSession(nextWorld: WorldState): void {
-  // World uploads can bypass saveLoad's migration (worker init/sync/import).
-  // Repair legacy child work state at every full-world boundary as well.
+  assertRuntimeWorldUpload(nextWorld);
   repairJuvenileAssignmentsOnLoad(nextWorld);
   // Scripted dialogue sessions hold direct entity references; a reused id must not reclaim a scene.
   resetDialogueSessions();
@@ -263,8 +292,8 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
     await ensureNamePoolSettled();
     switch (msg.type) {
       case 'init': {
-        headlessMode = msg.headless ?? false;
-        const offered: WorkerFeature[] = headlessMode
+        const nextHeadlessMode = msg.headless ?? false;
+        const offered: WorkerFeature[] = nextHeadlessMode
           ? []
           : USE_SCENT_GRID
             ? ['renderSoA_v1', 'scentSidecar_v1']
@@ -276,6 +305,7 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
           break;
         }
         resetWorkerSession(msg.world);
+        headlessMode = nextHeadlessMode;
         bufferPool = headlessMode ? null : new RenderBufferPool();
 
         const ready: WorkerResponse = {

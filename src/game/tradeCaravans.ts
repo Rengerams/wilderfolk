@@ -1,6 +1,6 @@
 import { findCompletedBuilding } from './buildings';
 import { moveResident } from './housingPipeline';
-import type { Entity, Resources, TradeRoute, WorldState } from './gameTypes';
+import type { Building, Entity, Resources, TradeRoute, WorldState } from './gameTypes';
 import { BuildingType, EntityType, JobType } from './gameTypes';
 import { EVENT_INTERVAL, ticksForDays } from './dayCycle';
 import { getPlayerSettlerCenter } from './villageAnchor';
@@ -9,7 +9,10 @@ import { getMultiplier } from './simHelpers';
 import { addResource } from './resourceUtils';
 import { RESOURCE_METAS } from './resourceTypes';
 import { spendFood, recordFoodProduced } from './economyLedger';
-import { getTownHallTradeMultiplier } from './townHall';
+import { isPlayerHuman } from './playerHuman';
+import { isImprisoned } from './housingModel';
+import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
+import { readSkill } from './skillRead';
 import { logEvent } from './eventLog';
 import { createEntity, finalizeSettlerAge } from './entityFactory';
 import { ensureEntityByIdMap, unindexEntityFromState } from './entityIndex';
@@ -42,8 +45,44 @@ const CARAVAN_TRIP_SLACK_DAYS = 3;
 /** Partner-side grace after the unloading wait, in days, before a blocked cargo returns home. */
 const CARAVAN_CARGO_GRACE_DAYS = 3;
 
-function tradeMultiplier(state: WorldState): number {
-  return getMultiplier(state, 'trade_bonus') * getTownHallTradeMultiplier(state, state.buildings);
+function tradeMultiplier(state: WorldState, hub = getTradeHubCenter(state)): number {
+  const market = hub.building;
+  const research = getMultiplier(state, 'trade_bonus');
+  if (market?.type !== BuildingType.Market || market.occupants.length === 0) return research;
+  const byId = ensureEntityByIdMap(state);
+  let count = 0;
+  let totalSkill = 0;
+  for (const id of new Set(market.occupants)) {
+    const merchant = byId.get(id);
+    if (!merchant?.alive || !isPlayerHuman(merchant) || merchant.age < HUMAN_ADULT_MIN_AGE
+      || merchant.isJuvenile || merchant.job !== JobType.Merchant
+      || merchant.workerBuildingId !== market.id || isImprisoned(merchant)
+      || merchant.raidDeploymentId != null) continue;
+    count++;
+    totalSkill += readSkill(merchant, JobType.Merchant);
+  }
+  return count === 0 ? research : research * (1 + Math.min(0.30, count * 0.06 + totalSkill / count * 0.0015));
+}
+
+/** The same rounded quantities are used by capacity checks, delivery and the route panel. */
+function getTradeRouteReward(route: TradeRoute, multiplier: number): Resources {
+  return {
+    wood: Math.floor(route.resourcesReceived.wood * multiplier),
+    stone: Math.floor(route.resourcesReceived.stone * multiplier),
+    food: Math.floor(route.resourcesReceived.food * multiplier),
+    gold: Math.floor(route.resourcesReceived.gold * multiplier),
+    iron: Math.floor(route.resourcesReceived.iron * multiplier),
+  };
+}
+
+export function projectTradeRoutes(state: WorldState) {
+  const multiplier = tradeMultiplier(state);
+  return state.tradeRoutes.map(route => ({
+    route,
+    eligibility: canEstablishTradeRoute(state, route.id),
+    reward: getTradeRouteReward(route, multiplier),
+    carrierLeg: route.active && findActiveTradeCarrier(state, route) ? (route.caravanLeg ?? 'outbound') : null,
+  }));
 }
 
 function getDefaultPartnerPosition(state: WorldState, index: number): { x: number; y: number } {
@@ -60,18 +99,15 @@ function getDefaultPartnerPosition(state: WorldState, index: number): { x: numbe
   return anchors[index % anchors.length];
 }
 
-export function getTradeHubCenter(state: WorldState): { x: number; y: number } {
+export function getTradeHubCenter(state: WorldState): { x: number; y: number; building?: Building } {
   const hubTypes = [BuildingType.Market, BuildingType.Store, BuildingType.TownHall, BuildingType.Workshop];
   for (const type of hubTypes) {
-    const building = state.buildings.find((b) => b.completed && b.type === type);
-    if (building) {
-      // The building centre is inside a solid footprint; the caravan uses its door.
-      return buildingAccessPoint(building);
-    }
+    const building = findCompletedBuilding(state.buildings, type);
+    if (building) return { ...buildingAccessPoint(building), building };
   }
-  const fallback = state.buildings.find((b) => b.completed);
-  return fallback
-    ? buildingAccessPoint(fallback)
+  const building = state.buildings.find(b => b.completed);
+  return building
+    ? { ...buildingAccessPoint(building), building }
     : getPlayerSettlerCenter(state);
 }
 
@@ -92,21 +128,10 @@ function canAffordExports(state: WorldState, route: TradeRoute): boolean {
     && state.resources.iron >= (route.resourcesGiven.iron ?? 0);
 }
 
-function canStoreImports(state: WorldState, route: TradeRoute, mult: number): boolean {
-  const receives: { key: keyof Resources; amount: number }[] = [
-    { key: 'wood', amount: Math.floor(route.resourcesReceived.wood * mult) },
-    { key: 'stone', amount: Math.floor(route.resourcesReceived.stone * mult) },
-    { key: 'food', amount: Math.floor(route.resourcesReceived.food * mult) },
-    { key: 'gold', amount: Math.floor(route.resourcesReceived.gold * mult) },
-    // Iron is a real fifth resource: omitting it here let a full iron store silently clamp the
-    // cargo away.
-    { key: 'iron', amount: Math.floor(route.resourcesReceived.iron * mult) },
-  ];
-  for (const r of receives) {
-    if (r.amount <= 0) continue;
-    const current = state.resources[r.key] as number;
-    const max = state.storageMax[r.key] as number;
-    if (current + r.amount > max) return false;
+function canStoreImports(state: WorldState, reward: Resources): boolean {
+  for (const key of Object.keys(RESOURCE_METAS) as (keyof Resources)[]) {
+    const amount = reward[key];
+    if (amount > 0 && state.resources[key] + amount > state.storageMax[key]) return false;
   }
   return true;
 }
@@ -165,23 +190,14 @@ function caravanTripDeadlineTicks(state: WorldState, route: TradeRoute): number 
   return Math.ceil(travelTicks * CARAVAN_TRIP_DETOUR_ALLOWANCE) + ticksForDays(CARAVAN_TRIP_SLACK_DAYS);
 }
 
-function applyImports(state: WorldState, route: TradeRoute, mult: number): number {
+function applyImports(state: WorldState, reward: Resources): number {
   let goldGained = 0;
-  const recvWood = Math.floor(route.resourcesReceived.wood * mult);
-  const recvStone = Math.floor(route.resourcesReceived.stone * mult);
-  const recvFood = Math.floor(route.resourcesReceived.food * mult);
-  const recvGold = Math.floor(route.resourcesReceived.gold * mult);
-  // Every non-zero field of `resourcesReceived` must actually be credited — see the iron note
-  // in `canStoreImports` above.
-  const recvIron = Math.floor(route.resourcesReceived.iron * mult);
-
-  if (recvWood > 0) addResource(state, 'wood', recvWood);
-  if (recvStone > 0) addResource(state, 'stone', recvStone);
-  // Imported food is stored food like a harvest: the ledger must see what storage accepted or the
-  // daily deficit/immigration verdict reads a full larder as zero production.
-  if (recvFood > 0) recordFoodProduced(state, 'trade', addResource(state, 'food', recvFood));
-  if (recvGold > 0) goldGained = addResource(state, 'gold', recvGold);
-  if (recvIron > 0) addResource(state, 'iron', recvIron);
+  for (const key of Object.keys(RESOURCE_METAS) as (keyof Resources)[]) {
+    if (reward[key] <= 0) continue;
+    const accepted = addResource(state, key, reward[key]);
+    if (key === 'food') recordFoodProduced(state, 'trade', accepted);
+    if (key === 'gold') goldGained = accepted;
+  }
   return goldGained;
 }
 
@@ -201,30 +217,19 @@ function removeCarrier(state: WorldState, route: TradeRoute, entity: Entity): vo
  * The bounded resolution for a caravan that cannot finish: return its reserved exports, despawn the
  * carrier and put the route back on its normal departure cadence.
  */
-function abandonCaravan(state: WorldState, route: TradeRoute): void {
-  const carrierId = route.caravanCarrierId;
-  const carrier = carrierId == null
-    ? undefined
-    : ensureEntityByIdMap(state).get(carrierId)
-      ?? state.entities.find((entity) => entity.alive && entity.id === carrierId);
+function abandonCaravan(state: WorldState, route: TradeRoute, carrier: Entity): void {
   refundExports(state, route);
   const cargoStatus = route.pendingRefund
     ? 'exports queued until storage has room'
     : 'exports returned to storage';
-  if (carrier) {
-    addFloatingText(
-      state,
-      carrier.x,
-      carrier.y - 20,
-      `↩ ${route.targetName} caravan turned back — ${cargoStatus}`,
-      '#f59e0b',
-    );
-    removeCarrier(state, route, carrier);
-  } else {
-    route.caravanCarrierId = undefined;
-    route.caravanLeg = undefined;
-    route.caravanWaitTicks = undefined;
-  }
+  addFloatingText(
+    state,
+    carrier.x,
+    carrier.y - 20,
+    `↩ ${route.targetName} caravan turned back — ${cargoStatus}`,
+    '#f59e0b',
+  );
+  removeCarrier(state, route, carrier);
   scheduleTradeRouteDeparture(state, route);
   logEvent(
     state,
@@ -384,21 +389,25 @@ function spawnCaravan(state: WorldState, route: TradeRoute, ctx: TickContext): b
   return true;
 }
 
-function hasActiveCarrier(state: WorldState, route: TradeRoute): boolean {
-  if (route.caravanCarrierId == null) return false;
-  // `entityById` is the canonical id → living-entity map; the `state.entities` scan is the
-  // map-miss fallback, and `?.alive` guards a corpse the map may still hold.
+/** Route identity belongs to its current live carrier, not any entity with a matching group. */
+function isTradeCarrierForRoute(route: TradeRoute, carrier: Entity): boolean {
+  return carrier.alive && carrier.faction === 'trade_caravan'
+    && carrier.groupId === route.id && carrier.id === route.caravanCarrierId;
+}
+
+function findActiveTradeCarrier(state: WorldState, route: TradeRoute): Entity | undefined {
   const carrierId = route.caravanCarrierId;
+  if (carrierId == null) return undefined;
   const indexed = ensureEntityByIdMap(state).get(carrierId);
-  if (indexed) return indexed.alive;
-  return state.entities.some((e) => e.alive && e.id === carrierId);
+  if (indexed) return isTradeCarrierForRoute(route, indexed) ? indexed : undefined;
+  return state.entities.find(entity => isTradeCarrierForRoute(route, entity));
 }
 
 /**
  * Age a docked caravan's wait by `step` ticks, owned by the systems layer because the countdown is
  * measured in ticks while the per-human throttle only reaches an off-screen caravan every 24.
  */
-function countDownCaravanWait(state: WorldState, route: TradeRoute, step: number): void {
+function countDownCaravanWait(state: WorldState, route: TradeRoute, carrier: Entity, step: number): void {
   const wasWaiting = (route.caravanWaitTicks ?? 0) > 0;
   if (wasWaiting) {
     route.caravanWaitTicks = Math.max(0, (route.caravanWaitTicks ?? 0) - step);
@@ -408,11 +417,6 @@ function countDownCaravanWait(state: WorldState, route: TradeRoute, step: number
   // Partner unloads once its wait expires; at home, retry only after a full-store cooldown.
   if (leg !== 'at_partner' && !(leg === 'inbound' && wasWaiting)) return;
 
-  const carrierId = route.caravanCarrierId;
-  if (carrierId == null) return;
-  const carrier =
-    ensureEntityByIdMap(state).get(carrierId) ?? state.entities.find((e) => e.alive && e.id === carrierId);
-  if (!carrier?.alive) return;
   tryAdvanceCaravanLeg(state, carrier);
 }
 
@@ -429,7 +433,8 @@ export function tickTradeCaravans(
     if (!route.active) continue;
     enrichTradeRoute(route, state, i);
 
-    if (!hasActiveCarrier(state, route)) {
+    const carrier = findActiveTradeCarrier(state, route);
+    if (!carrier) {
       // A carrier that vanished mid-trip must not keep the trip deadline as its departure gate.
       if (route.caravanCarrierId != null) route.nextDepartureTick = undefined;
       route.caravanCarrierId = undefined;
@@ -447,19 +452,23 @@ export function tickTradeCaravans(
     // Bounded resolution: a trip past its deadline returns the reserved exports and frees the route.
     route.nextDepartureTick ??= state.tick + caravanTripDeadlineTicks(state, route);
     if (state.tick >= route.nextDepartureTick) {
-      abandonCaravan(state, route);
+      abandonCaravan(state, route, carrier);
       continue;
     }
 
-    countDownCaravanWait(state, route, step);
+    countDownCaravanWait(state, route, carrier, step);
   }
+}
+
+export function findTradeRouteForCarrier(state: WorldState, carrier: Entity): TradeRoute | undefined {
+  return state.tradeRoutes.find(route => route.active && isTradeCarrierForRoute(route, carrier));
 }
 
 export function getCaravanMoveTarget(
   state: WorldState,
   entity: Entity,
 ): { x: number; y: number; speedMult: number } | null {
-  const route = state.tradeRoutes.find((r) => r.id === entity.groupId && r.active);
+  const route = findTradeRouteForCarrier(state, entity);
   if (!route || route.partnerX == null || route.partnerY == null) return null;
 
   const leg = route.caravanLeg ?? 'outbound';
@@ -471,12 +480,10 @@ export function getCaravanMoveTarget(
 }
 
 export function tryAdvanceCaravanLeg(state: WorldState, entity: Entity): void {
-  const route = state.tradeRoutes.find((r) => r.id === entity.groupId && r.active);
+  const route = findTradeRouteForCarrier(state, entity);
   if (!route || route.partnerX == null || route.partnerY == null) return;
 
-  const hub = getTradeHubCenter(state);
   const leg = route.caravanLeg ?? 'outbound';
-  const mult = tradeMultiplier(state);
 
   if (leg === 'outbound') {
     const dist = Math.hypot(route.partnerX - entity.x, route.partnerY - entity.y);
@@ -496,7 +503,8 @@ export function tryAdvanceCaravanLeg(state: WorldState, entity: Entity): void {
     if ((route.caravanWaitTicks ?? 0) > 0) return;
 
     // ER-12: exports were already reserved at departure — only imports need room.
-    if (!canStoreImports(state, route, mult)) {
+    const reward = getTradeRouteReward(route, tradeMultiplier(state));
+    if (!canStoreImports(state, reward)) {
       addFloatingText(state, entity.x, entity.y - 16, 'Partner holding cargo — storage full', '#ef4444');
       route.caravanWaitTicks = EVENT_INTERVAL.tradeRoute / 4;
       return;
@@ -511,17 +519,20 @@ export function tryAdvanceCaravanLeg(state: WorldState, entity: Entity): void {
   }
 
   if (leg === 'inbound') {
+    if ((route.caravanWaitTicks ?? 0) > 0) return;
+    const hub = getTradeHubCenter(state);
     const dist = Math.hypot(hub.x - entity.x, hub.y - entity.y);
-    if (dist > TRADE_CARAVAN_ARRIVAL_DIST || (route.caravanWaitTicks ?? 0) > 0) return;
+    if (dist > TRADE_CARAVAN_ARRIVAL_DIST) return;
+    const reward = getTradeRouteReward(route, tradeMultiplier(state, hub));
     // Partner-side capacity was only a forecast: production can fill the store on the way home.
     // Never mark delivery complete while addResource would clamp any of the cargo away.
-    if (!canStoreImports(state, route, mult)) {
+    if (!canStoreImports(state, reward)) {
       route.caravanWaitTicks = EVENT_INTERVAL.tradeRoute / 4;
       addFloatingText(state, entity.x, entity.y - 16, 'Home storage full — caravan waiting', '#ef4444');
       return;
     }
 
-    const goldGained = applyImports(state, route, mult);
+    const goldGained = applyImports(state, reward);
     route.caravansCompleted = (route.caravansCompleted ?? 0) + 1;
     state.lifetimeStats = {
       ...state.lifetimeStats,

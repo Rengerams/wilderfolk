@@ -174,6 +174,14 @@ export interface Building {
   uncoveredPrisonHours?: number[];
   /** Mine only — extracts stone (default) or iron. */
   mineMode?: MineMode;
+  /** Hospital only — the day's committed doctor rota owned by `hospitalShifts`. */
+  hospitalDutyPlan?: HospitalDutyPlan;
+}
+
+/** One committed coverage slot per absolute calendar day; `null` means the slot is uncovered. */
+interface HospitalDutyPlan {
+  day: number;
+  slots: (number | null)[];
 }
 
 /** Completion is the sole eligibility gate: all on-map buildings belong to the player. */
@@ -421,7 +429,7 @@ export const BUILDING_CONFIGS: Readonly<Record<BuildingType, BuildingConfig>> = 
     maxOccupants: 3,
     emoji: '🏛️',
     label: 'Market',
-    description: 'Generates lots of gold.',
+    description: 'Generates gold and opens trade routes; the home Market crew improves caravan rewards.',
     sprite: '/sprites/market.png',
     backgroundColor: '#fb923c',
     padShape: 'rect',
@@ -463,7 +471,7 @@ export const BUILDING_CONFIGS: Readonly<Record<BuildingType, BuildingConfig>> = 
     maxOccupants: 3,
     emoji: '🏰',
     label: 'Town Hall',
-    description: 'Civic hub — taxes, trade, immigration, elections & festivals. Staffed officials hear petitions.',
+    description: 'Civic hub — taxes, immigration, elections & festivals. Staffed officials hear petitions.',
     sprite: '/sprites/townhall.png',
     backgroundColor: '#1d4ed8',
     padShape: 'round',

@@ -103,20 +103,36 @@ describe('the roster covers the day', () => {
 
     // The guard who took Sunday night's 23:00 shift remains responsible at 00:00
     // Monday, even though the nominal weekly roster has already rotated.
-    const sundayNight = prisonDutyForGuard(33, crew, lastSunday);
-    const mondayNight = prisonDutyForGuard(33, crew, mondayMidnight);
+    const sundayNight = prisonDutyForGuard(1 << crew.indexOf(33), crew.length, lastSunday).current;
+    const mondayNight = prisonDutyForGuard(1 << crew.indexOf(33), crew.length, mondayMidnight).current;
     expect(sundayNight).toEqual({
-      shift: PRISON_SHIFTS[2], startTick: lastSundayNightStart, onShift: true,
+      shift: PRISON_SHIFTS[2],
+      startTick: lastSundayNightStart,
+      endTick: lastSundayNightStart + 9 * (TICKS_PER_DAY / 24),
+      onShift: true,
     });
     expect(mondayNight).toEqual(sundayNight);
 
     // Monday's new morning guard can depart on Sunday, not only at 00:00.
-    const mondayMorning = prisonDutyForGuard(44, crew, lastSunday);
+    const mondayMorning = prisonDutyForGuard(1 << crew.indexOf(44), crew.length, lastSunday, true).upcoming;
     expect(mondayMorning).toEqual({
       shift: PRISON_SHIFTS[0],
-      startTick: mondayMidnight + 7 * (TICKS_PER_DAY / 24), onShift: false,
+      startTick: mondayMidnight + 7 * (TICKS_PER_DAY / 24),
+      endTick: mondayMidnight + 16 * (TICKS_PER_DAY / 24),
+      onShift: false,
     });
-    expect(prisonDutyForGuard(44, crew, mondayMidnight)?.startTick).toBe(mondayMorning?.startTick);
+    expect(prisonDutyForGuard(1 << crew.indexOf(44), crew.length, mondayMidnight, true).upcoming?.startTick).toBe(mondayMorning?.startTick);
+  });
+
+  it('current-only keeps the prior-night guard without selecting upcoming relief', () => {
+    const midnight = 7 * TICKS_PER_DAY;
+    expect(prisonDutyForGuard(1 << 2, 4, midnight)).toEqual({
+      current: { shift: PRISON_SHIFTS[2], startTick: midnight - TICKS_PER_HOUR,
+        endTick: midnight + 8 * TICKS_PER_HOUR, onShift: true },
+      upcoming: null,
+    });
+    expect(prisonDutyForGuard(1 << 3, 4, midnight, true).upcoming?.startTick)
+      .toBe(midnight + 7 * TICKS_PER_HOUR);
   });
 
   it('starts a new week where the game clock does', () => {

@@ -9,7 +9,7 @@ import { deterministicCos, deterministicSin } from './simTrig';
 import { getBuildingCenter } from './buildingGeometry';
 import { getChildCustodian, hasResidenceAssignment } from './housingModel';
 import { getWorkSchedule, isOnWorkScheduleShift, isOnWorkCommuteHours } from './workSchedule';
-import { resolveShift } from './workAbsence';
+import { resolveShift } from './workDuty';
 import { resolveHumanWorkplace } from './workforceSummary';
 import { isSchoolTime } from './education';
 import { isAsleepAtHome } from './humanSchedule';
@@ -178,7 +178,7 @@ function canFollowCaregiverDuringLeisure(
   const site = workplace ?? buildingById.get(siteId);
   // A sparse building lookup (e.g. migrated state or a focused fixture) must
   // not override an explicit indoor-at-work signal on the caregiver entity.
-  return !site || (!resolveShift(state, caregiver, site, hourOfDay).onShift
+  return !site || (!resolveShift(state, caregiver, site).onShift
     && !isCommutingToBuilding(caregiver, site));
 }
 

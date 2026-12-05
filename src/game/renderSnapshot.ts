@@ -1,4 +1,5 @@
 import { BuildingType, EntityType, emptyEntityByType, type Building, type Camera, type Entity, type EntityByType, type ResearchNode, type WorldState } from './gameTypes';
+import { getTradeHubCenter } from './tradeCaravans';
 import { buildEntityByType } from './simFocus';
 import { getHourOfDay } from './dayCycle';
 import { getWorkSchedule } from './workSchedule';
@@ -156,6 +157,7 @@ export interface RenderSnapshot {
   readonly pendingRaidEvents: WorldState['pendingRaidEvents'];
   readonly pendingOutgoingRaidEvents: WorldState['pendingOutgoingRaidEvents'];
   readonly tradeRoutes: WorldState['tradeRoutes'];
+  readonly tradeHub?: { x: number; y: number };
   readonly juiceEffectsEnabled: boolean;
   /** Phase B — canvas reads kinematics from transferable buffer when set. */
   readonly renderSoA: RenderSoAReaderV1 | null;
@@ -337,6 +339,7 @@ export function buildRenderSnapshot(
     pendingRaidEvents: world.pendingRaidEvents ?? [],
     pendingOutgoingRaidEvents: world.pendingOutgoingRaidEvents ?? [],
     tradeRoutes: world.tradeRoutes ?? [],
+    tradeHub: world.tradeRoutes?.some(route => route.active) ? getTradeHubCenter(world) : undefined,
     juiceEffectsEnabled: loadJuiceEffectsEnabled(),
     renderSoA: options.renderSoA ?? null,
     renderMetaBySlot: options.renderMetaBySlot ?? null,

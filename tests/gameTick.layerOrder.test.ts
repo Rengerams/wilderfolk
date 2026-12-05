@@ -6,7 +6,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorldState } from '../src/game/gameTypes';
 import { Season, WeatherType } from '../src/game/gameTypes';
-import { TICKS_PER_HOUR } from '../src/game/dayCycleClock';
+import { TICKS_PER_HOUR, tickAtDailyPhase } from '../src/game/dayCycleClock';
 
 const callLog = vi.hoisted(() => ({ calls: [] as string[] }));
 
@@ -185,11 +185,12 @@ describe('gameTick layer orchestration (fixed schedule)', () => {
     expect(assignments).toEqual(['assign@36', 'assign@108', 'assign@180', 'assign@252']);
   });
 
-  it('invokes the sole daily layer at 00:00, 06:00, 12:00, 18:00 and 23:00', async () => {
+  it('invokes the sole daily layer at 00:00, 06:00, 12:00, 18:00 and 23:55', async () => {
     await runTicks(0, 3 * TICKS_PER_DAY);
     const dailies = callLog.calls.filter((c) => c.startsWith('daily@'));
     expect(dailies).toEqual(Array.from({ length: 3 }, (_, day) =>
-      [6, 12, 18, 23, 24].map((hour) => `daily@${day * TICKS_PER_DAY + hour * TICKS_PER_HOUR}`),
+      [day * TICKS_PER_DAY + 6 * TICKS_PER_HOUR, day * TICKS_PER_DAY + 12 * TICKS_PER_HOUR,
+        tickAtDailyPhase(day, 'evening'), tickAtDailyPhase(day, 'workdayClose'), (day + 1) * TICKS_PER_DAY].map(tick => `daily@${tick}`),
     ).flat());
   });
 
