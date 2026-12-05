@@ -1,5 +1,7 @@
 # Bug report summary — one line per report
 
+**2026-12-05 — [Known phase ignores base and change scope](../bug_report/2026-12-05-known-phase-ignores-base-and-change-scope.md):** resolved by explicit scope, cutover ancestry and combined-PR checks.
+
 **2026-12-05 — [Phase gate accepts an absent named proof](../bug_report/2026-12-05-phase-gate-accepts-absent-named-proof.md):** resolved by required acceptance IDs and exact executed-case verification.
 
 **2026-12-05 — [Phase gate rejects unrelated PRs](../bug_report/2026-12-05-phase-gate-rejects-unrelated-prs.md):** resolved by a verified merge-base diff, with fail-closed checks for ambiguous scope.

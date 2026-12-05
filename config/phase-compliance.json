@@ -1,64 +1,47 @@
 {
-  "version": 2,
-  "scopeFiles": [
+  "version": 3,
+  "sharedScopeFiles": [
+    ".github/workflows/phase-compliance.yml",
+    "CHANGELOG.md",
+    "OWNERSHIP_OVERVIEW.md",
+    "config/phase-compliance.json",
+    "docs/BUG_REPORTS/SUMMARY.md",
     "docs/plans/shift-scheduling-market-trade-physiology-2026-11-28.md",
+    "scripts/check-phase-compliance.mjs",
     "scripts/check-source-guards.mjs",
-    "src/App.tsx",
-    "src/components/SelectedBuildingPanel.tsx",
-    "src/components/SelectedEntityPanel.tsx",
-    "src/components/TradeRoutesPanel.tsx",
-    "src/components/WorkSchedulePanel.tsx",
-    "src/components/tabPanels/MoreTabPanel.tsx",
-    "src/components/tabPanels/ProgressTabPanel.tsx",
-    "src/game/apprenticeships.ts",
-    "src/game/buildings.ts",
-    "src/game/careers/careerHistory.ts",
-    "src/game/dailyBuildingEconomy.ts",
-    "src/game/dailyEcology.ts",
-    "src/game/dailyScheduleFatigue.ts",
-    "src/game/dailyWorkAttendance.ts",
-    "src/game/dailyWorldEvents.ts",
-    "src/game/dayCycle.ts",
-    "src/game/dayCycleClock.ts",
-    "src/game/focusHints.ts",
-    "src/game/gameTick.ts",
-    "src/game/gameTypes.ts",
-    "src/game/hospitalShifts.ts",
-    "src/game/humanHospitalBehavior.ts",
-    "src/game/humanLeisureBehavior.ts",
-    "src/game/humanSchedule.ts",
-    "src/game/humanStatus.ts",
-    "src/game/humanTick.ts",
-    "src/game/prisonShifts.ts",
-    "src/game/renderSnapshot.ts",
-    "src/game/renderer/humans.ts",
-    "src/game/saveLoad.ts",
-    "src/game/saveSchema.ts",
-    "src/game/scheduleFatigue.ts",
-    "src/game/scheduleFeedback.ts",
-    "src/game/simBuffers/simDelta.ts",
-    "src/game/simWorker/GameWorkerHost.ts",
-    "src/game/simWorker/gameWorker.ts",
-    "src/game/simWorker/simPrep.ts",
-    "src/game/simulation/decisionRegistry.ts",
-    "src/game/simulation/humanPhysiology.ts",
-    "src/game/skills.ts",
-    "src/game/socialLife.ts",
-    "src/game/tickLayerDaily.ts",
-    "src/game/townHall.ts",
-    "src/game/tradeCaravans.ts",
-    "src/game/venueSchedule.ts",
-    "src/game/workAbsence.ts",
-    "src/game/workAttendance.ts",
-    "src/game/workDuty.ts",
-    "src/game/workSchedule.ts",
-    "src/game/workshopEconomy.ts"
+    "src/game/simulation/decisionRegistry.ts"
   ],
+  "combined": {
+    "branch": "plan/scheduling-market-physiology",
+    "pullRequest": 266
+  },
   "phases": {
     "A1": {
       "branches": [
         "impl/266-a1-duty",
         "implement-pr268"
+      ],
+      "cutoverCommit": "447459a73747d59e6543bc9f2e73774bfcb6d5cd",
+      "scopeFiles": [
+        ".github/workflows/calendar-scheduler.yml",
+        ".github/workflows/node.yml",
+        "package.json",
+        "scripts/test.mjs",
+        "src/components/SelectedBuildingPanel.tsx",
+        "src/components/SelectedEntityPanel.tsx",
+        "src/components/WorkSchedulePanel.tsx",
+        "src/game/hospitalShifts.ts",
+        "src/game/humanHospitalBehavior.ts",
+        "src/game/humanLeisureBehavior.ts",
+        "src/game/humanSchedule.ts",
+        "src/game/humanStatus.ts",
+        "src/game/humanTick.ts",
+        "src/game/prisonShifts.ts",
+        "src/game/scheduleFeedback.ts",
+        "src/game/venueSchedule.ts",
+        "src/game/workAbsence.ts",
+        "src/game/workDuty.ts",
+        "src/game/workSchedule.ts"
       ],
       "ids": {
         "A1-duty-window": {
@@ -146,6 +129,25 @@
         "impl/266-a2-hospital",
         "impl/a1-a2-duty-hospital"
       ],
+      "cutoverCommit": "6b7a4988fa3f03a37adb083bbf956692d9f20dde",
+      "scopeFiles": [
+        "src/components/SelectedBuildingPanel.tsx",
+        "src/components/SelectedEntityPanel.tsx",
+        "src/game/buildings.ts",
+        "src/game/gameTick.ts",
+        "src/game/gameTypes.ts",
+        "src/game/hospitalShifts.ts",
+        "src/game/humanHospitalBehavior.ts",
+        "src/game/saveLoad.ts",
+        "src/game/saveSchema.ts",
+        "src/game/simBuffers/simDelta.ts",
+        "src/game/simWorker/GameWorkerHost.ts",
+        "src/game/simWorker/gameWorker.ts",
+        "src/game/simWorker/simPrep.ts",
+        "src/game/tickLayerAssign.ts",
+        "src/game/workDuty.ts",
+        "src/game/workforce.ts"
+      ],
       "ids": {
         "A2-roster-rotation": {
           "files": [
@@ -221,11 +223,41 @@
             ]
           }
         }
+      },
+      "scopeRegions": {
+        "src/game/workDuty.ts": [
+          [
+            "  if (entity.job === JobType.Doctor && workplace?.type === BuildingType.Hospital && completed) {",
+            "  if (isPrisonGuardAtPost) {"
+          ]
+        ],
+        "src/game/buildings.ts": [
+          [
+            "  mineMode?: MineMode;",
+            "/** Completion is the sole eligibility gate: all on-map buildings belong to the player. */"
+          ]
+        ]
       }
     },
     "B": {
       "branches": [
         "impl/266-b-market"
+      ],
+      "cutoverCommit": "a42d92c2a1a33d6b0d9a214697c00cf14025693e",
+      "scopeFiles": [
+        "src/App.tsx",
+        "src/components/SelectedBuildingPanel.tsx",
+        "src/components/TradeRoutesPanel.tsx",
+        "src/components/tabPanels/MoreTabPanel.tsx",
+        "src/components/tabPanels/ProgressTabPanel.tsx",
+        "src/game/buildings.ts",
+        "src/game/dailyBuildingEconomy.ts",
+        "src/game/focusHints.ts",
+        "src/game/renderSnapshot.ts",
+        "src/game/renderer/humans.ts",
+        "src/game/townHall.ts",
+        "src/game/tradeCaravans.ts",
+        "src/game/workshopEconomy.ts"
       ],
       "ids": {
         "B-market-bonus": {
@@ -314,7 +346,54 @@
     },
     "C": {
       "branches": [
-        "plan/scheduling-market-physiology"
+        "plan/scheduling-market-physiology",
+        "impl/266-c-physiology"
+      ],
+      "cutoverCommit": "1bb5d9a4bbd1eda2a1e911f42106f3a129de7655",
+      "scopeFiles": [
+        "scripts/perf-population-colony.mts",
+        "src/components/WorkSchedulePanel.tsx",
+        "src/game/apprenticeships.ts",
+        "src/game/careers/careerHistory.ts",
+        "src/game/dailyBuildingEconomy.ts",
+        "src/game/dailyEcology.ts",
+        "src/game/dailyScheduleFatigue.ts",
+        "src/game/dailyWorkAttendance.ts",
+        "src/game/dailyWorldEvents.ts",
+        "src/game/dayCycle.ts",
+        "src/game/dayCycleClock.ts",
+        "src/game/gameTick.ts",
+        "src/game/gameTypes.ts",
+        "src/game/humanTick.ts",
+        "src/game/saveLoad.ts",
+        "src/game/saveSchema.ts",
+        "src/game/scheduleFatigue.ts",
+        "src/game/scheduleFeedback.ts",
+        "src/game/simBuffers/simDelta.ts",
+        "src/game/simWorker/GameWorkerHost.ts",
+        "src/game/simWorker/gameWorker.ts",
+        "src/game/simWorker/simPrep.ts",
+        "src/game/simulation/humanPhysiology.ts",
+        "src/game/skills.ts",
+        "src/game/socialLife.ts",
+        "src/game/tickLayerDaily.ts",
+        "src/game/townHall.ts",
+        "src/game/workAttendance.ts",
+        "src/game/workshopEconomy.ts",
+        "tests/dailyEconomy.ledgerEcology.test.ts",
+        "tests/ecologyStoryDelta.survivesRecompute.test.ts",
+        "tests/electionGossip.dedup.test.ts",
+        "tests/foodLedger.acceptedCatch.test.ts",
+        "tests/forge.cadence.test.ts",
+        "tests/gameTick.layerOrder.test.ts",
+        "tests/huntingSpot.cleanup.test.ts",
+        "tests/personality.workIntegration.test.ts",
+        "tests/scheduleFeedback.test.ts",
+        "tests/storageCapped.productionAnnounced.test.ts",
+        "tests/storageCaps.dailyWiring.test.ts",
+        "tests/workSkillAttribution.accrual.test.ts",
+        "tests/workforce.transitions.test.ts",
+        "tests/workplacePresence.production.test.ts"
       ],
       "ids": {
         "C-attendance-facts": {

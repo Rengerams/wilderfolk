@@ -4,6 +4,7 @@ name: Phase compliance
 # its follow-ons) are checked before they reach main. Read-only, no pull_request_target.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
@@ -35,6 +36,8 @@ jobs:
       - name: Validate the phase manifest and run its proof files
         env:
           PHASE_BRANCH: ${{ github.head_ref }}
+          PHASE_BASE_REF: ${{ github.base_ref }}
+          PHASE_PR_NUMBER: ${{ github.event.pull_request.number }}
           PHASE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PHASE_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
