@@ -260,9 +260,10 @@ export default function SelectedEntityPanel({
         {entity.combatTicks && entity.combatTicks > 0 && (
           <p className="text-amber-300">⚔️ In combat</p>
         )}
-        {isLocalSettler && !entity.isJuvenile && getHumanArmamentLabel(state) && (
-          <p className="text-sky-300">⚔️ Village gear: {getHumanArmamentLabel(state)}</p>
-        )}
+        {isLocalSettler && (() => {
+          const gear = getHumanArmamentLabel(state, entity);
+          return gear ? <p className="text-sky-300">⚔️ {gear}</p> : null;
+        })()}
         {entity.tamedBy && (
           <p className="text-emerald-400">🦴 Tamed by {tamer?.name || 'a settler'}</p>
         )}

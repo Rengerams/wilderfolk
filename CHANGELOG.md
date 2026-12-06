@@ -4,6 +4,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (5 Dec 2026):** Show sword equipment only for an active equipped soldier. Other settlers no longer show the village armament row, and prison guards do not use the soldier sword tier.
+
 - **Fixed (5 Dec 2026):** Doctors and prison guards share the eight-hour rest rule across posts and jobs. Started watches remain committed, and the prison keeps its weekly rotation and overlapping handovers.
 
 - **Changed (5 Dec 2026):** Name the Hunting Spot prey options separately from hunting behavior. The phase gate verifies exact module renames and replays its regression tests when shared import paths change. Gameplay is unchanged.

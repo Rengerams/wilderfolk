@@ -1,5 +1,7 @@
 # Bug report summary — one line per report
 
+**2026-12-05 — [Personal inspector repeats village armament](../bug_report/2026-12-05-inspector-village-armament.md):** resolved by showing the row only for an active soldier eligible to use a forged sword.
+
 **2026-12-05 — [Guard transfers can bypass inter-shift rest](../bug_report/2026-12-05-guard-transfers-bypass-rest.md):** resolved using the shared minimum rest rule and a persisted watch receipt.
 
 **2026-12-05 — [Phase gate rejects exact import repoints](../bug_report/2026-12-05-phase-gate-module-rename.md):** resolved by verifying byte-identical moves and replaying phase proof without exempting behavior changes.
