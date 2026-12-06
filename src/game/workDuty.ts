@@ -7,7 +7,7 @@ import { isOnMoonHowlerNightShift } from './humanSchedule';
 import { getWorkSchedule, isOnWorkScheduleShift, type WorkSchedule } from './workSchedule';
 import { getVenueWorkerServiceWindow } from './venueSchedule';
 import { prisonDutyForGuard } from './prisonShifts';
-import { prisonGuardCrewPosition } from './prisonGuardDuty';
+import { canStartPrisonWatch, currentCommittedPrisonWatch, prisonGuardCrewPosition } from './prisonGuardDuty';
 import { isBarracksGuard } from './defenseStructures';
 import { doctorHospitalDuty } from './hospitalShifts';
 import { resolveHumanWorkplace } from './workforceSummary';
@@ -162,15 +162,18 @@ export function resolveShift(
   }
 
   if (isPrisonGuardAtPost) {
-    const crew = prisonGuardCrewPosition(state, workplace, entity.id);
-    const windows = prisonDutyForGuard(crew.positions, crew.size, tick, includeUpcoming);
+    const initialized = workplace.prisonDutyInitialized === true;
+    const crew = includeUpcoming || !initialized ? prisonGuardCrewPosition(state, workplace, entity.id) : null;
+    const windows = crew ? prisonDutyForGuard(crew.positions, crew.size, tick, includeUpcoming) : null;
+    const current = initialized ? currentCommittedPrisonWatch(entity, workplace, tick) : windows?.current ?? null;
+    const forecast = windows?.upcoming;
+    const upcoming = forecast && canStartPrisonWatch(entity, forecast.startTick, tick) ? forecast : null;
+    const prisonDuty = current ?? upcoming;
     return {
-      onShift: windows.current != null,
-      current: windows.current ? prisonWindow(windows.current) : null,
-      ...(includeUpcoming
-        ? { upcoming: windows.upcoming ? prisonWindow(windows.upcoming) : null }
-        : {}),
-      ...(windows.current ?? windows.upcoming ? { prisonDuty: windows.current ?? windows.upcoming } : {}),
+      onShift: current != null,
+      current: current ? prisonWindow(current) : null,
+      ...(includeUpcoming ? { upcoming: upcoming ? prisonWindow(upcoming) : null } : {}),
+      ...(prisonDuty ? { prisonDuty } : {}),
     };
   }
 

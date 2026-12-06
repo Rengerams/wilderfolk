@@ -6,6 +6,10 @@
 
 - **Fixed (5 Dec 2026):** The simulation worker no longer repeats an unconfirmed command after its watchdog times out. Recovery restores confirmed state and preserves later queued commands.
 
+- **Fixed (5 Dec 2026):** Doctors and prison guards share the eight-hour rest rule across posts and jobs. Started watches remain committed, and the prison keeps its weekly rotation and overlapping handovers.
+
+- **Changed (5 Dec 2026):** Name the Hunting Spot prey options separately from hunting behavior. The phase gate verifies exact module renames and replays its regression tests when shared import paths change. Gameplay is unchanged.
+
 - **Fixed (5 Dec 2026):** Remove a worker command lint warning while keeping compile-time validation that every command is registered. Runtime command handling is unchanged.
 
 - **Fixed (5 Dec 2026):** Shared integration changes on a base containing all approved phase cutovers now rerun the full phase regression proof instead of failing for an unknown branch. Protected owners, proof files and the workflow remain gated.
