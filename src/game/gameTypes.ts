@@ -17,8 +17,8 @@ import type { CareerMilestones } from './careers/careerProgression';
 
 export { BuildingType, BUILDING_CONFIGS } from './buildings';
 export type { Building, BuildingConfig, StaffingMode } from './buildings';
-export { HUNTING_SPOT_PREY_OPTIONS } from './huntingSpots';
-export type { HuntingSpotPrey } from './huntingSpots';
+export { HUNTING_SPOT_PREY_OPTIONS } from './huntingSpotPrey';
+export type { HuntingSpotPrey } from './huntingSpotPrey';
 export { WORKSHOP_RECIPES, DEFAULT_WORKSHOP_RECIPE_ID, getWorkshopRecipe, formatRecipeInputs } from './workshops';
 export type { WorkshopRecipe } from './workshops';
 /** One letter of the Renffr sky omen (see renffrStar). */
@@ -394,6 +394,8 @@ export interface Entity {
   /** Last committed hospital shift; bounds the doctor's rest and one-shift-per-day. */
   hospitalDutyCommitment?: HospitalDutyCommitment;
   hospitalDutyRestUntilTick?: number;
+  /** Most recent started watch, retained through transfers and job changes. Replaced, never mutated. */
+  prisonDutyCommitment?: Readonly<{ prisonId: number; startTick: number; endTick: number }>;
   departedAlive?: boolean;
   battleLeadershipAwards?: Record<string, number>;
   promiseLeadershipMerit?: number;

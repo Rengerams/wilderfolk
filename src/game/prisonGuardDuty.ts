@@ -5,13 +5,14 @@
 import { restoreWorkerRosterAfterCustody } from './workforce';
 import type { Building, Entity, WorldState } from './gameTypes';
 import { BuildingType } from './gameTypes';
+import { hasSpecialDutyRest } from './workSchedule';
 import { isPlayerHuman } from './playerHuman';
 import { ensureEntityByIdMap } from './entityIndex';
 import { logEvent } from './eventLog';
 import { addFloatingText, addNotification } from './simEffects';
 import { humanDisplayName } from './citizenId';
 import { Prison } from './gameConstants';
-import { getHourOfDay, isStartOfClockHour } from './dayCycleClock';
+import { getHourOfDay, isStartOfClockHour, TICKS_PER_DAY } from './dayCycleClock';
 import { isAtBuildingReach } from './buildingAccess';
 import { getSimRng, randomBool, randomChoice } from './simRng';
 import {
@@ -19,6 +20,9 @@ import {
   PRISON_GUARDS_MAX,
   PRISON_SHIFTS,
   prisonRoster,
+  prisonWatchStartTick,
+  prisonWatchEndTick,
+  type PrisonDutyWindow,
   prisonShiftsAtHour,
   unguardedPrisonHours,
   vacantPrisonShifts,
@@ -110,6 +114,105 @@ export function prisonGuardCrewPosition(
   return { size: PRISON_GUARDS_FOR_FULL_COVERAGE, positions };
 }
 
+function eligibleGuardAtPrison(guard: Entity | undefined, prison: Building): guard is Entity {
+  return eligiblePrisonGuard(guard) && !guard.departedAlive && guard.workerBuildingId === prison.id
+    && guard.prisonBuildingId == null && guard.raidDeploymentId == null && prison.occupants.includes(guard.id);
+}
+
+/** Rest follows the worker even when changing job or moving between posts. */
+export function canStartPrisonWatch(guard: Entity, startTick: number, nowTick: number): boolean {
+  const hospital = guard.hospitalDutyCommitment;
+  const lastHospital = hospital && hospital.startTick < nowTick ? hospital : hospital?.previous;
+  return hasSpecialDutyRest(startTick, Math.max(
+    guard.prisonDutyCommitment?.endTick ?? -Infinity, lastHospital?.endTick ?? -Infinity,
+  ), guard.hospitalDutyRestUntilTick);
+}
+
+/** Commit starts at the shared building pass, before movement samples duty. */
+export function reconcilePrisonDuty(state: WorldState, prison: Building): void {
+  const initial = prison.prisonDutyInitialized !== true;
+  if (!initial && !isStartOfClockHour(state.tick)) return;
+  const watches = PRISON_SHIFTS.map((shift, slot) => ({ slot, shift, startTick: prisonWatchStartTick(shift, state.tick) }))
+    .filter(({ shift, startTick }) => initial ? state.tick < prisonWatchEndTick(shift, startTick) : startTick === state.tick)
+    .sort((a, b) => a.startTick - b.startTick);
+  if (!watches.length) return;
+  prison.prisonDutyInitialized = true;
+  const guards = prisonGuardIds(state, prison);
+  const entities = ensureEntityByIdMap(state);
+  for (const { slot, shift, startTick } of watches) {
+    const preferred = prisonRoster(guards, Math.max(0, startTick))[slot].guardId;
+    if (preferred == null) continue;
+    const endTick = prisonWatchEndTick(shift, startTick);
+    for (const id of [preferred, ...guards.filter(id => id !== preferred)]) {
+      const guard = entities.get(id);
+      if (!eligibleGuardAtPrison(guard, prison)) continue;
+      const previous = guard.prisonDutyCommitment;
+      if (previous?.prisonId === prison.id && previous.startTick === startTick) break;
+      if (!canStartPrisonWatch(guard, startTick, state.tick)) continue;
+      guard.prisonDutyCommitment = { prisonId: prison.id, startTick, endTick };
+      break;
+    }
+  }
+}
+
+export function currentCommittedPrisonWatch(guard: Entity, prison: Building, tick: number): PrisonDutyWindow | null {
+  const watch = guard.prisonDutyCommitment;
+  if (!watch || watch.prisonId !== prison.id || tick < watch.startTick || tick >= watch.endTick
+    || !eligibleGuardAtPrison(guard, prison)) return null;
+  const shift = PRISON_SHIFTS.find(candidate => prisonWatchStartTick(candidate, tick) === watch.startTick);
+  return shift ? { shift, startTick: watch.startTick, endTick: watch.endTick, onShift: true } : null;
+}
+
+function isValidPrisonWatch(watch: NonNullable<Entity['prisonDutyCommitment']>, tick: number): boolean {
+  if (!watch || !Number.isSafeInteger(watch.prisonId) || watch.prisonId < 0
+    || !Number.isSafeInteger(watch.startTick) || watch.startTick < prisonWatchStartTick(PRISON_SHIFTS[2], 0)
+    || watch.startTick > tick) return false;
+  const start = watch.startTick < 0 ? watch.startTick + TICKS_PER_DAY : watch.startTick;
+  return PRISON_SHIFTS.some(shift =>
+    prisonWatchStartTick(shift, start) === start && prisonWatchEndTick(shift, watch.startTick) === watch.endTick);
+}
+
+export function projectPrisonDutyRoster(state: WorldState, prison: Building, guards: readonly number[]) {
+  const preferred = prisonRoster(guards, state.tick);
+  const entities = ensureEntityByIdMap(state);
+  const committed = new Map<string, number>();
+  for (const id of guards) {
+    const guard = entities.get(id);
+    if (!guard) continue;
+    const active = currentCommittedPrisonWatch(guard, prison, state.tick);
+    if (active) committed.set(active.shift.key, id);
+  }
+  const roster = prison.prisonDutyInitialized !== true ? preferred : preferred.map(entry => {
+    const start = prisonWatchStartTick(entry.shift, state.tick);
+    if (state.tick < prisonWatchEndTick(entry.shift, start)) {
+      return { shift: entry.shift, guardId: committed.get(entry.shift.key) ?? null };
+    }
+    const guard = entry.guardId == null ? undefined : entities.get(entry.guardId);
+    return eligibleGuardAtPrison(guard, prison) && canStartPrisonWatch(guard, start + TICKS_PER_DAY, state.tick)
+      ? entry
+      : { shift: entry.shift, guardId: null };
+  });
+  const assigned = new Set(roster.flatMap(entry => entry.guardId == null ? [] : [entry.guardId]));
+  return { roster, resting: guards.filter(id => !assigned.has(id)).sort((a, b) => a - b) };
+}
+
+export function hasValidPrisonDutySnapshot(state: WorldState): boolean {
+  return state.entities.every(guard => guard.prisonDutyCommitment === undefined || isValidPrisonWatch(guard.prisonDutyCommitment, state.tick))
+    && state.buildings.every(building => building.prisonDutyInitialized === undefined
+      || (building.type === BuildingType.Prison && building.prisonDutyInitialized === true));
+}
+
+export function repairPrisonDutyOnLoad(state: WorldState): void {
+  for (const guard of state.entities) {
+    if (guard.prisonDutyCommitment !== undefined && !isValidPrisonWatch(guard.prisonDutyCommitment, state.tick)) {
+      delete guard.prisonDutyCommitment;
+    }
+  }
+  for (const building of state.buildings) {
+    if (building.type !== BuildingType.Prison || building.prisonDutyInitialized !== true) delete building.prisonDutyInitialized;
+  }
+}
+
 function describeVacancy(roster: readonly PrisonRosterEntry[]): string {
   const vacant = vacantPrisonShifts(roster);
   if (vacant.length === 1) return `no guard on the ${vacant[0].label.toLowerCase()} shift`;
@@ -167,10 +270,11 @@ export function tickPrisonGuardDuty(state: WorldState): void {
     const prisoners = heldPrisoners(state, prison.id);
     if (prisoners.length === 0) continue;
 
-    const roster = prisonRoster(prisonGuardIds(state, prison), state.tick);
+    const { roster } = projectPrisonDutyRoster(state, prison, prisonGuardIds(state, prison));
     // A shift with no guard on it has nobody on the post by definition, so it needs no sampling; a
     // staffed shift counts only the hours the hourly sampler found it empty.
-    const uncoveredHours = [...new Set([...unguardedPrisonHours(roster), ...sampled])]
+    const legacyVacancies = prison.prisonDutyInitialized === true ? [] : unguardedPrisonHours(roster);
+    const uncoveredHours = [...new Set([...legacyVacancies, ...sampled])]
       .sort((a, b) => a - b);
     if (uncoveredHours.length === 0) continue;
 

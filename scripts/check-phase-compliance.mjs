@@ -28,6 +28,29 @@ const EQUIPMENT_SPAN = [[
   '          <p className="text-amber-300">⚔️ In combat</p>',
   '        {entity.tamedBy && (',
 ]];
+// The owner approved the shared duty-rest follow-up on the already open PR, not a phase reopen.
+const SHARED_DUTY_REST_PR = {
+  branch: 'refactor/rename-hunting-spot-prey',
+  number: '283',
+  files: new Set([
+    'src/components/SelectedBuildingPanel.tsx',
+    'src/game/buildings.ts',
+    'src/game/gameTick.ts',
+    'src/game/gameTypes.ts',
+    'src/game/hospitalShifts.ts',
+    'src/game/prisonGuardDuty.ts',
+    'src/game/prisonShifts.ts',
+    'src/game/saveLoad.ts',
+    'src/game/saveSchema.ts',
+    'src/game/simBuffers/simDelta.ts',
+    'src/game/simWorker/gameWorker.ts',
+    'src/game/simulation/decisionRegistry.ts',
+    'src/game/workDuty.ts',
+    'src/game/workSchedule.ts',
+    'tests/hospitalShifts.test.ts',
+    'tests/prisonShifts.test.ts',
+  ]),
+};
 const COMMIT_PATTERN = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
 const REQUIRED_IDS = {
   A1: ['A1-duty-window', 'A1-duty-consumers', 'A1-duty-hotpath', 'ALL-guard-selftest'],
@@ -267,16 +290,57 @@ function changedPhasePaths(manifest, files) {
   return files.filter((file) => scope.has(file) && !BOOKKEEPING_FILES.has(file));
 }
 
-/** Shared integration can replay the shipped proof without claiming an implementation phase. */
-function unregisteredProofPhase(manifest, { branch, baseRef, base, head, mergeBase, files },
-  hasCommit = hasCutoverCommit, readSource = (sha, file) => gitOutput(['show', `${sha}:${file}`])) {
+/** Detect byte-identical same-directory source renames outside all protected phase paths. */
+function readUnprotectedModuleRenames(manifest, base, head) {
+  const scope = phaseScopePaths(manifest, Object.keys(manifest.phases));
+  const entries = gitOutput(['diff', '-z', '--name-status', '--find-renames=100%', '--diff-filter=R', base, head, '--']).split('\0');
+  const renames = new Map();
+  for (let i = 0; i + 2 < entries.length; i += 3) {
+    const [status, from, to] = entries.slice(i, i + 3);
+    if (status === 'R100' && [from, to].every(file => /^src\/[\w./-]+\.ts$/.test(file) && !scope.has(file)) &&
+      path.posix.dirname(from) === path.posix.dirname(to)) {
+      renames.set(from, to);
+    }
+  }
+  return renames;
+}
+
+/** All bytes except single-line static import/export module specifiers must remain unchanged. */
+function onlyRepointsModuleRenames(file, before, after, renames) {
+  const fromDir = path.posix.dirname(file);
+  const projected = before.replace(
+    /^([ \t]*(?:import|export)[ \t]+(?:type[ \t]+)?(?:[\w$*, \t{}]+)[ \t]+from[ \t]+)(['"])(\.{1,2}\/[^'"\r\n]+)\2(?=[ \t]*;?[ \t]*(?:\/\/[^\r\n]*)?\r?$)/gm,
+    (original, prefix, quote, specifier) => {
+      const resolved = path.posix.join(fromDir, specifier + '.ts');
+      const renamed = renames.get(resolved);
+      if (!renamed) return original;
+      const relative = path.posix.relative(fromDir, renamed.slice(0, -3));
+      return prefix + quote + (relative.startsWith('../') ? relative : './' + relative) + quote;
+    },
+  );
+  return projected !== before && projected === after;
+}
+
+/** Shared integration or a verified mechanical update replays the shipped proof. */
+function unregisteredProofPhase(manifest, { branch, prNumber, baseRef, base, head, mergeBase, files },
+  hasCommit = hasCutoverCommit, readRenames = readUnprotectedModuleRenames,
+  readSource = (sha, file) => gitOutput(['show', `${sha}:${file}`])) {
   const scopedChanges = changedPhasePaths(manifest, files);
   if (scopedChanges.length === 0) return null;
-  if (scopedChanges.some(file => !POST_CUTOVER_INTEGRATION.has(file)
-    && (file !== EQUIPMENT_PANEL
-      || outsideScopeRegions(readSource(mergeBase, file), EQUIPMENT_SPAN)
-        !== outsideScopeRegions(readSource(head, file), EQUIPMENT_SPAN)))) {
-    throw new Error(`unknown phase for in-scope branch "${branch}": ${scopedChanges.join(', ')}`);
+  const approvedDutyFollowUp = branch === SHARED_DUTY_REST_PR.branch && prNumber === SHARED_DUTY_REST_PR.number;
+  const protectedEdits = scopedChanges.filter(file =>
+    !POST_CUTOVER_INTEGRATION.has(file) && !(approvedDutyFollowUp && SHARED_DUTY_REST_PR.files.has(file)));
+  if (protectedEdits.length > 0) {
+    const renames = readRenames(manifest, mergeBase, head);
+    const permitted = protectedEdits.every(file => {
+      if (file === EQUIPMENT_PANEL) {
+        return outsideScopeRegions(readSource(mergeBase, file), EQUIPMENT_SPAN) ===
+          outsideScopeRegions(readSource(head, file), EQUIPMENT_SPAN);
+      }
+      return renames.size > 0 && /^src\/[\w./-]+\.ts$/.test(file) &&
+        onlyRepointsModuleRenames(file, readSource(mergeBase, file), readSource(head, file), renames);
+    });
+    if (!permitted) throw new Error(`unknown phase for in-scope branch "${branch}": ${scopedChanges.join(', ')}`);
   }
   if (baseRef !== 'main' || mergeBase !== base) {
     throw new Error('shared integration proof requires the PR head to contain its advertised main base');
@@ -451,7 +515,24 @@ function runSelfTest() {
   integrationManifest.sharedScopeFiles.push(registry);
   integrationManifest.phases.C.scopeFiles.push(tick, prep);
   const integration = { ...combined, branch: 'feature/navigation', files: [tick, prep, registry, 'scripts/check-phase-compliance.mjs'] };
+  const plainImport = "import type { Prey } from './huntingSpots';";
+  const updatedImport = plainImport.replace('huntingSpots', 'huntingSpotPrey');
+  const renamedImportSource = new Map([['src/game/huntingSpots.ts', 'src/game/huntingSpotPrey.ts']]);
+  const protectedSource = 'src/game/workAttendance.ts';
+  const integrationModuleMove = { ...integration, files: [protectedSource] };
+  const repointCases = [
+    ['exact static import repoint runs shipped phase proof', updatedImport, renamedImportSource, 'C'],
+    ['import repoint without an exact rename fails', updatedImport, new Map(), /unknown phase/],
+    ['import repoint with other source changes fails', updatedImport + '\nexport const extra = 1;', renamedImportSource, /unknown phase/],
+    ['import repoint to another module fails', plainImport.replace('huntingSpots', 'otherPrey'), renamedImportSource, /unknown phase/],
+  ];
   const integrationCases = [
+    ['the approved follow-up replays shipped proofs', { ...integration, branch: SHARED_DUTY_REST_PR.branch,
+      prNumber: SHARED_DUTY_REST_PR.number, files: ['src/game/hospitalShifts.ts'] }, '', 'C'],
+    ['another PR cannot claim the approved follow-up', { ...integration, branch: SHARED_DUTY_REST_PR.branch,
+      prNumber: '284', files: ['src/game/hospitalShifts.ts'] }, '', /unknown phase/],
+    ['the approved follow-up cannot change attendance owners', { ...integration, branch: SHARED_DUTY_REST_PR.branch,
+      prNumber: SHARED_DUTY_REST_PR.number, files: ['src/game/workAttendance.ts'] }, '', /unknown phase/],
     ['shared integration is covered by all shipped phase proofs', integration, '', 'C'],
     ['unrelated changes still do not run the phase proofs', { ...integration, files: ['src/game/navigation.ts'] }, '', null],
     ['shared integration cannot open a phase-owned module', { ...integration, files: [tick, 'src/game/workAttendance.ts'] }, '', /unknown phase/],
@@ -489,7 +570,16 @@ function runSelfTest() {
     }),
     ...integrationCases.map(([label, info, missing, expected]) => {
       try {
-        const actual = unregisteredProofPhase(integrationManifest, info, cutover => cutover !== missing);
+        const actual = unregisteredProofPhase(integrationManifest, info, cutover => cutover !== missing, () => new Map());
+        return [label, expected === actual];
+      } catch (error) {
+        return [label, expected instanceof RegExp && expected.test(error.message)];
+      }
+    }),
+    ...repointCases.map(([label, after, renames, expected]) => {
+      try {
+        const actual = unregisteredProofPhase(integrationManifest, integrationModuleMove, () => true,
+          () => renames, sha => sha === base ? plainImport : after);
         return [label, expected === actual];
       } catch (error) {
         return [label, expected instanceof RegExp && expected.test(error.message)];
@@ -498,7 +588,7 @@ function runSelfTest() {
     ...displayCases.map(([label, after, expected]) => {
       try {
         const actual = unregisteredProofPhase(displayManifest, displayInfo, () => true,
-          sha => sha === base ? oldDisplay : after);
+          () => new Map(), sha => sha === base ? oldDisplay : after);
         return [label, expected === actual];
       } catch (error) {
         return [label, expected instanceof RegExp && expected.test(error.message)];
@@ -593,7 +683,7 @@ if (inActions || !phase || [eventBase, head, baseRef, prNumber].some(value => va
         console.log(`phase-compliance: NOT_APPLICABLE — verified PR diff for "${branch}" has no phase-scope changes`);
         process.exit(0);
       }
-      console.log(`phase-compliance: shared integration on PR #${prNumber} — replay all shipped phase proofs`);
+      console.log(`phase-compliance: post-cutover integration proof on PR #${prNumber} — replay all shipped phase proofs`);
     }
   } catch (error) {
     console.error(`phase-compliance: unable to verify PR scope: ${error.message}`);

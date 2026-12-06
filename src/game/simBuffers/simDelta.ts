@@ -224,7 +224,7 @@ export const BUILDING_FINGERPRINT_FIELDS = [
   'constructionProgress', 'completed', 'health', 'maxHealth', 'spriteScale', 'buildAnimTimer',
   'groupId', 'workshopRecipeId', 'rotation', 'gateClosed',
   'huntingSpotPrey', 'huntingSpotTargetId', 'huntingSpotInReachTick', 'uncoveredPrisonHours', 'mineMode',
-  'hospitalDutyPlan',
+  'hospitalDutyPlan', 'prisonDutyInitialized',
 ] as const satisfies readonly (keyof Building)[];
 
 /** One building's compared values, in `BUILDING_FINGERPRINT_FIELDS` order (arrays are copied). */

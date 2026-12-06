@@ -1,3 +1,4 @@
+import { MIN_SPECIAL_DUTY_REST_HOURS } from '../src/game/workSchedule';
 /**
  * A2 hospital rota: stable daily +1 rotation, identity-committed slots, safe roster transitions,
  * minimum rest and the cold-start/save contract. The committed plan is the only duty source.
@@ -16,7 +17,6 @@ import { createEntity } from '../src/game/entityFactory';
 import { invalidateEntityByIdMap } from '../src/game/entityIndex';
 import { assignWorkerTransition, clearWorkerAssignment, restoreWorkerRosterAfterCustody, syncJobBuildingOccupants, transferWorkerBetweenBuildings } from '../src/game/workforce';
 import {
-  HOSPITAL_MIN_REST_HOURS,
   HOSPITAL_SHIFT_HOURS,
   HOSPITAL_SHIFT_WINDOWS,
   doctorHospitalDuty,
@@ -152,7 +152,7 @@ describe('A2 stable hospital rotation (D1/D2)', () => {
           expect(getAbsoluteCalendarDay(sorted[i].startTick))
             .not.toBe(getAbsoluteCalendarDay(sorted[i - 1].startTick));
           expect((sorted[i].startTick - sorted[i - 1].endTick) / TICKS_PER_HOUR)
-            .toBeGreaterThanOrEqual(HOSPITAL_MIN_REST_HOURS);
+            .toBeGreaterThanOrEqual(MIN_SPECIAL_DUTY_REST_HOURS);
         }
       }
     }
@@ -398,7 +398,7 @@ describe('A2 roster transition safety', () => {
   it.each(['insert', 'remove', 'replace', 'reorder', 'custody', 'deployment', 'death', 'empty and refill', 'rebuild', 'transfer source first', 'transfer destination first'] as const)(
     'preserves committed duty and deterministic rollback across roster sizes and boundaries (%s)', mutation => {
       const shiftTicks = HOSPITAL_SHIFT_HOURS * TICKS_PER_HOUR;
-      const restTicks = HOSPITAL_MIN_REST_HOURS * TICKS_PER_HOUR;
+      const restTicks = MIN_SPECIAL_DUTY_REST_HOURS * TICKS_PER_HOUR;
       const transfers = mutation === 'transfer source first' || mutation === 'transfer destination first';
       for (let size = 1; size <= 5; size++) {
         if (size === 5 && mutation === 'insert') continue;
