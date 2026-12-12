@@ -1,6 +1,9 @@
 # Bug report summary — one line per report
 
 **2026-12-05 — [Worker watchdog replays its timed-out command](../bug_report/2026-12-05-worker-watchdog-replays-command.md):** resolved by using the existing command-fault rollback for frame watchdog expirations.
+**2026-12-05 — [Minimap profiler counts skipped frames](../bug_report/2026-12-05-minimap-profiler-counts-skipped-frames.md):** measure actual paints, skip unchanged frames and cache the terrain background.
+
+**2026-12-05 — [Route backlog stalls walking](../bug_report/2026-12-05-route-backlog-stalls-walking.md):** bound live route admission, retain frontiers and prioritize actual travel; individual waits can remain.
 
 **2026-12-05 — [Guard transfers can bypass inter-shift rest](../bug_report/2026-12-05-guard-transfers-bypass-rest.md):** resolved using the shared minimum rest rule and a persisted watch receipt.
 
@@ -163,7 +166,7 @@
 
 **2026-11-22 — [Renffr omen can retrigger during its own three-day gossip](../bug_report/2026-11-22-renffr-omen-retriggers-during-gossip.md):** investigating; committed nighttime hourly rolls at 0.42% and a gossip-window retrigger exclusion; focused seeded regression written, CI pending.
 
-**2026-11-22 — [Daily event odds quantized to 1/10,000 inflate small rates](../bug_report/2026-11-22-daily-odds-quantized-to-ten-thousandths.md):** open; `personDayRoll` returns `(hash % 10000) / 10000`, so illness death runs at 7.15%/yr instead of 4.32%, amicable divorce at 11.34% instead of 7.50%, age-60 old-age mortality at 3.65% instead of 2.00%, and the `damaged` valley illness bonus lands on the same bucket as `stable`.
+**2026-11-22 — [Daily event odds quantized to 1/10,000 inflate small rates](../bug_report/2026-11-22-daily-odds-quantized-to-ten-thousandths.md):** resolved; `mixDayRoll` now subdivides the historical 10,000 buckets, so a 0.00012 threshold fires at 0.000122 over 7.2 M draws instead of 0.0002, and the `damaged` valley illness bonus is no longer inert.
 
 **2026-11-22 — [Predator breeding and restocking overwhelm prey](../bug_report/2026-11-22-wildlife-prey-collapse-predator-capacity.md):** investigating; wolf capacity and the prey floor now share one wildlife population policy, rabbits recover to 150 and are protected below 35, and wolf/fox caps depend on live prey (PR #172, consolidating #173); focused regressions committed, long-run 90/360-day outcome still to be verified. Supersedes the earlier [predator-ceiling audit report](../bug_report/2026-11-22-wildlife-predator-ceiling-collapses-prey.md).
 
@@ -248,7 +251,7 @@
 
 **2026-11-08 — [Standalone probes bypass normal movement integration](../bug_report/2026-11-08-standalone-movement-probes.md):** resolved. Remove the three scripts; add --movement observation after normal gameTick in the existing full-year harness. Reports use actual positions, canonical reach, configured shift and loop pacing.
 
-**2026-11-08 — [Build duplicate-code gate references an untracked baseline](../bug_report/2026-11-08-build-duplicate-baseline-missing.md):** open. Open: restore or deliberately review the baseline separately; do not accept current duplicates automatically to make this review pass.
+**2026-11-08 — [Build duplicate-code gate references an untracked baseline](../bug_report/2026-11-08-build-duplicate-baseline-missing.md):** resolved; the checker's baseline is tracked and `npm run build` completes the duplicate gate, type-check, lint and production bundle.
 
 
 **2026-11-08 — [Settlers walked straight into a building wall instead of routing around it](../bug_report/2026-11-08-settlers-walk-into-building-walls.md):** free-time walks toward a building frontage (and a prisoner's walk to the cell) set raw velocity with no route, so a destination on the far side of a footprint became endless wall-sliding. Status: resolved — every building-named walk goes through the path owner, and arrival from all four sides, around a building and around a wall is covered by regressions.
@@ -2583,3 +2586,22 @@ Nine defects found around the phase-B integration. All are now fixed: the promis
 - **The human render pass rescanned buildings and re-sampled ground height every frame — resolved:** the sleeper cull uses one id map per tick, the status context is memoised per snapshot, and height-mesh vertices are sampled once per map. [Report](../bug_report/2026-11-07-per-frame-human-rescans.md).
 
 - [2026-11-12-audit-reconciliation-workforce-save.md](../bug_report/2026-11-12-audit-reconciliation-workforce-save.md) — 13 unnumbered §4.3/§4.4/§5 findings (save speed/simVersion/fallback, farm mill bonus, spoilage owner, workshop preview, barracks fill, jailed posts, Taming Post, food seeding, construction pre-seed, swap pass, captive roster); all fixed with tests.
+
+## 2026-12-08 — Audit remediation
+
+- **UI projections froze on the reused world object — resolved:** removed reference-keyed `memo`/`useMemo` from the Frontier window, campaign guide, trade badge, battle-soldier count and Big News queue. [Report](../bug_report/2026-12-08-ui-projections-frozen-on-reused-world.md).
+- **Crew presence divided the building base output by headcount — resolved:** production and the workshop estimate now price collective crew-hours, so a shorter helper cannot lower the day. [Report](../bug_report/2026-12-08-crew-presence-divides-building-output.md).
+- **Grazer metabolism had two owners — resolved:** the wildlife tick and the grazing-pressure estimate share one eased burn, ending inflated ecology stress. [Report](../bug_report/2026-12-08-grazer-metabolism-mirrored-and-overstated.md).
+- **A failed outgoing raid could not trigger its promised retaliation — resolved:** the resolving raid id no longer blocks its own counter-raid roll. [Report](../bug_report/2026-12-08-failed-raid-retaliation-self-blocked.md).
+- **Dismissed Big News and event banners reappeared after reload — resolved:** the worker export and the load boundary honour the dismissal ledgers. [Report](../bug_report/2026-12-08-dismissed-big-news-and-event-reappear.md).
+- **Housing and trade alerts restated their owners — resolved:** the strip reads the residence set and the trade route aggregate. [Report](../bug_report/2026-12-08-housing-and-trade-alerts-restate-rules.md).
+- **Years and schedules bypassed their owners — resolved:** battle/inspector years use `displayYear` and the settler schedule uses the schedule owner. [Report](../bug_report/2026-12-08-player-facing-years-and-schedules-bypass-owners.md).
+- **Bonded apprentices looked assignable as builders — resolved:** the picker refusal now matches the construction writer. [Report](../bug_report/2026-12-08-apprentice-builder-picker-mismatch.md).
+- **Inspector probed upgrades with fake resources — resolved:** the maintenance owner exposes its structural gate and armament steps carry their forge id. [Report](../bug_report/2026-12-08-upgrade-eligibility-fake-resources.md).
+- **Alert detail and later recovery repairs were unreachable — resolved:** alert chips render their detail and recovery lists every repair with a true percentage. [Report](../bug_report/2026-12-08-alert-detail-and-recovery-repairs-unreachable.md).
+
+## 2026-12-09 — Tick cadence and social audit
+
+- **Courtship scanned the whole social grid every tick — resolved:** new-partner search runs on the shared social stagger and established pairs reuse their partner; the 300-settler `findCourtshipPartner` cost dropped from 54% of tick time to below the profiler threshold. [Report](../bug_report/2026-12-09-courtship-scan-every-tick.md).
+- **Residency and marriage reconciliation ran every tick — resolved:** both whole-world passes now run only after a death/spawn, assignment sweep or daily housing change. [Report](../bug_report/2026-12-09-redundant-tick-reconciliation.md).
+- **Friendships and feuds were invisible to the player — resolved:** the inspector now lists friends and feuds from one read-only relationship summary. [Report](../bug_report/2026-12-09-social-bonds-invisible.md).

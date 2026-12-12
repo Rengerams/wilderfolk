@@ -73,6 +73,33 @@ export function preserveNotificationDismissals(
   return incoming.filter((n) => !hidden.has(n.id));
 }
 
+/**
+ * Keep player-dismissed Big News across worker ticks and reloads. Reads the previous queue's
+ * `dismissed` flags as well as the persisted ledger, so an auto-expired card cannot reappear.
+ */
+export function preserveBigNewsDismissals(
+  prev: WorldState['bigNews'],
+  incoming: WorldState['bigNews'],
+  dismissedIds?: readonly string[],
+): WorldState['bigNews'] {
+  const dismissed = new Set([
+    ...prev.filter((news) => news.dismissed).map((news) => news.id),
+    ...(dismissedIds ?? []),
+  ]);
+  if (dismissed.size === 0) return incoming;
+  return incoming.filter((news) => !dismissed.has(news.id));
+}
+
+/** Keep a player-dismissed active event banner across worker ticks and reloads. */
+export function preserveActiveEventDismissal(
+  incoming: WorldState['activeEvent'],
+  dismissedIds?: readonly string[],
+): WorldState['activeEvent'] {
+  if (!incoming) return null;
+  const hidden = new Set(dismissedIds ?? []);
+  return hidden.has(incoming.id) ? null : incoming;
+}
+
 export function addNotification(
   state: WorldState,
   title: string,

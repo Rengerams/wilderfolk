@@ -85,6 +85,53 @@ function pushToGroup<K>(groups: Map<K, Entity[]>, key: K, e: Entity): void {
   else groups.set(key, [e]);
 }
 
+/** One relationship entry for the read-only inspector projection. */
+interface SocialBondEntry {
+  id: number;
+  score: number;
+  /** True when the score has reached the shared close-friend threshold. */
+  close: boolean;
+}
+
+export interface SocialBondSummary {
+  friends: SocialBondEntry[];
+  feuds: SocialBondEntry[];
+  closeFriends: number;
+  activeFeuds: number;
+}
+
+/** Parse one relationship map into display entries; invalid ids and non-positive scores are ignored. */
+function collectSocialBondEntries(
+  map: Record<string, number> | undefined,
+  prefix: string,
+): SocialBondEntry[] {
+  const entries: SocialBondEntry[] = [];
+  for (const [key, value] of Object.entries(map ?? {})) {
+    if (!key.startsWith(prefix) || !Number.isFinite(value) || value <= 0) continue;
+    const id = Number(key.slice(prefix.length));
+    if (!Number.isSafeInteger(id) || id <= 0) continue;
+    entries.push({
+      id,
+      score: Math.min(100, value),
+      close: prefix === FRIEND_PREFIX && value >= FRIEND_CLOSE_THRESHOLD,
+    });
+  }
+  entries.sort((a, b) => b.score - a.score || a.id - b.id);
+  return entries;
+}
+
+/** Read-only social summary for one settler; the inspector never re-derives relationship scores. */
+export function summarizeSocialBonds(entity: Entity): SocialBondSummary {
+  const friends = collectSocialBondEntries(entity.friendships, FRIEND_PREFIX);
+  const feuds = collectSocialBondEntries(entity.feuds, FEUD_PREFIX);
+  return {
+    friends,
+    feuds,
+    closeFriends: friends.filter((entry) => entry.close).length,
+    activeFeuds: feuds.length,
+  };
+}
+
 /** One settler's score toward another in the given relationship kind; 0 when unrecorded. */
 export function relationshipScore(e: Entity, otherId: number, kind: RelationshipKind): number {
   return e[RELATIONSHIP_KINDS[kind].field]?.[relationshipKey(kind, otherId)] ?? 0;
@@ -304,6 +351,8 @@ export function advanceSocialRelationships(
       if ((closeFriendsById.get(b.id) ?? 0) >= MAX_CLOSE_FRIENDS_PER_SETTLER) return;
       closeFriendsById.set(a.id, (closeFriendsById.get(a.id) ?? 0) + 1);
       closeFriendsById.set(b.id, (closeFriendsById.get(b.id) ?? 0) + 1);
+      // Only the first crossing is announced: friendship growth should be legible to the player.
+      logEvent(state, 'event', `${a.name ?? 'A settler'} and ${b.name ?? 'another settler'} became close friends`);
     }
 
     const aFriendships = writableForBump(a);

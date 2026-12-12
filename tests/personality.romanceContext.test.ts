@@ -89,6 +89,7 @@ function courtFrame(
     partnerEnergy?: number;
     established?: boolean;
     initialSpeed?: number;
+    tick?: number;
   } = {},
 ): CourtFrame {
   const state = initGame({ skipTerrain: true, seed: FIXTURE_SEED });
@@ -103,7 +104,9 @@ function courtFrame(
     ...(options.established ? { courtshipPartnerId: 1, courtshipProgress: 47 } : {}),
   });
   state.entities = [a, b];
-  state.tick = 12;
+  // Default census tick aligned with settler 2's shared social stagger bucket: a new-partner scan is
+  // a social-cadence decision, not a per-tick one, and the first partner is already observed.
+  state.tick = options.tick ?? 10;
   if (options.festival) state.festival = { active: true, name: 'Harvest feast', daysLeft: 1 };
   const humans = [a, b];
   tickHumans(state, {
@@ -195,6 +198,14 @@ describe('courtship progress at the real owner boundary', () => {
     const distant = courtFrame(genomeFrom(), { distance: 50 });
     expect(distant.progressA, 'out of talking range: no shared progress').toBe(0);
     expect(Math.max(distant.speedA, distant.speedB), 'one awake partner closes the distance instead').toBeGreaterThan(0);
+  });
+
+  it('searches for a new partner only on the shared social cadence', () => {
+    const offCadence = courtFrame(genomeFrom(), { tick: 9 });
+    expect(offCadence.progressA, 'a non-stagger tick must not run the new-partner grid scan').toBe(0);
+
+    const onCadence = courtFrame(genomeFrom(), { tick: 10 });
+    expect(onCadence.progressA, 'the stagger tick still forms the pair').toBeGreaterThan(0);
   });
 });
 

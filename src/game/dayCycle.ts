@@ -43,9 +43,6 @@ const MONTH_NAMES = [
 
 export {
   EVENING_START,
-  isFestivalGatheringHour,
-  isOnInnkeeperShift,
-  isTavernOpen,
 } from './humanSchedule';
 
 export {

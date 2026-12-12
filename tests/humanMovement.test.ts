@@ -3,11 +3,11 @@ import { ROAD_SPEED_MULT } from '../src/game/simulation/movementSteering';
 import { buildingAccessPoint, isAtBuildingReach } from '../src/game/buildingAccess';
 import { human } from '../src/test/factories';
 import { describe, expect, it } from 'vitest';
-import { applyHumanWalkStep, commuteHumanToBuilding, commutePathCacheKey, crowdGatherPosition, enterHumanBuilding, homeStandPosition, humanBuildingTarget, nearestActiveMoonHowler, venueGatherPosition, rememberHumanWalkTarget } from '../src/game/simulation/humanMovement';
+import { applyHumanWalkStep, commuteHumanToBuilding, commutePathCacheKey, crowdGatherPosition, enterHumanBuilding, homeStandPosition, humanBuildingTarget, nearestActiveMoonHowler, venueGatherPosition, rememberHumanWalkTarget, resumeHumanWalk, steerHumanToward } from '../src/game/simulation/humanMovement';
 import { BuildingType, EntityType, TerrainType } from '../src/game/gameTypes';
 import { testWorldMap } from '../src/test/worldMapFixtures';
 import { isActiveMoonHowler } from '../src/game/moonHowler';
-import { setCurrentPathMap } from '../src/game/pathfinding';
+import { advanceNavigationTick, beginNavigationTick, endNavigationTick, resetPathGridCaches, setCurrentPathMap, setNavigationTickNodeAllowanceForTests } from '../src/game/pathfinding';
 import type { Building, Entity } from '../src/game/gameTypes';
 
 const building = {
@@ -62,6 +62,30 @@ describe('human movement helpers', () => {
     expect([person.vx, person.vy]).toEqual([0, 0]);
 
     setCurrentPathMap(null);
+  });
+
+  it('resumes an offscreen walk once its pending route is ready without waking a resting walker', () => {
+    const map = testWorldMap({ tilesX: 40, tilesY: 30 });
+    const wall = { ...building, id: 8, type: BuildingType.Wall, x: 100, y: 120, width: 10, height: 130, completed: true } as Building;
+    const walking = human(1, { x: 55, y: 125, vx: 0, vy: 0 });
+    const resting = human(2, { x: 55, y: 135, vx: 0, vy: 0 });
+    setCurrentPathMap(map, [wall]);
+    setNavigationTickNodeAllowanceForTests(1);
+    beginNavigationTick(1);
+    try {
+      steerHumanToward(walking, 205, 125, 3);
+      expect([walking.vx, walking.vy]).toEqual([0, 0]);
+      rememberHumanWalkTarget(resting, 205, 125, 3, 'resting');
+      setNavigationTickNodeAllowanceForTests(24_000);
+      advanceNavigationTick();
+      resumeHumanWalk(walking);
+      resumeHumanWalk(resting);
+      expect(Math.hypot(walking.vx, walking.vy)).toBeGreaterThan(0);
+      expect([resting.vx, resting.vy]).toEqual([0, 0]);
+    } finally {
+      endNavigationTick();
+      resetPathGridCaches();
+    }
   });
 
   it('keeps home stand positions deterministic per resident and building', () => {

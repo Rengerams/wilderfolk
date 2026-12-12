@@ -151,6 +151,16 @@ describe('personal combat equipment and condition', () => {
     h.age = 0;
     expect(resolveArmedDuty(state, h)).toBe('none');
   });
+  it('does not use the village sword for a prison guard on duty', () => {
+    const state = makeState(['defense_8'], { iron_swords: true });
+    const guard = { ...defender(1), job: JobType.PrisonGuard, raidDeploymentId: undefined, workerBuildingId: 2 };
+    state.entities = [guard];
+    state.buildings.push({ ...state.buildings[0], id: 2, type: BuildingType.Prison, occupants: [guard.id] });
+    expect(resolveArmedDuty(state, guard)).toBe('military');
+    expect(resolvePredatorCombatChances(state, guard, predator(3)).counter).toBe(0);
+    expect(resolvePredatorCombatChances(state, defender(2), predator(3)).counter).toBeCloseTo(0.55);
+  });
+
   it('requires an active matching raid roster rather than an arbitrary deployment marker', () => {
     const state = makeState(['defense_4', 'defense_8'], { iron_spears: true, iron_swords: true });
     const h = defender(1);

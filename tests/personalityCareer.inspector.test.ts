@@ -12,13 +12,14 @@ import SelectedEntityPanel from '../src/components/SelectedEntityPanel';
 import { APTITUDE_DEFS, APTITUDE_IDS } from '../src/game/settlerTraits';
 import { evaluateWorkerFit } from '../src/game/careers/workerFit';
 import { CAREER_TIER_LABELS } from '../src/game/careers/careerProgression';
-import { EntityType, JOB_LABELS, JobType } from '../src/game/gameTypes';
+import { BuildingType, EntityType, JOB_LABELS, JobType } from '../src/game/gameTypes';
 import { PREGNANCY_TICKS } from '../src/game/dayCycle';
 import { citizenFullName } from '../src/game/citizenId';
 import type { Entity, WorldState } from '../src/game/gameTypes';
 import { isPlayerHuman } from '../src/game/playerHuman';
 import { initGame } from '../src/game/worldGen';
-import { human } from '../src/test/factories';
+import { finishedBuilding, human } from '../src/test/factories';
+import { TICKS_PER_HOUR } from '../src/game/dayCycleClock';
 import { genomeFrom } from './helpers/genome';
 
 const ROUTINE_GENOME = genomeFrom({ discipline: 95, persistence: 95, flexibility: 10, curiosity: 10 });
@@ -43,6 +44,34 @@ function livingSettler(state: WorldState): Entity {
 }
 
 describe('personality and career inspector', () => {
+  it('shows a sword only for an active equipped soldier and renders no equipment row for other settlers', () => {
+    const state = initGame({ skipTerrain: true, seed: 2944 });
+    state.tick = 10 * TICKS_PER_HOUR;
+    state.unlockedTechs.push('defense_8', 'defense_9');
+    state.villageForge = { activeOrder: null, progress: 0, completed: { iron_swords: true, scale_mail: true } };
+    const soldier = human(901, { job: JobType.Soldier, workerBuildingId: 903 });
+    const farmer = human(902, { job: JobType.Farmer });
+    const guard = human(904, { job: JobType.PrisonGuard, workerBuildingId: 905 });
+    state.entities.push(soldier, farmer, guard);
+    state.buildings.push(
+      finishedBuilding(903, BuildingType.Barracks, { occupants: [soldier.id] }),
+      finishedBuilding(905, BuildingType.Prison, { occupants: [guard.id] }),
+      finishedBuilding(906, BuildingType.Blacksmith),
+    );
+    expect(renderPanel(soldier, state)).toContain('Iron sword &amp; scale mail');
+    for (const entity of [farmer, guard]) {
+      const markup = renderPanel(entity, state);
+      expect(markup).not.toContain('Village gear');
+      expect(markup).not.toContain('Iron sword');
+      expect(markup).not.toContain('scale mail');
+    }
+    state.tick = 23 * TICKS_PER_HOUR;
+    expect(renderPanel(soldier, state)).not.toContain('Iron sword');
+    state.tick = 10 * TICKS_PER_HOUR;
+    state.villageForge.completed.iron_swords = false;
+    expect(renderPanel(soldier, state)).not.toContain('Iron sword');
+  });
+
   it('names all fourteen inherited aptitudes', () => {
     const markup = render(human(1, { genomeV2: genomeFrom(), job: JobType.Farmer }));
     expect(markup).toContain('Inherited aptitudes');

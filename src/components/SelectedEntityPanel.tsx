@@ -12,7 +12,7 @@ import {
   isImprisoned,
 } from '../game/housingModel';
 import { PREGNANCY_TICKS, daysUntilTick, getBirthDateString } from '../game/dayCycle';
-import { isMarriedOrExpecting } from '../game/relationships';
+import { isMarriedOrExpecting, summarizeSocialBonds } from '../game/relationships';
 import { APTITUDE_DEFS, APTITUDE_IDS, expressAptitudes } from '../game/settlerTraits';
 import { getHumanVariantLabel } from '../game/humanSprites';
 import { getTameFoodCost } from '../game/settlerInteractionActions';
@@ -54,6 +54,11 @@ export default function SelectedEntityPanel({
   const [lastActivity, setLastActivity] = useState<{ entityId: number; activity: string } | null>(null);
   const isVillageHead = isVillageLeader(state, entity.id);
   const isHuman = entity.type === EntityType.Human;
+  const socialBonds = isHuman ? summarizeSocialBonds(entity) : null;
+  const bondName = (id: number): string => {
+    const person = allEntities.find((candidate) => candidate.id === id && candidate.alive);
+    return person ? citizenFullName(person) : `settler #${id}`;
+  };
   const isLocalSettler = isHuman && isPlayerHuman(entity);
 
   const previousActivity = lastActivity?.entityId === entity.id
@@ -116,7 +121,7 @@ export default function SelectedEntityPanel({
           <div className="min-w-0">
             <p className="text-xs font-bold uppercase tracking-wide text-amber-200">Village head</p>
             <p className="text-[11px] text-amber-100/90">
-              In office since Year {state.leaderSinceYear}
+              In office since Year {displayYear(state.leaderSinceYear)}
               {state.pendingElectionYear != null ? ` · next vote Y${displayYear(Math.floor(state.pendingElectionYear))}` : ''}
             </p>
           </div>
@@ -260,9 +265,10 @@ export default function SelectedEntityPanel({
         {entity.combatTicks && entity.combatTicks > 0 && (
           <p className="text-amber-300">⚔️ In combat</p>
         )}
-        {isLocalSettler && !entity.isJuvenile && getHumanArmamentLabel(state) && (
-          <p className="text-sky-300">⚔️ Village gear: {getHumanArmamentLabel(state)}</p>
-        )}
+        {isLocalSettler && (() => {
+          const gear = getHumanArmamentLabel(state, entity);
+          return gear ? <p className="text-sky-300">⚔️ {gear}</p> : null;
+        })()}
         {entity.tamedBy && (
           <p className="text-emerald-400">🦴 Tamed by {tamer?.name || 'a settler'}</p>
         )}
@@ -318,6 +324,35 @@ export default function SelectedEntityPanel({
                 {kind === 'affair' ? '💋 Secret affair developing with' : '💕 Courting'} {citizenFullName(person)} ({Math.round(progress)}%)
               </p>
             ))}
+            {socialBonds && socialBonds.friends.length > 0 && (
+              <div className="mt-1 space-y-0.5">
+                {socialBonds.friends.slice(0, 3).map((friend) => (
+                  <p key={`friend-${friend.id}`} className="text-emerald-300/90">
+                    👥 {friend.close ? 'Close friend' : 'Friend'}: {bondName(friend.id)}
+                  </p>
+                ))}
+                {socialBonds.friends.length > 3 && (
+                  <p className="text-[11px] text-stone-400">+{socialBonds.friends.length - 3} more friend{socialBonds.friends.length - 3 === 1 ? '' : 's'}</p>
+                )}
+              </div>
+            )}
+            {socialBonds && socialBonds.feuds.length > 0 && (
+              <div className="mt-1 space-y-0.5">
+                {socialBonds.feuds.slice(0, 3).map((feud) => (
+                  <p key={`feud-${feud.id}`} className="text-rose-300/90">
+                    ⚔️ Feud: {bondName(feud.id)}
+                  </p>
+                ))}
+                {socialBonds.feuds.length > 3 && (
+                  <p className="text-[11px] text-stone-400">+{socialBonds.feuds.length - 3} more feud{socialBonds.feuds.length - 3 === 1 ? '' : 's'}</p>
+                )}
+              </div>
+            )}
+            {socialBonds && !entity.isJuvenile && socialBonds.friends.length === 0 && socialBonds.feuds.length === 0 && (
+              <p className="mt-1 text-[11px] text-stone-400/80">
+                👥 No friendships or feuds yet — shared work, home and free time build them.
+              </p>
+            )}
             {entity.isBastard && <p className="text-violet-300">⚜ Born outside wedlock</p>}
             {childCount > 0 && (
               <p className="text-pink-200">

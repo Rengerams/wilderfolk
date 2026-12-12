@@ -354,12 +354,10 @@ export function useTransientGameFeedback({
     [clearFeedbackTiming],
   );
 
-  const activeBigNews = useMemo(
-    () =>
-      (world.bigNews ?? []).filter(
-        (news) => !news.dismissed && !hiddenBigNewsIds.has(news.id),
-      ),
-    [world.bigNews, hiddenBigNewsIds],
+  // `world.bigNews` is appended in place on the main-thread path, so this is re-read every render
+  // rather than memoised on the array reference.
+  const activeBigNews = (world.bigNews ?? []).filter(
+    (news) => !news.dismissed && !hiddenBigNewsIds.has(news.id),
   );
 
   const activeEventDismissible = useMemo(

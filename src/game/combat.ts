@@ -114,6 +114,10 @@ export function getCounterAttackChance(state: WorldState): number {
   return hasIronSwords(state) ? 0.55 : 0.45;
 }
 
+function canUseIronSword(state: WorldState, role: Entity['job'], duty: ReturnType<typeof resolveArmedDuty>): boolean {
+  return role === JobType.Soldier && duty === 'military' && hasIronSwords(state);
+}
+
 /**
  * One read-only encounter profile. Technology is availability, not personal equipment.
  * Physiology is a native reserve for humans and the existing metabolic reserve for predators.
@@ -139,7 +143,7 @@ export function resolvePredatorCombatChances(
   let block = 0.05; // adult unarmed self-defence, never military gear
   if (duty === 'military') {
     // Research alone is not a forged weapon or suit of armour.
-    counter = hasIronSwords(state) ? Math.min(0.55, getCounterAttackChance(state))
+    counter = canUseIronSword(state, human.job, duty) ? Math.min(0.55, getCounterAttackChance(state))
       : hasIronSpears(state) ? Math.min(0.45, getCounterAttackChance(state))
       : hasStoneSpears(state) ? 0.15 : 0;
     block = hasScaleMail(state) ? Math.min(0.72, getPredatorBlockChance(state))
@@ -175,6 +179,8 @@ export function rollPredatorCombat(
 
 export interface ArmamentStep {
   id: string;
+  /** Set when this step is completed by a Blacksmith forge order; no caller keeps a second id list. */
+  forgeOrderId?: ForgeOrderId;
   label: string;
   done: boolean;
   detail: string;
@@ -225,6 +231,7 @@ export function getArmamentSteps(state: WorldState): ArmamentStep[] {
     },
     {
       id: 'iron_spears',
+      forgeOrderId: 'iron_spears',
       label: 'Iron Spears',
       done: hasIronSpears(state),
       detail: forgeStepDetail(
@@ -236,6 +243,7 @@ export function getArmamentSteps(state: WorldState): ArmamentStep[] {
     },
     {
       id: 'iron_shields',
+      forgeOrderId: 'iron_shields',
       label: 'Iron Shields',
       done: hasIronShields(state),
       detail: forgeStepDetail(
@@ -247,6 +255,7 @@ export function getArmamentSteps(state: WorldState): ArmamentStep[] {
     },
     {
       id: 'iron_pickaxes',
+      forgeOrderId: 'iron_pickaxes',
       label: 'Iron Pickaxes',
       done: isForgeOrderComplete(forge, 'iron_pickaxes'),
       detail: forgeStepDetail(
@@ -258,6 +267,7 @@ export function getArmamentSteps(state: WorldState): ArmamentStep[] {
     },
     {
       id: 'guard_halberds',
+      forgeOrderId: 'guard_halberds',
       label: 'Guard Halberds',
       done: isForgeOrderComplete(forge, 'guard_halberds'),
       detail: forgeStepDetail(
@@ -269,6 +279,7 @@ export function getArmamentSteps(state: WorldState): ArmamentStep[] {
     },
     {
       id: 'wall_plates',
+      forgeOrderId: 'wall_plates',
       label: 'Wall Plates',
       done: isForgeOrderComplete(forge, 'wall_plates'),
       detail: forgeStepDetail(
@@ -280,6 +291,7 @@ export function getArmamentSteps(state: WorldState): ArmamentStep[] {
     },
     {
       id: 'iron_swords',
+      forgeOrderId: 'iron_swords',
       label: 'Iron Swords',
       done: hasIronSwords(state),
       detail: forgeStepDetail(
@@ -291,6 +303,7 @@ export function getArmamentSteps(state: WorldState): ArmamentStep[] {
     },
     {
       id: 'scale_mail',
+      forgeOrderId: 'scale_mail',
       label: 'Scale Mail',
       done: hasScaleMail(state),
       detail: forgeStepDetail(
@@ -302,6 +315,7 @@ export function getArmamentSteps(state: WorldState): ArmamentStep[] {
     },
     {
       id: 'tower_ballistae',
+      forgeOrderId: 'tower_ballistae',
       label: 'Tower Ballistae',
       done: hasTowerBallistae(state),
       detail: forgeStepDetail(
@@ -314,8 +328,12 @@ export function getArmamentSteps(state: WorldState): ArmamentStep[] {
   ];
 }
 
-export function getHumanArmamentLabel(state: WorldState): string | null {
-  const weapon = hasIronSwords(state)
+/**
+ * Without a subject this is village availability; the personal card only reports an in-use sword.
+ */
+export function getHumanArmamentLabel(state: WorldState, human?: Entity): string | null {
+  if (human && !canUseIronSword(state, human.job, resolveArmedDuty(state, human))) return null;
+  const weapon = (human !== undefined || hasIronSwords(state))
     ? 'Iron sword'
     : hasIronSpears(state)
       ? 'Iron spear'

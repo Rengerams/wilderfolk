@@ -145,6 +145,14 @@ describe('the assignment refusal answers for the settler the owner accepted', ()
     expect(getWorkerAssignmentRefusal(state, farm.id, 2)).toBe('automatic-job');
   });
 
+  it('refuses an apprentice as a builder, matching the construction writer', () => {
+    const site = building(39, BuildingType.Farm, { completed: false, occupants: [] });
+    const apprentice = human(1, { apprenticeOfId: 99 });
+    const state = makeWorld([apprentice], [site]);
+
+    expect(getWorkerAssignmentRefusal(state, site.id, apprentice.id)).toBe('apprentice');
+  });
+
   it('refuses a building type it does not know instead of throwing', () => {
     const unknownType = 'not_a_building' as BuildingType;
     const unknown = building(38, unknownType, { completed: false, occupants: [] });

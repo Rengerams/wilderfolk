@@ -9,6 +9,7 @@ import { BUILDING_JOB_TYPES, EntityType } from './gameTypes';
 import { isPlayerHuman } from './playerHuman';
 import { countActiveMoonHowlerCurses, isActiveMoonHowler } from './moonHowler';
 import { getHourOfDay, TICKS_PER_DAY, TICKS_PER_HOUR } from './dayCycleClock';
+import { getWorkSchedule, getWorkScheduleLabel } from './workSchedule';
 import { getWorkdayAttendance } from './workAttendance';
 import { dailyFoodNeedForSettlers, foodSharePct, summarizeFoodLedger } from './economyLedger';
 import { isFoodCritical } from './resourceUtils';
@@ -601,12 +602,9 @@ export function explainSettler(state: WorldState, id: number): ExplanationLine[]
     return [{ label: 'Settler', value: 'Not found or no longer alive.', tone: 'warn' }];
   }
 
-  const schedule = state.workSchedule;
   lines.push({
     label: 'Schedule',
-    value: schedule
-      ? `${schedule.startHour}:00 – ${schedule.endHour}:00`
-      : 'default 07:00 – 16:00',
+    value: getWorkScheduleLabel(getWorkSchedule(state)),
     tone: 'neutral',
   });
 
@@ -711,6 +709,7 @@ const STAFFING_REFUSAL_LABELS: Record<WorkerAssignmentRefusal, string> = {
   juvenile: 'Children do not take jobs.',
   'already-assigned': 'Already working elsewhere — free them from that post first.',
   imprisoned: 'In prison — the post opens when the sentence ends.',
+  apprentice: 'An apprentice stays with their mentor until training ends.',
   'on-another-crew': 'Already on another construction crew.',
 };
 

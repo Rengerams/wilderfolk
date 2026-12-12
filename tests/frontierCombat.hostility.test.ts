@@ -27,6 +27,7 @@ import {
   tickPendingOutgoingRaidEvents,
   getOutgoingRaidCasualtyLimit,
   raiseRaidLootToFloor,
+  maybeQueueRaid,
 } from '../src/game/frontierCombat';
 import { tickRivalSettlements } from '../src/game/rivalEvents';
 import { createRivalProfile } from '../src/game/rivalProfiles';
@@ -127,6 +128,27 @@ function village(rivals: RivalSettlement[] = [rival()]): WorldState {
     lifetimeStats: { totalResourcesGathered: { food: 0, wood: 0, stone: 0, gold: 0 } },
   } as unknown as WorldState;
 }
+
+describe('a failed outgoing raid can trigger its promised retaliation', () => {
+  it('ignores the resolving raid when checking for another outgoing raid', () => {
+    const world = village([rival({
+      relationship: 'tense',
+      diplomacyMemory: { trust: 0, fear: 0, grievance: 2000 },
+    })]);
+    world.pendingOutgoingRaidEvents = [{
+      id: 'outgoing_resolving', rivalId: 'rival_oakcrossing',
+    } as never];
+    const alive = world.entities.filter((entity) => entity.alive);
+
+    // The ordinary daily roll stays blocked while that rival has an outgoing raid...
+    maybeQueueRaid(world, world.rivalSettlements[0], alive);
+    expect(world.pendingRaidEvents).toHaveLength(0);
+
+    // ...but the resolving raid is the caller, so it must not block the retaliation roll.
+    maybeQueueRaid(world, world.rivalSettlements[0], alive, 'outgoing_resolving');
+    expect(world.pendingRaidEvents).toHaveLength(1);
+  });
+});
 
 describe('elected leader commands the militia and outgoing war-band', () => {
   it('must include a healthy non-soldier leader in both defense and outgoing raids', () => {

@@ -9,7 +9,7 @@ import { initGame } from '../src/game/worldGen';
 import { createEntity } from '../src/game/entityFactory';
 import { building as staffingBuilding, human as sharedHuman } from '../src/test/factories';
 import {
-  assignBuilderToBuilding,
+  assignStaffWorkerToBuilding,
   canAssignWorkerToBuilding,
 } from '../src/game/buildingStaffingActions';
 
@@ -55,7 +55,7 @@ describe('a pregnant settler is assignable to work (L4)', () => {
   it('can actually be put on a construction crew', () => {
     const state = world();
 
-    const after = assignBuilderToBuilding(state, SITE_ID, HER_ID);
+    const after = assignStaffWorkerToBuilding(state, SITE_ID, HER_ID);
 
     expect(after.buildings.find((b) => b.id === SITE_ID)?.occupants).toContain(HER_ID);
   });
@@ -81,7 +81,7 @@ describe('construction staffing eligibility agrees with the action', () => {
       const site = staffingBuilding(5, BuildingType.House, { completed: false });
       const world = makeWorld([pregnant], [site]);
 
-      const next = assignBuilderToBuilding(world, 5);
+      const next = assignStaffWorkerToBuilding(world, 5);
 
       expect(next.buildings.find((b) => b.id === 5)!.occupants).toEqual([1]);
     });
@@ -97,7 +97,7 @@ describe('construction staffing eligibility agrees with the action', () => {
       expect(canAssignWorkerToBuilding(world, 5)).toBe(false);
 
       // The action the button would send agrees: nobody is assigned.
-      const next = assignBuilderToBuilding(world, 5);
+      const next = assignStaffWorkerToBuilding(world, 5);
       expect(next.buildings.find((b) => b.id === 5)!.occupants).toEqual([]);
     });
   });
