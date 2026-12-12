@@ -1,3 +1,4 @@
+import { rebuildEntityByIdMap } from '../src/game/entityIndex';
 import { human, finishedBuilding } from '../src/test/factories';
 import { collectSimulationInvariantErrors } from '../src/game/simulation/simulationInvariants';
 import { isNearBuilding } from '../src/game/simulation/humanRelationships';
@@ -11,7 +12,13 @@ import { TICKS_PER_DAY, TICKS_PER_HOUR } from '../src/game/dayCycle';
 import { BUILDING_CONFIGS, BuildingType, EntityType, JobType } from '../src/game/gameTypes';
 import type { Building, Entity, WorldState } from '../src/game/gameTypes';
 import { initGame } from '../src/game/worldGen';
-import { tickPrisonGuardDuty, tickPrisonPresence } from '../src/game/prisonGuardDuty';
+import {
+  canStartPrisonWatch, hasValidPrisonDutySnapshot, projectPrisonDutyRoster,
+  reconcilePrisonDuty, repairPrisonDutyOnLoad, tickPrisonGuardDuty, tickPrisonPresence,
+} from '../src/game/prisonGuardDuty';
+import { gameTick } from '../src/game/gameTick';
+import { hospitalDoctorRoster, reconcileHospitalDutyPlan } from '../src/game/hospitalShifts';
+import { resolveShift } from '../src/game/workDuty';
 import { syncJobBuildingOccupants, releasePrisoners } from '../src/game/workforce';
 import { resetSimRng, setSimSeed } from '../src/game/simRng';
 import {
@@ -517,5 +524,87 @@ describe('Prison roster, presence and release', () => {
         'the release did not file under the prison filter',
       ).toBe(true);
     });
+  });
+});
+
+
+describe('shared hospital and prison duty rest', () => {
+  it('commits a watch before realtime, preserves it at handover, and will not reuse its guard after a transfer', () => {
+    const state = initGame({ skipTerrain: true, seed: 4142 });
+    const first = prisonBuilding([701, 702]);
+    const second = { ...prisonBuilding([703]), id: PRISON_ID + 1 };
+    const morning = human(701, { age: 30, job: JobType.PrisonGuard, workerBuildingId: first.id });
+    const afternoon = human(702, { age: 30, job: JobType.PrisonGuard, workerBuildingId: first.id });
+    const spare = human(703, { age: 30, job: JobType.PrisonGuard, workerBuildingId: second.id });
+    state.entities = [morning, afternoon, spare];
+    rebuildEntityByIdMap(state);
+    state.buildings.push(first, second);
+    state.tick = 7 * TICKS_PER_HOUR - 1;
+    gameTick(state);
+    expect(resolveShift(state, morning, first).current?.startTick).toBe(7 * TICKS_PER_HOUR);
+    expect(morning.prisonDutyCommitment?.endTick).toBe(16 * TICKS_PER_HOUR);
+    state.tick = 15 * TICKS_PER_HOUR;
+    reconcilePrisonDuty(state, first);
+    expect(resolveShift(state, morning, first).onShift).toBe(true);
+    expect(resolveShift(state, afternoon, first).onShift).toBe(true);
+
+    morning.workerBuildingId = second.id;
+    first.occupants = [afternoon.id];
+    second.occupants = [morning.id, spare.id];
+    // No replay or move of the original 07:00 watch after a transfer.
+    expect(resolveShift(state, morning, second).onShift).toBe(false);
+    expect(projectPrisonDutyRoster(state, first, first.occupants).roster[0].guardId).toBeNull();
+    expect(canStartPrisonWatch(morning, 24 * TICKS_PER_HOUR - 1, state.tick)).toBe(false);
+    expect(canStartPrisonWatch(morning, 24 * TICKS_PER_HOUR, state.tick)).toBe(true);
+  });
+
+  it('uses the same rest boundary when changing profession in either direction', () => {
+    const state = initGame({ skipTerrain: true, seed: 4143 });
+    const guard = human(701, { age: 30, job: JobType.PrisonGuard, workerBuildingId: PRISON_ID });
+    const prison = prisonBuilding([guard.id]);
+    state.entities = [guard];
+    rebuildEntityByIdMap(state);
+    state.buildings.push(prison);
+    state.tick = 7 * TICKS_PER_HOUR;
+    guard.hospitalDutyCommitment = { hospitalId: 99, day: 0, startTick: 0, endTick: 8 * TICKS_PER_HOUR };
+    // That former hospital reservation has already started. This post cannot use the guard yet.
+    reconcilePrisonDuty(state, prison);
+    expect(resolveShift(state, guard, prison).onShift).toBe(false);
+
+    delete guard.hospitalDutyCommitment;
+    prison.prisonDutyInitialized = undefined;
+    reconcilePrisonDuty(state, prison);
+    expect(guard.prisonDutyCommitment?.endTick).toBe(16 * TICKS_PER_HOUR);
+    const hospital = finishedBuilding(99, BuildingType.Hospital, { occupants: [guard.id] });
+    state.buildings.push(hospital);
+    guard.job = JobType.Doctor;
+    guard.workerBuildingId = hospital.id;
+    state.tick = 16 * TICKS_PER_HOUR;
+    reconcileHospitalDutyPlan(state, hospital);
+    expect(hospitalDoctorRoster(state, hospital)).toEqual([]);
+    state.tick = TICKS_PER_DAY;
+    reconcileHospitalDutyPlan(state, hospital);
+    expect(resolveShift(state, guard, hospital).onShift).toBe(true);
+  });
+
+  it('keeps an overnight receipt through a save-shaped clone and rejects a bad duration', () => {
+    const guard = human(701, { age: 30, job: JobType.PrisonGuard, workerBuildingId: PRISON_ID });
+    const second = human(702, { age: 30, job: JobType.PrisonGuard, workerBuildingId: PRISON_ID });
+    const third = human(703, { age: 30, job: JobType.PrisonGuard, workerBuildingId: PRISON_ID });
+    const prison = prisonBuilding([guard.id, second.id, third.id]);
+    const state = initGame({ skipTerrain: true, seed: 4144 });
+    state.entities = [guard, second, third];
+    rebuildEntityByIdMap(state);
+    state.buildings = [prison];
+    state.tick = 7 * TICKS_PER_DAY - TICKS_PER_HOUR;
+    reconcilePrisonDuty(state, prison);
+    const restored = { ...state, tick: 7 * TICKS_PER_DAY, entities: state.entities.map(entity => ({ ...entity })),
+      buildings: [{ ...prison }] };
+    expect(hasValidPrisonDutySnapshot(restored)).toBe(true);
+    expect(resolveShift(restored, restored.entities[2], restored.buildings[0]).onShift).toBe(true);
+    restored.entities[2].prisonDutyCommitment = { ...third.prisonDutyCommitment!, endTick: restored.tick + 1 };
+    expect(hasValidPrisonDutySnapshot(restored)).toBe(false);
+    repairPrisonDutyOnLoad(restored);
+    expect(resolveShift(restored, restored.entities[2], restored.buildings[0]).onShift).toBe(false);
   });
 });

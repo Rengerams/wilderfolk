@@ -13,12 +13,10 @@ import { ensureEntityByIdMap } from './entityIndex';
 import { isPlayerHuman } from './playerHuman';
 import { isImprisoned } from './housingModel';
 import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
+import { hasSpecialDutyRest, MIN_SPECIAL_DUTY_REST_TICKS } from './workSchedule';
 
 export const HOSPITAL_SHIFT_HOURS = 8;
 const HOSPITAL_SHIFTS_PER_DAY = 3;
-/** D1: at least eight hours between committed shifts, even across hospitals and day boundaries. */
-export const HOSPITAL_MIN_REST_HOURS = 8;
-const HOSPITAL_REST_TICKS = HOSPITAL_MIN_REST_HOURS * TICKS_PER_HOUR;
 const HOSPITAL_SHIFT_TICKS = HOSPITAL_SHIFT_HOURS * TICKS_PER_HOUR;
 
 const blockedVacancies = new WeakMap<Building, { plan: Building['hospitalDutyPlan']; inputsBySlot: string[] }>();
@@ -105,11 +103,11 @@ function ownsHospitalSlot(
 function hasValidPreviousDuty(commitment: NonNullable<Entity['hospitalDutyCommitment']>): boolean {
   const prior = commitment.previous;
   return prior === undefined || (isDutyInterval(prior) && prior.day < commitment.day
-    && prior.endTick + HOSPITAL_REST_TICKS <= commitment.startTick);
+    && hasSpecialDutyRest(commitment.startTick, prior.endTick));
 }
 
 function isHospitalRestDeadline(restUntil: number, tick: number): boolean {
-  return Number.isSafeInteger(restUntil) && restUntil >= 0 && restUntil <= tick + HOSPITAL_REST_TICKS;
+  return Number.isSafeInteger(restUntil) && restUntil >= 0 && restUntil <= tick + MIN_SPECIAL_DUTY_REST_TICKS;
 }
 
 /** Validate live receipts without rewriting commitments or imposing a save-only rest delay. */
@@ -159,7 +157,7 @@ export function repairHospitalDutyOnLoad(state: WorldState): void {
     const hospital = hospitals.get(doctor.workerBuildingId ?? -1);
     if (hospital && !hospital.hospitalDutyPlan && !doctor.hospitalDutyCommitment
       && doctor.hospitalDutyRestUntilTick == null && doctor.job === JobType.Doctor) {
-      doctor.hospitalDutyRestUntilTick = state.tick + HOSPITAL_REST_TICKS;
+      doctor.hospitalDutyRestUntilTick = state.tick + MIN_SPECIAL_DUTY_REST_TICKS;
     }
   }
   for (const hospital of hospitals.values()) {
@@ -172,8 +170,8 @@ export function repairHospitalDutyOnLoad(state: WorldState): void {
       const window = hospitalDutyWindow(day, slot);
       if (doctor && ownsHospitalSlot(commitmentOf(doctor), hospital.id, day, window)) continue;
       plan.slots[slot] = null;
-      if (doctor && window.startTick <= state.tick && state.tick < window.endTick + HOSPITAL_REST_TICKS) {
-        doctor.hospitalDutyRestUntilTick = state.tick + HOSPITAL_REST_TICKS;
+      if (doctor && window.startTick <= state.tick && state.tick < window.endTick + MIN_SPECIAL_DUTY_REST_TICKS) {
+        doctor.hospitalDutyRestUntilTick = state.tick + MIN_SPECIAL_DUTY_REST_TICKS;
       }
     }
   }
@@ -193,15 +191,15 @@ function isEligibleHospitalDoctor(hospital: Building, doctor: Entity | undefined
 
 /** D1: at most one committed shift per calendar day and at least eight hours between shifts. */
 function isRestedFor(doctor: Entity, day: number, startTick: number, nowTick: number, projectedEnd?: number): boolean {
-  if (startTick < (doctor.hospitalDutyRestUntilTick ?? 0)) return false;
-  if (projectedEnd !== undefined) return projectedEnd + HOSPITAL_REST_TICKS <= startTick;
   const reservation = commitmentOf(doctor);
   // This owner reconciles before the current tick samples duty, so an exact-start reservation is still unstarted.
   const last = reservation && reservation.startTick >= nowTick && reservation.hospitalId !== doctor.workerBuildingId
     ? reservation.previous : reservation;
-  if (!last) return true;
-  if (last.day === day) return false;
-  return last.endTick + HOSPITAL_REST_TICKS <= startTick;
+  if (projectedEnd === undefined && last?.day === day) return false;
+  return hasSpecialDutyRest(startTick, Math.max(
+    projectedEnd ?? last?.endTick ?? -Infinity,
+    doctor.prisonDutyCommitment?.endTick ?? -Infinity,
+  ), doctor.hospitalDutyRestUntilTick);
 }
 
 /**
@@ -248,7 +246,7 @@ function commitSlot(doctor: Entity, hospital: Building, day: number, slot: numbe
   if (ownsHospitalSlot(last, hospital.id, day, window)) return;
   const previous = last && last.day < day ? { day: last.day, hospitalId: last.hospitalId, startTick: last.startTick, endTick: last.endTick } : last?.previous;
   doctor.hospitalDutyCommitment = {
-    ...(previous && previous.endTick + HOSPITAL_REST_TICKS > day * TICKS_PER_DAY ? { previous } : {}),
+    ...(previous && previous.endTick + MIN_SPECIAL_DUTY_REST_TICKS > day * TICKS_PER_DAY ? { previous } : {}),
     day,
     hospitalId: hospital.id,
     startTick: window.startTick,
@@ -335,7 +333,7 @@ function hospitalVacancyInputs(state: WorldState, hospital: Building, entities: 
     const doctor = entities.get(id);
     if (!isEligibleHospitalDoctor(hospital, doctor)) continue;
     const commitment = commitmentOf(doctor);
-    inputs += `|${id}:${doctor.hospitalDutyRestUntilTick ?? ''}:${commitment?.hospitalId ?? ''}:${commitment?.startTick ?? ''}:${commitment?.previous?.endTick ?? ''}`;
+    inputs += `|${id}:${doctor.hospitalDutyRestUntilTick ?? ''}:${commitment?.hospitalId ?? ''}:${commitment?.startTick ?? ''}:${commitment?.previous?.endTick ?? ''}:${doctor.prisonDutyCommitment?.endTick ?? ''}`;
   }
   return inputs;
 }

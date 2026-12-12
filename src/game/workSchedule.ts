@@ -1,6 +1,14 @@
 import type { WorldState } from './gameTypes';
 import { getHourOfDay, isWorkDay, TICKS_PER_DAY, TICKS_PER_HOUR } from './dayCycleClock';
 
+export const MIN_SPECIAL_DUTY_REST_HOURS = 8;
+export const MIN_SPECIAL_DUTY_REST_TICKS = MIN_SPECIAL_DUTY_REST_HOURS * TICKS_PER_HOUR;
+
+/** The proposed start must leave a full rest interval after every relevant duty. */
+export function hasSpecialDutyRest(startTick: number, lastEndTick: number, restUntilTick = -Infinity): boolean {
+  return Math.max(lastEndTick + MIN_SPECIAL_DUTY_REST_TICKS, restUntilTick) <= startTick;
+}
+
 const DEFAULT_WORK_START_HOUR = 7;
 const DEFAULT_WORK_END_HOUR = 16;
 

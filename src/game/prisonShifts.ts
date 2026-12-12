@@ -148,6 +148,16 @@ export interface PrisonDutyWindow {
   onShift: boolean;
 }
 
+/** Most recent absolute start, including the previous calendar day's night watch. */
+export function prisonWatchStartTick(shift: PrisonShift, tick: number): number {
+  const today = tick - (tick % TICKS_PER_DAY) + shift.startHour * TICKS_PER_HOUR;
+  return tick < today ? today - TICKS_PER_DAY : today;
+}
+
+export function prisonWatchEndTick(shift: PrisonShift, startTick: number): number {
+  return startTick + ((shift.endHour - shift.startHour + 24) % 24) * TICKS_PER_HOUR;
+}
+
 /**
  * A shift belongs to the crew selected at its actual start tick. In particular, the
  * 23:00 night shift keeps yesterday's guard across midnight and a weekly rotation.
@@ -165,12 +175,11 @@ export function prisonDutyForGuard(
   if (crewPositions === 0) return { current: null, upcoming: null };
   let current: PrisonDutyWindow | null = null;
   let upcoming: PrisonDutyWindow | null = null;
-  const dayStart = Math.floor(tick / TICKS_PER_DAY) * TICKS_PER_DAY;
   for (let slot = 0; slot < PRISON_SHIFTS.length; slot++) {
     const shift = PRISON_SHIFTS[slot];
-    const todayStart = dayStart + shift.startHour * TICKS_PER_HOUR;
-    const lastStart = tick >= todayStart ? todayStart : todayStart - TICKS_PER_DAY;
-    if (tick >= lastStart && tick < lastStart + 9 * TICKS_PER_HOUR) {
+    const lastStart = prisonWatchStartTick(shift, tick);
+    const lastEnd = prisonWatchEndTick(shift, lastStart);
+    if (tick < lastEnd) {
       // The initial night started before tick zero but belongs to the first simulated crew.
       const week = prisonWeekIndex(Math.max(0, lastStart));
       const position = prisonCrewIndexAtPosition(crewSize, prisonWatchPosition(slot, week), week);
@@ -178,19 +187,19 @@ export function prisonDutyForGuard(
         // The earlier overlapping shift remains the guard's current duty until it ends.
         if (!current || lastStart < current.startTick) {
           current = {
-            shift, startTick: lastStart, endTick: lastStart + 9 * TICKS_PER_HOUR, onShift: true,
+            shift, startTick: lastStart, endTick: lastEnd, onShift: true,
           };
         }
       }
     }
     if (includeUpcoming) {
-      const nextStart = tick < todayStart ? todayStart : todayStart + TICKS_PER_DAY;
+      const nextStart = lastStart + TICKS_PER_DAY;
       const week = prisonWeekIndex(nextStart);
       const position = prisonCrewIndexAtPosition(crewSize, prisonWatchPosition(slot, week), week);
       if (position >= 0 && (crewPositions & (1 << position)) !== 0
         && (!upcoming || nextStart < upcoming.startTick)) {
         upcoming = {
-          shift, startTick: nextStart, endTick: nextStart + 9 * TICKS_PER_HOUR, onShift: false,
+          shift, startTick: nextStart, endTick: prisonWatchEndTick(shift, nextStart), onShift: false,
         };
       }
     }

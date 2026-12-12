@@ -1,4 +1,4 @@
-import { HUNTING_SPOT_PREY_OPTIONS, isValidHuntingSpotPrey } from '../src/game/huntingSpots';
+import { HUNTING_SPOT_PREY_OPTIONS, isValidHuntingSpotPrey } from '../src/game/huntingSpotPrey';
 /**
  * Hunting rules — free-roam food yields and prey validity after ecology / day-length work.
  */
