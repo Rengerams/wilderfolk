@@ -58,7 +58,11 @@ import { backfillLegacyGenome, normalizeGenome } from './settlerTraits';
 import { normalizeMarks } from './personalMarks';
 import { syncResearchUnlocks } from './research';
 import { assignMissingWorkers, restoreWorkerRosterAfterCustody } from './workforce';
-import { syncBigNewsIdFromState } from './simEffects';
+import {
+  preserveActiveEventDismissal,
+  preserveBigNewsDismissals,
+  syncBigNewsIdFromState,
+} from './simEffects';
 import { ensureEntityByIdMap, rebuildEntityByIdMap } from './entityIndex';
 import {
   getCampDistancePixels,
@@ -1501,6 +1505,11 @@ export function loadGameFromParsedOutcome(parsed: Record<string, unknown>): Save
       ? worldData.autoSave
       : loadAutoSavePreference();
     // The payload's value is adopted onto the world; the browser preference stays the player's.
+    // The dismissal ledger is authoritative: never re-show a card the player already closed.
+    const normalizedBigNews = (worldData.bigNews ?? []).map(normalizeBigNewsItem);
+    const savedBigNews = preserveBigNewsDismissals(
+      normalizedBigNews, normalizedBigNews, worldData.dismissedBigNewsIds,
+    ).filter((news) => !news.title.includes('Visitors Arrived'));
 
     // Old 0.6.5.0/0.6.5.1 saves may still carry physical rival camps. Read the retired
     // faction field only at the load boundary; active Buildings have no such ownership.
@@ -1553,8 +1562,13 @@ export function loadGameFromParsedOutcome(parsed: Record<string, unknown>): Save
       // A payload without a speed predates the field; the loop runs at the fresh-colony default.
       speed: typeof worldData.speed === 'number' ? worldData.speed : 1,
       ...transient,
-      activeEvent: typeof worldData.activeEvent?.id === 'string' && worldData.activeEvent.id.startsWith('visitor_') ? null : worldData.activeEvent ?? null,
-      bigNews: (worldData.bigNews ?? []).map(normalizeBigNewsItem).filter((news) => !news.title.includes('Visitors Arrived')),
+      activeEvent: preserveActiveEventDismissal(
+        typeof worldData.activeEvent?.id === 'string' && worldData.activeEvent.id.startsWith('visitor_')
+          ? null
+          : worldData.activeEvent ?? null,
+        worldData.dismissedActiveEventIds,
+      ),
+      bigNews: savedBigNews,
       screenShakeImpulse: 0,
       festival: normalizeFestivalState(worldData.festival),
       settledEcology: normalizeSettledEcology(worldData.settledEcology),

@@ -3,8 +3,10 @@
  * Selection is pure and pinned here; the chip's non-colour marker is pinned by the source guards.
  */
 import { describe, expect, it } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import type { PriorityAlert, PriorityAlertSeverity } from '../src/game/priorityAlerts';
-import { collapsedAlertCount, visibleAlertChips } from '../src/components/AlertBar';
+import AlertBar, { collapsedAlertCount, visibleAlertChips } from '../src/components/AlertBar';
 
 function chip(id: string, severity: PriorityAlertSeverity): PriorityAlert {
   return { id, severity, icon: '⚠️', title: id, detail: id, action: { type: 'tab', tab: 'log' } };
@@ -44,6 +46,18 @@ describe('the priority strip never collapses a critical alert', () => {
     expect(visible.map((alert) => alert.id)).toEqual(['raid', 'housing', 'forge']);
     expect(collapsedAlertCount(alerts)).toBe(alerts.length - visible.length);
     expect(visibleAlertChips(alerts, true)).toHaveLength(alerts.length);
+  });
+
+  it('renders the actionable detail as visible text, not only as a hover title', () => {
+    const alert = {
+      ...chip('raid', 'critical'),
+      title: 'Raid incoming',
+      detail: '40 food at risk',
+    } satisfies PriorityAlert;
+    const html = renderToStaticMarkup(createElement(AlertBar, { alerts: [alert], onAlert: () => {} }));
+
+    // The string appears in the title attribute and again in a visible span; the old chip had one.
+    expect(html.split('40 food at risk')).toHaveLength(3);
   });
 });
 

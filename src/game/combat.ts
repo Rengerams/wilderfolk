@@ -179,6 +179,8 @@ export function rollPredatorCombat(
 
 export interface ArmamentStep {
   id: string;
+  /** Set when this step is completed by a Blacksmith forge order; no caller keeps a second id list. */
+  forgeOrderId?: ForgeOrderId;
   label: string;
   done: boolean;
   detail: string;
@@ -229,6 +231,7 @@ export function getArmamentSteps(state: WorldState): ArmamentStep[] {
     },
     {
       id: 'iron_spears',
+      forgeOrderId: 'iron_spears',
       label: 'Iron Spears',
       done: hasIronSpears(state),
       detail: forgeStepDetail(
@@ -240,6 +243,7 @@ export function getArmamentSteps(state: WorldState): ArmamentStep[] {
     },
     {
       id: 'iron_shields',
+      forgeOrderId: 'iron_shields',
       label: 'Iron Shields',
       done: hasIronShields(state),
       detail: forgeStepDetail(
@@ -251,6 +255,7 @@ export function getArmamentSteps(state: WorldState): ArmamentStep[] {
     },
     {
       id: 'iron_pickaxes',
+      forgeOrderId: 'iron_pickaxes',
       label: 'Iron Pickaxes',
       done: isForgeOrderComplete(forge, 'iron_pickaxes'),
       detail: forgeStepDetail(
@@ -262,6 +267,7 @@ export function getArmamentSteps(state: WorldState): ArmamentStep[] {
     },
     {
       id: 'guard_halberds',
+      forgeOrderId: 'guard_halberds',
       label: 'Guard Halberds',
       done: isForgeOrderComplete(forge, 'guard_halberds'),
       detail: forgeStepDetail(
@@ -273,6 +279,7 @@ export function getArmamentSteps(state: WorldState): ArmamentStep[] {
     },
     {
       id: 'wall_plates',
+      forgeOrderId: 'wall_plates',
       label: 'Wall Plates',
       done: isForgeOrderComplete(forge, 'wall_plates'),
       detail: forgeStepDetail(
@@ -284,6 +291,7 @@ export function getArmamentSteps(state: WorldState): ArmamentStep[] {
     },
     {
       id: 'iron_swords',
+      forgeOrderId: 'iron_swords',
       label: 'Iron Swords',
       done: hasIronSwords(state),
       detail: forgeStepDetail(
@@ -295,6 +303,7 @@ export function getArmamentSteps(state: WorldState): ArmamentStep[] {
     },
     {
       id: 'scale_mail',
+      forgeOrderId: 'scale_mail',
       label: 'Scale Mail',
       done: hasScaleMail(state),
       detail: forgeStepDetail(
@@ -306,6 +315,7 @@ export function getArmamentSteps(state: WorldState): ArmamentStep[] {
     },
     {
       id: 'tower_ballistae',
+      forgeOrderId: 'tower_ballistae',
       label: 'Tower Ballistae',
       done: hasTowerBallistae(state),
       detail: forgeStepDetail(

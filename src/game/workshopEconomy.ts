@@ -88,7 +88,7 @@ export function estimateWorkshopGold(
   // cannot drift from real output; an unstaffed preview and a world with no settled day report a full shift.
   const schedule = getWorkSchedule(state);
   const workedHours = actualWorkers > 0
-    ? attendingWorkers.reduce((sum, entry) => sum + entry.hours, 0) / actualWorkers
+    ? attendingWorkers.reduce((sum, entry) => sum + entry.hours, 0)
     : 0;
   const presenceMultiplier = getWorkplacePresenceShare(
     actualWorkers === 0 && options.previewUnstaffed ? getWorkScheduleHours(schedule) : workedHours,

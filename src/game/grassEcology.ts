@@ -1,5 +1,6 @@
-import { Season, WeatherType } from './gameTypes';
+import { EntityType, Season, WeatherType } from './gameTypes';
 import { PER_TICK_RATE_SCALE, TICKS_PER_DAY } from './dayCycle';
+import { SPECIES_CONFIG } from './speciesConfig';
 
 /**
  * Grass energy one blade regains per colony day at multiplier 1. This is the old per-tick rate
@@ -63,19 +64,29 @@ function grazerGrassEnergyDemandPerDay(
 }
 
 /**
- * Metabolism values mirrored from `SPECIES_CONFIG` grazers (already PER_TICK_RATE_SCALE).
- * The Wildkin is an apex predator, not a grazer: only species that take a grass bite belong here.
+ * Metabolic ease for species that take a grass bite. The wildlife tick and the grazing-pressure
+ * estimate must share it, or the ecology stage prices a burn the simulation never performs.
  */
-const GRAZER_METABOLISM = {
-  deer: { energyLossPerTick: 4.2 * PER_TICK_RATE_SCALE, grassEnergyGain: 55 },
-  rabbit: { energyLossPerTick: 2.5 * PER_TICK_RATE_SCALE, grassEnergyGain: 25 },
-} as const;
+const GRAZER_METABOLIC_EASE = 0.82;
 
-export type GrazerType = keyof typeof GRAZER_METABOLISM;
+/** Species that eat grass; the Wildkin is an apex predator and stays out of this rule. */
+export type GrazerType = 'deer' | 'rabbit';
+
+export function isGrazerType(type: string): type is GrazerType {
+  return type === EntityType.Deer || type === EntityType.Rabbit;
+}
+
+/** The one grazer metabolism rule: species base burn with the grass-eater ease applied. */
+export function getGrazerEnergyLossPerTick(type: GrazerType): number {
+  return SPECIES_CONFIG[type].energyLossPerTick * GRAZER_METABOLIC_EASE;
+}
 
 /** Convenience helper calculating daily grass demand for a specific grazer species. */
 export function getGrazerDailyDemand(type: GrazerType, season: Season): number {
-  const meta = GRAZER_METABOLISM[type];
-  const penalty = getWinterEnergyPenalty(season);
-  return grazerGrassEnergyDemandPerDay(meta.energyLossPerTick, meta.grassEnergyGain, penalty);
+  const gain = SPECIES_CONFIG[type].energyGain.grass ?? 0;
+  return grazerGrassEnergyDemandPerDay(
+    getGrazerEnergyLossPerTick(type),
+    gain,
+    getWinterEnergyPenalty(season),
+  );
 }

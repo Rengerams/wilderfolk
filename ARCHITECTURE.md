@@ -253,7 +253,7 @@ src/
     simBuffers/           render packing
 ```
 
-Genetics detail: [DNA aptitudes architecture](docs/DNA_APTITUDES_ARCHITECTURE.md).
+Genetics detail: [DNA aptitudes architecture](docs/architecture/DNA_APTITUDES_ARCHITECTURE.md).
 
 ---
 

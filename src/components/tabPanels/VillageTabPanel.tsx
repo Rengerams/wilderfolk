@@ -412,13 +412,8 @@ export default function VillageTabPanel({
             const smith = state.buildings.find(
               (b) => b.completed && b.type === BuildingType.Blacksmith,
             );
-            const showForgeGo = !step.done
-              && [
-                'iron_spears', 'iron_shields', 'iron_pickaxes',
-                'guard_halberds', 'wall_plates',
-                'iron_swords', 'scale_mail', 'tower_ballistae',
-              ].includes(step.id)
-              && smith;
+            // The armament owner marks which steps are forge orders; the panel never restates the ids.
+            const showForgeGo = !step.done && step.forgeOrderId != null && smith;
             return (
               <div key={step.id} className={`rounded px-2 py-1 text-[13px] ${step.done ? 'bg-emerald-900/30 text-emerald-300' : 'bg-stone-800/50 text-stone-400'}`}>
                 <span>{step.done ? '✓' : '○'} {step.label}</span>
