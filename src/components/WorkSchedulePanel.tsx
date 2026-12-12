@@ -122,7 +122,8 @@ export default function WorkSchedulePanel({ state, onApply }: Props) {
       </button>
       <p className="text-xs text-stone-400">Actual attendance earns work output; low nutrition, stamina or rest reduces productivity.</p>
       <p className="text-[11px] leading-relaxed text-stone-500">
-        School, church, and Town Hall schedules remain fixed. Tavern and Hotel use the separate service windows below.
+        School, church, and Town Hall schedules remain fixed. Tavern and Hotel hours are edited under
+        “Venue hours” in this window.
       </p>
     </div>
   );

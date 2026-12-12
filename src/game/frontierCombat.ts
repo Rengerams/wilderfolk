@@ -1043,12 +1043,18 @@ function raidChoices(lootFood: number, rivalName: string): RaidChoice[] {
   ];
 }
 
-export function maybeQueueRaid(state: WorldState, rival: RivalSettlement, allAlive: Entity[]): void {
+export function maybeQueueRaid(
+  state: WorldState,
+  rival: RivalSettlement,
+  allAlive: Entity[],
+  /** The outgoing raid currently resolving; it must not block its own retaliation roll. */
+  ignoreRaidId?: string,
+): void {
   if (state.raidRecovery && state.tick < state.raidRecovery.protectedUntilTick) return;
   if (!state.pendingRaidEvents) state.pendingRaidEvents = [];
   if (rival.population <= 0) return;
   if (state.pendingRaidEvents.some((r) => r.rivalId === rival.id)) return;
-  if ((state.pendingOutgoingRaidEvents ?? []).some((e) => e.rivalId === rival.id)) return;
+  if ((state.pendingOutgoingRaidEvents ?? []).some((e) => e.rivalId === rival.id && e.id !== ignoreRaidId)) return;
   if (rival.raidCooldownDays > 0) return;
   if (isRivalAtPeace(rival)) return;
   if (rival.relationship !== 'tense' && rival.relationship !== 'competitive') return;
@@ -1584,7 +1590,7 @@ function resolveOutgoingRaidCombat(
     const playerDeaths = playerCasualties.length;
     addBigNews(state, '⚔️ War-band defeated', `${verb} on ${rival.name} failed; ${playerDeaths} of our people were killed. The village mourns its losses.`, 'negative');
     logEvent(state, 'combat', `Village mourns after failed ${verb.toLowerCase()} on ${rival.name}: ${playerDeaths} dead.`, rival.name, 'outgoing_raid', 'resolved', event.id);
-    maybeQueueRaid(state, rival, state.entities.filter((e) => e.alive));
+    maybeQueueRaid(state, rival, state.entities.filter((e) => e.alive), event.id);
     rival.raidCooldownDays = Math.max(rival.raidCooldownDays, 7);
   }
 

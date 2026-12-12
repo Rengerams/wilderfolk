@@ -66,6 +66,18 @@ describe('worker-side UI patch merge (F2)', () => {
     expect(state.nextFloatingTextId).toBe(10);
   });
 
+  it('drops a dismissed Big News card and active event from the authoritative worker queue', () => {
+    const state = world();
+    applyWorkerUiPatch(state, {
+      ...stalePatch(),
+      dismissedBigNewsIds: ['worker-b1'],
+      dismissedActiveEventIds: ['worker-e1'],
+    } as Parameters<typeof applyWorkerUiPatch>[1]);
+
+    expect(state.bigNews).toEqual([]);
+    expect(state.activeEvent).toBeNull();
+  });
+
   it('accepts a higher floating-text id from the host', () => {
     const state = world({ nextFloatingTextId: 4 });
     applyWorkerUiPatch(state, { ...stalePatch(), nextFloatingTextId: 12 });

@@ -71,7 +71,6 @@ const DAY_LENGTH_SITES = [
   { file: 'tests/dayCycle.cadence.test.ts', pattern: /TICKS_PER_DAY=72|72 TPD/, spelling: '72-tick active clock description' },
   { file: 'tests/autoStaff.notify.test.ts', pattern: /72 \* 5/, spelling: '72 * 5' },
   { file: 'tests/demolish.roundtrip.test.ts', pattern: /3 \* 72/, spelling: '3 * 72' },
-  { file: 'tests/dayCycle.tavern.test.ts', pattern: /72 \* 10/, spelling: '72 * 10' },
   { file: 'tests/humanNeeds.mealRule.test.ts', pattern: /MEAL_TICK = 72/, spelling: 'MEAL_TICK = 72' },
   { file: 'tests/humanGraduation.education.test.ts', pattern: /72 \* 10/, spelling: '72 * 10' },
   { file: 'tests/moonHowler.test.ts', pattern: /DAYS_PER_MOON_CYCLE \* 72|NIGHT_START \* 3/, spelling: 'DAYS_PER_MOON_CYCLE * 72 + NIGHT_START * 3' },

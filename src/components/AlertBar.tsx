@@ -60,20 +60,24 @@ export default function AlertBar({ alerts, onAlert }: Props) {
             type="button"
             onClick={() => onAlert(alert)}
             title={alert.detail}
-            className={`flex max-w-[10rem] items-center gap-1 rounded-lg border px-2 py-0.5 text-left transition-colors ${SEVERITY_STYLE[alert.severity]}`}
+            className={`flex max-w-[16rem] flex-col items-start gap-0.5 rounded-lg border px-2 py-0.5 text-left transition-colors ${SEVERITY_STYLE[alert.severity]}`}
           >
-            <Emoji className="text-sm">{alert.icon}</Emoji>
-            <span className="truncate text-xs font-semibold">{alert.title}</span>
-            {alert.severity === 'critical' && (
-              <span
-                className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-rose-300/60 bg-rose-500/25 text-[10px] font-black text-rose-50"
-                title={CRITICAL_MARKER.name}
-                aria-label={CRITICAL_MARKER.name}
-              >
-                {CRITICAL_MARKER.glyph}
-              </span>
-            )}
-            <span className="shrink-0 text-[11px] opacity-60">→</span>
+            <span className="flex max-w-full items-center gap-1">
+              <Emoji className="text-sm">{alert.icon}</Emoji>
+              <span className="truncate text-xs font-semibold">{alert.title}</span>
+              {alert.severity === 'critical' && (
+                <span
+                  className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-rose-300/60 bg-rose-500/25 text-[10px] font-black text-rose-50"
+                  title={CRITICAL_MARKER.name}
+                  aria-label={CRITICAL_MARKER.name}
+                >
+                  {CRITICAL_MARKER.glyph}
+                </span>
+              )}
+              <span className="shrink-0 text-[11px] opacity-60">→</span>
+            </span>
+            {/* The actionable part must be visible: `title` is unreachable on touch and not announced. */}
+            <span className="w-full truncate text-[10px] leading-tight opacity-80">{alert.detail}</span>
           </button>
         ))}
       </div>

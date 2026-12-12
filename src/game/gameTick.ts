@@ -143,6 +143,7 @@ function runWorldTick(state: WorldState, focus?: SimulationFocus): WorldState {
   ensureEntityByIdMap(state);
 
   const newEntities: Entity[] = [];
+  let raidFallen = false;
   if (isStartOfClockHour(state.tick)) {
     const beforeRaids = state.pendingRaidEvents.length || state.pendingOutgoingRaidEvents.length
       ? state.entities.filter((person) => person.alive && isPlayerHuman(person)) : [];
@@ -151,6 +152,7 @@ function runWorldTick(state: WorldState, focus?: SimulationFocus): WorldState {
     tickRaidRecovery(state);
     const fallen = beforeRaids.filter((person) => !person.alive);
     if (fallen.length > 0) {
+      raidFallen = true;
       const tally = state.deathsThisYear ??= { humans: 0, animals: 0 };
       tally.humans += fallen.length;
       for (const person of fallen) recordHumanDeath(state, person);
@@ -241,6 +243,7 @@ function runWorldTick(state: WorldState, focus?: SimulationFocus): WorldState {
 
   // --- 4 layers, FIXED order + cadence: realtime → systems → assign → daily (tests/gameTick.layerOrder.test.ts).
   // DEV-only leader-home trace; no production work. Do not add a tick layer without an authority update. ---
+  let assignRan = false;
   const traceLeader = import.meta.env?.DEV === true && state.villageLeaderId != null;
   const leaderIdForTrace = state.villageLeaderId;
   const leaderForTrace = traceLeader
@@ -274,6 +277,7 @@ function runWorldTick(state: WorldState, focus?: SimulationFocus): WorldState {
   if (state.tick % LAYER_ASSIGN_INTERVAL === LAYER_ASSIGN_PHASE_TICK) {
     const assignStart = profileStart();
     tickLayerAssign(state, ctx);
+    assignRan = true;
     profileEnd('sim.assign', assignStart);
     traceLeaderResidence('assign');
   }
@@ -356,13 +360,16 @@ function runWorldTick(state: WorldState, focus?: SimulationFocus): WorldState {
   state.workingSettlers = workforceCounts.working;
   state.idleSettlers = workforceCounts.idle;
 
-  reconcileOrphanedMarriages(allAlive);
   // Rebuild type buckets only when composition changed; reusing them keeps object identity
   // stable so the render catalog can skip its rebuild.
   const deathsThisTick = aliveEntities.length - (allAlive.length - newEntities.length);
   // Untracked spawns (immigration, world events) grow `allAlive` without `newEntities`, making
   // `deathsThisTick` negative; rebuild instead of caching a byType missing them.
   const untrackedSpawns = deathsThisTick < 0;
+  const rosterChanged = deathsThisTick > 0 || raidFallen || untrackedSpawns || newEntities.length > 0
+    || dailyLayerRan || assignRan;
+  // Orphan repair only follows a death (or the daily/assignment sweep that can move households).
+  if (deathsThisTick > 0 || raidFallen || dailyLayerRan || assignRan) reconcileOrphanedMarriages(allAlive);
   const typeChanged = ctx.byType !== byType;
   if (deathsThisTick > 0 || untrackedSpawns || newEntities.length > 0 || typeChanged || dailyLayerRan) {
     invalidateCachedEntityByType(state);
@@ -384,11 +391,13 @@ function runWorldTick(state: WorldState, focus?: SimulationFocus): WorldState {
   state.wildlifeCounts = wildlifeCountsFromPopulation(finalCounts);
   markCalendarDayProcessed(state);
 
-  // Keep the residence mirror truthful: `state.entities` is complete here, so this is the one place
-  // that can reconcile `residenceBuildingId ↔ occupants`; who lives where stays with assign.
-  const residencesStart = profileStart();
-  syncResidenceOccupants(allAlive, updatedBuildings);
-  profileEnd('sim.residences', residencesStart);
+  // Keep the residence mirror truthful after any roster or assignment change; the mirror is a
+  // presentation/index fact, not per-tick kinematics. `tickLayerRealtime` repairs transform moves.
+  if (rosterChanged) {
+    const residencesStart = profileStart();
+    syncResidenceOccupants(allAlive, updatedBuildings);
+    profileEnd('sim.residences', residencesStart);
+  }
   // Demand is collected; spend the tick's bounded navigation allowance before metrics flush so the
   // ledger's work is attributed to this tick and results are visible to the next consumer.
   advanceNavigationTick();

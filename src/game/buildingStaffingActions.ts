@@ -52,6 +52,7 @@ export type WorkerAssignmentRefusal =
   | 'juvenile'
   | 'already-assigned'
   | 'imprisoned'
+  | 'apprentice'
   | 'on-another-crew';
 
 /**
@@ -62,6 +63,8 @@ function staffCandidateRefusal(entity: Entity): WorkerAssignmentRefusal | null {
   if (!entity.alive) return 'settler-dead';
   if (entity.age < HUMAN_ADULT_MIN_AGE) return 'juvenile';
   if (hasWorkAssignment(entity)) return 'already-assigned';
+  // The construction writer (`addToConstructionCrew`) refuses apprentices; the picker must agree.
+  if (entity.apprenticeOfId != null) return 'apprentice';
   if (isImprisoned(entity)) return 'imprisoned';
   return null;
 }
@@ -131,15 +134,6 @@ function _applyBuilderAssignmentMut(
   );
   }
   return state;
-}
-
-/** Assign a settler to help build an unfinished structure (including houses). */
-export function assignBuilderToBuilding(
-  originalState: WorldState,
-  buildingId: number,
-  preferredHumanId?: number,
-): WorldState {
-  return _applyBuilderAssignmentMut(structuredClone(originalState), buildingId, preferredHumanId);
 }
 
 /** Construction-only command; completed workplaces and residences are automatic. */

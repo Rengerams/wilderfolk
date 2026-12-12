@@ -446,8 +446,10 @@ function tickBuildingProduction(
 
   const scheduleHours = getWorkScheduleHours(getWorkSchedule(state));
   for (const stats of buildingWorkerStats.values()) {
+    // Collective crew-hours over one configured shift, not the per-head average: the building's
+    // base output must not be divided by headcount when a second hand works a shorter day.
     stats.attendanceShare = getWorkplacePresenceShare(
-      stats.workedHoursSum / stats.count, stats.count, scheduleHours, stats.count > 0,
+      stats.workedHoursSum, stats.count, scheduleHours, stats.count > 0,
     );
   }
   let forgeCrew = 0;

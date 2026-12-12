@@ -126,8 +126,4 @@ Be curious, candid, and inventive. Treat Wilderfolk as one complete simulation, 
 
 **Always tell me the truth.**
 
-<<<<<<< HEAD
 — The developer
-=======
-— The developer
->>>>>>> a78f8d90678ab08dee0cd9982b781fdd50d47d5d

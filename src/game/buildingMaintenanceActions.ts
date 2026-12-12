@@ -126,6 +126,23 @@ export function getBuildingUpgradeCost(building: Building): { wood: number; ston
 }
 
 /**
+ * The upgrade owner's structural gate, independent of price: complete, below the ceiling and a type
+ * whose level is read. UI surfaces ask this instead of probing the price gate with fake resources.
+ */
+export function canUpgradeBuildingStructurally(
+  building: Building,
+): { ok: boolean; blockReason?: string } {
+  if (!building.completed) return { ok: false, blockReason: 'Still under construction' };
+  if (building.level >= MAX_BUILDING_LEVEL) {
+    return { ok: false, blockReason: `Already level ${MAX_BUILDING_LEVEL}` };
+  }
+  if (!buildingTypeHasLevelBenefit(building.type)) {
+    return { ok: false, blockReason: NO_LEVEL_BENEFIT_REASON };
+  }
+  return { ok: true };
+}
+
+/**
  * Whether `upgradeBuilding` would actually raise this building a level: it exists, stands complete,
  * is below the ceiling, has a level benefit, and its cost is affordable.
  */
@@ -135,15 +152,8 @@ export function getBuildingUpgradeEligibility(
 ): { ok: boolean; blockReason?: string } {
   const building = state.buildings.find((candidate) => candidate.id === buildingId);
   if (!building) return { ok: false, blockReason: 'No such building' };
-  if (!building.completed) return { ok: false, blockReason: 'Still under construction' };
-  if (building.level >= MAX_BUILDING_LEVEL) {
-    return { ok: false, blockReason: `Already level ${MAX_BUILDING_LEVEL}` };
-  }
-  // A type whose level nothing reads must not offer the upgrade: reported as `structural` below,
-  // so it stays silent and the button simply does not render.
-  if (!buildingTypeHasLevelBenefit(building.type)) {
-    return { ok: false, blockReason: NO_LEVEL_BENEFIT_REASON };
-  }
+  const structural = canUpgradeBuildingStructurally(building);
+  if (!structural.ok) return structural;
 
   const { wood: costWood, stone: costStone, gold: costGold } = getBuildingUpgradeCost(building);
   if (state.resources.wood < costWood || state.resources.stone < costStone || state.resources.gold < costGold) {

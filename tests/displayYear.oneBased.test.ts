@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { displayYear, TICKS_PER_DAY } from '../src/game/dayCycleClock';
 import { buildSaveFilename } from '../src/game/saveLoad';
 import { ELECTION_INTERVAL_YEARS, getElectionCeremonyStatus } from '../src/game/villageLeadership';
 import type { WorldState } from '../src/game/gameTypes';
+import SelectedEntityPanel from '../src/components/SelectedEntityPanel';
+import { initGame } from '../src/game/worldGen';
+import { isPlayerHuman } from '../src/game/playerHuman';
 
 /**
  * `WorldState.year` counts closed calendar years from 0, but every player-facing surface reads the
@@ -37,5 +42,21 @@ describe('displayYear formats a stored year for the player', () => {
     // the display one. Printing the stored year named the first year's export "Y0".
     expect(buildSaveFilename('New Frontier', 0, 12)).toBe('wilderfolk-New-Frontier-Y1-D12.json');
     expect(buildSaveFilename('New Frontier', 1, 44)).toBe('wilderfolk-New-Frontier-Y2-D44.json');
+  });
+
+  it('renders the leader inspector term through displayYear', () => {
+    const state = initGame({ seed: 1, skipTerrain: true });
+    const leader = state.entities.find((entity) => entity.alive && isPlayerHuman(entity));
+    expect(leader, 'fixture premise: the colony starts with a settler').toBeTruthy();
+    state.villageLeaderId = leader!.id;
+    state.leaderSinceYear = 0;
+
+    const html = renderToStaticMarkup(createElement(SelectedEntityPanel, {
+      entity: leader!,
+      allEntities: state.entities,
+      state,
+    }));
+
+    expect(html).toContain('In office since Year 1');
   });
 });
