@@ -4,6 +4,9 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (5 Dec 2026):** The simulation worker no longer repeats an unconfirmed command after its watchdog times out. Recovery restores confirmed state and preserves later queued commands.
+
+- **Fixed (5 Dec 2026):** Doctors and prison guards share the eight-hour rest rule across posts and jobs. Started watches remain committed, and the prison keeps its weekly rotation and overlapping handovers.
 - **Performance (9 Dec 2026):** New-partner courtship scans run on the shared social stagger and established pairs reuse their partner, cutting the 300-settler courtship scan from 54% of tick time to below the profiler threshold.
 - **Performance (9 Dec 2026):** Residence occupancy and orphaned-marriage repair run only after a roster, assignment or daily change instead of rebuilding whole-world indexes every tick.
 - **Added (9 Dec 2026):** The settler inspector lists close friends, ordinary friends and feuds from one read-only relationship summary; the first close-friend crossing is announced in the Chronicle.

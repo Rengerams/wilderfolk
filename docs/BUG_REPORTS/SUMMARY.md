@@ -1,5 +1,6 @@
 # Bug report summary — one line per report
 
+**2026-12-05 — [Worker watchdog replays its timed-out command](../bug_report/2026-12-05-worker-watchdog-replays-command.md):** resolved by using the existing command-fault rollback for frame watchdog expirations.
 **2026-12-05 — [Minimap profiler counts skipped frames](../bug_report/2026-12-05-minimap-profiler-counts-skipped-frames.md):** measure actual paints, skip unchanged frames and cache the terrain background.
 
 **2026-12-05 — [Route backlog stalls walking](../bug_report/2026-12-05-route-backlog-stalls-walking.md):** bound live route admission, retain frontiers and prioritize actual travel; individual waits can remain.
