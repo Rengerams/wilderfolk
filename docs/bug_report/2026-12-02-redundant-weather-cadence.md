@@ -1,7 +1,7 @@
 # Redundant weather cadence
 
 - Bug: weather rolls use a separate frequently polled timer and static tints are recreated every render frame.
-- Status: investigating
+- Status: resolved
 - Severity: low
 - Date discovered: 2026-12-02
 - Version/build: main `e5637421`
@@ -10,6 +10,7 @@
 - Owner module: worldEvents.ts (weather selection); renderer/weather.ts (presentation)
 
 ## Status history
+- 2026-12-12 — resolved: verified in the merged tree; the current standard and full gates pass.
 - 2026-12-02 — investigating: static source trace confirmed redundant checks and tint preparation; changes and regression tests prepared, CI and profiling pending.
 
 ## Observed behavior

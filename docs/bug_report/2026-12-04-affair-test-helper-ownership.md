@@ -1,7 +1,7 @@
 # Affair regression helpers missing ownership registrations
 
 - Bug: Modified named test helpers were not registered under their actual test files.
-- Status: investigating (documentation corrected; CI pending)
+- Status: resolved
 - Severity: low
 - Date discovered: 2026-12-04
 - Version/build: 0.6.5.2, bcd4f2307
@@ -10,6 +10,7 @@
 - Owner module: OWNERSHIP_OVERVIEW.md
 
 ## Status history
+- 2026-12-12 — resolved: verified in the merged tree; the current standard and full gates pass.
 - 2026-12-04 — investigating: exact function names added under existing test owners.
 
 ## Observed behavior

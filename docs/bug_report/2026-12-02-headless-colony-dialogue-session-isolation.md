@@ -1,7 +1,7 @@
 # Headless colony dialogue session isolation
 
 - Bug: Independent headless colony runs can inherit live dialogue sessions keyed by reused citizen IDs.
-- Status: investigating
+- Status: resolved
 - Severity: medium
 - Date discovered: 2026-12-02
 - Version/build: 0.6.5.1, development target 0.6.5.2
@@ -11,6 +11,7 @@
 - Related PR/commit: [#278](https://github.com/Rengerams/wilderfolk/pull/278), b5ebf30415f0e6726b4e157415f94513c574ccbb
 
 ## Status history
+- 2026-12-12 — resolved: verified in the merged tree; the current standard and full gates pass.
 - 2026-12-02 — investigating: CI reproduced persisted-state divergence; canonical world adoption added to headless setup, pending rerun.
 
 ## Observed behavior

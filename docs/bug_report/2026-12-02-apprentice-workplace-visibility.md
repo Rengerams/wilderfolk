@@ -1,7 +1,7 @@
 # Apprentices remain visible at work
 
 - Bug: stationary apprentices do not enter their mentor's workplace after arriving.
-- Status: investigating
+- Status: resolved
 - Severity: low
 - Date discovered: 2026-12-02
 - Version/build: 0.6.5.2 development, main
@@ -10,6 +10,7 @@
 - Owner module: `src/game/humanTick.ts` (activity dispatch), `src/game/simulation/humanMovement.ts` (existing building entry)
 
 ## Status history
+- 2026-12-12 — resolved: verified in the merged tree; the current standard and full gates pass.
 - 2026-12-02 — investigating: static source trace confirms an explicit apprentice-only entry exclusion; removed on the fix branch; regression CI pending.
 
 ## Observed behavior

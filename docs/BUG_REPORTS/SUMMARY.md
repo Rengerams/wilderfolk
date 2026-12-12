@@ -1,5 +1,10 @@
 # Bug report summary — one line per report
 
+**2026-12-05 — [Personal inspector repeats village armament](../bug_report/2026-12-05-inspector-village-armament.md):** resolved; the personal row appears only for active soldiers with forged swords, while the village Armament tab still reports village availability.
+**2026-12-02 — [Vocational test instrumentation in game engine](../bug_report/2026-12-02-vocational-test-instrumentation-in-engine.md):** resolved; test-only vocational diagnostics no longer live in the production simulation, and the external census remains in tests. Current standard/full gates pass.
+**2026-11-02 — [Leisure home preference ignored the configured work schedule](../bug_report/2026-11-02-leisure-ignores-configured-work-schedule.md):** resolved; child leisure and free-day checks use the player-configured schedule.
+**2026-10-29 — [Leader's House spouse cannot complete home arrival](../bug_report/2026-10-29-leader-house-porch-arrival-blocked.md):** investigating; a minimal movement patch is committed, with live arrival validation still pending.
+
 **2026-12-05 — [Worker watchdog replays its timed-out command](../bug_report/2026-12-05-worker-watchdog-replays-command.md):** resolved by using the existing command-fault rollback for frame watchdog expirations.
 **2026-12-05 — [Minimap profiler counts skipped frames](../bug_report/2026-12-05-minimap-profiler-counts-skipped-frames.md):** measure actual paints, skip unchanged frames and cache the terrain background.
 
@@ -25,17 +30,17 @@
 
 **2026-12-04 — [Unused realtime duty lookahead](../bug_report/2026-12-04-unused-realtime-duty-lookahead.md):** resolved; construction and active prison watches stay current-only.
 
-**2026-12-04 — [Legacy attendance crosses midnight](../bug_report/2026-12-04-legacy-attendance-crosses-midnight.md):** follow-up fix included in PR #266.
+**2026-12-04 — [Legacy attendance crosses midnight](../bug_report/2026-12-04-legacy-attendance-crosses-midnight.md):** resolved; follow-up fix included in PR #266. Current standard/full gates pass.
 
-**2026-12-04 — [Hospital duty can start before legacy rest is proven](../bug_report/2026-12-04-hospital-legacy-rest-unproven.md):** follow-up fix included in PR #266.
+**2026-12-04 — [Hospital duty can start before legacy rest is proven](../bug_report/2026-12-04-hospital-legacy-rest-unproven.md):** resolved; follow-up fix included in PR #266. Current standard/full gates pass.
 
-**2026-12-04 — [Malformed hospital plan breaks rollback capture](../bug_report/2026-12-04-hospital-plan-breaks-rollback.md):** follow-up fix included in PR #266.
+**2026-12-04 — [Malformed hospital plan breaks rollback capture](../bug_report/2026-12-04-hospital-plan-breaks-rollback.md):** resolved; follow-up fix included in PR #266. Current standard/full gates pass.
 
-**2026-12-04 — [Witnessed shift lost after deployment or custody](../bug_report/2026-12-04-interrupted-work-lost-at-close.md):** follow-up fix included in PR #266.
+**2026-12-04 — [Witnessed shift lost after deployment or custody](../bug_report/2026-12-04-interrupted-work-lost-at-close.md):** resolved; follow-up fix included in PR #266. Current standard/full gates pass.
 
-**2026-12-04 — [Duplicate doctor departure decision](../bug_report/2026-12-04-duplicate-doctor-departure-decision.md):** follow-up fix included in PR #266.
+**2026-12-04 — [Duplicate doctor departure decision](../bug_report/2026-12-04-duplicate-doctor-departure-decision.md):** resolved; follow-up fix included in PR #266. Current standard/full gates pass.
 
-**2026-12-04 — [Hospital retries unchanged vacant slots every tick](../bug_report/2026-12-04-hospital-vacancy-retries-unchanged.md):** follow-up fix included in PR #266.
+**2026-12-04 — [Hospital retries unchanged vacant slots every tick](../bug_report/2026-12-04-hospital-vacancy-retries-unchanged.md):** resolved; follow-up fix included in PR #266. Current standard/full gates pass.
 
 **2026-12-04 — [Duty and hospital test helper ownership omissions](../bug_report/2026-12-04-duty-helper-ownership-omissions.md):** resolved by exact-name registration of duty conversion and test fixtures under their existing owners; fresh ownership gate pending.
 
@@ -51,19 +56,19 @@
 
 **2026-12-02 — [Inspector shows ordinary work hours for hospital and prison workers](../bug_report/2026-12-02-duty-inspector-ordinary-hours.md):** resolved; the inspector label now displays canonical shift hours, and simulation still owns rota commitments.
 
-**2026-12-04 — [Affair regression helpers missing ownership registrations](../bug_report/2026-12-04-affair-test-helper-ownership.md):** investigating; exact test function owners registered, CI pending.
+**2026-12-04 — [Affair regression helpers missing ownership registrations](../bug_report/2026-12-04-affair-test-helper-ownership.md):** resolved; exact test function owners are registered and the ownership gate passes.
 
-**2026-12-02 — [Headless colony dialogue session isolation](../bug_report/2026-12-02-headless-colony-dialogue-session-isolation.md):** investigating; the vocational observation parity gate found identical RNG positions but divergent persisted courtship chat history. Fresh headless colonies now adopt the existing dialogue-session world boundary; CI verification pending.
-**2026-12-02 — [Affair contact starved by daily sampling](../bug_report/2026-12-02-affair-contact-daily-bottleneck.md):** investigating; hourly real-contact progression, candidate continuity and strict pursuit arrival; regressions added, CI and live-colony validation pending.
+**2026-12-02 — [Headless colony dialogue session isolation](../bug_report/2026-12-02-headless-colony-dialogue-session-isolation.md):** resolved; the vocational observation parity gate found identical RNG positions but divergent persisted courtship chat history. Fresh headless colonies now adopt the existing dialogue-session world boundary; The full integration gate passes.
+**2026-12-02 — [Affair contact starved by daily sampling](../bug_report/2026-12-02-affair-contact-daily-bottleneck.md):** resolved; hourly real-contact progression, candidate continuity and strict pursuit arrival; regressions pass in the current gates.
 
-**2026-12-02 — [Repeated orphan adoption ID bias](../bug_report/2026-12-02-repeated-orphan-adoption-id-bias.md):** investigating; follow-up to PR #261 replaces dependent/ID ranking with seeded random eligible married households; regression and CI pending.
+**2026-12-02 — [Repeated orphan adoption ID bias](../bug_report/2026-12-02-repeated-orphan-adoption-id-bias.md):** resolved; follow-up to PR #261 replaces dependent/ID ranking with seeded random eligible married households; the regression passes in the current gates.
 
 **2026-12-02 — [Affair discovery and spouse routing](../bug_report/2026-12-02-affair-discovery-and-spouse-routing.md):** investigating; observe established awake and overnight contact before spouse avoidance, retry day-stable gossip in free time, correct spouse routing and exposure counts; regressions added, CI pending.
 
-**2026-12-02 — [Redundant weather cadence](../bug_report/2026-12-02-redundant-weather-cadence.md):** investigating; move weather to midnight, cache tints and limit particle updates; regression tests added, runtime profiling and CI pending.
-**2026-12-02 — [Housing placement audit gives incorrect reasons](../bug_report/2026-12-02-housing-placement-audit-reason.md):** investigating; report the trigger from the canonical placement predicate instead of the legacy homeless phase label; CI pending.
+**2026-12-02 — [Redundant weather cadence](../bug_report/2026-12-02-redundant-weather-cadence.md):** resolved; move weather to midnight, cache tints and limit particle updates; regression tests pass in the current gates.
+**2026-12-02 — [Housing placement audit gives incorrect reasons](../bug_report/2026-12-02-housing-placement-audit-reason.md):** resolved; report the trigger from the canonical placement predicate instead of the legacy homeless phase label; the regression passes in the current gates.
 
-**2026-12-02 — [Apprentices remain visible at work](../bug_report/2026-12-02-apprentice-workplace-visibility.md):** investigating; remove the apprentice-only exception to shared workplace entry; regression added, CI pending.
+**2026-12-02 — [Apprentices remain visible at work](../bug_report/2026-12-02-apprentice-workplace-visibility.md):** resolved; remove the apprentice-only exception to shared workplace entry; regression passes in the current gates.
 
 **2026-12-01 — [Construction donor floor counts jailed reserved posts](../bug_report/2026-12-01-construction-donor-counts-reserved-prisoner-posts.md):** investigating; active staffing counts now protect the donor floor across multiple construction loans; regressions added; CI pending.
 

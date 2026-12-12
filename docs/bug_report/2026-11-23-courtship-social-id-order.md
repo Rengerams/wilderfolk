@@ -1,5 +1,7 @@
 # Courtship and social-life ID-order audit — 2026-11-23
 
+- Status: resolved
+
 ## Reproduction
 
 Source: user-supplied `wilderfolk-New-Frontier-Y1-D95.json` and village chronicle (game v0.6.5.1, year 1 day 95, tick 27414).

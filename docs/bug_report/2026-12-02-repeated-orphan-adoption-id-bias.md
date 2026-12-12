@@ -1,7 +1,7 @@
 # Repeated orphan adoption ID bias
 
 - Bug: unrelated orphans repeatedly select low-ID eligible households after previous dependents become adults.
-- Status: investigating
+- Status: resolved
 - Severity: medium
 - Date discovered: 2026-12-02
 - Version/build: 0.6.5.2 development, main 4dac8f03aba235247651d1906bbe89a8447cfc55
@@ -11,6 +11,7 @@
 - Related PR: #261 (merged)
 
 ## Status history
+- 2026-12-12 — resolved: verified in the merged tree; the current standard and full gates pass.
 - 2026-12-02 — investigating: follow-up implementation and regression coverage; CI not run.
 
 ## Observed behavior

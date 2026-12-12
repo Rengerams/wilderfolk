@@ -1,5 +1,7 @@
 # Social motives bypass needs and leisure routing
 
+- Status: resolved
+
 **Status:** investigating; implementation and regressions added; CI and live reproduction pending.
 
 ## Observed behavior

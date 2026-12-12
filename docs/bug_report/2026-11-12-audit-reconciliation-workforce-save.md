@@ -1,5 +1,7 @@
 # Audit reconciliation — workforce, economy and save batch (2026-11-12)
 
+- Status: resolved
+
 **Status:** fixed on `main` working tree, each with a named regression.
 
 This report covers the 13 findings that the audit's §4.3/§4.4/§5 lists without `S-`/`W-` ids.

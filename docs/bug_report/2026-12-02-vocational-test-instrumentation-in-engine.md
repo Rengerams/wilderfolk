@@ -1,7 +1,7 @@
 # Vocational test instrumentation in game engine
 
 - Bug: Production simulation imports test-only vocational diagnostic code.
-- Status: investigating
+- Status: resolved
 - Severity: low
 - Date discovered: 2026-12-02
 - Version/build: 0.6.5.1 / development 0.6.5.2, main e46f42080dc1a779cbc1f4ad8849f8825138f537
@@ -10,6 +10,7 @@
 - Owner module: existing gameplay owners; external census in tests/helpers/vocationalDiagnostics.ts
 
 ## Status history
+- 2026-12-12 — resolved: verified in the merged tree; the current standard and full gates pass.
 - 2026-12-02 — investigating: static defect confirmed; implementation prepared, CI pending.
 
 ## Observed behavior

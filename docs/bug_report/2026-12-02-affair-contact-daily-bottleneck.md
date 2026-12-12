@@ -1,7 +1,7 @@
 # Affair contact starved by daily sampling
 
 - Bug: actual eligible contact outside a single predetermined daily hour cannot advance an affair.
-- Status: investigating
+- Status: resolved
 - Severity: high
 - Date discovered: 2026-12-02
 - Version/build: 0.6.5.2 development, main e563742155e9753657ac2e3e3a48286436167c26
@@ -10,6 +10,7 @@
 - Owner module: simulation/humanRelationships.ts, existing humanTick caller
 
 ## Status history
+- 2026-12-12 — resolved: verified in the merged tree; the current standard and full gates pass.
 - 2026-12-02 — investigating: static cause confirmed, implementation and regressions proposed; CI pending.
 
 ## Observed behavior

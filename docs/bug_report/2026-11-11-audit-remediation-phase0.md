@@ -1,5 +1,7 @@
 # Audit remediation — Phase 0 fixes and open backlog (2026-11-11)
 
+- Status: resolved
+
 One consolidated report for the fixes made from [the full audit](../plans/full-code-audit-2026-11-11.md). Supersedes the per-bug files created during this phase; historical reports in `docs/BUG_REPORTS/` are untouched.
 
 ## Status

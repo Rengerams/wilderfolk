@@ -1,7 +1,7 @@
 # Housing placement audit gives incorrect reasons
 
 - Bug: already housed adults are logged as homeless / assignment when moved by household-sharing rules.
-- Status: investigating
+- Status: resolved
 - Severity: medium
 - Date discovered: 2026-12-02
 - Version/build: 0.6.5.2 development, main 4dac8f03aba235247651d1906bbe89a8447cfc55
@@ -10,6 +10,7 @@
 - Owner module: housingPipeline.ts
 
 ## Status history
+- 2026-12-12 — resolved: verified in the merged tree; the current standard and full gates pass.
 - 2026-12-02 — investigating: source fix and regression changes; CI pending.
 
 ## Observed behavior
