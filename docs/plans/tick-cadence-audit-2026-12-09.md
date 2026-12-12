@@ -63,9 +63,11 @@ build bonds, that needs a bounded pair-credit owner and its own balance pass.
 
 ## Verification
 
-- `npm test -- standard` — PASS (492 files, 3,811 tests).
+- `npm test -- standard` — PASS (492 files, 3,814 tests after the origin/main merge).
 - `npm run test:types` — PASS.
 - Affected suites: courtship, affair cadence/tryst, romance context, social-bond summary, close-friend
   crossing, staffing, tavern/festival.
 - Profiler numbers above are from the same 300-settler fixture before/after.
-- `npm test -- full` — run after the simulation changes; see the session log.
+- `npm test -- full` — PASS (14 steps: both integration files, the 360-day invariant run, worker-boundary
+  audit, knip and the production bundle).
+- `git fetch` + `git push origin main` — local `main` and `origin/main` were verified identical after the push.
