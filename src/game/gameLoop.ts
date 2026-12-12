@@ -10,6 +10,7 @@ import { gameTick, computeSimulationFocus, type SimulationFocus } from './gameEn
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from './dayCycle';
 import { EntityCatalog } from './entityCatalog';
 import { renderGame, resetRendererCaches } from './renderer';
+import { invalidateMiniMapFrame } from './renderer/miniMapFrame';
 import type { SpotlightPresentation } from './renderer/motionInterpolation';
 import { getRenderDpr } from './canvasLayer';
 import { buildRenderSnapshot, renderSnapshotDirtyKey, type RenderSnapshot } from './renderSnapshot';
@@ -1290,6 +1291,7 @@ export class GameLoop {
   }
 
   private invalidateRenderSnapshot(): void {
+    invalidateMiniMapFrame();
     this.snapshotCache = null;
     this.snapshotKey = '';
     // In-place mutations keep the same world object, so the overlay memo needs this boundary too.

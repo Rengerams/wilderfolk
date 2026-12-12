@@ -1,5 +1,7 @@
 # Bug report summary — one line per report
 
+**2026-12-05 — [Minimap profiler counts skipped frames](../bug_report/2026-12-05-minimap-profiler-counts-skipped-frames.md):** measure actual paints, skip unchanged frames and cache the terrain background.
+
 **2026-12-05 — [Guard transfers can bypass inter-shift rest](../bug_report/2026-12-05-guard-transfers-bypass-rest.md):** resolved using the shared minimum rest rule and a persisted watch receipt.
 
 **2026-12-05 — [Phase gate rejects exact import repoints](../bug_report/2026-12-05-phase-gate-module-rename.md):** resolved by verifying byte-identical moves and replaying phase proof without exempting behavior changes.
