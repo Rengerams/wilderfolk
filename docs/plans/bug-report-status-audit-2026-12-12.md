@@ -55,8 +55,8 @@ Examples from the remaining set, not a complete list:
 
 ## Verification
 
-- `npm test -- standard` — PASS (492 files, 3,814 tests).
-- `npm test -- full` — PASS (14 steps; integration files, 360-day invariants, worker boundary, knip,
-  production bundle).
+- `npm test -- standard` — PASS (492 files, 3,825 tests on the pushed tree).
+- `npm test -- full` — PASS after the final merge and documentation pass (14 steps; integration files,
+  360-day invariants, worker boundary, knip, production bundle).
 - `npm test -- check` — PASS (docs links, comments, source guards).
-- Local `main` and `origin/main` were identical before this documentation pass.
+- Local `main` and `origin/main` were verified identical after the final push.
