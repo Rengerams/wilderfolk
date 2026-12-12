@@ -8,7 +8,7 @@ import { getHumanActivityProjection, isAtActivityTarget } from './humanStatus';
 import type { HumanActivityTarget } from './humanStatus';
 import { pickSocialImpulse } from './socialLife';
 import { socialImpulseNearbyAdults } from './humanLeisureBehavior';
-import { getRouteObstruction } from './pathfinding';
+import { getRouteBlockReason, getRouteObstruction } from './pathfinding';
 import { findTradeRouteForCarrier, getCaravanMoveTarget } from './tradeCaravans';
 import type { ExplanationLine } from './explanationLines';
 
@@ -36,10 +36,28 @@ type HumanMovementStatus =
 /** Shared wording, one read-only presentation of the pathfinder verdict. */
 const PATH_STATUS_LINES: Record<Exclude<HumanMovementStatus, 'none'>, Pick<ExplanationLine, 'value' | 'tone'>> = {
   clear: { value: 'Clear — nothing blocks this leg.', tone: 'good' },
-  rerouting: { value: 'Rerouting — the direct line is blocked, so they walk around.', tone: 'warn' },
+  rerouting: { value: 'Detour — the direct line is blocked, so they walk around.', tone: 'neutral' },
   pending: { value: 'Checking route — the search budget was exhausted; reachability is unresolved.', tone: 'warn' },
   blocked: { value: 'Blocked — no walkable route found; movement is stopped.', tone: 'warn' },
 };
+
+/** One route line; a detour names the obstacle class instead of repeating a generic warning. */
+function pathStatusLine(
+  state: WorldState,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  status: Exclude<HumanMovementStatus, 'none'>,
+): ExplanationLine {
+  if (status !== 'rerouting') return { label: 'Path', ...PATH_STATUS_LINES[status] };
+  const reason = getRouteBlockReason(state.worldMap, state.buildings, from, to);
+  return {
+    label: 'Path',
+    value: reason === 'terrain'
+      ? 'Detour — water or impassable ground crosses the direct line; the walk goes around it.'
+      : 'Detour — a building or wall crosses the direct line; the walk goes around it.',
+    tone: 'neutral',
+  };
+}
 
 /** Read-only movement answer for the selected settler (`Roadmap_V0_6.4.1.MD` line 27). */
 export interface HumanMovementExplanation {
@@ -134,7 +152,7 @@ export function explainHumanMovement(state: WorldState, settlerId: number): Huma
     } else {
       lines.push({ label: 'Destination',
         value: `${leg === 'inbound' ? 'Village' : route?.targetName ?? 'Partner'} (${Math.round(target.x)}, ${Math.round(target.y)})`, tone: 'neutral' });
-      lines.push({ label: 'Path', ...PATH_STATUS_LINES[status as Exclude<HumanMovementStatus, 'none'>] });
+      lines.push(pathStatusLine(state, subject, target, status as Exclude<HumanMovementStatus, 'none'>));
     }
     return { stops: [], legIndex: null, legLabel, status, lines };
   }
@@ -163,7 +181,7 @@ export function explainHumanMovement(state: WorldState, settlerId: number): Huma
       lines.push({ label: 'Destination', value: activity.target.label, tone: 'neutral' });
       if (!isAtActivityTarget(settler, activity.target)) {
         status = getRouteObstruction(state.worldMap, state.buildings, settler, activity.target);
-        lines.push({ label: 'Path', ...PATH_STATUS_LINES[status as Exclude<HumanMovementStatus, 'none'>] });
+        lines.push(pathStatusLine(state, settler, activity.target, status as Exclude<HumanMovementStatus, 'none'>));
       }
     }
     return { stops: homeStop ? [homeStop] : [], legIndex: null, legLabel: null, status, lines };
@@ -208,7 +226,7 @@ export function explainHumanMovement(state: WorldState, settlerId: number): Huma
     const obstruction = getRouteObstruction(state.worldMap, state.buildings, settler, activity.target);
     status = obstruction;
     lines.push({ label: 'Current leg', value: legLabel, tone: 'neutral' });
-    lines.push({ label: 'Path', ...PATH_STATUS_LINES[obstruction] });
+    lines.push(pathStatusLine(state, settler, activity.target, obstruction));
   }
 
   return { stops, legIndex, legLabel, status, lines };

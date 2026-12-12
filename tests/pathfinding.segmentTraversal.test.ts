@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  findPath, findRouteCostOutcome, getNavigationQuote, getPathGrid, getRouteObstruction, isWalkStepAllowed,
+  findPath, findRouteCostOutcome, getNavigationQuote, getPathGrid, getRouteBlockReason, getRouteObstruction, isWalkStepAllowed,
   lineCrossesBlocked, nearestWalkableWorldPoint, resetPathGridCaches, setCurrentPathMap,
   steerWithPath, type PathGrid,
 } from '../src/game/pathfinding';
@@ -37,6 +37,24 @@ describe('one authoritative movement walkability verdict', () => {
     expect(lineCrossesBlocked(g, fromX, y, toX, y)).toBe(true);
     expect(isWalkStepAllowed(fromX, y, toX, y, g)).toBe(false);
     expect(isWalkStepAllowed(fromX, center(2), toX, center(2), g)).toBe(true);
+  });
+
+  it('names the obstacle class behind a detour', () => {
+    const river = testWorldMap({
+      tilesX: 16, tilesY: 12, seed: 2725,
+      tileType: (x) => (x === 7 ? TerrainType.River : undefined),
+    });
+    expect(getRouteBlockReason(river, [], { x: center(4), y: center(4) }, { x: center(10), y: center(4) }))
+      .toBe('terrain');
+    expect(getRouteBlockReason(river, [], { x: center(4), y: center(4) }, { x: center(6), y: center(4) }))
+      .toBeNull();
+
+    const open = testWorldMap({ tilesX: 16, tilesY: 12, seed: 2726 });
+    const wall = building(2727, BuildingType.Wall, {
+      x: center(7), y: center(4), width: PATH_CELL, height: PATH_CELL, completed: true,
+    });
+    expect(getRouteBlockReason(open, [wall], { x: center(4), y: center(4) }, { x: center(10), y: center(4) }))
+      .toBe('structure');
   });
 
   it('walks a one-tile passage without letting the route skim its walls', () => {

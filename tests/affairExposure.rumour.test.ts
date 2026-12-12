@@ -186,8 +186,8 @@ describe('a jailing raises a card the player cannot miss', () => {
     const world = makeWorld(seed);
     // `initGame` builds a real world; this fixture keeps only the pair, the spouse and the prison.
     world.state.entities = withGuard
-      ? [world.cheater, world.paramour, human(SPOUSE_ID, { x: 3000, y: 3000 }), human(GUARD_ID, { job: JobType.PrisonGuard, workerBuildingId: 900 })]
-      : [world.cheater, world.paramour, human(SPOUSE_ID, { x: 3000, y: 3000 })];
+      ? [world.cheater, world.paramour, human(SPOUSE_ID, { x: 3000, y: 3000, relationshipStatus: 'married', partnerId: CHEATER_ID }), human(GUARD_ID, { job: JobType.PrisonGuard, workerBuildingId: 900 })]
+      : [world.cheater, world.paramour, human(SPOUSE_ID, { x: 3000, y: 3000, relationshipStatus: 'married', partnerId: CHEATER_ID })];
     world.state.buildings = [makePrison()];
     world.state.tick = gossipDay() * TICKS_PER_DAY + 30;
     world.entityById = new Map(world.state.entities.map((e) => [e.id, e]));
@@ -219,6 +219,16 @@ describe('a jailing raises a card the player cannot miss', () => {
       expect(paramour.prisonBuildingId).toBeUndefined();
       expect(state.bigNews).toHaveLength(0);
     }
+  });
+
+  it('a caught affair ends the marriage even when the cheated spouse is not at the scene', () => {
+    const { state, cheater, paramour, entityById, buildings } = makeCaughtWorld(3, false);
+    expect(cheater.partnerId).toBe(SPOUSE_ID);
+
+    exposeAffair(state, cheater, paramour, 'caught', entityById, buildings, state.entities);
+
+    expect(cheater.partnerId, 'the cheated spouse learns from the caught verdict').toBeUndefined();
+    expect(state.eventLog.some((event) => event.type === 'divorce')).toBe(true);
   });
 
   it('says why nothing happened when the prison has no guard, and only once', () => {

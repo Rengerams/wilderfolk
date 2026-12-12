@@ -1173,12 +1173,12 @@ function tryDivorceOnCaughtCheater(
   buildings: Building[],
   playerHumans: readonly Entity[],
 ): void {
-  // Evaluate each marriage independently, using witness locations before arrest relocates anyone.
+  // Evaluate each marriage independently, using the offender's current spouse; the caught verdict
+  // already means the affair is public, so the cheated spouse does not need to be at the scene.
   const villagers = playerHumans.filter(isPlayerHuman);
   const witnessed = [cheater, paramour].flatMap((offender) => {
     const spouse = getLivingEntity(offender.partnerId, entityById);
-    if (!isMutualMarriage(offender, spouse)
-      || !isSpouseNearby(offender, entityById, AFFAIR_WALK_IN_RADIUS)) return [];
+    if (!isMutualMarriage(offender, spouse)) return [];
     return [{ offender, spouse, other: offender === cheater ? paramour : cheater }];
   });
   for (const { offender, spouse, other } of witnessed) {
@@ -1230,11 +1230,8 @@ function tryExposeCaughtAffair(
 
   if (!intimate) return;
   const walkInAtHome = wouldWalkInOnAffair(cheater, paramour, entityById, buildingById);
-  const spousePresent =
-    isSpouseNearby(cheater, entityById, AFFAIR_WALK_IN_RADIUS) ||
-    isSpouseNearby(paramour, entityById, AFFAIR_WALK_IN_RADIUS);
-  if (!spousePresent) return;
-
+  // Discovery is the probability roll (a neighbour or returning spouse may catch the pair).
+  // Requiring the spouse at the scene made caught-in-the-act unreachable in large villages.
   let chance = caughtAffairRollChance(churchStrength, establishedAffair);
   if (walkInAtHome) chance = 1;
   if (personDayRoll(cheater.id, state.tick, 611) < chance) {

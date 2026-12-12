@@ -2075,6 +2075,30 @@ export function getCurrentPathGrid(): PathGrid | null {
   return currentGrid;
 }
 
+/**
+ * What blocks the straight line for a walk that the path owner has to route around. Terrain wins
+ * when both terrain and a structure cross the line, because a bridge/ford is the useful remedy.
+ */
+export type RouteBlockReason = 'terrain' | 'structure';
+
+export function getRouteBlockReason(
+  map: WorldMap | null,
+  buildings: Building[] | undefined,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+): RouteBlockReason | null {
+  if (!map) return null;
+  const grid = getReadOnlyPathGrid(map, buildings);
+  if (!segmentCrossesBlocked(grid, from.x, from.y, to.x, to.y, false)) return null;
+  // The terrain layer keeps bridges/roads out of the verdict: if the line still crosses it, the
+  // obstacle is water, a rock or other impassable ground rather than a building.
+  const terrainOnly = grid.terrainBlocked ? { ...grid, blocked: grid.terrainBlocked } : undefined;
+  if (terrainOnly && segmentCrossesBlocked(terrainOnly, from.x, from.y, to.x, to.y, false)) {
+    return 'terrain';
+  }
+  return 'structure';
+}
+
 /** What the path owner has to say about one leg of a walk. */
 export type RouteObstruction =
   /** The straight line is walkable — the sim steers directly, no route needed. */

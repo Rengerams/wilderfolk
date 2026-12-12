@@ -1,5 +1,8 @@
 # Bug report summary — one line per report
 
+**2026-12-12 — [Caught affairs stopped ending marriages when the spouse was not at the scene](../bug_report/2026-12-12-caught-affair-divorce-requires-spouse-at-scene.md):** resolved; caught discovery no longer requires the spouse at the tryst, and every reciprocal marriage of the caught offenders ends.
+**2026-12-12 — [Movement card called every detour "Rerouting" without naming the obstacle](../bug_report/2026-12-12-movement-card-rerouting-without-obstacle.md):** resolved; the card now reports water/impassable ground or a building/wall as a neutral detour reason.
+
 **2026-12-05 — [Personal inspector repeats village armament](../bug_report/2026-12-05-inspector-village-armament.md):** resolved; the personal row appears only for active soldiers with forged swords, while the village Armament tab still reports village availability.
 **2026-12-02 — [Vocational test instrumentation in game engine](../bug_report/2026-12-02-vocational-test-instrumentation-in-engine.md):** resolved; test-only vocational diagnostics no longer live in the production simulation, and the external census remains in tests. Current standard/full gates pass.
 **2026-11-02 — [Leisure home preference ignored the configured work schedule](../bug_report/2026-11-02-leisure-ignores-configured-work-schedule.md):** resolved; child leisure and free-day checks use the player-configured schedule.

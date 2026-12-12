@@ -4,6 +4,9 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (12 Dec 2026):** A caught affair is public discovery: the cheated spouse no longer has to stand at the scene, and every affected reciprocal marriage ends deterministically.
+- **Fixed (12 Dec 2026):** The movement card names the detour obstacle class instead of showing a generic "Rerouting" warning.
+
 - **Docs (12 Dec 2026):** Reconciled the bug-report index: added four missing links, verified 14 stale fixes against the merged gates, and documented the 118 reports still under investigation.
 
 - **Fixed (5 Dec 2026):** The simulation worker no longer repeats an unconfirmed command after its watchdog times out. Recovery restores confirmed state and preserves later queued commands.

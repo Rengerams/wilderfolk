@@ -1,5 +1,13 @@
 # Wilderfolk Ownership Overview
 
+## 2026-12-12 — movement explainability and caught-affair divorce
+
+| Changed function(s) | Sole owner | Contract / verification |
+|---|---|---|
+| `getRouteBlockReason` (new), `getRouteObstruction` | `src/game/pathfinding.ts` | Read-only classification of the first blocked line class: terrain (water/impassable ground) or structure (building/wall). It reuses the same path grid and supercover line check as steering. `tests/pathfinding.segmentTraversal.test.ts` |
+| `pathStatusLine` (local), `explainHumanMovement` | `src/game/movementExplanation.ts` | The inspector now reports "Detour — water or impassable ground..." or "Detour — a building or wall..." with a neutral tone, instead of a generic warning called "Rerouting". No movement calculation in the panel. |
+| `tryExposeCaughtAffair`, `tryDivorceOnCaughtCheater` | `src/game/simulation/humanRelationships.ts` | A caught affair is public discovery by the probability roll; the cheated spouse no longer has to stand within the walk-in radius. Every reciprocal marriage of the caught offenders ends deterministically. Rumor exposure keeps its separate feud-only consequence. `tests/affairExposure.rumour.test.ts` |
+
 ## 2026-12-09 — per-tick audit, social visibility and legacy retirement
 
 | Changed function(s) | Sole owner | Contract / verification |
