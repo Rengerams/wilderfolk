@@ -35,7 +35,7 @@ import { getWorkdayAttendance, recordScheduleWorkTick, recordPresentWorkTick } f
 import { transformToWerewolfForm } from '../src/game/moonHowler';
 import { getValleyFarmYieldMultiplier, getValleyHuntYieldMultiplier } from '../src/game/ecologyStage';
 import { getWorkScheduleHours, getWorkSchedule } from '../src/game/workSchedule';
-import { ensureEntitySkills, SKILL_IDLE_DECAY_PER_DAY } from '../src/game/skills';
+import { ensureEntitySkills, SKILL_IDLE_DECAY_PER_DAY, WORK_SKILL_PER_SHIFT } from '../src/game/skills';
 import { readSkill } from '../src/game/skillRead';
 import * as workDuty from '../src/game/workDuty';
 import { evaluateWorkerFit } from '../src/game/careers/workerFit';
@@ -197,6 +197,28 @@ describe('focus does not change travel time (S-06)', () => {
   });
 });
 
+/** One farm, one assigned farmer and their starting position; the day runs 07:00 → final daily production. */
+function farmDay(blocked: boolean): { state: WorldState; farm: Building; worker: Entity } {
+  const state = isolatedWorld(blocked);
+  const farm = completedBuilding(BuildingType.Farm, 650, 500, 9101);
+  state.buildings = [farm];
+  if (!state.worldMap) throw new Error('fixture must supply a world map');
+  // The canonical frontage: the on-post settler stands where the arrival rule accepts them.
+  const onPost = buildingAccessPoint(farm, getReadOnlyPathGrid(state.worldMap, [farm]));
+  // The west side of the full-height river can never reach the farm; the east side can.
+  const worker = settler(blocked ? 350 : onPost.x, blocked ? 500 : onPost.y);
+  worker.job = JobType.Farmer;
+  worker.occupation = 'farmer';
+  worker.workerBuildingId = farm.id;
+  farm.occupants = [worker.id];
+  state.entities = [worker];
+  // Day 1 07:00: day 0's production anchor is tick 0, which the calendar gate rejects.
+  state.tick = TICKS_PER_DAY + 7 * TICKS_PER_HOUR;
+  rebuildEntityByIdMap(state);
+  invalidateCachedEntityByType(state);
+  return { state, farm, worker };
+}
+
 describe('production pays only witnessed attendance (W-136)', () => {
   it.each([
     { case: 'a scheduled crew that never reached the post', worker: { scheduleWorkedTicksToday: 108 }, mobile: false, ticks: 0 },
@@ -233,28 +255,6 @@ describe('production pays only witnessed attendance (W-136)', () => {
     ]);
     expect(getWorkdayAttendance(worker, new Map([[farm.id, farm]])).ticks).toBe(0);
   });
-
-  /** One farm, one assigned farmer and their starting position; the day runs 07:00 → final daily production. */
-  function farmDay(blocked: boolean): { state: WorldState; farm: Building; worker: Entity } {
-    const state = isolatedWorld(blocked);
-    const farm = completedBuilding(BuildingType.Farm, 650, 500, 9101);
-    state.buildings = [farm];
-    if (!state.worldMap) throw new Error('fixture must supply a world map');
-    // The canonical frontage: the on-post settler stands where the arrival rule accepts them.
-    const onPost = buildingAccessPoint(farm, getReadOnlyPathGrid(state.worldMap, [farm]));
-    // The west side of the full-height river can never reach the farm; the east side can.
-    const worker = settler(blocked ? 350 : onPost.x, blocked ? 500 : onPost.y);
-    worker.job = JobType.Farmer;
-    worker.occupation = 'farmer';
-    worker.workerBuildingId = farm.id;
-    farm.occupants = [worker.id];
-    state.entities = [worker];
-    // Day 1 07:00: day 0's production anchor is tick 0, which the calendar gate rejects.
-    state.tick = TICKS_PER_DAY + 7 * TICKS_PER_HOUR;
-    rebuildEntityByIdMap(state);
-    invalidateCachedEntityByType(state);
-    return { state, farm, worker };
-  }
 
   it('keeps farm output civic-neutral while a real festival still boosts it', () => {
     const outputs = [false, true].flatMap(staffed => [false, true].map(festival => {
@@ -876,6 +876,69 @@ describe('construction and production attendance are separate (PR #166 reviews)'
     expect(readSkill(operational.farmer, JobType.Builder)).toBe(0);
     expect(justCompleted.foodAtEvening).toBe(stillBuilding.foodAtEvening);
     expect(operational.foodAtEvening).toBeGreaterThan(justCompleted.foodAtEvening);
+  });
+});
+
+describe('one farm day prices collective crew-hours once', () => {
+  function runFarmDay(options: { mateHours?: number; fullStore?: boolean } = {}): {
+    output: number;
+    skillDelta: number;
+    aptitude: number;
+  } {
+    resetSimRng();
+    setSimSeed(TEST_SEED);
+    const { state, farm, worker } = farmDay(false);
+    worker.needs = { nutrition: 100, rest: 100, stamina: 100, severeHungerTicks: 0 };
+    worker.skills = { [JobType.Farmer]: 30 };
+    witnessSiteShift(worker, farm, 9 * TICKS_PER_HOUR, JobType.Farmer);
+
+    if (options.mateHours != null) {
+      const mate = createEntity(EntityType.Human, worker.x, worker.y, state.nextEntityId++, 400, false, {
+        gender: 'female', name: 'Briar', surname: 'Reed', ageYears: 30, colonyDay: 0,
+      });
+      Object.assign(mate, {
+        job: JobType.Farmer,
+        occupation: 'farmer',
+        workerBuildingId: farm.id,
+        needs: { nutrition: 100, rest: 100, stamina: 100, severeHungerTicks: 0 },
+        skills: { [JobType.Farmer]: 30 },
+      });
+      state.entities.push(mate);
+      farm.occupants.push(mate.id);
+      witnessSiteShift(mate, farm, options.mateHours * TICKS_PER_HOUR, JobType.Farmer);
+      rebuildEntityByIdMap(state);
+      invalidateCachedEntityByType(state);
+    }
+
+    if (options.fullStore) {
+      updateStorageCaps(state);
+      state.resources.food = state.storageMax.food;
+    }
+    state.tick = tickAtDailyPhase(1, 'production') - 1;
+    const before = readSkill(worker, JobType.Farmer);
+    gameTick(state, ON_SCREEN);
+    return {
+      output: state.economyLedger?.produced.farms ?? 0,
+      skillDelta: readSkill(worker, JobType.Farmer) - before,
+      aptitude: evaluateWorkerFit(worker, JobType.Farmer).aptitudeFactor,
+    };
+  }
+
+  it('does not cut the base yield when a second hand works a shorter day', () => {
+    const solo = runFarmDay();
+    const pair = runFarmDay({ mateHours: 4.5 });
+    expect(solo.output, 'fixture premise: the farm produced food').toBeGreaterThan(0);
+    expect(pair.output, 'a half-day helper reduced the full-day farm output').toBeGreaterThanOrEqual(solo.output);
+  });
+
+  it('pays the shift in both cases and the accepted-output bonus only when accepted', () => {
+    const accepted = runFarmDay();
+    const refused = runFarmDay({ fullStore: true });
+    expect(accepted.output).toBeGreaterThan(0);
+    expect(refused.output, 'fixture premise: the full store accepted nothing').toBe(0);
+    // The shift itself is paid once; the branch output payer adds its documented bonus on acceptance.
+    expect(refused.skillDelta).toBeCloseTo(WORK_SKILL_PER_SHIFT * refused.aptitude, 8);
+    expect(accepted.skillDelta).toBeCloseTo(2 * WORK_SKILL_PER_SHIFT * accepted.aptitude, 8);
   });
 });
 

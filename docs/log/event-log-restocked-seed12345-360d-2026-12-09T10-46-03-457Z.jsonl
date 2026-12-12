@@ -1,0 +1,205 @@
+{"id":204,"tick":103680,"year":0,"day":0,"type":"event","message":"Year 1 in review — 1 close friendships, 1 new; 2 settlers have a friend, 1 have none"}
+{"id":203,"tick":103104,"year":0,"day":358,"type":"event","message":"The weather turned to snow"}
+{"id":202,"tick":102816,"year":0,"day":357,"type":"event","message":"The weather turned to clear"}
+{"id":201,"tick":102816,"year":0,"day":357,"type":"divorce","message":"Thomas Sterling and Margaret Mercer divorced amicably","entityName":"Thomas Sterling"}
+{"id":200,"tick":102576,"year":0,"day":356,"type":"event","message":"A star scratched \"Renffr\" across the night sky. The letters fell out of alignment.","entityName":"Renffr"}
+{"id":199,"tick":101664,"year":0,"day":353,"type":"event","message":"The weather turned to fog"}
+{"id":198,"tick":100224,"year":0,"day":348,"type":"event","message":"The weather turned to clear"}
+{"id":197,"tick":99072,"year":0,"day":344,"type":"event","message":"The weather turned to rain"}
+{"id":196,"tick":98208,"year":0,"day":341,"type":"event","message":"The weather turned to clear"}
+{"id":195,"tick":97848,"year":0,"day":339,"type":"event","message":"Predators have migrated into the valley following game trails."}
+{"id":194,"tick":97344,"year":0,"day":338,"type":"event","message":"The weather turned to snow"}
+{"id":193,"tick":95904,"year":0,"day":333,"type":"event","message":"The weather turned to clear"}
+{"id":192,"tick":95616,"year":0,"day":332,"type":"event","message":"The weather turned to fog"}
+{"id":191,"tick":95328,"year":0,"day":331,"type":"event","message":"The weather turned to rain"}
+{"id":190,"tick":94176,"year":0,"day":327,"type":"event","message":"The weather turned to clear"}
+{"id":189,"tick":93312,"year":0,"day":324,"type":"event","message":"The weather turned to snow"}
+{"id":188,"tick":91872,"year":0,"day":319,"type":"event","message":"The weather turned to clear"}
+{"id":187,"tick":88704,"year":0,"day":308,"type":"event","message":"The weather turned to snow"}
+{"id":186,"tick":88416,"year":0,"day":307,"type":"event","message":"The weather turned to fog"}
+{"id":185,"tick":85752,"year":0,"day":297,"type":"event","message":"Predators have migrated into the valley following game trails."}
+{"id":184,"tick":85248,"year":0,"day":296,"type":"event","message":"The weather turned to snow"}
+{"id":183,"tick":84959,"year":0,"day":294,"type":"event","message":"Valley ecology: Damaged → Collapse. Valley in collapse — food chain and meadows are failing. Stop overhunting and restore wild balance."}
+{"id":182,"tick":83807,"year":0,"day":290,"type":"event","message":"Valley ecology: Strained → Damaged. The valley is damaged — The valley is overgrazed — grass cannot keep up with deer."}
+{"id":181,"tick":82943,"year":0,"day":287,"type":"event","message":"Valley ecology: Damaged → Strained. The valley is under strain — game and meadows are tighter. Check Nature; thin hunts are ecology, not pure chance."}
+{"id":180,"tick":82080,"year":0,"day":285,"type":"event","message":"The weather turned to clear"}
+{"id":179,"tick":80928,"year":0,"day":281,"type":"event","message":"The weather turned to snow"}
+{"id":178,"tick":78840,"year":0,"day":273,"type":"season","message":"Frostfall Feast began in the village"}
+{"id":177,"tick":78624,"year":0,"day":273,"type":"event","message":"The weather turned to clear"}
+{"id":176,"tick":77976,"year":0,"day":270,"type":"event","message":"New Frontier let Old Kaia's winter test go unanswered — the first freeze passed without a pact."}
+{"id":175,"tick":77760,"year":0,"day":270,"type":"event","message":"The weather turned to snow"}
+{"id":174,"tick":77532,"year":0,"day":269,"type":"event","message":"A star scratched \"Renffr\" across the night sky. The letters fell out of alignment.","entityName":"Renffr"}
+{"id":173,"tick":77184,"year":0,"day":268,"type":"event","message":"The weather turned to fog"}
+{"id":172,"tick":76896,"year":0,"day":267,"type":"event","message":"The weather turned to rain"}
+{"id":171,"tick":76895,"year":0,"day":266,"type":"event","message":"Valley ecology: Strained → Damaged. The valley is damaged — The valley is overgrazed — grass cannot keep up with deer."}
+{"id":170,"tick":76032,"year":0,"day":264,"type":"event","message":"The weather turned to clear"}
+{"id":169,"tick":75167,"year":0,"day":260,"type":"event","message":"Valley ecology: Stable → Strained. The valley is strained — food chain unbalanced (predators/prey). Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":168,"tick":73656,"year":0,"day":255,"type":"event","message":"Predators have migrated into the valley following game trails."}
+{"id":167,"tick":73439,"year":0,"day":254,"type":"event","message":"Valley ecology: Stable → Strained. The valley is strained — meadows under heavy grazing. Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":166,"tick":73152,"year":0,"day":254,"type":"event","message":"The weather turned to storm"}
+{"id":165,"tick":72576,"year":0,"day":252,"type":"event","message":"The weather turned to rain"}
+{"id":164,"tick":72000,"year":0,"day":250,"type":"event","message":"The weather turned to clear"}
+{"id":163,"tick":71712,"year":0,"day":249,"type":"event","message":"The weather turned to rain"}
+{"id":162,"tick":71711,"year":0,"day":248,"type":"event","message":"Valley ecology: Stable → Strained. The valley is strained — food chain unbalanced (predators/prey). Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":161,"tick":71640,"year":0,"day":248,"type":"event","message":"Autumn migration: 10 herd deer lost from the passing herd; next herd 4."}
+{"id":160,"tick":71472,"year":0,"day":248,"type":"event","message":"A star scratched \"Renffr\" across the night sky. The letters fell out of alignment.","entityName":"Renffr"}
+{"id":159,"tick":70847,"year":0,"day":245,"type":"event","message":"Valley ecology: Strained → Stable. The valley is in balance — keep an eye on deer, wolves, and meadows."}
+{"id":158,"tick":69984,"year":0,"day":243,"type":"event","message":"The weather turned to clear"}
+{"id":157,"tick":69983,"year":0,"day":242,"type":"event","message":"Valley ecology: Stable → Strained. The valley is strained — meadows under heavy grazing. Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":156,"tick":69624,"year":0,"day":241,"type":"event","message":"Autumn migration: a herd of 10 deer arrived."}
+{"id":155,"tick":69408,"year":0,"day":241,"type":"event","message":"The weather turned to storm"}
+{"id":154,"tick":68832,"year":0,"day":239,"type":"event","message":"The weather turned to fog"}
+{"id":153,"tick":68532,"year":0,"day":237,"type":"event","message":"A star scratched \"Renffr\" across the night sky. The letters fell out of alignment.","entityName":"Renffr"}
+{"id":152,"tick":68255,"year":0,"day":236,"type":"event","message":"Valley ecology: Stable → Strained. The valley is strained — meadows under heavy grazing. Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":151,"tick":67968,"year":0,"day":236,"type":"event","message":"The weather turned to rain"}
+{"id":150,"tick":67392,"year":0,"day":234,"type":"event","message":"The weather turned to clear"}
+{"id":149,"tick":67391,"year":0,"day":233,"type":"event","message":"Valley ecology: Strained → Stable. The valley is in balance — keep an eye on deer, wolves, and meadows."}
+{"id":148,"tick":67104,"year":0,"day":233,"type":"event","message":"The weather turned to fog"}
+{"id":147,"tick":66527,"year":0,"day":230,"type":"event","message":"Valley ecology: Stable → Strained. The valley is strained — food chain unbalanced (predators/prey). Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":146,"tick":65976,"year":0,"day":229,"type":"event","message":"A star scratched \"Renffr\" across the night sky. The letters fell out of alignment.","entityName":"Renffr"}
+{"id":145,"tick":65952,"year":0,"day":229,"type":"event","message":"The weather turned to clear"}
+{"id":144,"tick":65088,"year":0,"day":226,"type":"event","message":"The weather turned to fog"}
+{"id":143,"tick":64800,"year":0,"day":225,"type":"event","message":"The weather turned to rain"}
+{"id":142,"tick":64799,"year":0,"day":224,"type":"event","message":"Valley ecology: Stable → Strained. The valley is strained — meadows under heavy grazing. Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":141,"tick":63935,"year":0,"day":221,"type":"event","message":"Valley ecology: Strained → Stable. The valley is in balance — keep an eye on deer, wolves, and meadows."}
+{"id":140,"tick":63071,"year":0,"day":218,"type":"event","message":"Valley ecology: Stable → Strained. The valley is strained — food chain unbalanced (predators/prey). Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":139,"tick":62207,"year":0,"day":215,"type":"event","message":"Valley ecology: Strained → Stable. The valley is in balance — keep an eye on deer, wolves, and meadows."}
+{"id":138,"tick":61920,"year":0,"day":215,"type":"event","message":"The weather turned to clear"}
+{"id":137,"tick":61560,"year":0,"day":213,"type":"event","message":"Predators have migrated into the valley following game trails."}
+{"id":136,"tick":61343,"year":0,"day":212,"type":"event","message":"Valley ecology: Stable → Strained. The valley is strained — food chain unbalanced (predators/prey). Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":135,"tick":60479,"year":0,"day":209,"type":"event","message":"Valley ecology: Strained → Stable. The valley is in balance — keep an eye on deer, wolves, and meadows."}
+{"id":134,"tick":60192,"year":0,"day":209,"type":"event","message":"The weather turned to fog"}
+{"id":133,"tick":59904,"year":0,"day":208,"type":"event","message":"The weather turned to clear"}
+{"id":132,"tick":59615,"year":0,"day":206,"type":"event","message":"Valley ecology: Stable → Strained. The valley is strained — meadows under heavy grazing. Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":131,"tick":59040,"year":0,"day":205,"type":"event","message":"The weather turned to fog"}
+{"id":130,"tick":58751,"year":0,"day":203,"type":"event","message":"Valley ecology: Strained → Stable. The valley is in balance — keep an eye on deer, wolves, and meadows."}
+{"id":129,"tick":58464,"year":0,"day":203,"type":"event","message":"The weather turned to clear"}
+{"id":128,"tick":58176,"year":0,"day":202,"type":"event","message":"The weather turned to rain"}
+{"id":127,"tick":57888,"year":0,"day":201,"type":"event","message":"The weather turned to clear"}
+{"id":126,"tick":57887,"year":0,"day":200,"type":"event","message":"Valley ecology: Stable → Strained. The valley is strained — meadows under heavy grazing. Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":125,"tick":57600,"year":0,"day":200,"type":"event","message":"The weather turned to fog"}
+{"id":124,"tick":57312,"year":0,"day":199,"type":"event","message":"The weather turned to storm"}
+{"id":123,"tick":57023,"year":0,"day":197,"type":"event","message":"Valley ecology: Strained → Stable. The valley is in balance — keep an eye on deer, wolves, and meadows."}
+{"id":122,"tick":56159,"year":0,"day":194,"type":"event","message":"Valley ecology: Stable → Strained. The valley is strained — meadows under heavy grazing. Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":121,"tick":55296,"year":0,"day":192,"type":"event","message":"The weather turned to clear"}
+{"id":120,"tick":55295,"year":0,"day":191,"type":"event","message":"Valley ecology: Strained → Stable. The valley is in balance — keep an eye on deer, wolves, and meadows."}
+{"id":119,"tick":54720,"year":0,"day":190,"type":"event","message":"The weather turned to storm"}
+{"id":118,"tick":54431,"year":0,"day":188,"type":"event","message":"Valley ecology: Stable → Strained. The valley is strained — meadows under heavy grazing. Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":117,"tick":53568,"year":0,"day":186,"type":"event","message":"The weather turned to clear"}
+{"id":116,"tick":53567,"year":0,"day":185,"type":"event","message":"Valley ecology: Strained → Stable. The valley is in balance — keep an eye on deer, wolves, and meadows."}
+{"id":115,"tick":53280,"year":0,"day":185,"type":"event","message":"The weather turned to storm"}
+{"id":114,"tick":52992,"year":0,"day":184,"type":"event","message":"The weather turned to clear"}
+{"id":113,"tick":52920,"year":0,"day":183,"type":"season","message":"Harvest Festival began in the village"}
+{"id":112,"tick":52703,"year":0,"day":182,"type":"event","message":"Valley ecology: Stable → Strained. The valley is strained — meadows under heavy grazing. Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":111,"tick":52416,"year":0,"day":182,"type":"event","message":"The weather turned to storm"}
+{"id":110,"tick":52128,"year":0,"day":181,"type":"event","message":"The weather turned to clear"}
+{"id":109,"tick":51840,"year":0,"day":180,"type":"event","message":"The weather turned to fog"}
+{"id":108,"tick":50975,"year":0,"day":176,"type":"event","message":"Valley ecology: Stable → Strained. The valley is strained — meadows under heavy grazing. Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":107,"tick":50688,"year":0,"day":176,"type":"event","message":"The weather turned to clear"}
+{"id":106,"tick":50111,"year":0,"day":173,"type":"event","message":"Valley ecology: Strained → Stable. The valley is in balance — keep an eye on deer, wolves, and meadows."}
+{"id":105,"tick":49464,"year":0,"day":171,"type":"event","message":"Predators have migrated into the valley following game trails."}
+{"id":104,"tick":49247,"year":0,"day":170,"type":"event","message":"Valley ecology: Stable → Strained. The valley is strained — meadows under heavy grazing. Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":103,"tick":48960,"year":0,"day":170,"type":"event","message":"The weather turned to drought"}
+{"id":102,"tick":47519,"year":0,"day":164,"type":"event","message":"Valley ecology: Stable → Strained. The valley is strained — meadows under heavy grazing. Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":101,"tick":45792,"year":0,"day":159,"type":"event","message":"The weather turned to clear"}
+{"id":100,"tick":45791,"year":0,"day":158,"type":"event","message":"Valley ecology: Stable → Strained. The valley is strained — meadows under heavy grazing. Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":99,"tick":44928,"year":0,"day":156,"type":"event","message":"The weather turned to rain"}
+{"id":98,"tick":44352,"year":0,"day":154,"type":"event","message":"The weather turned to clear"}
+{"id":97,"tick":44063,"year":0,"day":152,"type":"event","message":"Valley ecology: Stable → Strained. The valley is strained — food chain unbalanced (predators/prey). Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":96,"tick":42335,"year":0,"day":146,"type":"event","message":"Valley ecology: Stable → Strained. The valley is strained — food chain unbalanced (predators/prey). Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":95,"tick":42324,"year":0,"day":146,"type":"event","message":"A star scratched \"Renffr\" across the night sky. The letters fell out of alignment.","entityName":"Renffr"}
+{"id":94,"tick":40608,"year":0,"day":141,"type":"event","message":"The weather turned to rain"}
+{"id":93,"tick":40607,"year":0,"day":140,"type":"event","message":"Valley ecology: Stable → Strained. The valley is strained — meadows under heavy grazing. Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":92,"tick":40032,"year":0,"day":139,"type":"event","message":"The weather turned to clear"}
+{"id":91,"tick":39456,"year":0,"day":137,"type":"event","message":"The weather turned to drought"}
+{"id":90,"tick":38879,"year":0,"day":134,"type":"event","message":"Valley ecology: Stable → Strained. The valley is strained — food chain unbalanced (predators/prey). Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":89,"tick":38580,"year":0,"day":133,"type":"event","message":"A star scratched \"Renffr\" across the night sky. The letters fell out of alignment.","entityName":"Renffr"}
+{"id":88,"tick":38015,"year":0,"day":131,"type":"event","message":"Valley ecology: Strained → Stable. The valley is in balance — keep an eye on deer, wolves, and meadows."}
+{"id":87,"tick":37368,"year":0,"day":129,"type":"event","message":"Predators have migrated into the valley following game trails."}
+{"id":86,"tick":37151,"year":0,"day":128,"type":"event","message":"Valley ecology: Stable → Strained. The valley is strained — meadows under heavy grazing. Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":85,"tick":36864,"year":0,"day":128,"type":"event","message":"A star scratched \"Renffr\" across the night sky. The letters fell out of alignment.","entityName":"Renffr"}
+{"id":84,"tick":36287,"year":0,"day":125,"type":"event","message":"Valley ecology: Strained → Stable. The valley is in balance — keep an eye on deer, wolves, and meadows."}
+{"id":83,"tick":35988,"year":0,"day":124,"type":"event","message":"A star scratched \"Renffr\" across the night sky. The letters fell out of alignment.","entityName":"Renffr"}
+{"id":82,"tick":35712,"year":0,"day":124,"type":"event","message":"The weather turned to clear"}
+{"id":81,"tick":35424,"year":0,"day":123,"type":"event","message":"The weather turned to drought"}
+{"id":80,"tick":35423,"year":0,"day":122,"type":"event","message":"Valley ecology: Stable → Strained. The valley is strained — food chain unbalanced (predators/prey). Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":79,"tick":34559,"year":0,"day":119,"type":"event","message":"Valley ecology: Strained → Stable. The valley is in balance — keep an eye on deer, wolves, and meadows."}
+{"id":78,"tick":34272,"year":0,"day":119,"type":"event","message":"The weather turned to clear"}
+{"id":77,"tick":33695,"year":0,"day":116,"type":"event","message":"Valley ecology: Stable → Strained. The valley is strained — meadows under heavy grazing. Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":76,"tick":32831,"year":0,"day":113,"type":"event","message":"Valley ecology: Strained → Stable. The valley is in balance — keep an eye on deer, wolves, and meadows."}
+{"id":75,"tick":32760,"year":0,"day":113,"type":"event","message":"The Traveling Theatre left unanswered — no play was chosen."}
+{"id":74,"tick":32544,"year":0,"day":113,"type":"event","message":"The weather turned to drought"}
+{"id":73,"tick":31967,"year":0,"day":110,"type":"event","message":"Valley ecology: Stable → Strained. The valley is strained — meadows under heavy grazing. Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":72,"tick":31104,"year":0,"day":108,"type":"event","message":"The weather turned to clear"}
+{"id":71,"tick":31103,"year":0,"day":107,"type":"event","message":"Valley ecology: Strained → Stable. The valley is in balance — keep an eye on deer, wolves, and meadows."}
+{"id":70,"tick":30816,"year":0,"day":107,"type":"event","message":"The weather turned to storm"}
+{"id":69,"tick":29375,"year":0,"day":101,"type":"event","message":"Valley ecology: Damaged → Strained. The valley is under strain — game and meadows are tighter. Check Nature; thin hunts are ecology, not pure chance."}
+{"id":68,"tick":29088,"year":0,"day":101,"type":"event","message":"The weather turned to clear"}
+{"id":67,"tick":28872,"year":0,"day":100,"type":"event","message":"Thomas and Margaret became close friends"}
+{"id":66,"tick":28511,"year":0,"day":98,"type":"event","message":"Valley ecology: Strained → Damaged. The valley is damaged — The valley is overgrazed — grass cannot keep up with deer."}
+{"id":65,"tick":28224,"year":0,"day":98,"type":"event","message":"The weather turned to drought"}
+{"id":64,"tick":27647,"year":0,"day":95,"type":"event","message":"Valley ecology: Damaged → Strained. The valley is under strain — game and meadows are tighter. Check Nature; thin hunts are ecology, not pure chance."}
+{"id":63,"tick":27000,"year":0,"day":93,"type":"season","message":"Midsummer Feast began in the village"}
+{"id":62,"tick":26784,"year":0,"day":93,"type":"event","message":"The weather turned to clear"}
+{"id":61,"tick":26783,"year":0,"day":92,"type":"event","message":"Valley ecology: Strained → Damaged. The valley is damaged — The valley is overgrazed — grass cannot keep up with deer."}
+{"id":60,"tick":25344,"year":0,"day":88,"type":"event","message":"The weather turned to fog"}
+{"id":59,"tick":25272,"year":0,"day":87,"type":"event","message":"Predators have migrated into the valley following game trails."}
+{"id":58,"tick":25055,"year":0,"day":86,"type":"event","message":"Valley ecology: Strained → Damaged. The valley is damaged — The valley is overgrazed — grass cannot keep up with deer."}
+{"id":57,"tick":24768,"year":0,"day":86,"type":"event","message":"The weather turned to rain"}
+{"id":56,"tick":23904,"year":0,"day":83,"type":"event","message":"The weather turned to clear"}
+{"id":55,"tick":23892,"year":0,"day":82,"type":"event","message":"A star scratched \"Renffr\" across the night sky. The letters fell out of alignment.","entityName":"Renffr"}
+{"id":54,"tick":23328,"year":0,"day":81,"type":"event","message":"The weather turned to rain"}
+{"id":53,"tick":23327,"year":0,"day":80,"type":"event","message":"Valley ecology: Strained → Damaged. The valley is damaged — The valley is overgrazed — grass cannot keep up with deer."}
+{"id":52,"tick":23040,"year":0,"day":80,"type":"event","message":"The weather turned to clear"}
+{"id":51,"tick":22752,"year":0,"day":79,"type":"event","message":"The weather turned to rain"}
+{"id":50,"tick":21888,"year":0,"day":76,"type":"event","message":"The weather turned to clear"}
+{"id":49,"tick":21599,"year":0,"day":74,"type":"event","message":"Valley ecology: Strained → Damaged. The valley is damaged — The valley is overgrazed — grass cannot keep up with deer."}
+{"id":48,"tick":21024,"year":0,"day":73,"type":"event","message":"The weather turned to rain"}
+{"id":47,"tick":20447,"year":0,"day":70,"type":"event","message":"Valley ecology: Damaged → Strained. The valley is under strain — game and meadows are tighter. Check Nature; thin hunts are ecology, not pure chance."}
+{"id":46,"tick":19584,"year":0,"day":68,"type":"event","message":"The weather turned to clear"}
+{"id":45,"tick":19296,"year":0,"day":67,"type":"event","message":"The weather turned to rain"}
+{"id":44,"tick":18432,"year":0,"day":64,"type":"event","message":"The weather turned to clear"}
+{"id":43,"tick":18144,"year":0,"day":63,"type":"event","message":"The weather turned to fog"}
+{"id":42,"tick":17856,"year":0,"day":62,"type":"event","message":"The weather turned to clear"}
+{"id":41,"tick":17568,"year":0,"day":61,"type":"event","message":"The weather turned to rain"}
+{"id":40,"tick":17568,"year":0,"day":61,"type":"event","message":"A star scratched \"Renffr\" across the night sky. The letters fell out of alignment.","entityName":"Renffr"}
+{"id":39,"tick":17280,"year":0,"day":60,"type":"event","message":"The weather turned to clear"}
+{"id":38,"tick":15888,"year":0,"day":55,"type":"event","message":"A star scratched \"Renffr\" across the night sky. The letters fell out of alignment.","entityName":"Renffr"}
+{"id":37,"tick":15840,"year":0,"day":55,"type":"event","message":"The weather turned to rain"}
+{"id":36,"tick":15551,"year":0,"day":53,"type":"event","message":"Valley ecology: Strained → Damaged. The valley is damaged — The valley is overgrazed — grass cannot keep up with deer."}
+{"id":35,"tick":14687,"year":0,"day":50,"type":"event","message":"Valley ecology: Damaged → Strained. The valley is under strain — game and meadows are tighter. Check Nature; thin hunts are ecology, not pure chance."}
+{"id":34,"tick":14112,"year":0,"day":49,"type":"event","message":"The weather turned to clear"}
+{"id":33,"tick":13823,"year":0,"day":47,"type":"event","message":"Valley ecology: Strained → Damaged. The valley is damaged — The valley is overgrazed — grass cannot keep up with deer."}
+{"id":32,"tick":13176,"year":0,"day":45,"type":"event","message":"Predators have migrated into the valley following game trails."}
+{"id":31,"tick":12959,"year":0,"day":44,"type":"event","message":"Valley ecology: Damaged → Strained. The valley is under strain — game and meadows are tighter. Check Nature; thin hunts are ecology, not pure chance."}
+{"id":30,"tick":12384,"year":0,"day":43,"type":"event","message":"The weather turned to fog"}
+{"id":29,"tick":12095,"year":0,"day":41,"type":"event","message":"Valley ecology: Strained → Damaged. The valley is damaged — The valley is overgrazed — grass cannot keep up with deer."}
+{"id":28,"tick":11808,"year":0,"day":41,"type":"event","message":"The weather turned to clear"}
+{"id":27,"tick":10944,"year":0,"day":38,"type":"event","message":"The weather turned to rain"}
+{"id":26,"tick":10656,"year":0,"day":37,"type":"event","message":"The weather turned to clear"}
+{"id":25,"tick":10367,"year":0,"day":35,"type":"event","message":"Valley ecology: Strained → Damaged. The valley is damaged — The valley is overgrazed — grass cannot keep up with deer."}
+{"id":24,"tick":9504,"year":0,"day":33,"type":"event","message":"The weather turned to rain"}
+{"id":23,"tick":9503,"year":0,"day":32,"type":"event","message":"Valley ecology: Damaged → Strained. The valley is under strain — game and meadows are tighter. Check Nature; thin hunts are ecology, not pure chance."}
+{"id":22,"tick":8652,"year":0,"day":30,"type":"event","message":"A star scratched \"Renffr\" across the night sky. The letters fell out of alignment.","entityName":"Renffr"}
+{"id":21,"tick":8639,"year":0,"day":29,"type":"event","message":"Valley ecology: Strained → Damaged. The valley is damaged — The valley is overgrazed — grass cannot keep up with deer."}
+{"id":20,"tick":8064,"year":0,"day":28,"type":"event","message":"The weather turned to clear"}
+{"id":19,"tick":7776,"year":0,"day":27,"type":"event","message":"A star scratched \"Renffr\" across the night sky. The letters fell out of alignment.","entityName":"Renffr"}
+{"id":18,"tick":7775,"year":0,"day":26,"type":"event","message":"Valley ecology: Damaged → Strained. The valley is under strain — game and meadows are tighter. Check Nature; thin hunts are ecology, not pure chance."}
+{"id":17,"tick":7488,"year":0,"day":26,"type":"event","message":"The weather turned to rain"}
+{"id":16,"tick":6911,"year":0,"day":23,"type":"event","message":"Valley ecology: Strained → Damaged. The valley is damaged — The valley is overgrazed — grass cannot keep up with deer."}
+{"id":15,"tick":6047,"year":0,"day":20,"type":"event","message":"Valley ecology: Damaged → Strained. The valley is under strain — game and meadows are tighter. Check Nature; thin hunts are ecology, not pure chance."}
+{"id":14,"tick":5760,"year":0,"day":20,"type":"event","message":"The weather turned to clear"}
+{"id":13,"tick":5183,"year":0,"day":17,"type":"event","message":"Valley ecology: Strained → Damaged. The valley is damaged — The valley is overgrazed — grass cannot keep up with deer."}
+{"id":12,"tick":3455,"year":0,"day":11,"type":"event","message":"Valley ecology: Strained → Damaged. The valley is damaged — The valley is overgrazed — grass cannot keep up with deer."}
+{"id":11,"tick":3168,"year":0,"day":11,"type":"event","message":"The weather turned to fog"}
+{"id":10,"tick":1727,"year":0,"day":5,"type":"event","message":"Valley ecology: Strained → Damaged. The valley is damaged — The valley is overgrazed — grass cannot keep up with deer."}
+{"id":9,"tick":1440,"year":0,"day":5,"type":"event","message":"The weather turned to clear"}
+{"id":8,"tick":1152,"year":0,"day":4,"type":"event","message":"The weather turned to fog"}
+{"id":7,"tick":1080,"year":0,"day":3,"type":"event","message":"Wildlife returned to the frontier meadows."}
+{"id":6,"tick":1080,"year":0,"day":3,"type":"season","message":"Spring Revel began in the village"}
+{"id":5,"tick":863,"year":0,"day":2,"type":"event","message":"Valley ecology: Stable → Strained. The valley is strained — meadows under heavy grazing. Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":4,"tick":576,"year":0,"day":2,"type":"event","message":"The weather turned to storm"}
+{"id":3,"tick":216,"year":0,"day":0,"type":"migration","message":"+1 Settler arrived"}
+{"id":2,"tick":216,"year":0,"day":0,"type":"milestone","message":"🏠 The Foundation — The first house rises in the wild valley."}
+{"id":1,"tick":96,"year":0,"day":0,"type":"election","message":"Thomas Sterling leads the founding colony until the first merit election (Year 3)","entityName":"Thomas Sterling"}
+{"id":0,"tick":0,"year":0,"day":0,"type":"season","message":"The pioneers have arrived. A new settlement begins."}

@@ -5,7 +5,13 @@ import {
   BuildingType, EntityType, BUILDING_JOB_TYPES, WORKSHOP_RECIPES, getWorkshopRecipe, formatRecipeInputs,
   getTerrainEfficiencyMultiplier, getAdjacencyMultiplier,
 } from '../game/gameEngine';
-import { getBuildingUpgradeCost, getBuildingUpgradeEligibility, getRepairBuildingEligibility, REPAIR_COST } from '../game/buildingMaintenanceActions';
+import {
+  canUpgradeBuildingStructurally,
+  getBuildingUpgradeCost,
+  getBuildingUpgradeEligibility,
+  getRepairBuildingEligibility,
+  REPAIR_COST,
+} from '../game/buildingMaintenanceActions';
 import { canAffordWorkshopRecipe } from '../game/workshops';
 import { GRAVEYARD_CAPACITY_PER_YARD } from '../game/eventLog';
 import { estimateWorkshopGold } from '../game/workshopEconomy';
@@ -147,13 +153,10 @@ export default function SelectedBuildingPanel({
   /** The upgrade owner's verdict for this building — its price, its ceiling, its exceptions. */
   const upgradeEligibility = getBuildingUpgradeEligibility(state, building.id);
   /**
-   * Whether the upgrade owner allows another level at all, as opposed to refusing the price: the same
-   * gate asked with unlimited resources, leaving only the structural ceiling refusal.
+   * Whether the upgrade owner allows another level at all, as opposed to refusing the price: the
+   * same structural gate `upgradeBuilding` applies, without fabricating a rich world to probe it.
    */
-  const upgradePossible = getBuildingUpgradeEligibility(
-    { ...state, resources: { ...state.resources, wood: Infinity, stone: Infinity, gold: Infinity } },
-    building.id,
-  ).ok;
+  const upgradePossible = canUpgradeBuildingStructurally(building).ok;
   const upgradeCost = building.completed && upgradePossible ? getBuildingUpgradeCost(building) : null;
   /** The repair owner's verdict for this building — the same gate and price `repairBuilding` applies. */
   const repairEligibility = getRepairBuildingEligibility(state, building.id);

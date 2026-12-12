@@ -5,7 +5,11 @@ import { getCommandedCommuteBuildingId, setProjectedCommuteBuildingId } from '..
 import { getVenueSchedule } from '../venueSchedule';
 import { getWorkforcePolicy, normalizeWorkforcePolicy, getWorkforceFocus, normalizeWorkforceFocus } from '../workforcePolicy';
 import { EVENT_LOG_MAX_ENTRIES } from '../eventLog';
-import { preserveNotificationDismissals } from '../simEffects';
+import {
+  preserveActiveEventDismissal,
+  preserveBigNewsDismissals,
+  preserveNotificationDismissals,
+} from '../simEffects';
 import { HISTORY_FAMILIES, snapshotHistoryRevisions, type HistoryRevisions } from '../historyRevisions';
 import {
   bumpTerrainRevision,
@@ -31,30 +35,6 @@ export function isSimTickDelta(value: unknown): value is SimTickDelta {
     && typeof delta.storageMax === 'object'
     && delta.storageMax !== null
   );
-}
-
-/** Keep player-dismissed Big News across worker ticks (sim delta overwrites UI flags). */
-function preserveBigNewsDismissals(
-  prev: WorldState['bigNews'],
-  incoming: WorldState['bigNews'],
-  dismissedIds?: readonly string[],
-): WorldState['bigNews'] {
-  const dismissed = new Set([
-    ...prev.filter((n) => n.dismissed).map((n) => n.id),
-    ...(dismissedIds ?? []),
-  ]);
-  if (dismissed.size === 0) return incoming;
-  return incoming.filter((n) => !dismissed.has(n.id));
-}
-
-/** Keep player-dismissed active event banners across worker ticks. */
-function preserveActiveEventDismissal(
-  incoming: WorldState['activeEvent'],
-  dismissedIds?: readonly string[],
-): WorldState['activeEvent'] {
-  if (!incoming) return null;
-  const hidden = new Set(dismissedIds ?? []);
-  return hidden.has(incoming.id) ? null : incoming;
 }
 
 /** Max event-log entries shipped per worker tick (overflow-safe). */

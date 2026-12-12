@@ -1,4 +1,4 @@
-import { memo, useState } from 'react';
+import { useState } from 'react';
 import type { WorldState } from '../game/gameTypes';
 import CombatPreviewPanel from '../game/CombatPreviewPanel';
 import StrategicWorldMap from './StrategicWorldMap';
@@ -233,4 +233,4 @@ function FrontierPanel({
   );
 }
 
-export default memo(FrontierPanel);
+export default FrontierPanel;

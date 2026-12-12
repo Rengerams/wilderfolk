@@ -95,6 +95,19 @@ describe('daily friendship sources (F2)', () => {
     expect(partners.length, 'the tail must form a positive bond, not merely gain a map entry').toBeGreaterThan(0);
     expect(relationshipScore(tail, tail.id, 'friend')).toBe(0);
   });
+
+  it('announces the first close-friend crossing in the Chronicle only once', () => {
+    const a = human(1, { residenceBuildingId: 10 });
+    const b = human(2, { residenceBuildingId: 10 });
+    const world = state();
+    world.entities = [a, b];
+
+    // FRIENDSHIP_GROUP_BUMP (0.6/day) reaches the close threshold on the 100th pass.
+    for (let day = 0; day <= 100; day++) advanceSocialRelationships(world, [a, b]);
+
+    const lines = world.eventLog.filter((event) => event.message.includes('became close friends'));
+    expect(lines).toHaveLength(1);
+  });
 });
 
 /**

@@ -1,7 +1,7 @@
 import { useModalFocus } from '../hooks/useModalFocus';
 import { useOverlayKeyboard } from '../hooks/useOverlayKeyboard';
 import type { WorldState } from '../game/gameTypes';
-import { daysUntilTick } from '../game/dayCycleClock';
+import { daysUntilTick, displayYear } from '../game/dayCycleClock';
 import { buildRaidTerminalReport } from '../game/raidTerminalReport';
 
 interface WarfareStatusProps {
@@ -25,7 +25,7 @@ export default function WarfareStatus({ world, onRepair, onExport, onChronicle, 
     return <div ref={terminalRef} role="dialog" aria-modal="true" aria-label="Settlement fallen" className="pointer-events-auto fixed inset-0 z-[1200] flex items-center justify-center bg-black/95 p-3 text-stone-100 sm:p-6">
       <section className="max-h-[90vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-xl border border-rose-800 bg-stone-950 p-4 sm:p-8">
         <h2 className="text-3xl font-bold text-rose-200">The settlement has fallen</h2>
-        <p>{world.villageName} · year {world.year + 1}, day {world.dayInYear}</p>
+        <p>{world.villageName} · year {displayYear(world.year)}, day {world.dayInYear}</p>
         <p>{recovery.reason}</p>
         <div className="space-y-1">
           <h3 className="font-semibold text-amber-200">Final leader</h3>
@@ -58,7 +58,7 @@ export default function WarfareStatus({ world, onRepair, onExport, onChronicle, 
             <ol className="space-y-1">
               {terminal.highlights.map((event) => (
                 <li key={event.id} className="rounded bg-stone-900/60 p-2 text-sm">
-                  <span className="text-stone-400">Year {event.year + 1}, day {event.day} · </span>
+                  <span className="text-stone-400">Year {displayYear(event.year)}, day {event.day} · </span>
                   {event.message}
                 </li>
               ))}
@@ -77,13 +77,15 @@ export default function WarfareStatus({ world, onRepair, onExport, onChronicle, 
     </div>;
   }
   return <>
-    {recovery && <aside className="pointer-events-auto fixed bottom-3 left-3 z-40 max-w-sm rounded border border-amber-700 bg-stone-950 p-3 text-sm text-amber-100">
+    {recovery && <aside className="pointer-events-auto fixed bottom-3 left-3 z-40 max-h-[70vh] max-w-sm overflow-y-auto rounded border border-amber-700 bg-stone-950 p-3 text-sm text-amber-100">
       <h3 className="font-bold">Village recovery</h3>
       <p>{recovery.reason}</p>
       <p>Food: {Math.floor(world.resources.food)} / {recovery.foodTarget}. Repairs remaining: {recovery.repairs.filter((repair) => (buildingById.get(repair.buildingId)?.health ?? repair.health) < repair.health).length}.</p>
-      {recovery.repairs.slice(0, 5).map((repair) => {
+      {recovery.repairs.map((repair) => {
         const home = buildingById.get(repair.buildingId);
-        return home && home.health < repair.health ? <button key={home.id} className="mr-2 mt-2 rounded bg-amber-900 p-1" onClick={() => onRepair(home.id)}>Repair {home.type} #{home.id} ({Math.round(home.health)}% health)</button> : null;
+        return home && home.health < repair.health
+          ? <button key={home.id} className="mr-2 mt-2 rounded bg-amber-900 p-1" onClick={() => onRepair(home.id)}>Repair {home.type} #{home.id} ({Math.round((home.health / home.maxHealth) * 100)}% health)</button>
+          : null;
       })}
       <p>{daysUntilTick(world.tick, recovery.protectedUntilTick)} days before new raids can be raised.</p>
     </aside>}

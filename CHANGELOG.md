@@ -4,6 +4,21 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Performance (9 Dec 2026):** New-partner courtship scans run on the shared social stagger and established pairs reuse their partner, cutting the 300-settler courtship scan from 54% of tick time to below the profiler threshold.
+- **Performance (9 Dec 2026):** Residence occupancy and orphaned-marriage repair run only after a roster, assignment or daily change instead of rebuilding whole-world indexes every tick.
+- **Added (9 Dec 2026):** The settler inspector lists close friends, ordinary friends and feuds from one read-only relationship summary; the first close-friend crossing is announced in the Chronicle.
+- **Removed (9 Dec 2026):** Retired hardcoded tavern-window helpers and the unused legacy builder-assignment export; the venue schedule and typed command boundary own those behaviours.
+- **Fixed (8 Dec 2026):** Worker export and load honour the Big News/event dismissal ledgers, so a closed card cannot reappear after reload.
+- **Fixed (8 Dec 2026):** Frontier, campaign, trade badge, battle-soldier and Big News views no longer freeze on the reused world object; alerts show their detail and speed buttons expose pressed state.
+- **Fixed (8 Dec 2026):** Farm and workshop output price collective crew-hours, so adding a shorter helper cannot lower the day.
+- **Fixed (8 Dec 2026):** Grazer metabolism has one owner shared by the wildlife tick and ecology pressure, ending inflated grazing stress.
+- **Fixed (8 Dec 2026):** A failed outgoing raid can trigger its promised counter-raid; the resolving raid no longer blocks its own retaliation roll.
+- **Fixed (8 Dec 2026):** Housing and trade alerts read the residence and route owners; Villa/Leader housing no longer raises a critical shelter alert.
+- **Fixed (8 Dec 2026):** Years use the display conversion, settler schedules use the schedule owner, and bonded apprentices are refused as builders.
+- **Fixed (8 Dec 2026):** The inspector asks the upgrade owner's structural gate; armament steps carry their forge order from the owner.
+- **Fixed (8 Dec 2026):** Recovery lists every recorded repair with a true health percentage; dismissed campaign cards are not memoised stale.
+- **Removed (8 Dec 2026):** Stale save/load copy, orphaned navigation baselines and an obsolete duplication baseline.
+
 - **Fixed (5 Dec 2026):** Shared integration changes on a base containing all approved phase cutovers now rerun the full phase regression proof instead of failing for an unknown branch. Protected owners, proof files and the workflow remain gated.
 
 - **Performance (5 Dec 2026):** Raise the per-tick navigation allowance to 24,000 nodes from a measured New Frontier run: 2.5× more routes priced per tick for about 12 ms more tick time.

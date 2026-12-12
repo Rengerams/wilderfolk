@@ -1,0 +1,254 @@
+{"id":253,"tick":25919,"year":0,"day":89,"type":"event","message":"Valley ecology: Damaged → Strained. The valley is strained — meadows under heavy grazing. Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":252,"tick":25879,"year":0,"day":89,"type":"scandal","message":"Clara Fairchild began a secret affair with Henry Fairchild","entityName":"Clara Fairchild"}
+{"id":251,"tick":25632,"year":0,"day":89,"type":"building","message":"Farm placed"}
+{"id":250,"tick":25631,"year":0,"day":88,"type":"building","message":"Farm completed"}
+{"id":249,"tick":25356,"year":0,"day":88,"type":"building","message":"Farm placed"}
+{"id":248,"tick":25344,"year":0,"day":88,"type":"event","message":"The weather turned to fog"}
+{"id":247,"tick":25343,"year":0,"day":87,"type":"building","message":"Farm completed"}
+{"id":246,"tick":25272,"year":0,"day":87,"type":"event","message":"Predators have migrated into the valley following game trails."}
+{"id":245,"tick":25187,"year":0,"day":87,"type":"divorce","message":"Margaret Vance divorced Arthur Vance after catching them with Carisa Aldridge","entityName":"Margaret Vance"}
+{"id":244,"tick":25187,"year":0,"day":87,"type":"scandal","message":"A feud is brewing between Margaret and Carisa"}
+{"id":243,"tick":25187,"year":0,"day":87,"type":"scandal","message":"Carisa Aldridge was caught with Arthur Vance","entityName":"Carisa Aldridge"}
+{"id":242,"tick":25030,"year":0,"day":86,"type":"marriage","message":"Levi Ashford and Martha Ashford got married","entityName":"Levi Ashford"}
+{"id":241,"tick":24768,"year":0,"day":86,"type":"building","message":"Farm placed"}
+{"id":240,"tick":24768,"year":0,"day":86,"type":"event","message":"The weather turned to rain"}
+{"id":239,"tick":24767,"year":0,"day":85,"type":"building","message":"Farm completed"}
+{"id":238,"tick":24524,"year":0,"day":85,"type":"death","message":"Amos Fletcher tore into Abigail Mercer beneath the full moon. — at the age of 27 years (adult)","entityName":"Abigail Mercer"}
+{"id":237,"tick":24488,"year":0,"day":85,"type":"death","message":"Amos Fletcher tore into Caleb Fletcher beneath the full moon. — at the age of 0 years (child)","entityName":"Caleb Fletcher"}
+{"id":236,"tick":24484,"year":0,"day":85,"type":"death","message":"Amos Fletcher left the village mourning Elijah Vance. — at the age of 0 years (child)","entityName":"Elijah Vance"}
+{"id":235,"tick":24480,"year":0,"day":85,"type":"building","message":"Farm placed"}
+{"id":234,"tick":24479,"year":0,"day":84,"type":"building","message":"Farm completed"}
+{"id":233,"tick":24456,"year":0,"day":84,"type":"event","message":"Moonlight took Amos Fletcher. Pray they don't find the lane.","entityName":"Amos Fletcher"}
+{"id":232,"tick":24456,"year":0,"day":84,"type":"event","message":"Full moon rose — cursed settlers transformed"}
+{"id":231,"tick":24444,"year":0,"day":84,"type":"event","message":"Housing audit found 2 unresolved housing issues: child #1378 lives apart from custodian #828; child #1680 lives apart from custodian #1341 while a younger sibling stays"}
+{"id":230,"tick":24149,"year":0,"day":83,"type":"prison","message":"Eliza Fletcher was released from prison","entityName":"Eliza Fletcher"}
+{"id":229,"tick":23904,"year":0,"day":83,"type":"event","message":"The weather turned to clear"}
+{"id":228,"tick":23892,"year":0,"day":82,"type":"event","message":"A star scratched \"Renffr\" across the night sky. The letters fell out of alignment.","entityName":"Renffr"}
+{"id":227,"tick":23737,"year":0,"day":82,"type":"scandal","message":"Arthur Vance began a secret affair with Carisa Aldridge","entityName":"Arthur Vance"}
+{"id":226,"tick":23628,"year":0,"day":82,"type":"building","message":"Farm placed"}
+{"id":225,"tick":23615,"year":0,"day":81,"type":"building","message":"Farm completed"}
+{"id":224,"tick":23352,"year":0,"day":81,"type":"building","message":"Farm placed"}
+{"id":223,"tick":23328,"year":0,"day":81,"type":"event","message":"The weather turned to rain"}
+{"id":222,"tick":23327,"year":0,"day":80,"type":"building","message":"Farm completed"}
+{"id":221,"tick":23259,"year":0,"day":80,"type":"birth","message":"Thomas Fletcher was born a bastard","entityName":"Thomas"}
+{"id":220,"tick":23064,"year":0,"day":80,"type":"building","message":"Farm placed"}
+{"id":219,"tick":23040,"year":0,"day":80,"type":"event","message":"The weather turned to clear"}
+{"id":218,"tick":23039,"year":0,"day":79,"type":"building","message":"Farm completed"}
+{"id":217,"tick":22949,"year":0,"day":79,"type":"prison","message":"Eliza Fletcher was imprisoned for scandal","entityName":"Eliza Fletcher"}
+{"id":216,"tick":22949,"year":0,"day":79,"type":"divorce","message":"William Blackwood divorced Eliza Blackwood after catching them with Elijah Caldwell","entityName":"William Blackwood"}
+{"id":215,"tick":22949,"year":0,"day":79,"type":"scandal","message":"A feud is brewing between William and Elijah"}
+{"id":214,"tick":22949,"year":0,"day":79,"type":"scandal","message":"Eliza Blackwood was caught with Elijah Caldwell","entityName":"Eliza Blackwood"}
+{"id":213,"tick":22943,"year":0,"day":79,"type":"scandal","message":"Eliza Blackwood began a secret affair with Elijah Caldwell","entityName":"Eliza Blackwood"}
+{"id":212,"tick":22752,"year":0,"day":79,"type":"building","message":"Farm placed"}
+{"id":211,"tick":22752,"year":0,"day":79,"type":"event","message":"The weather turned to rain"}
+{"id":210,"tick":22751,"year":0,"day":78,"type":"building","message":"Farm completed"}
+{"id":209,"tick":22428,"year":0,"day":77,"type":"event","message":"Housing audit found 1 unresolved housing issue: child #1378 lives apart from custodian #828"}
+{"id":208,"tick":22104,"year":0,"day":76,"type":"event","message":"Wedding Diplomacy resolved: alliance."}
+{"id":207,"tick":21912,"year":0,"day":76,"type":"building","message":"Farm placed"}
+{"id":206,"tick":21888,"year":0,"day":76,"type":"event","message":"The weather turned to clear"}
+{"id":205,"tick":21887,"year":0,"day":75,"type":"building","message":"Farm completed"}
+{"id":204,"tick":21887,"year":0,"day":75,"type":"event","message":"Valley ecology: Strained → Damaged. The valley is damaged — The valley is overgrazed — grass cannot keep up with deer."}
+{"id":203,"tick":21024,"year":0,"day":73,"type":"building","message":"Farm placed"}
+{"id":202,"tick":21024,"year":0,"day":73,"type":"event","message":"The weather turned to rain"}
+{"id":201,"tick":21024,"year":0,"day":73,"type":"death","message":"Amos Sterling died of a sudden illness — at the age of 45 years (adult)","entityName":"#974 Amos Sterling"}
+{"id":200,"tick":21023,"year":0,"day":72,"type":"building","message":"Farm completed"}
+{"id":199,"tick":20736,"year":0,"day":72,"type":"conception","message":"Eliza Thornhill and Amos Thornhill are expecting a child","entityName":"Eliza Thornhill"}
+{"id":198,"tick":20736,"year":0,"day":72,"type":"conception","message":"Martha Sterling and Amos Sterling are expecting a child","entityName":"Martha Sterling"}
+{"id":197,"tick":20735,"year":0,"day":71,"type":"event","message":"Valley ecology: Damaged → Strained. The valley is strained — meadows under heavy grazing. Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":196,"tick":20448,"year":0,"day":71,"type":"building","message":"Farm placed"}
+{"id":195,"tick":20447,"year":0,"day":70,"type":"building","message":"Farm completed"}
+{"id":194,"tick":20424,"year":0,"day":70,"type":"event","message":"Full moon rise — Amos Fletcher is abroad and hungry.","entityName":"Amos Fletcher"}
+{"id":193,"tick":20424,"year":0,"day":70,"type":"event","message":"Full moon rose — cursed settlers transformed"}
+{"id":192,"tick":20412,"year":0,"day":70,"type":"event","message":"Housing audit found 1 unresolved housing issue: child #1378 lives apart from custodian #828"}
+{"id":191,"tick":20376,"year":0,"day":70,"type":"event","message":"Peace treaty with RavenHaven — 60 days","entityName":"RavenHaven"}
+{"id":190,"tick":20376,"year":0,"day":70,"type":"migration","message":"RavenHaven established a rival settlement on the frontier","entityName":"RavenHaven"}
+{"id":189,"tick":19872,"year":0,"day":69,"type":"death","message":"Prudence Thornhill died of a sudden illness — at the age of 19 years (adult)","entityName":"#996 Prudence Thornhill"}
+{"id":188,"tick":19792,"year":0,"day":68,"type":"divorce","message":"Eleanor Sterling divorced Thomas Sterling after catching them with Abigail Mercer","entityName":"Eleanor Sterling"}
+{"id":187,"tick":19792,"year":0,"day":68,"type":"scandal","message":"A feud is brewing between Eleanor and Abigail"}
+{"id":186,"tick":19792,"year":0,"day":68,"type":"scandal","message":"Abigail Mercer was caught with Thomas Sterling","entityName":"Abigail Mercer"}
+{"id":185,"tick":19791,"year":0,"day":68,"type":"scandal","message":"Thomas Sterling began a secret affair with Abigail Mercer","entityName":"Thomas Sterling"}
+{"id":184,"tick":19584,"year":0,"day":68,"type":"event","message":"The weather turned to clear"}
+{"id":183,"tick":19434,"year":0,"day":67,"type":"marriage","message":"Arthur Vance and Margaret Vance got married","entityName":"Arthur Vance"}
+{"id":182,"tick":19296,"year":0,"day":67,"type":"event","message":"The weather turned to rain"}
+{"id":181,"tick":19282,"year":0,"day":66,"type":"marriage","message":"Eliza Thornhill and Amos Thornhill got married","entityName":"Eliza Thornhill"}
+{"id":180,"tick":19008,"year":0,"day":66,"type":"building","message":"Farm placed"}
+{"id":179,"tick":19007,"year":0,"day":65,"type":"building","message":"Farm completed"}
+{"id":178,"tick":19007,"year":0,"day":65,"type":"event","message":"Valley ecology: Damaged → Collapse. Valley in collapse — food chain and meadows are failing. Stop overhunting and restore wild balance."}
+{"id":177,"tick":18995,"year":0,"day":65,"type":"birth","message":"Beatrice Mercer was born a bastard","entityName":"Beatrice"}
+{"id":176,"tick":18637,"year":0,"day":64,"type":"marriage","message":"Hannah Fletcher and Levi Fletcher got married","entityName":"Hannah Fletcher"}
+{"id":175,"tick":18432,"year":0,"day":64,"type":"event","message":"The weather turned to clear"}
+{"id":174,"tick":18415,"year":0,"day":63,"type":"birth","message":"Caleb Fletcher was born a bastard","entityName":"Caleb"}
+{"id":173,"tick":18144,"year":0,"day":63,"type":"event","message":"The weather turned to fog"}
+{"id":172,"tick":17998,"year":0,"day":62,"type":"birth","message":"Elijah Vance was born a bastard","entityName":"Elijah"}
+{"id":171,"tick":17856,"year":0,"day":62,"type":"event","message":"The weather turned to clear"}
+{"id":170,"tick":17711,"year":0,"day":61,"type":"birth","message":"Caleb Sterling was born a bastard","entityName":"Caleb"}
+{"id":169,"tick":17568,"year":0,"day":61,"type":"event","message":"The weather turned to rain"}
+{"id":168,"tick":17568,"year":0,"day":61,"type":"event","message":"A star scratched \"Renffr\" across the night sky. The letters fell out of alignment.","entityName":"Renffr"}
+{"id":167,"tick":17280,"year":0,"day":60,"type":"building","message":"Farm placed"}
+{"id":166,"tick":17280,"year":0,"day":60,"type":"event","message":"The weather turned to clear"}
+{"id":165,"tick":17279,"year":0,"day":59,"type":"building","message":"Farm completed"}
+{"id":164,"tick":17253,"year":0,"day":59,"type":"divorce","message":"Elijah Caldwell divorced Martha Caldwell after catching them with Amos Fletcher","entityName":"Elijah Caldwell"}
+{"id":163,"tick":17253,"year":0,"day":59,"type":"scandal","message":"A feud is brewing between Elijah and Amos"}
+{"id":162,"tick":17253,"year":0,"day":59,"type":"scandal","message":"Amos Fletcher was caught with Martha Caldwell","entityName":"Amos Fletcher"}
+{"id":161,"tick":17252,"year":0,"day":59,"type":"scandal","message":"Martha Caldwell began a secret affair with Amos Fletcher","entityName":"Martha Caldwell"}
+{"id":160,"tick":16704,"year":0,"day":58,"type":"building","message":"Farm placed"}
+{"id":159,"tick":16703,"year":0,"day":57,"type":"building","message":"Farm completed"}
+{"id":158,"tick":16632,"year":0,"day":57,"type":"election","message":"The village head seat is vacant. A succession election will take place in 2 months.","entityName":"The village head"}
+{"id":157,"tick":16440,"year":0,"day":57,"type":"death","message":"Amos Fletcher tore into Thomas Sterling beneath the full moon. — at the age of 22 years (adult)","entityName":"Thomas Sterling"}
+{"id":156,"tick":16392,"year":0,"day":56,"type":"death","message":"Amos Fletcher tore into Levi Whitaker beneath the full moon. — at the age of 28 years (adult)","entityName":"Levi Whitaker"}
+{"id":155,"tick":16392,"year":0,"day":56,"type":"event","message":"Amos Fletcher shed their boots. The village should lock its doors.","entityName":"Amos Fletcher"}
+{"id":154,"tick":16392,"year":0,"day":56,"type":"event","message":"Full moon rose — cursed settlers transformed"}
+{"id":153,"tick":16128,"year":0,"day":56,"type":"divorce","message":"Abigail Mercer and Levi Ashford divorced amicably","entityName":"Abigail Mercer"}
+{"id":152,"tick":16039,"year":0,"day":55,"type":"marriage","message":"Arthur Prescott and Eleanor Prescott got married","entityName":"Arthur Prescott"}
+{"id":151,"tick":15888,"year":0,"day":55,"type":"event","message":"A star scratched \"Renffr\" across the night sky. The letters fell out of alignment.","entityName":"Renffr"}
+{"id":150,"tick":15840,"year":0,"day":55,"type":"event","message":"The weather turned to rain"}
+{"id":149,"tick":15840,"year":0,"day":55,"type":"conception","message":"Eleanor Sterling and Thomas Sterling are expecting a child","entityName":"Eleanor Sterling"}
+{"id":148,"tick":15818,"year":0,"day":54,"type":"divorce","message":"Carisa Whitaker divorced Henry Whitaker after catching them with Eliza Ashford","entityName":"Carisa Whitaker"}
+{"id":147,"tick":15818,"year":0,"day":54,"type":"scandal","message":"A feud is brewing between Carisa and Eliza"}
+{"id":146,"tick":15818,"year":0,"day":54,"type":"scandal","message":"Eliza Ashford was caught with Henry Whitaker","entityName":"Eliza Ashford"}
+{"id":145,"tick":15817,"year":0,"day":54,"type":"scandal","message":"Henry Whitaker began a secret affair with Eliza Ashford","entityName":"Henry Whitaker"}
+{"id":144,"tick":15127,"year":0,"day":52,"type":"birth","message":"Martha Thornhill was born","entityName":"Martha"}
+{"id":143,"tick":14112,"year":0,"day":49,"type":"event","message":"The weather turned to clear"}
+{"id":142,"tick":13932,"year":0,"day":48,"type":"divorce","message":"Thomas Hawthorne divorced Martha Hawthorne after catching them with Arthur Vance","entityName":"Thomas Hawthorne"}
+{"id":141,"tick":13932,"year":0,"day":48,"type":"scandal","message":"A feud is brewing between Thomas and Arthur"}
+{"id":140,"tick":13932,"year":0,"day":48,"type":"scandal","message":"Martha Hawthorne was caught with Arthur Vance","entityName":"Martha Hawthorne"}
+{"id":139,"tick":13640,"year":0,"day":47,"type":"marriage","message":"Henry Whitaker and Carisa Whitaker got married","entityName":"Henry Whitaker"}
+{"id":138,"tick":13625,"year":0,"day":47,"type":"scandal","message":"Martha Hawthorne began a secret affair with Arthur Vance","entityName":"Martha Hawthorne"}
+{"id":137,"tick":13623,"year":0,"day":47,"type":"birth","message":"Edward Fairchild was born","entityName":"Edward"}
+{"id":136,"tick":13547,"year":0,"day":47,"type":"birth","message":"Levi Whitaker was born","entityName":"Levi"}
+{"id":135,"tick":13428,"year":0,"day":46,"type":"event","message":"👑 Thomas Sterling's household moved into the Leader's House","entityName":"Thomas Sterling"}
+{"id":134,"tick":13394,"year":0,"day":46,"type":"birth","message":"Charity Mercer was born a bastard","entityName":"Charity"}
+{"id":133,"tick":13248,"year":0,"day":46,"type":"building","message":"Farm placed"}
+{"id":132,"tick":13247,"year":0,"day":45,"type":"building","message":"Farm completed"}
+{"id":131,"tick":13176,"year":0,"day":45,"type":"event","message":"Predators have migrated into the valley following game trails."}
+{"id":130,"tick":12952,"year":0,"day":44,"type":"prison","message":"Levi Fletcher was released from prison","entityName":"Levi Fletcher"}
+{"id":129,"tick":12770,"year":0,"day":44,"type":"prison","message":"Margaret Sterling was released from prison","entityName":"Margaret Sterling"}
+{"id":128,"tick":12672,"year":0,"day":44,"type":"building","message":"Farm placed"}
+{"id":127,"tick":12600,"year":0,"day":43,"type":"event","message":"New Frontier comforted a grieving household — grief carried together, not alone."}
+{"id":126,"tick":12600,"year":0,"day":43,"type":"migration","message":"A settler family arrived (3)"}
+{"id":125,"tick":12394,"year":0,"day":43,"type":"prison","message":"Eliza Blackwood was released from prison","entityName":"Eliza Blackwood"}
+{"id":124,"tick":12384,"year":0,"day":43,"type":"event","message":"The weather turned to fog"}
+{"id":123,"tick":12360,"year":0,"day":42,"type":"death","message":"Margaret Fletcher didn't outrun Amos Fletcher. The night won. — at the age of 32 years (adult)","entityName":"Margaret Fletcher"}
+{"id":122,"tick":12360,"year":0,"day":42,"type":"event","message":"Full moon rise — Amos Fletcher is abroad and hungry.","entityName":"Amos Fletcher"}
+{"id":121,"tick":12360,"year":0,"day":42,"type":"event","message":"Full moon rose — cursed settlers transformed"}
+{"id":120,"tick":12312,"year":0,"day":42,"type":"migration","message":"+1 Settler arrived"}
+{"id":119,"tick":12289,"year":0,"day":42,"type":"birth","message":"Carisa Fletcher was born","entityName":"Carisa"}
+{"id":118,"tick":12096,"year":0,"day":42,"type":"conception","message":"Martha Hawthorne and Thomas Hawthorne are expecting a child","entityName":"Martha Hawthorne"}
+{"id":117,"tick":12096,"year":0,"day":42,"type":"conception","message":"Abigail Ashford and Levi Ashford are expecting a child","entityName":"Abigail Ashford"}
+{"id":116,"tick":12095,"year":0,"day":41,"type":"event","message":"Valley ecology: Damaged → Collapse. Valley in collapse — food chain and meadows are failing. Stop overhunting and restore wild balance."}
+{"id":115,"tick":12041,"year":0,"day":41,"type":"marriage","message":"Martha Sterling and Amos Sterling got married","entityName":"Martha Sterling"}
+{"id":114,"tick":12024,"year":0,"day":41,"type":"migration","message":"+1 Settler arrived"}
+{"id":113,"tick":11808,"year":0,"day":41,"type":"event","message":"The weather turned to clear"}
+{"id":112,"tick":11736,"year":0,"day":40,"type":"event","message":"Peace treaty with WillowFord — 60 days","entityName":"WillowFord"}
+{"id":111,"tick":11736,"year":0,"day":40,"type":"migration","message":"WillowFord established a rival settlement on the frontier","entityName":"WillowFord"}
+{"id":110,"tick":11609,"year":0,"day":40,"type":"prison","message":"Levi Fletcher was imprisoned for scandal","entityName":"Levi Fletcher"}
+{"id":109,"tick":11609,"year":0,"day":40,"type":"prison","message":"Margaret Sterling was imprisoned for scandal","entityName":"Margaret Sterling"}
+{"id":108,"tick":11609,"year":0,"day":40,"type":"divorce","message":"Amos Fletcher divorced Margaret Fletcher after catching them with Levi Fletcher","entityName":"Amos Fletcher"}
+{"id":107,"tick":11609,"year":0,"day":40,"type":"scandal","message":"A feud is brewing between Amos and Levi"}
+{"id":106,"tick":11609,"year":0,"day":40,"type":"scandal","message":"Margaret Fletcher was caught with Levi Fletcher","entityName":"Margaret Fletcher"}
+{"id":105,"tick":11520,"year":0,"day":40,"type":"conception","message":"Martha Caldwell and Elijah Caldwell are expecting a child","entityName":"Martha Caldwell"}
+{"id":104,"tick":11520,"year":0,"day":40,"type":"conception","message":"Margaret Fletcher and Amos Fletcher are expecting a child","entityName":"Margaret Fletcher"}
+{"id":103,"tick":11483,"year":0,"day":39,"type":"prison","message":"Eliza Blackwood was imprisoned for scandal","entityName":"Eliza Blackwood"}
+{"id":102,"tick":11483,"year":0,"day":39,"type":"divorce","message":"Martha Thornhill divorced Amos Thornhill after catching them with Eliza Blackwood","entityName":"Martha Thornhill"}
+{"id":101,"tick":11483,"year":0,"day":39,"type":"scandal","message":"A feud is brewing between Martha and Eliza"}
+{"id":100,"tick":11483,"year":0,"day":39,"type":"scandal","message":"Eliza Blackwood was caught with Amos Thornhill","entityName":"Eliza Blackwood"}
+{"id":99,"tick":11483,"year":0,"day":39,"type":"scandal","message":"Eliza Blackwood began a secret affair with Amos Thornhill","entityName":"Eliza Blackwood"}
+{"id":98,"tick":11448,"year":0,"day":39,"type":"migration","message":"+1 Settler arrived"}
+{"id":97,"tick":11022,"year":0,"day":38,"type":"scandal","message":"Whispers spread about Levi Ashford and Carisa Aldridge","entityName":"Levi Ashford"}
+{"id":96,"tick":10944,"year":0,"day":38,"type":"event","message":"The weather turned to rain"}
+{"id":95,"tick":10872,"year":0,"day":37,"type":"migration","message":"A young settler arrived"}
+{"id":94,"tick":10656,"year":0,"day":37,"type":"event","message":"The weather turned to clear"}
+{"id":93,"tick":10655,"year":0,"day":36,"type":"building","message":"Farm completed"}
+{"id":92,"tick":10584,"year":0,"day":36,"type":"migration","message":"A young settler arrived"}
+{"id":91,"tick":10470,"year":0,"day":36,"type":"scandal","message":"Levi Ashford began a secret affair with Carisa Aldridge","entityName":"Levi Ashford"}
+{"id":90,"tick":10320,"year":0,"day":35,"type":"marriage","message":"Thomas Hawthorne and Martha Hawthorne got married","entityName":"Thomas Hawthorne"}
+{"id":89,"tick":10319,"year":0,"day":35,"type":"scandal","message":"Margaret Fletcher began a secret affair with Levi Fletcher","entityName":"Margaret Fletcher"}
+{"id":88,"tick":10310,"year":0,"day":35,"type":"marriage","message":"Elijah Caldwell and Martha Caldwell got married","entityName":"Elijah Caldwell"}
+{"id":87,"tick":9965,"year":0,"day":34,"type":"divorce","message":"Thomas Sterling divorced Margaret Sterling after catching them with Amos Sterling","entityName":"Thomas Sterling"}
+{"id":86,"tick":9965,"year":0,"day":34,"type":"scandal","message":"A feud is brewing between Thomas and Amos"}
+{"id":85,"tick":9965,"year":0,"day":34,"type":"scandal","message":"Margaret Sterling was caught with Amos Sterling","entityName":"Margaret Sterling"}
+{"id":84,"tick":9959,"year":0,"day":34,"type":"marriage","message":"Levi Ashford and Abigail Ashford got married","entityName":"Levi Ashford"}
+{"id":83,"tick":9950,"year":0,"day":34,"type":"marriage","message":"Amos Thornhill and Martha Thornhill got married","entityName":"Amos Thornhill"}
+{"id":82,"tick":9936,"year":0,"day":34,"type":"scandal","message":"Margaret Sterling began a secret affair with Amos Sterling","entityName":"Margaret Sterling"}
+{"id":81,"tick":9720,"year":0,"day":33,"type":"migration","message":"+1 Settler arrived"}
+{"id":80,"tick":9504,"year":0,"day":33,"type":"event","message":"The weather turned to rain"}
+{"id":79,"tick":9449,"year":0,"day":32,"type":"scandal","message":"Whispers spread about Margaret Fletcher and Elijah Caldwell","entityName":"Margaret Fletcher"}
+{"id":78,"tick":9216,"year":0,"day":32,"type":"building","message":"Farm placed"}
+{"id":77,"tick":9215,"year":0,"day":31,"type":"building","message":"Farm completed"}
+{"id":76,"tick":8940,"year":0,"day":31,"type":"building","message":"Farm placed"}
+{"id":75,"tick":8927,"year":0,"day":30,"type":"building","message":"Farm completed"}
+{"id":74,"tick":8905,"year":0,"day":30,"type":"marriage","message":"William Blackwood and Eliza Blackwood got married","entityName":"William Blackwood"}
+{"id":73,"tick":8856,"year":0,"day":30,"type":"trade","message":"SilverCrossing sent a trade gift (+19 gold)","entityName":"SilverCrossing"}
+{"id":72,"tick":8856,"year":0,"day":30,"type":"event","message":"SilverCrossing spent 5 gold on provisions","entityName":"SilverCrossing"}
+{"id":71,"tick":8652,"year":0,"day":30,"type":"event","message":"A star scratched \"Renffr\" across the night sky. The letters fell out of alignment.","entityName":"Renffr"}
+{"id":70,"tick":8639,"year":0,"day":29,"type":"event","message":"Valley ecology: Strained → Damaged. The valley is damaged — The valley is overgrazed — grass cannot keep up with deer."}
+{"id":69,"tick":8376,"year":0,"day":29,"type":"building","message":"Farm placed"}
+{"id":68,"tick":8352,"year":0,"day":29,"type":"building","message":"Farm placed"}
+{"id":67,"tick":8328,"year":0,"day":28,"type":"event","message":"Full moon rose — cursed settlers transformed"}
+{"id":66,"tick":8328,"year":0,"day":28,"type":"event","message":"Moonlight took Amos Fletcher. Pray they don't find the lane.","entityName":"Amos Fletcher"}
+{"id":65,"tick":8328,"year":0,"day":28,"type":"event","message":"Amos Fletcher was cursed as a Moon Howler","entityName":"Amos Fletcher"}
+{"id":64,"tick":8280,"year":0,"day":28,"type":"migration","message":"+1 Settler arrived"}
+{"id":63,"tick":8064,"year":0,"day":28,"type":"event","message":"The weather turned to clear"}
+{"id":62,"tick":8063,"year":0,"day":27,"type":"building","message":"Blacksmith completed"}
+{"id":61,"tick":7937,"year":0,"day":27,"type":"scandal","message":"Margaret Fletcher began a secret affair with Elijah Caldwell","entityName":"Margaret Fletcher"}
+{"id":60,"tick":7776,"year":0,"day":27,"type":"event","message":"A star scratched \"Renffr\" across the night sky. The letters fell out of alignment.","entityName":"Renffr"}
+{"id":59,"tick":7775,"year":0,"day":26,"type":"event","message":"Valley ecology: Damaged → Strained. The valley is strained — food chain unbalanced (predators/prey). Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":58,"tick":7488,"year":0,"day":26,"type":"event","message":"The weather turned to rain"}
+{"id":57,"tick":7488,"year":0,"day":26,"type":"conception","message":"Prudence Thornhill and Amos Thornhill are expecting a child","entityName":"Prudence Thornhill"}
+{"id":56,"tick":7416,"year":0,"day":25,"type":"migration","message":"+2 Settlers arrived"}
+{"id":55,"tick":7128,"year":0,"day":24,"type":"migration","message":"+1 Settler arrived"}
+{"id":54,"tick":6911,"year":0,"day":23,"type":"event","message":"Valley ecology: Strained → Damaged. The valley is damaged — The valley is overgrazed — grass cannot keep up with deer."}
+{"id":53,"tick":6552,"year":0,"day":22,"type":"migration","message":"+1 Settler arrived"}
+{"id":52,"tick":6423,"year":0,"day":22,"type":"marriage","message":"Amos Thornhill and Prudence Thornhill got married","entityName":"Amos Thornhill"}
+{"id":51,"tick":6336,"year":0,"day":22,"type":"conception","message":"Margaret Fletcher and Levi Fletcher are expecting a child","entityName":"Margaret Fletcher"}
+{"id":50,"tick":6264,"year":0,"day":21,"type":"migration","message":"+1 Settler arrived"}
+{"id":49,"tick":6048,"year":0,"day":21,"type":"conception","message":"Clara Fairchild and Elijah Fairchild are expecting a child","entityName":"Clara Fairchild"}
+{"id":48,"tick":6047,"year":0,"day":20,"type":"event","message":"Valley ecology: Damaged → Strained. The valley is strained — food chain unbalanced (predators/prey). Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":47,"tick":5760,"year":0,"day":20,"type":"event","message":"The weather turned to clear"}
+{"id":46,"tick":5760,"year":0,"day":20,"type":"conception","message":"Margaret Sterling and Thomas Sterling are expecting a child","entityName":"Margaret Sterling"}
+{"id":45,"tick":5688,"year":0,"day":19,"type":"migration","message":"+1 Settler arrived"}
+{"id":44,"tick":5600,"year":0,"day":19,"type":"marriage","message":"Levi Fletcher and Margaret Fletcher got married","entityName":"Levi Fletcher"}
+{"id":43,"tick":5471,"year":0,"day":18,"type":"building","message":"Quarry completed"}
+{"id":42,"tick":5183,"year":0,"day":17,"type":"event","message":"Valley ecology: Strained → Damaged. The valley is damaged — The valley is overgrazed — grass cannot keep up with deer."}
+{"id":41,"tick":4824,"year":0,"day":16,"type":"event","message":"SilverCrossing became friendly after New Frontier sheltered ten displaced children","entityName":"SilverCrossing"}
+{"id":40,"tick":4536,"year":0,"day":15,"type":"migration","message":"+1 Settler arrived"}
+{"id":39,"tick":4196,"year":0,"day":14,"type":"marriage","message":"Amos Fletcher and Margaret Fletcher got married","entityName":"Amos Fletcher"}
+{"id":38,"tick":4031,"year":0,"day":13,"type":"event","message":"Valley ecology: Damaged → Strained. The valley is under strain — game and meadows are tighter. Check Nature; thin hunts are ecology, not pure chance."}
+{"id":37,"tick":3960,"year":0,"day":13,"type":"migration","message":"+1 Settler arrived"}
+{"id":36,"tick":3952,"year":0,"day":13,"type":"marriage","message":"Elijah Fairchild and Clara Fairchild got married","entityName":"Elijah Fairchild"}
+{"id":35,"tick":3672,"year":0,"day":12,"type":"migration","message":"+1 Settler arrived"}
+{"id":34,"tick":3384,"year":0,"day":11,"type":"migration","message":"A young settler arrived"}
+{"id":33,"tick":3384,"year":0,"day":11,"type":"milestone","message":"🤝 The Alliance — A rival becomes a friend — peace written in ink, not blood."}
+{"id":32,"tick":3168,"year":0,"day":11,"type":"event","message":"The weather turned to fog"}
+{"id":31,"tick":3108,"year":0,"day":10,"type":"trade","message":"Trade pact with SilverCrossing — periodic gold gifts while relations stay friendly","entityName":"SilverCrossing"}
+{"id":30,"tick":3096,"year":0,"day":10,"type":"event","message":"Peace treaty with SilverCrossing — 60 days","entityName":"SilverCrossing"}
+{"id":29,"tick":3096,"year":0,"day":10,"type":"migration","message":"SilverCrossing established a rival settlement on the frontier","entityName":"SilverCrossing"}
+{"id":28,"tick":2808,"year":0,"day":9,"type":"migration","message":"+1 Settler arrived"}
+{"id":27,"tick":2303,"year":0,"day":7,"type":"building","message":"Leader's House completed"}
+{"id":26,"tick":2303,"year":0,"day":7,"type":"event","message":"👑 Thomas Sterling's household moved into the Leader's House","entityName":"Thomas Sterling"}
+{"id":25,"tick":1944,"year":0,"day":6,"type":"migration","message":"+1 Settler arrived"}
+{"id":24,"tick":1727,"year":0,"day":5,"type":"event","message":"Valley ecology: Strained → Damaged. The valley is damaged — The valley is overgrazed — grass cannot keep up with deer."}
+{"id":23,"tick":1656,"year":0,"day":5,"type":"building","message":"Blacksmith placed"}
+{"id":22,"tick":1656,"year":0,"day":5,"type":"migration","message":"+1 Settler arrived"}
+{"id":21,"tick":1656,"year":0,"day":5,"type":"milestone","message":"👑 A Dynasty — Three generations of one family live together — a line written into the valley."}
+{"id":20,"tick":1440,"year":0,"day":5,"type":"event","message":"The weather turned to clear"}
+{"id":19,"tick":1368,"year":0,"day":4,"type":"event","message":"The ranger counted the pack after New Frontier thinned it — a debt acknowledged."}
+{"id":18,"tick":1368,"year":0,"day":4,"type":"migration","message":"A young settler arrived"}
+{"id":17,"tick":1348,"year":0,"day":4,"type":"research","message":"Carpentry researched"}
+{"id":16,"tick":1152,"year":0,"day":4,"type":"event","message":"The weather turned to fog"}
+{"id":15,"tick":1080,"year":0,"day":3,"type":"event","message":"Wildlife returned to the frontier meadows."}
+{"id":14,"tick":1080,"year":0,"day":3,"type":"season","message":"Spring Revel began in the village"}
+{"id":13,"tick":863,"year":0,"day":2,"type":"building","message":"Silo completed"}
+{"id":12,"tick":863,"year":0,"day":2,"type":"event","message":"Valley ecology: Stable → Strained. The valley is strained — meadows under heavy grazing. Hunts may feel thinner; this is the wild chain, not bad luck."}
+{"id":11,"tick":576,"year":0,"day":2,"type":"event","message":"The weather turned to storm"}
+{"id":10,"tick":287,"year":0,"day":0,"type":"building","message":"Road completed ×2"}
+{"id":9,"tick":228,"year":0,"day":0,"type":"event","message":"The first wolves fell to New Frontier — the deer will grow bolder. The valley remembers the thinning."}
+{"id":8,"tick":216,"year":0,"day":0,"type":"event","message":"New Frontier began by listening to the elders — the valley's first impression."}
+{"id":7,"tick":216,"year":0,"day":0,"type":"migration","message":"+1 Settler arrived"}
+{"id":6,"tick":216,"year":0,"day":0,"type":"milestone","message":"🌾 The First Harvest — Fields planted, mouths fed — the village learns to grow."}
+{"id":5,"tick":216,"year":0,"day":0,"type":"milestone","message":"🏠 The Foundation — The first house rises in the wild valley."}
+{"id":4,"tick":132,"year":0,"day":0,"type":"building","message":"Quarry placed"}
+{"id":3,"tick":120,"year":0,"day":0,"type":"building","message":"Silo placed"}
+{"id":2,"tick":108,"year":0,"day":0,"type":"building","message":"Leader's House placed"}
+{"id":1,"tick":96,"year":0,"day":0,"type":"election","message":"Thomas Sterling leads the founding colony until the first merit election (Year 3)","entityName":"Thomas Sterling"}
+{"id":0,"tick":0,"year":0,"day":0,"type":"season","message":"The pioneers have arrived. A new settlement begins."}

@@ -25,6 +25,22 @@ function house(id: number) {
   } as never;
 }
 
+function villa(id: number) {
+  return { ...(house(id) as Record<string, unknown>), type: BuildingType.Villa } as never;
+}
+
+/** A coin-for-materials rescue route: the trade owner exempts it from the Market requirement. */
+function materialRoute() {
+  return {
+    id: 'route_materials',
+    targetName: 'Stonewater',
+    active: false,
+    reputationRequired: 0,
+    resourcesGiven: { wood: 0, stone: 0, food: 0, gold: 12, iron: 0 },
+    resourcesReceived: { wood: 20, stone: 0, food: 0, gold: 0, iron: 0 },
+  } as never;
+}
+
 function settlers(state: WorldState): Entity[] {
   return state.entities.filter((e) => e.alive && isPlayerHuman(e));
 }
@@ -83,5 +99,23 @@ describe('priority strip housing alert', () => {
 
     expect(alert(state, 'need-shelter')?.severity).toBe('critical');
     expect(alert(state, 'housing-short')).toBeUndefined();
+  });
+
+  it('treats a Villa as a home instead of raising the critical shelter alert', () => {
+    const state = initGame({ villageName: 'VillaVale', size: MapSize.Medium });
+    state.buildings = [villa(1)];
+
+    expect(alert(state, 'need-shelter')).toBeUndefined();
+    expect(alert(state, 'housing-short'), 'unhoused settlers still need more beds').toBeTruthy();
+  });
+
+  it('lets a coin-for-materials route count as ready without a Market', () => {
+    const state = initGame({ villageName: 'TradeVale', size: MapSize.Medium });
+    state.buildings = [house(1)];
+    state.tradeRoutes = [materialRoute()];
+    state.villageReputation = 0;
+
+    expect(alert(state, 'trade-need-market')).toBeUndefined();
+    expect(alert(state, 'trade-route_materials')?.title).toBe('Trade route ready');
   });
 });
