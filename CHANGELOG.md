@@ -19,6 +19,8 @@
 - **Fixed (8 Dec 2026):** Recovery lists every recorded repair with a true health percentage; dismissed campaign cards are not memoised stale.
 - **Removed (8 Dec 2026):** Stale save/load copy, orphaned navigation baselines and an obsolete duplication baseline.
 - **Fixed (5 Dec 2026):** The minimap skips unchanged images, reuses its terrain background, and counts only actual canvas paints in its performance row.
+- **Fixed (5 Dec 2026):** Keep live routes under load, give deferred walkers first access to free slots, and resume offscreen walks when ready. Work commutes retain their quoted pace. The navigation budget is unchanged.
+
 - **Fixed (5 Dec 2026):** Doctors and prison guards share the eight-hour rest rule across posts and jobs. Started watches remain committed, and the prison keeps its weekly rotation and overlapping handovers.
 - **Changed (5 Dec 2026):** Name the Hunting Spot prey options separately from hunting behavior. The phase gate verifies exact module renames and replays its regression tests when shared import paths change. Gameplay is unchanged.
 - **Fixed (5 Dec 2026):** Remove a worker command lint warning while keeping compile-time validation that every command is registered. Runtime command handling is unchanged.
