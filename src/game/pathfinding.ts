@@ -1086,7 +1086,7 @@ function serveDestinationField(
   return 'pending';
 }
 
-/** One gate for both first-time and previously deferred demand. */
+/** Apply the same admission limits to new and deferred requests. */
 function admitNavigationJob(key: string, request: NavigationRequest, movement: boolean, commute: boolean): NavigationJob | null {
   if (navigationJobs.size >= NAV_JOB_LIMIT
     || (!commute && navigationJobs.size - navigationCommuteJobs >= NAV_WALK_JOB_LIMIT)

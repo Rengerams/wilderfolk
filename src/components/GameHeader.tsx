@@ -261,6 +261,8 @@ tutorialsEnabled,
                 key={`speed-${index}-${s}`}
                 type="button"
                 onClick={() => onSetSpeed(s)}
+                aria-pressed={world.speed === s}
+                aria-label={`Simulation speed ${s}x`}
                 className={`rounded-md px-2 py-1 text-xs font-bold transition-colors ${world.speed === s ? 'bg-emerald-700/80 text-emerald-50 shadow-sm ring-1 ring-emerald-400/30' : 'text-stone-400 hover:bg-stone-700/60 hover:text-white'}`}
               >
                 {s}x

@@ -1,7 +1,7 @@
 # Daily event odds are quantized to 1/10,000, inflating small mortality and divorce rates
 
 - Bug: `personDayRoll` reduces every daily decision to a 10,000-bucket grid, so probabilities below ~1% per day round up to the next bucket — illness death runs at 1.66× its documented rate, amicable divorce at 1.51×, and old-age mortality starts 83% above its documented annual rate.
-- Status: open
+- Status: resolved
 - Severity: medium
 - Date discovered: 2026-11-22
 - Version/build: V.0.6.5.1 / `audit-simulation-logic` @ `5722a330`
@@ -12,6 +12,7 @@
 
 ## Status history
 - 2026-11-22 — open: measured over 7.2 M draws against the closed form `ceil(p · 10⁴) / 10⁴`; not yet fixed.
+- 2026-12-08 — resolved: `mixDayRoll` now resolves the discarded quotient inside the historical bucket (commit `17abc621`); aligned strict thresholds keep their bucket and rare probabilities gain near-32-bit precision. Re-measured: 880 / 7,200,000 draws below 0.00012 = 0.0001222 (expected 0.00012; the old grid was 0.0002).
 
 ## Observed behavior
 
@@ -72,11 +73,10 @@ assert the threshold or the presence of a distinct salt, not the probability the
 
 ## Fix / proposed fix
 
-Raise the resolution in `mixDayRoll` — `hash / 2 ** 32` (full 32-bit resolution) or
-`% 1_000_000 / 1_000_000` — and add one test that measures an effective sub-bucket rate (the illness
-constant is sufficient) instead of restating the threshold. Trade-off to accept deliberately: every
-seeded run re-rolls, because each roll's value changes. This belongs in a release that accepts a new
-deterministic baseline, not in a hotfix.
+Implemented in `mixDayRoll`: keep `bucket = hash % 10000` for aligned thresholds, then add
+`floor(hash / 10000) / ceil(2 ** 32 / 10000) / 10000` so every bucket is subdivided to near-32-bit
+precision. No stored state changes; a given seed's future rolls change, which was accepted for this
+release.
 
 Secondary, optional: the amicable-divorce and youth-love passes still draw from the sequential
 `getSimRng('humanRelationships')` stream, so their rolls depend on iteration order and on how many
@@ -90,7 +90,8 @@ deterministic outcome of a given seed from the fix onward.
 
 ## Verification result
 
-- Reproduction: PASS — measured rates match `ceil(p · 10⁴) / 10⁴` within sampling noise.
-- Fix: NOT IMPLEMENTED.
+- PASS: measured 7,200,000 draws, 7,195,201 distinct values, minimum 7.96e-8, maximum 0.99999982.
+- PASS: 880 draws below 0.00012 = 0.0001222 (expected 0.00012; old grid 0.0002).
+- PASS: full standard gate after the fix.
 - Regression coverage: NOT RUN (no fix). A test that measures the effective illness rate over a
   fixed id/day range would fail on the current resolution and pass after the change.

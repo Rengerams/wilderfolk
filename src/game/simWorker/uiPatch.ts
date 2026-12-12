@@ -1,5 +1,9 @@
 import type { WorldState } from '../gameTypes';
-import { preserveNotificationDismissals } from '../simEffects';
+import {
+  preserveActiveEventDismissal,
+  preserveBigNewsDismissals,
+  preserveNotificationDismissals,
+} from '../simEffects';
 import type { WorkerUiPatch } from './GameWorkerHost';
 
 /**
@@ -8,7 +12,13 @@ import type { WorkerUiPatch } from './GameWorkerHost';
  */
 export function applyWorkerUiPatch(world: WorldState, patch: WorkerUiPatch): void {
   if (patch.autoSave !== undefined) world.autoSave = patch.autoSave;
-  if (patch.dismissedBigNewsIds !== undefined) world.dismissedBigNewsIds = patch.dismissedBigNewsIds;
+  if (patch.dismissedBigNewsIds !== undefined) {
+    world.dismissedBigNewsIds = patch.dismissedBigNewsIds;
+    // The worker's export is authoritative, so its own queue must lose dismissed cards too.
+    world.bigNews = preserveBigNewsDismissals(
+      world.bigNews, world.bigNews, patch.dismissedBigNewsIds,
+    );
+  }
   if (patch.dismissedNotificationIds !== undefined) {
     world.dismissedNotificationIds = patch.dismissedNotificationIds;
     // Acknowledge only dismissed IDs, never replace worker-authored notifications with a stale UI list.
@@ -16,6 +26,9 @@ export function applyWorkerUiPatch(world: WorldState, patch: WorkerUiPatch): voi
   }
   if (patch.dismissedActiveEventIds !== undefined) {
     world.dismissedActiveEventIds = patch.dismissedActiveEventIds;
+    world.activeEvent = preserveActiveEventDismissal(
+      world.activeEvent, patch.dismissedActiveEventIds,
+    );
   }
   if (patch.tutorialSeen !== undefined) world.tutorialSeen = patch.tutorialSeen;
   if (patch.nextFloatingTextId !== undefined) {

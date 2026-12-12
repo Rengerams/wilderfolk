@@ -1,10 +1,9 @@
 import type { WorldState } from './gameTypes';
 import { BuildingType } from './gameTypes';
-import { countHomelessSettlers } from './housingModel';
+import { countHomelessSettlers, isAssignableHome } from './housingModel';
 import { collectFamilyHousingShortages } from './housingPipeline';
 import { isFoodCritical } from './resourceUtils';
 import { getBuildingCenter } from './placementUtils';
-import { isCompletedPlayerBuilding } from './buildings';
 import {
   findCompletedBlacksmith,
   formatForgeInputs,
@@ -13,6 +12,11 @@ import {
   isBlacksmithStaffed,
 } from './forge';
 import { formatRaidDeadline, getOutgoingRaidStatus } from './frontierCombat';
+import {
+  canEstablishTradeRoute,
+  hasCompletedMarket,
+  summarizeTradeRouteBlocks,
+} from './tradeCaravans';
 
 export type PriorityAlertSeverity = 'critical' | 'warning' | 'info';
 
@@ -47,9 +51,9 @@ const HOMELESS_WARNING_THRESHOLD = 3;
 export function getPriorityAlerts(state: WorldState): PriorityAlert[] {
   const alerts: PriorityAlert[] = [];
   const humans = state.humanPopulation;
-  const houses = state.buildings.filter(
-    (b) => isCompletedPlayerBuilding(b) && (b.type === BuildingType.House || b.type === BuildingType.Mansion),
-  ).length;
+  // The residence owner decides what counts as a home; House/Mansion alone missed Villas and the
+  // Leader's House, which produced a false critical "build shelter" alert for a housed colony.
+  const houses = state.buildings.filter(isAssignableHome).length;
 
   for (const evt of state.pendingRaidEvents ?? []) {
     const rival = state.rivalSettlements.find((r) => r.id === evt.rivalId);
@@ -185,10 +189,12 @@ export function getPriorityAlerts(state: WorldState): PriorityAlert[] {
     }
   }
 
-  const hasMarket = state.buildings.some(
-    (b) => b.completed && b.type === BuildingType.Market,
-  );
-  if (!hasMarket && state.villageReputation >= 15) {
+  // Trade readiness is the trade owner's aggregate: it knows the Market exemption for coin→material
+  // rescue routes and every per-route reputation gate. This surface only chooses the copy.
+  const tradeBlocks = summarizeTradeRouteBlocks(state);
+  const marketBlocked = !hasCompletedMarket(state)
+    && tradeBlocks.blocked.some((entry) => entry.reason === 'Build a Market before establishing trade routes');
+  if (marketBlocked) {
     alerts.push({
       id: 'trade-need-market',
       severity: 'info',
@@ -197,16 +203,16 @@ export function getPriorityAlerts(state: WorldState): PriorityAlert[] {
       detail: 'Build a Market before establishing long-range routes',
       action: { type: 'build', building: BuildingType.Market },
     });
-  } else {
+  } else if (tradeBlocks.ready > 0) {
     const readyRoute = state.tradeRoutes.find(
-      (r) => !r.active && state.villageReputation >= r.reputationRequired,
+      (route) => !route.active && canEstablishTradeRoute(state, route.id).ok,
     );
     if (readyRoute) {
       alerts.push({
         id: `trade-${readyRoute.id}`,
         severity: 'info',
         icon: '🤝',
-        title: `Trade route ready`,
+        title: 'Trade route ready',
         detail: `Establish ${readyRoute.targetName}`,
         action: { type: 'tab', tab: 'progress', progressSub: 'trade' },
       });

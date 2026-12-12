@@ -17,20 +17,9 @@ import type { Building, Entity } from './gameTypes';
 
 /** Evening/home transition hour — fixed, independent of the work window. */
 export const EVENING_START = 18;
-/** Tavern service window, inclusive start and exclusive end. */
-const TAVERN_SHIFT_START = 17;
-const TAVERN_SHIFT_END = 23;
 /** Festival gathering window for realtime movement. */
 const FESTIVAL_GATHER_START = 17;
 const FESTIVAL_GATHER_END = 21;
-
-function isTavernServiceHour(hour: number): boolean {
-  return hour >= TAVERN_SHIFT_START && hour < TAVERN_SHIFT_END;
-}
-
-export function isTavernOpen(hour: number, festivalActive?: boolean): boolean {
-  return festivalActive ? true : isTavernServiceHour(hour);
-}
 
 export function isFestivalGatheringHour(hour: number, festivalActive?: boolean): boolean {
   return festivalActive === true && hour >= FESTIVAL_GATHER_START && hour < FESTIVAL_GATHER_END;
@@ -47,13 +36,6 @@ export function isFestivalGatherer(
   isInnkeeper: boolean,
 ): boolean {
   return isFestivalGatheringHour(hour, festivalActive) && !isInnkeeper && !onShift;
-}
-
-/**
- * Legacy innkeeper-duty query: the tavern service window, ignoring any festival.
- */
-export function isOnInnkeeperShift(tick: number, hour?: number): boolean {
-  return isTavernServiceHour(hour ?? getHourOfDay(tick));
 }
 
 export function isOnMoonHowlerNightShift(tick: number, hour?: number): boolean {

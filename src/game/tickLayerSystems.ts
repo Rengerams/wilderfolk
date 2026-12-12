@@ -27,7 +27,12 @@ import {
   createDeathParticles,
   impulseScreenShake,
 } from './simEffects';
-import { GRAZE_BITE_ENERGY, GRASS_GRAZE_MIN_ENERGY } from './grassEcology';
+import {
+  GRAZE_BITE_ENERGY,
+  GRASS_GRAZE_MIN_ENERGY,
+  getGrazerEnergyLossPerTick,
+  isGrazerType,
+} from './grassEcology';
 import { tamedAnimalsFedToday } from './animalCare';
 import { isPlayerHuman } from './playerHuman';
 import { appendDeathAge, citizenFullName, humanDisplayName } from './citizenId';
@@ -330,13 +335,12 @@ export function tickWildlife(state: WorldState, ctx: TickContext): void {
 
       const config = SPECIES_CONFIG[entity.type];
 
-      // 4. Metabolic consumption — grazer ease belongs to species that take a grass bite.
-      const grazerEase =
-        entity.type === EntityType.Rabbit ||
-        entity.type === EntityType.Deer
-          ? 0.82
-          : 1.0;
-      entity.energy -= (config.energyLossPerTick * grazerEase + winterPenalty) * step;
+      // 4. Metabolic consumption — the grazer ease lives in the shared metabolism owner, so the
+      // ecology stage's grazing demand prices the same burn this tick performs.
+      const baseMetabolism = isGrazerType(entity.type)
+        ? getGrazerEnergyLossPerTick(entity.type)
+        : config.energyLossPerTick;
+      entity.energy -= (baseMetabolism + winterPenalty) * step;
 
       if (entity.energy <= 0) {
         markWildlifeDead(ctx, entity, wildlifeDeathsThisTick, state.tick, state);

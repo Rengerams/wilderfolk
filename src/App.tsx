@@ -1,7 +1,7 @@
 import { getBattleProgressPercent, getOutgoingRaidStatus, RAID_BATTLE_HOURS } from './game/frontierCombat';
 import { selectRaidBattleEvents } from './game/eventLog';
 import { isStripBuildType } from './game/stripBuild';
-import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo, Suspense } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useCallback, Suspense } from 'react';
 import {
   initGame,
   initTradeRoutes,
@@ -22,6 +22,7 @@ import { getPlaceBuildingFailureReason } from './game/buildingPlacementActions';
 import {
   NIGHT_START, TICKS_PER_DAY, TICKS_PER_HOUR, getHourOfDay, isNightHour,
 } from './game/dayCycle';
+import { displayYear } from './game/dayCycleClock';
 import { canEstablishTradeRoute } from './game/tradeCaravans';
 import {
   actionOutcomeFromGate,
@@ -607,14 +608,11 @@ export default function App() {
   }, [setTutorialChoice]);
 
   // Current first-spring guide step, advancing as the player plays; null once every step is done.
-  const campaignStep = useMemo(() => {
-    if (!campaignActive || !world) return null;
-    return currentCampaignStep(world);
-  }, [campaignActive, world]);
-  const campaignStepIndex = useMemo(() => {
-    if (!campaignStep) return -1;
-    return TUTORIAL_CAMPAIGN.findIndex((s) => s.id === campaignStep.id);
-  }, [campaignStep]);
+  // `world` is mutated in place, so this is a plain read on every render, never a memo on its reference.
+  const campaignStep = !campaignActive || !world ? null : currentCampaignStep(world);
+  const campaignStepIndex = campaignStep
+    ? TUTORIAL_CAMPAIGN.findIndex((s) => s.id === campaignStep.id)
+    : -1;
 
   const handleToggleShowSimTick = useCallback(() => {
     const next = !showSimTick;
@@ -1350,18 +1348,15 @@ export default function App() {
 
   const priorityAlerts = getPriorityAlerts(world);
   // Ask the trade owner for readiness rather than restating its Market rule, which exempts the
-  // coin→materials rescue routes.
-  const tradeReadyCount = useMemo(
-    () => world.tradeRoutes.filter((r) => canEstablishTradeRoute(world, r.id).ok).length,
-    [world],
-  );
-  const liveRaidSoldierCount = useMemo(() => {
+  // coin→materials rescue routes. `world` is reused, so these are plain reads each render.
+  const tradeReadyCount = world.tradeRoutes.filter((r) => canEstablishTradeRoute(world, r.id).ok).length;
+  const liveRaidSoldierCount = (() => {
     const army = battleReport && [...world.pendingOutgoingRaidEvents, ...world.pendingRaidEvents].find((event) =>
       event.phase === 'fighting' && (battleReport.raidId ? event.id === battleReport.raidId : event.rivalName === battleReport.rivalName));
     if (!army) return null;
     const selected = new Set(army.soldierIds ?? []);
     return world.entities.reduce((count, person) => count + Number(selected.has(person.id) && person.alive && person.raidDeploymentId === army.id), 0);
-  }, [world, battleReport]);
+  })();
   const foodAlert = isFoodAlert(world);
 
   if (showIntro) {
@@ -2277,7 +2272,7 @@ export default function App() {
             villageName={world.villageName}
             incoming={incoming}
             resume={battleReport.resume}
-            dayLabel={`${world.season} · Year ${world.year} · Day ${world.dayInYear}`}
+            dayLabel={`${world.season} · Year ${displayYear(world.year)} · Day ${world.dayInYear}`}
             events={events}
             resolved={resolved}
             pending={pending}

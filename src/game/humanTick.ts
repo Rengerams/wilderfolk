@@ -1248,6 +1248,7 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
       hourOfDay >= EVENING_START &&
       hourOfDay <= 22 &&
       !suppressIdle &&
+      isSocialStaggerTick(entity, state.tick) &&
       personDayRoll(entity.id, state.tick, 301) > 0.35
     ) {
       const nearbySingle =
@@ -1282,26 +1283,35 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
       // working, exhausted, or otherwise unavailable. The pair's actual
       // close-contact branch below owns stopping only after both are observed.
       const courtRange = atHome ? 120 : 80;
-      const closest = findCourtshipPartner(
-        entity,
-        atHome,
-        courtRange,
-        humanSocialGrid,
-        residenceOccupants,
-        allHumans,
-        width,
-        height,
-        state.tick,
-        entityById,
-        (candidate) => {
-          const presence = courtshipReadiness.get(candidate.id);
-          if (!presence || presence.sleeping) return false;
-          const distance = Math.hypot(candidate.x - entity.x, candidate.y - entity.y);
-          if (canAdvanceCourtship(courtshipPresence, presence, distance, socialTime)) return true;
-          return !courtshipPresence.onDuty && !presence.onDuty && !contactOnly && !suppressIdle
-            && courtshipPresence.socialTime;
-        },
-      );
+      // A new-candidate grid scan is a social decision, not per-tick kinematics: search on the
+      // shared stagger bucket, and reuse an already mutual partner on the ticks between searches.
+      const searchForNewPartner = isSocialStaggerTick(entity, state.tick);
+      const currentPartner = entity.courtshipPartnerId != null
+        ? entityById.get(entity.courtshipPartnerId) : undefined;
+      const closest = searchForNewPartner
+        ? findCourtshipPartner(
+          entity,
+          atHome,
+          courtRange,
+          humanSocialGrid,
+          residenceOccupants,
+          allHumans,
+          width,
+          height,
+          state.tick,
+          entityById,
+          (candidate) => {
+            const presence = courtshipReadiness.get(candidate.id);
+            if (!presence || presence.sleeping) return false;
+            const distance = Math.hypot(candidate.x - entity.x, candidate.y - entity.y);
+            if (canAdvanceCourtship(courtshipPresence, presence, distance, socialTime)) return true;
+            return !courtshipPresence.onDuty && !presence.onDuty && !contactOnly && !suppressIdle
+              && courtshipPresence.socialTime;
+          },
+        )
+        : currentPartner && currentPartner.courtshipPartnerId === entity.id
+          ? currentPartner
+          : undefined;
 
       // A candidate that has not been ticked yet may still be asleep. Wait for
       // that person's own sleep observation, instead of inventing one here.
@@ -1510,15 +1520,20 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
       !isMaritalHomeOccupiedBySpouse(entity, entityById, buildingById, AFFAIR_SPOUSE_BLOCK_RADIUS)
     ) {
       const affairRange = 75;
-      const paramour = selectPendingAffairMeeting(entity, entityById, state.tick, canMeetAffair) ?? findClosestAdaptiveInRadius(
-        humanSocialGrid,
-        playerHumans,
-        entity.x,
-        entity.y,
-        affairRange,
-        (h) => isValidAffairTarget(entity, h, state.tick) && canMeetAffair(h),
-        socialAdaptiveOptions('social', playerHumans.length, width, height),
-      );
+      // Known reciprocal meetings are re-read each tick so pursuit continues; a fresh local scan is
+      // an hourly opportunity, not a per-tick search over every nearby settler.
+      const paramour = selectPendingAffairMeeting(entity, entityById, state.tick, canMeetAffair)
+        ?? (isAffairEncounterTick(entity.id, state.tick)
+          ? findClosestAdaptiveInRadius(
+            humanSocialGrid,
+            playerHumans,
+            entity.x,
+            entity.y,
+            affairRange,
+            (h) => isValidAffairTarget(entity, h, state.tick) && canMeetAffair(h),
+            socialAdaptiveOptions('social', playerHumans.length, width, height),
+          )
+          : undefined);
 
       if (paramour) {
         const trystTarget = getAffairTrystTarget(entity, paramour, entityById, buildingById);
