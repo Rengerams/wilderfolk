@@ -135,6 +135,30 @@ afterAll(() => {
 });
 
 describe('affair cadence (Objective 9)', () => {
+  it.each(['single', 'married'] as const)('continues a first approach between searches (%s)', status => {
+    const { wife, husband, paramour, state } = affairFixture();
+    wife.relationshipStatus = status;
+    if (status === 'single') wife.partnerId = undefined;
+    wife.affairCandidates = paramour.affairCandidates = undefined;
+    wife.x = 100;
+    wife.y = paramour.y = 120;
+    paramour.x = 160;
+    husband.x = 340;
+    state.entities = [paramour, wife, husband];
+    state.tick = 14 * TICKS_PER_HOUR - 2;
+    gameTick(state);
+    expect(wife.romanticApproachId).toBe(paramour.id);
+    const firstX = wife.x;
+    gameTick(state);
+    expect(wife.romanticApproachId).toBe(paramour.id);
+    expect(wife.x).toBeGreaterThan(firstX);
+    expect(wife.affairCandidates).toBeUndefined();
+    expect(wife.courtshipPartnerId).toBeUndefined();
+    paramour.prisonBuildingId = 99;
+    gameTick(state);
+    expect(wife.romanticApproachId).toBeUndefined();
+  });
+
   it('can establish at a later off-duty contact in the same day after an earlier blocked opportunity', () => {
     const { state, wife, husband, paramour } = affairFixture();
     const byId = new Map(state.entities.map(person => [person.id, person]));

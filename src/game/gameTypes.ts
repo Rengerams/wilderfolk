@@ -416,6 +416,8 @@ export interface Entity {
   griefUntilTick?: number;
   
   pastPartnerTicks?: Record<number, number>;
+  /** Travel only. Revalidated each tick and never used as relationship evidence. */
+  romanticApproachId?: number;
   /** Legacy input and current display focus, not an exclusive romantic commitment. */
   courtshipPartnerId?: number;
   courtshipProgress?: number;

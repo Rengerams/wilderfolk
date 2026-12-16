@@ -1,5 +1,9 @@
 # Bug report summary — one line per report
 
+**2026-12-16 — [Relationship measurement missed seeded residents and full days](../bug_report/2026-12-16-relationship-measurement.md)** — resolved.
+
+**2026-12-16 — [First romantic approaches interrupted between searches](../bug_report/2026-12-16-romantic-approach.md)** — resolved for courtship and affair travel.
+
 **2026-12-12 — [Caught affairs stopped ending marriages when the spouse was not at the scene](../bug_report/2026-12-12-caught-affair-divorce-requires-spouse-at-scene.md):** resolved; caught discovery no longer requires the spouse at the tryst, and every reciprocal marriage of the caught offenders ends.
 **2026-12-12 — [Movement card called every detour "Rerouting" without naming the obstacle](../bug_report/2026-12-12-movement-card-rerouting-without-obstacle.md):** resolved; the card now reports water/impassable ground or a building/wall as a neutral detour reason.
 
