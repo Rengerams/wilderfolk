@@ -3,7 +3,7 @@ import { BuildingType, EntityType } from './gameTypes';
 import { getAbsoluteCalendarDay, getHourOfDay, isStartOfClockHour, isWeekend } from './dayCycleClock';
 import { personDayRoll } from './simRng';
 import { isPlayerHuman } from './playerHuman';
-import { nearestWalkableWorldPoint } from './pathfinding';
+import { isExactWorldPointWalkable, nearestWalkableWorldPoint } from './pathfinding';
 import { getBuildingCenter } from './buildingGeometry';
 import { logEvent } from './eventLog';
 import { getSettlerWorkReason } from './workAbsence';
@@ -26,9 +26,8 @@ function squareStagePoint(state: WorldState, square: Building): { x: number; y: 
   const point = { x: center.x, y: center.y - SPOTLIGHT_SQUARE_ART_LIFT_PX };
   if (!state.worldMap || point.x < SPOTLIGHT_RING_RADIUS_PX || point.y < SPOTLIGHT_RING_RADIUS_PX ||
       point.x > state.width - SPOTLIGHT_RING_RADIUS_PX || point.y > state.height - SPOTLIGHT_RING_RADIUS_PX) return null;
-  const walkable = nearestWalkableWorldPoint(state.worldMap, state.buildings, point.x, point.y);
-  // Never move the entire performance to an adjacent building or another street.
-  return walkable?.x === point.x && walkable.y === point.y ? point : null;
+  // A neighbour that only shares the 10 px grid tile must not block the exact stage mark.
+  return isExactWorldPointWalkable(state.worldMap, state.buildings, point.x, point.y) ? point : null;
 }
 
 function availableSpotlightActor(entity: Entity): boolean {
@@ -46,19 +45,15 @@ function eligibleChorus(entity: Entity): boolean {
   return availableSpotlightActor(entity) && entity.gender === 'male' && entity.age >= 18;
 }
 
+/** Seat the largest chorus prefix that fits the ring; a crowded arc retries with fewer singers. */
 function buildSpotlightLoreScene(
   state: WorldState,
   girl: Entity,
-  chorus: readonly Entity[],
+  candidates: readonly Entity[],
   id: string,
   origin: { x: number; y: number } = { x: girl.x, y: girl.y },
 ): SpotlightLoreState | null {
   if (!state.worldMap) return null;
-  const slots: SpotlightLoreState['slots'] = [];
-
-  const step = (Math.PI * 2) / Math.max(1, chorus.length);
-  const startAngle = Math.PI / 2 + step / 2;
-
   const ringX = Math.min(
     Math.max(origin.x, SPOTLIGHT_RING_RADIUS_PX), state.width - SPOTLIGHT_RING_RADIUS_PX,
   );
@@ -66,47 +61,63 @@ function buildSpotlightLoreScene(
     Math.max(origin.y, SPOTLIGHT_RING_RADIUS_PX), state.height - SPOTLIGHT_RING_RADIUS_PX,
   );
 
-  for (let i = 0; i < chorus.length; i++) {
-    const angle = startAngle + i * step;
-    let selected: { x: number; y: number } | null = null;
-    // A blocked arc needs another ring position, not a distant nearest-walkable destination.
-    for (const radius of [SPOTLIGHT_RING_RADIUS_PX, 50, 45, 40, 35]) {
-      for (const angleOffset of [0, -0.2, 0.2, -0.4, 0.4, -0.6, 0.6, -0.8, 0.8]) {
-        const candidateAngle = angle + angleOffset * step;
-        const point = nearestWalkableWorldPoint(
-          state.worldMap, state.buildings,
-          ringX + Math.cos(candidateAngle) * radius,
-          ringY + Math.sin(candidateAngle) * radius,
-        );
-        if (!point || point.x < 0 || point.x >= state.width || point.y < 0 || point.y >= state.height) continue;
-        const fromCenter = Math.hypot(point.x - ringX, point.y - ringY);
-        if (fromCenter < 30 || fromCenter > SPOTLIGHT_RING_RADIUS_PX + 5) continue;
-        if (slots.some((slot) => Math.hypot(slot.x - point.x, slot.y - point.y) < SPOTLIGHT_MIN_SLOT_GAP_PX)) continue;
-        selected = point;
+  for (let count = Math.min(candidates.length, SPOTLIGHT_MAX_CHORUS);
+    count >= SPOTLIGHT_MIN_CHORUS; count--) {
+    const chorus = candidates.slice(0, count);
+    const slots: SpotlightLoreState['slots'] = [];
+    const step = (Math.PI * 2) / count;
+    const startAngle = Math.PI / 2 + step / 2;
+    let seated = true;
+
+    for (let i = 0; i < count; i++) {
+      const angle = startAngle + i * step;
+      let selected: { x: number; y: number } | null = null;
+      // A blocked arc needs another ring position, not a distant nearest-walkable destination.
+      for (const radius of [SPOTLIGHT_RING_RADIUS_PX, 50, 45, 40, 35]) {
+        for (const angleOffset of [0, -0.2, 0.2, -0.4, 0.4, -0.6, 0.6, -0.8, 0.8]) {
+          const candidateAngle = angle + angleOffset * step;
+          const point = nearestWalkableWorldPoint(
+            state.worldMap, state.buildings,
+            ringX + Math.cos(candidateAngle) * radius,
+            ringY + Math.sin(candidateAngle) * radius,
+          );
+          if (!point || point.x < 0 || point.x >= state.width || point.y < 0 || point.y >= state.height) continue;
+          const fromCenter = Math.hypot(point.x - ringX, point.y - ringY);
+          if (fromCenter < 30 || fromCenter > SPOTLIGHT_RING_RADIUS_PX + 5) continue;
+          if (slots.some((slot) => Math.hypot(slot.x - point.x, slot.y - point.y) < SPOTLIGHT_MIN_SLOT_GAP_PX)) continue;
+          selected = point;
+          break;
+        }
+        if (selected) break;
+      }
+      if (!selected) {
+        seated = false;
         break;
       }
-      if (selected) break;
+      slots.push({ humanId: chorus[i].id, x: selected.x, y: selected.y });
     }
-    if (!selected) return null;
-    slots.push({ humanId: chorus[i].id, x: selected.x, y: selected.y });
+    if (!seated) continue;
+
+    return {
+      id,
+      heroineId: girl.id,
+      performerIds: chorus.map((h) => h.id),
+      phase: 'gathering',
+      startedAtTick: state.tick,
+      gatherX: ringX,
+      gatherY: ringY,
+      slots,
+    };
   }
 
-  return {
-    id,
-    heroineId: girl.id,
-    performerIds: chorus.map((h) => h.id),
-    phase: 'gathering',
-    startedAtTick: state.tick,
-    gatherX: ringX,
-    gatherY: ringY,
-    slots,
-  };
+  return null;
 }
 
 function stageSpotlightLoreCast(
   state: WorldState, scene: SpotlightLoreState, girl: Entity, chorus: readonly Entity[],
 ): void {
-  for (const actor of [girl, ...chorus]) {
+  const selected = new Set(scene.performerIds);
+  for (const actor of [girl, ...chorus.filter((man) => selected.has(man.id))]) {
     actor.indoorBuildingId = undefined;
     actor.huntTargetId = undefined;
     actor.vx = 0;
@@ -120,8 +131,6 @@ function stageSpotlightLoreCast(
     if (actor) {
       actor.x = slot.x;
       actor.y = slot.y;
-      // Laat de zangers naar het centrum (het meisje) kijken:
-
     }
   }
   scene.phase = 'ready';

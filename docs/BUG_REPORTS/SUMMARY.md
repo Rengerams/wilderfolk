@@ -1,5 +1,6 @@
 # Bug report summary — one line per report
 
+**2026-12-16 — [Spotlight cannot start at a built-up Village Square](../bug_report/2026-12-16-spotlight-square-stage-cannot-start.md):** resolved; exact stage marks ignore neighbours that only share their grid tile, and crowded rings seat the largest 6–10 chorus that fits.
 **2026-12-16 — [Relationship measurement missed seeded residents and full days](../bug_report/2026-12-16-relationship-measurement.md)** — resolved.
 
 **2026-12-16 — [First romantic approaches interrupted between searches](../bug_report/2026-12-16-romantic-approach.md)** — resolved for courtship and affair travel.

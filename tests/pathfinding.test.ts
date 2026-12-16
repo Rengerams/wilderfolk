@@ -6,7 +6,8 @@ import { getCurrentPathfinderTickCounters, resetPathfinderSession, setPathfindin
  */
 import { describe, expect, it } from 'vitest';
 import {
-  findPath, getPathGrid, getRouteObstruction, lineCrossesBlocked, setCurrentPathMap, steerWithPath, invalidateCommutePathsForWalker,
+  findPath, getPathGrid, getRouteObstruction, isExactWorldPointWalkable, isGroundWalkableAt,
+  lineCrossesBlocked, setCurrentPathMap, steerWithPath, invalidateCommutePathsForWalker,
 } from '../src/game/pathfinding';
 import { BuildingType, PATH_CELL, TerrainType } from '../src/game/gameTypes';
 import type { Building, Entity, WorldMap } from '../src/game/gameTypes';
@@ -40,6 +41,26 @@ describe('pathfinding', () => {
     const crossed = getPathGrid(map, [bridge]);
     expect(crossed.blocked[5 * crossed.cols + 5]).toBe(0);
     expect(findPath(crossed, 0, 5, 9, 5)).not.toBeNull();
+  });
+
+  it('judges an exact stand point by solid footprints rather than shared grid tiles', () => {
+    const map = makeMap(8, 8, 20261216, () => false);
+    const neighbour: Building = {
+      id: 301, type: BuildingType.House, x: 30, y: 25, width: 40, height: 14,
+      occupants: [], level: 1, constructionProgress: 100, completed: true,
+      health: 100, maxHealth: 100, spriteScale: 1, buildAnimTimer: 0,
+    };
+    const grid = getPathGrid(map, [neighbour]);
+    expect(grid.blocked[3 * grid.cols + 4], 'the solid neighbour stamps the shared tile').toBe(1);
+    expect(isGroundWalkableAt(45, 35, grid)).toBe(false);
+    expect(isExactWorldPointWalkable(map, [neighbour], 45, 35)).toBe(true);
+    expect(isExactWorldPointWalkable(map, [neighbour], 45, 31)).toBe(false);
+
+    const water = testWorldMap({
+      tilesX: 8, tilesY: 8, seed: 20261216,
+      tileType: (x, y) => (x === 4 && y === 3 ? TerrainType.River : undefined),
+    });
+    expect(isExactWorldPointWalkable(water, [], 45, 35), 'blocked terrain still rejects the point').toBe(false);
   });
 
   it('detects a thin completed building along a long straight line', () => {

@@ -248,6 +248,64 @@ describe('rare spotlight lore — deterministic rule and participant boundaries'
     expect({ x: girl.x, y: girl.y }).toEqual(original);
   });
 
+  it('keeps the exact square stage when a neighbour only shares its grid tile', () => {
+    const { world } = makeFixture();
+    world.worldMap = testWorldMap({ tilesX: 96, tilesY: 72, seed: 63231 });
+    const square = createBuilding(BuildingType.Square, 520, 360, 91919);
+    // The school ends at y=323: it stamps the stage point's 320-330 grid row but not the point at 326.
+    const school = createBuilding(BuildingType.School, 540, 300, 91920);
+    square.completed = true;
+    school.completed = true;
+    world.buildings = [square, school];
+    resetPathGridCaches();
+    world.tick = pickEligibleTick(world);
+    expect(maybeStartSpotlightLore(world)).toBe(true);
+    const scene = world.spotlightLore!;
+    expect(scene.phase).toBe('ready');
+    expect(scene.gatherX).toBe(520);
+    expect(scene.gatherY).toBe(326);
+    expect(scene.performerIds).toHaveLength(8);
+  });
+
+  it.each(['natural', 'preview'] as const)(
+    'seats the largest chorus that fits when the square ring is crowded (%s)',
+    (entry) => {
+      const { world, girl, adults } = makeFixture();
+      const extras = Array.from({ length: 2 }, (_, index) => createEntity(
+        EntityType.Human, girl.x + 16 + index * 4, girl.y + 14, 100010 + index, undefined, false,
+        { name: `Extra${index}`, gender: 'male', ageYears: 28, colonyDay: 120 },
+      ));
+      world.entities = [girl, ...adults, ...extras];
+      world.worldMap = testWorldMap({ tilesX: 96, tilesY: 72, seed: 63231 });
+      world.buildings = [
+        createBuilding(BuildingType.Square, 520, 360, 91919),
+        createBuilding(BuildingType.School, 540, 300, 91920),
+        createBuilding(BuildingType.House, 480, 300, 91921),
+        createBuilding(BuildingType.House, 600, 300, 91922),
+        createBuilding(BuildingType.Quarry, 420, 320, 91923),
+        createBuilding(BuildingType.Hotel, 440, 380, 91924),
+      ];
+      for (const building of world.buildings) {
+        building.completed = true;
+        building.constructionProgress = 100;
+      }
+      resetPathGridCaches();
+      if (entry === 'natural') {
+        world.tick = pickEligibleTick(world);
+        expect(maybeStartSpotlightLore(world)).toBe(true);
+      } else {
+        world.tick = TICKS_PER_DAY * 120 + 5 * TICKS_PER_HOUR;
+        expect(startSpotlightLoreDebug(world)).toBe(true);
+      }
+      const scene = world.spotlightLore!;
+      expect(scene.phase).toBe('ready');
+      expect(scene.gatherX).toBe(520);
+      expect(scene.gatherY).toBe(326);
+      expect(scene.performerIds).toHaveLength(8);
+      expect(startSpotlightLoreDebug(world)).toBe(false);
+    },
+  );
+
   it('starts the dev preview through the typed worker command', () => {
     const { world } = makeFixture();
     world.tick = TICKS_PER_DAY * 120 + 5 * TICKS_PER_HOUR;

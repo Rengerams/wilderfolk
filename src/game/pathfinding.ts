@@ -11,6 +11,7 @@ import {
   tileAt,
 } from './terrain/terrainGrid';
 import { profileStart, profileEnd, profileDuration } from './performanceProfiler';
+import { getBuildingFootprintRect } from './buildingGeometry';
 import {
   recordFindPathCall,
   recordGridRebuild,
@@ -471,6 +472,33 @@ export function nearestWalkableWorldPoint(
   }
   const tile = nearestWalkableTile(grid, startX, startY, x, y, additionalBlocked);
   return tile ? { x: (tile.x + 0.5) * PATH_CELL, y: (tile.y + 0.5) * PATH_CELL } : null;
+}
+
+/**
+ * Whether a walker may stand at an exact world point: terrain and bridge passability use the
+ * point's tile, but solid buildings block by their exact footprint, not by every tile they touch.
+ */
+export function isExactWorldPointWalkable(
+  map: WorldMap,
+  buildings: Building[] | undefined,
+  x: number,
+  y: number,
+): boolean {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+  const grid = getReadOnlyPathGrid(map, buildings);
+  if (grid.cols <= 0 || grid.rows <= 0 ||
+      x < 0 || y < 0 || x >= grid.cols * PATH_CELL || y >= grid.rows * PATH_CELL) return false;
+  const tx = Math.floor(x / PATH_CELL);
+  const ty = Math.floor(y / PATH_CELL);
+  const terrainBlocked = grid.terrainBlocked ?? grid.blocked;
+  if (terrainBlocked[ty * grid.cols + tx] !== 0) return false;
+  if (!buildings?.length) return true;
+  for (const building of buildings) {
+    if (!isWalkingObstacle(building)) continue;
+    const rect = getBuildingFootprintRect(building);
+    if (x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom) return false;
+  }
+  return true;
 }
 
 /** Test seam: drop both grid caches so a case starts from a known state. */
