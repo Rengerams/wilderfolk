@@ -1470,7 +1470,7 @@ function startCourtshipCooldown(entity: Entity, days: number = Relationship.COUR
 /**
  * Pending romantic interest is nonexclusive; a previous courtship focus is not an eligibility gate.
  */
-function isCourtshipCandidate(entity: Entity, candidate: Entity, tick: number): boolean {
+export function isCourtshipCandidate(entity: Entity, candidate: Entity, tick: number): boolean {
   return (
     isEligibleToCourt(candidate) &&
     !!candidate.gender &&

@@ -132,6 +132,7 @@ import {
   getAffairTrystBuilding,
   hasAffairPartner,
   isEligibleToCourt,
+  isCourtshipCandidate,
   isMaritalHomeOccupiedBySpouse,
   isValidAffairTarget,
   selectPendingAffairMeeting,
@@ -507,6 +508,9 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
     if (!entity.alive) continue;
     const previousIndoorBuildingId = entity.indoorBuildingId;
     entity.indoorBuildingId = undefined;
+    // A scan chooses a destination. Only a still-eligible approach renews it for the next tick.
+    const approach = entity.romanticApproachId == null ? undefined : entityById.get(entity.romanticApproachId);
+    if (entity.romanticApproachId != null) entity.romanticApproachId = undefined;
     reconcileAffairPartner(entity, entityById, state.tick);
 
     // Common updates
@@ -730,7 +734,7 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
         entity.pregnant ||
         (isPlayerHuman(entity) && isMarriedOrExpecting(entity) && isAffairEncounterTick(entity.id, state.tick)) ||
         hasAffairPartner(entity, entityById) ||
-        entity.affairCandidates != null ||
+        approach != null || entity.affairCandidates != null ||
         (state.tick + entity.id) % OFFSCREEN_HUMAN_THROTTLE === 0);
 
     // A ceremony holds its **attendees**, not the whole village: the owner's *"they again in a circle"*
@@ -1311,7 +1315,9 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
         )
         : currentPartner && currentPartner.courtshipPartnerId === entity.id
           ? currentPartner
-          : undefined;
+          : approach && isCourtshipCandidate(entity, approach, state.tick)
+            && Math.hypot(approach.x - entity.x, approach.y - entity.y) <= courtRange
+            ? approach : undefined;
 
       // A candidate that has not been ticked yet may still be asleep. Wait for
       // that person's own sleep observation, instead of inventing one here.
@@ -1331,6 +1337,7 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
             // exclusive relationship until they actually meet. An unreachable route
             // must not create a permanent zero-progress courtship.
             // Binding remains owned by the close-contact branch below.
+            entity.romanticApproachId = closest.id;
             const chaseSpeed = atHome ? 0.35 : 0.45;
             steerHumanToward(entity, closest.x, closest.y, config.speed, chaseSpeed,
               `courtship_${entity.id}_${closest.id}`);
@@ -1533,9 +1540,12 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
             (h) => isValidAffairTarget(entity, h, state.tick) && canMeetAffair(h),
             socialAdaptiveOptions('social', playerHumans.length, width, height),
           )
-          : undefined);
+          : approach && isValidAffairTarget(entity, approach, state.tick)
+            && Math.hypot(approach.x - entity.x, approach.y - entity.y) <= affairRange
+            && canMeetAffair(approach) ? approach : undefined);
 
       if (paramour) {
+        entity.romanticApproachId = paramour.id;
         const trystTarget = getAffairTrystTarget(entity, paramour, entityById, buildingById);
         const intimate = isAffairCloseContact(entity, paramour)
           && isValidAffairTrystSite(entity, paramour, entityById, buildingById, AFFAIR_INTIMATE_RADIUS);

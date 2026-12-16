@@ -1,5 +1,10 @@
 # Wilderfolk Ownership Overview
 
+## 2026-12-16 — first romantic meetings
+
+- `tickHumans` in `humanTick.ts` renews travel only while the destination is eligible. `isCourtshipCandidate` in `humanRelationships.ts` validates both discovery and continued travel.
+- `main` and its local `make` in `scripts/measure-relationship-feel.ts` index seeded settlers and measure full days and wedding counts.
+
 ## 2026-12-12 — movement explainability and caught-affair divorce
 
 | Changed function(s) | Sole owner | Contract / verification |

@@ -1,5 +1,7 @@
 # Changelog
 
+- Settlers keep walking toward a potential date or affair partner between searches. Travel stops when the meeting becomes invalid. Only real contact can build interest.
+
 - Phase C: settle verified work at the final daily tick before resetting attendance; retain site/job provenance and use native nutrition, rest and stamina instead of a separate schedule penalty. Save and worker state carry the closing markers and current attendance ledger.
 
 ## 0.6.5.2 [Unreleased]

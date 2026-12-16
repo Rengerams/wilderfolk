@@ -2,6 +2,8 @@
  * Relationship-feel measurement: seeds couples, paramours, houses and workplaces, runs MEASURE_DAYS
  * colony days and reports event rates/day plus tick p50/p95 from the diagnostics snapshots.
  */
+import { TICKS_PER_DAY } from '../src/game/dayCycleClock';
+import { indexLivingEntity } from '../src/game/entityIndex';
 import { gameTick, initGame } from '../src/game/gameEngine';
 import { BuildingType, EntityType, MapSize } from '../src/game/gameTypes';
 import type { Building, Entity, WorldState } from '../src/game/gameTypes';
@@ -34,7 +36,7 @@ function placeBuilding(state: WorldState, type: BuildingType, x: number, y: numb
 
 async function main(): Promise<void> {
   await preloadDialogueBank();
-  const state = initGame({ villageName: 'Feelville', size: MapSize.Medium });
+  const state = initGame({ villageName: 'Feelville', size: MapSize.Medium, seed: 42, skipTerrain: true });
   state.resources.food = 3000;
   state.resources.wood = 3000;
   state.resources.stone = 1500;
@@ -52,6 +54,7 @@ async function main(): Promise<void> {
     h.age = age;
     h.gender = gender;
     state.entities.push(h);
+    indexLivingEntity(state, h);
     state.humanPopulation++;
     return h;
   };
@@ -66,9 +69,9 @@ async function main(): Promise<void> {
     wife.partnerId = husband.id;
     husband.partnerId = wife.id;
   }
-  // Single paramours scattered near the couples.
-  make(160, 150, 24, 'male');
-  make(260, 150, 25, 'male');
+  // Single courtship and affair candidates scattered near the couples.
+  make(160, 150, 24, 'female');
+  make(260, 150, 25, 'female');
   make(360, 150, 27, 'male');
   make(180, 160, 23, 'male');
   state.nextEntityId = id;
@@ -85,6 +88,7 @@ async function main(): Promise<void> {
   placeBuilding(state, BuildingType.Farm, 320, 300, bId++);
   state.nextBuildingId = bId;
 
+  const initialMarriages = state.lifetimeStats?.totalMarriages ?? 0;
   const focus = getSimFocus(state);
   const tickTimes: number[] = [];
   const snapshots: Array<Record<string, number>> = [];
@@ -97,7 +101,7 @@ async function main(): Promise<void> {
     }
   };
 
-  for (let tick = 0; tick < DAYS * 72; tick++) {
+  for (let tick = 0; tick < DAYS * TICKS_PER_DAY; tick++) {
     const t0 = performance.now();
     gameTick(state, focus);
     tickTimes.push(performance.now() - t0);
@@ -111,6 +115,7 @@ async function main(): Promise<void> {
   const last = snapshots[snapshots.length - 1] ?? {};
 
   console.log(`\n=== relationship feel: ${DAYS} seeded days ===`);
+  console.log(`Weddings: ${(state.lifetimeStats?.totalMarriages ?? 0) - initialMarriages}`);
   console.log(`colonists: ${state.humanPopulation} | tick p50 ${pct(0.5)}ms | p95 ${pct(0.95)}ms`);
   console.log(`social: affairChecks/day ${(sum('affairChecks') / DAYS).toFixed(1)} | `
     + `affairProgressGains ${sum('affairProgressGains')} | affairsEstablished ${sum('affairsEstablished')} | `
