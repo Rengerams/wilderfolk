@@ -28,6 +28,16 @@ const EQUIPMENT_SPAN = [[
   '          <p className="text-amber-300">⚔️ In combat</p>',
   '        {entity.tamedBy && (',
 ]];
+// Restrict the romance follow-up to first-meeting movement and its optional ID.
+// Any additional change to duty or attendance still fails the scope comparison.
+const APPROACH_SPANS = [
+  ['  isEligibleToCourt,', '  isMaritalHomeOccupiedBySpouse,'],
+  ['    entity.indoorBuildingId = undefined;', '    reconcileAffairPartner(entity, entityById, state.tick);'],
+  ['        hasAffairPartner(entity, entityById) ||', '        (state.tick + entity.id) % OFFSCREEN_HUMAN_THROTTLE === 0);'],
+  ['          ? currentPartner', '      // A candidate that has not been ticked yet may still be asleep. Wait for'],
+  ['            // Binding remains owned by the close-contact branch below.', '            const chaseSpeed = atHome ? 0.35 : 0.45;'],
+  ['            (h) => isValidAffairTarget(entity, h, state.tick) && canMeetAffair(h),', '        const trystTarget = getAffairTrystTarget(entity, paramour, entityById, buildingById);'],
+];
 // The owner approved the shared duty-rest follow-up on the already open PR, not a phase reopen.
 const SHARED_DUTY_REST_PR = {
   branch: 'refactor/rename-hunting-spot-prey',
@@ -333,6 +343,17 @@ function unregisteredProofPhase(manifest, { branch, prNumber, baseRef, base, hea
   if (protectedEdits.length > 0) {
     const renames = readRenames(manifest, mergeBase, head);
     const permitted = protectedEdits.every(file => {
+      if (branch === 'fix/romantic-approach-continuity' && prNumber === '290') {
+        if (file === 'src/game/humanTick.ts') {
+          return outsideScopeRegions(readSource(mergeBase, file), APPROACH_SPANS) ===
+            outsideScopeRegions(readSource(head, file), APPROACH_SPANS);
+        }
+        if (file === 'src/game/gameTypes.ts') {
+          const field = '  /** Travel only. Revalidated each tick and never used as relationship evidence. */\n  romanticApproachId?: number;\n';
+          const anchor = '  pastPartnerTicks?: Record<number, number>;\n';
+          return readSource(mergeBase, file).replace(anchor, anchor + field) === readSource(head, file);
+        }
+      }
       if (file === EQUIPMENT_PANEL) {
         return outsideScopeRegions(readSource(mergeBase, file), EQUIPMENT_SPAN) ===
           outsideScopeRegions(readSource(head, file), EQUIPMENT_SPAN);
@@ -552,7 +573,24 @@ function runSelfTest() {
     ['non-duty gear display still runs shipped proof', oldDisplay.replace('old gear', 'new gear'), 'C'],
     ['non-duty display cannot also edit duty text', oldDisplay.replace('other duty', 'changed duty'), /unknown phase/],
   ];
+  const approachInfo = { ...integration, branch: 'fix/romantic-approach-continuity', prNumber: '290', files: ['src/game/humanTick.ts'] };
+  integrationManifest.phases.C.scopeFiles.push(...approachInfo.files);
+  const original = [...APPROACH_SPANS.flat(), 'duty'].join('\n');
+  const moved = original.replace(APPROACH_SPANS[0][0], '$&\n  isCourtshipCandidate,');
   const cases = [
+    ...[
+      ['approach movement replays all proofs', approachInfo, moved, 'C'],
+      ['approach cannot change duty', approachInfo, moved + ' changed', /unknown phase/],
+      ['other PR cannot claim approach scope', { ...approachInfo, prNumber: '291' }, moved, /unknown phase/],
+    ].map(([label, info, after, expected]) => {
+      try {
+        const actual = unregisteredProofPhase(integrationManifest, info, () => true,
+          () => new Map(), sha => sha === base ? original : after);
+        return [label, expected === actual];
+      } catch (error) {
+        return [label, expected instanceof RegExp && expected.test(error.message)];
+      }
+    }),
     ...mergeCases.map(([label, run, event, prHead, parents, ancestor, expected]) => {
       try {
         const actual = verifyActionsMerge(run, event, prHead, parents, () => ancestor);
