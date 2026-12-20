@@ -13,11 +13,11 @@ import { initGame } from '../src/game/worldGen';
 import { buildSaveData, loadGameFromParsedOutcome } from '../src/game/saveLoad';
 import { createInitialView } from '../src/game/viewState';
 
-function family(children: number, homeId: number): Entity[] {
-  const mother = human(1, { gender: 'female', partnerId: 2, residenceBuildingId: homeId });
-  const father = human(2, { gender: 'male', partnerId: 1, residenceBuildingId: homeId });
-  const kids = Array.from({ length: children }, (_, index) => human(10 + index, {
-    motherId: 1, fatherId: 2, isJuvenile: true, age: 4, residenceBuildingId: homeId,
+function family(children: number, homeId: number, offset = 0): Entity[] {
+  const mother = human(offset + 1, { gender: 'female', partnerId: offset + 2, residenceBuildingId: homeId });
+  const father = human(offset + 2, { gender: 'male', partnerId: mother.id, residenceBuildingId: homeId });
+  const kids = Array.from({ length: children }, (_, index) => human(offset + 10 + index, {
+    motherId: mother.id, fatherId: father.id, isJuvenile: true, age: 4, residenceBuildingId: homeId,
   }));
   mother.childrenIds = kids.map((child) => child.id);
   father.childrenIds = [...mother.childrenIds];
@@ -25,6 +25,76 @@ function family(children: number, homeId: number): Entity[] {
 }
 
 describe('family shortage, reunion and a single residence writer', () => {
+  it.each(['new', 'settled'] as const)('gives a %s small family the house and ten single adults the villa', (start) => {
+    const villa = building(0, BuildingType.Villa, { level: 3 });
+    const house = building(1, BuildingType.House, { level: 3 });
+    const homes = [villa, house];
+    const parent = human(1, { residenceBuildingId: start === 'settled' ? villa.id : undefined });
+    const child = human(2, { age: 9, motherId: parent.id, isJuvenile: true, residenceBuildingId: parent.residenceBuildingId });
+    const singles = Array.from({ length: 10 }, (_, i) =>
+      human(10 + i, { residenceBuildingId: start === 'settled' ? house.id : undefined }));
+    const settlers = [parent, child, ...singles];
+
+    const report = assignMissingResidences(settlers, homes);
+
+    expect(report.violations).toEqual([]);
+    expect(house.occupants).toEqual([parent.id, child.id]);
+    expect(villa.occupants).toEqual(singles.map((single) => single.id));
+    expect(assignMissingResidences(settlers, homes).relocations).toEqual([]);
+  });
+
+  it('reunites a split family by moving another intact family into a shared house on the next pulse', () => {
+    const shared = building(0, BuildingType.House);
+    const mansion = building(1, BuildingType.Mansion);
+    const homes = [shared, mansion];
+    const household = family(4, mansion.id);
+    household[1].residenceBuildingId = shared.id;
+    // The second family can use the father's bed only when he rejoins his household.
+    const neighbours = [...family(1, shared.id, 100), ...family(1, mansion.id, 200)];
+    const settlers = [...household, ...neighbours];
+
+    const report = assignMissingResidences(settlers, homes, settlers, 36);
+
+    expect(household.every((member) => member.residenceBuildingId === mansion.id)).toBe(true);
+    expect(neighbours.every((member) => member.residenceBuildingId === shared.id)).toBe(true);
+    expect(shared.occupants).toEqual(neighbours.map((member) => member.id));
+    expect(mansion.occupants).toEqual(household.map((member) => member.id));
+    expect(collectFamilyHousingShortages(settlers, homes)).toEqual([]);
+    expect(report.violations).toEqual([]);
+    expect(assignMissingResidences(settlers, homes).relocations).toEqual([]);
+  });
+
+  it('accepts a third family in a villa and avoids a build warning while their move is pending', () => {
+    const villa = building(0, BuildingType.Villa);
+    const household = family(3, villa.id);
+    household[1].residenceBuildingId = undefined;
+    const residents = [...family(1, villa.id, 100), ...family(1, villa.id, 200)];
+    const settlers = [...household, ...residents];
+
+    expect(collectFamilyHousingShortages(settlers, [villa])).toEqual([]);
+    expect(household[1].residenceBuildingId).toBeUndefined();
+    assignMissingResidences(settlers, [villa], settlers, 36);
+    expect(villa.occupants).toEqual(settlers.map((member) => member.id));
+    expect(collectFamilyHousingShortages(settlers, [villa])).toEqual([]);
+  });
+
+  it('leaves households in place when a reserved bed prevents the exchange', () => {
+    const shared = building(0, BuildingType.House);
+    const mansion = building(1, BuildingType.Mansion);
+    const homes = [shared, mansion, building(2, BuildingType.LeaderHouse), building(3, BuildingType.Villa, { completed: false })];
+    const household = family(4, mansion.id);
+    household[1].residenceBuildingId = shared.id;
+    const prisoner = human(99, { residenceBuildingId: shared.id, prisonBuildingId: 7 });
+    const settlers = [...household, ...family(1, shared.id, 100), ...family(1, mansion.id, 200), prisoner];
+    const before = settlers.map((member) => member.residenceBuildingId);
+
+    expect(collectFamilyHousingShortages(settlers, homes)).toHaveLength(1);
+    const report = assignMissingResidences(settlers, homes);
+    expect(report.relocations).toEqual([]);
+    expect(settlers.map((member) => member.residenceBuildingId)).toEqual(before);
+    expect(collectFamilyHousingShortages(settlers, homes)).toHaveLength(1);
+  });
+
   it('moves an unrelated resident first, preserving the family home', () => {
     const home = building(0, BuildingType.House);
     const spare = building(25, BuildingType.House);

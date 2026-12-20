@@ -1,5 +1,7 @@
 # Bug report summary — one line per report
 
+**2026-12-20 — [Families cannot use beds spread across shared homes](../bug_report/2026-12-20-fragmented-family-housing.md)** — resolved. Placement now checks direct moves and intact household exchanges before asking for more capacity.
+
 **2026-12-16 — [Worker-owned commands deep-copied the whole colony](../bug_report/2026-12-16-worker-commands-cloned-colony.md):** resolved; 23 more command handlers now mutate the authoritative worker world in place, while isolated fallback, preview and test calls keep copies.
 **2026-12-16 — [Housing kin scans make the assignment tick exceed the worker watchdog](../bug_report/2026-12-16-housing-kin-scan-stalls-assignment-tick.md):** resolved; household lookup is indexed once and each candidate home's kin checks share one occupant walk, roughly halving the heavy assignment tick locally.
 **2026-12-16 — [Slow worker command dropped before its reply deadline](../bug_report/2026-12-16-recruit-command-dropped-before-reply-deadline.md):** resolved; the frame watchdog now waits for the command reply deadline, and worker-owned recruitment avoids a whole-colony copy and unscheduled housing sweep.

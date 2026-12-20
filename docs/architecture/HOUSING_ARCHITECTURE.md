@@ -6,11 +6,11 @@ The single reference for how the colony decides **who sleeps where**: the model,
 relocation rules, the decisions the owner confirmed, and what is still open.
 Owner module: `src/game/housingPipeline.ts`.
 
-**Status (2026-11-12):** the plan/apply pipeline is finished and verified (P0a–P7, T0–T4). The
+**Status (2026-12-20):** the plan/apply pipeline is finished and verified (P0a–P7, T0–T4). The
 residence-capacity writer gate and the weekly housing invariant audit (including minor/manor
 coverage) are in place; relocation churn is bounded by the same-tick arrival budget rather than an
-open investigation. The oversized-household male-partner-first target and whole-family reshuffle are
-recorded in §4/§14 as unimplemented proposals, not rules. F6 stays accepted by design.
+open investigation. A separated family can now reclaim a suitable home through a single exchange.
+The proposed male-partner-first rule remains open. F6 stays accepted by design.
 
 This document describes the code as it stands after the 2026-10-25 consolidation. If the two disagree, the
 code is right and this file is a bug.
@@ -31,9 +31,9 @@ Today there is exactly one of each thing that matters:
 | :--- | :--- |
 | **When** housing is decided | `assignMissingResidences` — full seven-phase housing scheduler; `syncLeaderHouseResidency` — immediate leader-only event transition |
 | **What was already decided this run** | `HousingLedger` — one per run |
-| **How a decision is applied** | `relocateHousehold` for a household, `moveResident` for one settler |
+| **How a decision is applied** | `commitHouseholdMoves` for validated households, `moveResident` for one settler |
 | **Which home a settler should get (pure scoring)** | `housingPipeline.ts` |
-| **One residence write** | `writeResidence` — reached through `moveResident` for one settler and `relocateHousehold` for a household |
+| **One residence write** | `writeResidence` — reached through `moveResident` for one settler and `commitHouseholdMoves` for households |
 
 No phase function is exported as a scheduler. `tryMoveOutOfFamilyHome`,
 `rebalanceAdultChildrenFromFamilyHomeWhenEmptyAvailable`, `rebalanceOvercrowdedResidences` and
@@ -53,7 +53,7 @@ flowchart TD
   P4 --> P5[6 adult-child]
   P5 --> P6[7 commute]
   P0 & P1 & P2 & P3 & P4 & P5 & P6 --> L[(HousingLedger: settled · visited · report)]
-  L --> W[relocateHousehold → moveResident]
+  L --> W[commitHouseholdMoves → writeResidence]
   W --> R[syncResidenceOccupants · invariant audit]
   E --> X[election · succession · Moon Howler reversion · manor completed]
   X --> Y[syncLeaderHouseResidency — phase 1 alone, same runner]
@@ -140,10 +140,8 @@ can never be packed into a house that was already too full. The implemented shor
 The rebalance never evicts a whole family while a residence can hold it; it obeys residence eligibility,
 the per-run ledger, and never counts an imprisoned settler's reserved bed as free.
 
-**Not implemented — owner-confirmed target, open design question.** Moving the adult male partner first,
-reshuffling whole families across homes, and the automatic reunion are **not** the code today; the
-excess-only rule above is. Implementing the target changes who leaves first and needs custody, oscillation
-and reserved-bed tests.
+After capacity relief, placement retries separated families on the same sweep.
+The order for choosing surplus adults is unchanged.
 
 Destinations come from `evictionTargets`: completed player homes only — never the manor, never a rival
 camp, never an unfinished site. A settler is unhoused rather than sent somewhere they cannot legally live.
@@ -153,14 +151,23 @@ return, so the family or unrelated resident who is present carries the shortage 
 
 ### 5. Homeless
 
-Seat every household the colony has beds for. Units are built and sorted once, family-first and
-custodian-following, and the loop is bounded (24 passes with early exit when nothing moved). Two shapes:
+Seat every household the colony has beds for. Units are built once and ordered by current need and size each pass, and the loop is bounded (24 passes with early exit when nothing moved). Two shapes:
 
 * **Immediate convergence** (no `sweepTick`): a load, a player command, an arrival or any event must not
   wait for a bucket. The whole colony converges on this call.
-* **Bucketed sweep** (`sweepTick` given): only the pulse's quarter of *already-housed* units is swept
-  (`RESIDENCE_SWEEP_BUCKETS = 4`), in up to three passes; the final pulse of the day revisits everything
-  once so a home released late in the day is not wasted until tomorrow.
+* **Bucketed sweep** (`sweepTick` given) includes the pulse’s quarter of units plus separated families
+  with dependents. It runs up to three passes. The last pulse revisits all units.
+
+A direct placement can use beds in an occupied home regardless of the number of families there.
+When none fits, `planFamilyReunion` tries freeing one suitable home by moving intact households
+to available beds elsewhere, including beds the incoming family releases. It prefers fewer displaced beds.
+It does not search chains of exchanges. The shortage selector checks the same options without moving anyone.
+
+For private placements, families favor the smallest home that fits and singles favor larger empty homes.
+On an immediate or final daily sweep, `exchangeHomesBySize` can trade one family's private home for a
+smaller full home of singles when the family is smaller than the group. It tries nearby homes first,
+keeps school within reach and requires a local walk between homes for employed residents.
+This check does not guarantee unchanged commute times. Reserved residents keep their beds.
 
 The capacity rebalance and the post-eviction homeless refill stay **global** on every call, whatever the
 bucket: a settler who loses a bed is never left outside until the cycle comes round.
@@ -255,13 +262,12 @@ member is housed and `shortage: true` when the stable-shortage guard suppresses 
 is the only way a plan becomes a write for the planned needs; homeless, custody, custodian, capacity,
 surplus, leave-home, commute and couple plan today. Manor seating stays event-driven (start or a new
 election), because it is an entitlement handover, not a housing-phase choice.
-The legacy homeless phase reports as `placement`. `unitMoveReason` supplies the exact trigger to the planner and relocation audit (for example `homeless-placement`, `singles-separation`, `family-reunion`, `private-home-available`); it plans first and applies; a household with no whole-family destination falls back to
+The legacy homeless phase reports as `placement`. `unitMoveReason` supplies the exact trigger to the planner and relocation audit (for example `homeless-placement`, `singles-separation`, `family-reunion`, `private-home-available`); it plans first and applies; a family without a direct placement or exchange falls back to
 the custodian split, and the final repair pass attempts every partially housed unit directly. A plan never names a destination the writer refuses —
 a home the run already visited, the manor under an ordinary reason, a home that does not fit, or a
 minor's custodian left behind — and planning writes nothing, counts nothing and settles nothing.
 
-`relocateHousehold(unit, toId, phase, reason, context)` is the only place a multi-settler housing decision
-becomes writes. Before a single member moves it verifies:
+`relocateHousehold` validates an individual household. Exchange planners also check the destinations against projected occupancy. The checks cover the following rules.
 
 * the household is not protected from this phase (§3);
 * the destination exists, is a player residence, is completed, and is not a rival's;
@@ -282,7 +288,9 @@ through `writeResidence` (occupancy index, household traits, `occupants` roster,
 
 ### Who calls it
 
-Every relocation inside the pipeline that moves more than one settler goes through `relocateHousehold`:
+`commitHouseholdMoves` applies validated direct moves and exchanges. For an exchange the writer frees
+departing beds before seating the groups, restores original assignments on refusal and records moves
+only after all writes succeed. Direct moves through `relocateHousehold` include
 homeless placement and its split fallbacks (`assignFamilyToResidence`), capacity rehousing and the surplus it
 unhouses (`rebalanceOvercrowdedResidences`), a sibling set with no guardian (`ensureOrphanAdoption`), a couple
 forming a household (`syncPartnerResidence`), the adult-child move and the commute trade. No phase loops over
@@ -329,7 +337,7 @@ flowchart TD
 
 **Expected refusals:** invalid or unfinished residence, rival home, insufficient beds, protected household, forbidden manor move, separated minor/custodian and repeated destination all result in no household move. An empty unit returns `false`. A valid no-op may return `true` yet correctly emits **no** relocation record: accepted is not synonymous with changed.
 
-**Partial write:** `relocateHousehold` stores each member's previous residence before the writes. If any member does not reach the target, it restores changed members through `writeResidence` and records no relocation. This protects against a detectable partial result, but is **not an exception-safe transaction**: unexpected exceptions from a writer are not caught here.
+**Partial write:** `commitHouseholdMoves` stores each member's previous residence before the writes. If any member does not reach the target, it restores changed members through `writeResidence` and records no relocation. This protects against a detectable partial result, but is **not an exception-safe transaction**: unexpected exceptions from a writer are not caught here.
 
 **Final diagnostics:** phase snapshots catch nested-helper writes and avoid reporting a member twice. `collectHousingInvariantViolations` reports invalid home pointers, non-manor overcapacity and housed children separated from custodians. The report does not perform repairs and must be inspected by callers/tests.
 
@@ -438,8 +446,8 @@ Decisions the owner confirmed; the pipeline above is built to them, not the othe
   settler, everything else derived.
 * **Entitlement is not a move.** A right to a bed (the leader's household in the manor) and a request to
   move are different things.
-* **Couples.** A couple never shares a house with another, unrelated couple; until a home of its own frees up
-  it stays with its own family, and a lone settler belongs in a singles' house.
+* **Couples.** Prefer a private home or kin. Several unrelated families may share when beds allow.
+  Single adults prefer to live together.
 * **Overcrowding.** Rehouse unrelated residents first; if the shortage remains, try a whole-family move; if
   that is impossible, keep the dependent group together and unhoused rather than overfill or split it, and
   reunite the family when a suitable home appears.
@@ -619,8 +627,7 @@ npx vitest run tests/housingAuthority.pipeline.test.ts tests/residenceCommuteRel
   adults before partners, never a minor or a remaining minor's custodian), rehousing through
   `planRelocation` and unhousing only with no destination. When the shedable excess cannot resolve the
   home, the dependent household leaves together rather than splitting around free beds — see §4. The
-  male-partner-first reshuffle and the automatic reunion are not implemented; they remain an open design
-  question, not a rule.
+  male-partner-first proposal remains open. Placement now retries reunion through an exchange.
 * **Blended and guardian households — regression verification required.** Build dependent groups around
   each minor's actual custodians, not the first child's mother or an arbitrary shared parent. If a blended
   family exceeds the largest home, do not strand any minor by moving their custodian into a different
