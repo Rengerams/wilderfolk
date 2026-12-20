@@ -199,8 +199,9 @@ export function respondToStoryEvent(
   originalState: WorldState,
   eventId: string,
   choiceId: string,
+  ownership: 'isolated' | 'owned' = 'isolated',
 ): WorldState {
-  const state = structuredClone(originalState);
+  const state = ownership === 'owned' ? originalState : structuredClone(originalState);
   const idx = state.pendingStoryEvents?.findIndex((e) => e.id === eventId) ?? -1;
   if (idx < 0) return state;
   const event = state.pendingStoryEvents![idx];

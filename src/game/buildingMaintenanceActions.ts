@@ -58,8 +58,12 @@ export function getRepairBuildingEligibilityFor(
 }
 
 /** Repair a completed damaged building for the established fixed resource cost. */
-export function repairBuilding(originalState: WorldState, buildingId: number): WorldState {
-  const state = structuredClone(originalState);
+export function repairBuilding(
+  originalState: WorldState,
+  buildingId: number,
+  ownership: 'isolated' | 'owned' = 'isolated',
+): WorldState {
+  const state = ownership === 'owned' ? originalState : structuredClone(originalState);
   const building = state.buildings.find((candidate) => candidate.id === buildingId);
   if (!building) return state;
 
@@ -90,12 +94,16 @@ export function repairBuilding(originalState: WorldState, buildingId: number): W
 }
 
 /**
- * Repair several damaged structures in one authoritative action: one world clone, each target
- * checked against the *remaining* budget by the repair owner.
+ * Repair several damaged structures in one authoritative action; each target is checked
+ * against the *remaining* budget by the repair owner.
  */
-export function repairBuildings(originalState: WorldState, buildingIds: readonly number[]): WorldState {
+export function repairBuildings(
+  originalState: WorldState,
+  buildingIds: readonly number[],
+  ownership: 'isolated' | 'owned' = 'isolated',
+): WorldState {
   if (buildingIds.length === 0) return originalState;
-  const state = structuredClone(originalState);
+  const state = ownership === 'owned' ? originalState : structuredClone(originalState);
   const requested = new Set(buildingIds);
   let repaired = 0;
   let first: Building | undefined;
@@ -294,12 +302,16 @@ export function refundBuildingCost(
 }
 
 /** A completed player gate toggles between an open passage and a solid obstacle. */
-export function toggleWallGate(originalState: WorldState, buildingId: number): WorldState {
+export function toggleWallGate(
+  originalState: WorldState,
+  buildingId: number,
+  ownership: 'isolated' | 'owned' = 'isolated',
+): WorldState {
   const gate = originalState.buildings.find((building) => building.id === buildingId);
   if (!gate || gate.type !== BuildingType.WallGate || !gate.completed) {
     return originalState;
   }
-  const state = structuredClone(originalState);
+  const state = ownership === 'owned' ? originalState : structuredClone(originalState);
   const replacement = state.buildings.find((building) => building.id === buildingId)!;
   replacement.gateClosed = replacement.gateClosed !== true;
   return state;

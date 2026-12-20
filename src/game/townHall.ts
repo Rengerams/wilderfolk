@@ -82,8 +82,12 @@ export function canHostTownFestival(
   return { ok: true };
 }
 
-export function hostTownFestival(originalState: WorldState, buildingId: number): WorldState {
-  const state = structuredClone(originalState);
+export function hostTownFestival(
+  originalState: WorldState,
+  buildingId: number,
+  ownership: 'isolated' | 'owned' = 'isolated',
+): WorldState {
+  const state = ownership === 'owned' ? originalState : structuredClone(originalState);
   const building = state.buildings.find((b) => b.id === buildingId);
   if (!building) return originalState;
 

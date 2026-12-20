@@ -19,7 +19,7 @@ import { patchCatalogKinematicsFromRenderSoA } from './simBuffers/applyKinematic
 import type { EntityRenderMeta } from './simBuffers/entityRenderMeta';
 import type { RenderSoAReaderV1 } from './simBuffers/renderSoAReader';
 import { retainDialogueSessionsForWorld } from './humanChat';
-import { GameWorkerHost, isGameWorkerEnabled, type WorkerUiPatch } from './simWorker/GameWorkerHost';
+import { COMMAND_REPLY_DEADLINE_MS, GameWorkerHost, isGameWorkerEnabled, type WorkerUiPatch } from './simWorker/GameWorkerHost';
 import { applySimPrep, extractSimPrep } from './simWorker/simPrep';
 import type { StampedWorkerCommand, WorkerCommand } from './simWorker/commands';
 import { applyWorkerCommand } from './simWorker/commands';
@@ -1115,14 +1115,15 @@ export class GameLoop {
       const stallMs = this.workerStallThresholdMs();
       const silenceMs = now - Math.max(this.lastWorkerActivity, this.lastWorkerTickRequest);
       const tickStalled = this.workerHost.hasTickInFlight() && silenceMs > stallMs;
-      // A pending command blocks every tick, so it needs its own watchdog; otherwise a hung
-      // command freezes the colony until the host's reply deadline.
+      // A pending command blocks every tick; its watchdog must never preempt the transport deadline.
+      const commandStallMs = Math.max(stallMs, COMMAND_REPLY_DEADLINE_MS);
       const commandStalled = (this.workerHost.hasCommandInFlight?.() ?? false)
-        && now - this.lastWorkerCommandRequest > stallMs;
+        && now - this.lastWorkerCommandRequest > commandStallMs;
+      const thresholdMs = commandStalled ? commandStallMs : stallMs;
 
       if (tickStalled || commandStalled) {
         console.warn(
-          `[GameLoop] Worker silent ${silenceMs.toFixed(0)}ms with ${this.workerHost.getTicksInFlight?.() ?? 'unknown'} tick(s) in flight (threshold ${stallMs.toFixed(0)}ms, last measured tick latency ${this.workerTickLatencyMs.toFixed(0)}ms, command in flight=${this.workerHost.hasCommandInFlight?.() ? 'yes' : 'no'}, hidden=${pageHidden()})`,
+          `[GameLoop] Worker silent ${silenceMs.toFixed(0)}ms with ${this.workerHost.getTicksInFlight?.() ?? 'unknown'} tick(s) in flight (threshold ${thresholdMs.toFixed(0)}ms, last measured tick latency ${this.workerTickLatencyMs.toFixed(0)}ms, command in flight=${this.workerHost.hasCommandInFlight?.() ? 'yes' : 'no'}, hidden=${pageHidden()})`,
         );
         // Like an explicit command fault, a stalled in-flight command must not be replayed.
         // Ticks can still recover without losing player commands that never reached the worker.

@@ -6,6 +6,9 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Performance (16 Dec 2026):** Worker-owned build, repair, staffing, forge, diplomacy, raid, story, festival and trade commands now mutate the authoritative world in place; isolated fallback, preview and test calls keep whole-world copies.
+- **Performance (16 Dec 2026):** Large-colony housing sweeps index households once and reuse one occupant kin pass per candidate home, cutting the heaviest assignment tick by about a third on the supplied save.
+- **Fixed (16 Dec 2026):** Slow worker commands keep their full reply deadline before the watchdog drops them; recruiting a settler no longer copies the whole colony or forces an unscheduled housing sweep.
 - **Fixed (16 Dec 2026):** Spotlight keeps its exact Village Square stage when a neighbour shares only the grid tile, and seats the largest 6–10 chorus that fits instead of refusing every crowded ring.
 - **Fixed (12 Dec 2026):** A caught affair is public discovery: the cheated spouse no longer has to stand at the scene, and every affected reciprocal marriage ends deterministically.
 - **Fixed (12 Dec 2026):** The movement card names the detour obstacle class instead of showing a generic "Rerouting" warning.

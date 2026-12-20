@@ -379,8 +379,12 @@ export function canProvokeRival(
   return { ok: true };
 }
 
-export function provokeRival(originalState: WorldState, rivalId: string): WorldState {
-  const state = structuredClone(originalState);
+export function provokeRival(
+  originalState: WorldState,
+  rivalId: string,
+  ownership: 'isolated' | 'owned' = 'isolated',
+): WorldState {
+  const state = ownership === 'owned' ? originalState : structuredClone(originalState);
   const rival = state.rivalSettlements.find((r) => r.id === rivalId);
   if (!rival) return state;
 
@@ -1236,12 +1240,17 @@ export function getRaidChoiceEligibility(
 }
 
 /** The command starts a timed defense; only the combat owner later applies its result. */
-export function queueRaidDefense(original: WorldState, eventId: string, choice: string): WorldState {
-  if (choice === 'payoff') return respondToRaidEvent(original, eventId, choice);
+export function queueRaidDefense(
+  original: WorldState,
+  eventId: string,
+  choice: string,
+  ownership: 'isolated' | 'owned' = 'isolated',
+): WorldState {
+  if (choice === 'payoff') return respondToRaidEvent(original, eventId, choice, ownership);
   const event = original.pendingRaidEvents?.find((entry) => entry.id === eventId);
   if (!event || event.phase || !['defend', 'barricade'].includes(choice)
     || !getRaidChoiceEligibility(original, event, choice, original.entities).ok) return original;
-  const state = structuredClone(original);
+  const state = ownership === 'owned' ? original : structuredClone(original);
   const battle = state.pendingRaidEvents.find((entry) => entry.id === eventId)!;
   battle.phase = 'fighting';
   battle.defenseChoice = choice as 'defend' | 'barricade';
@@ -1276,9 +1285,19 @@ function resolveIncomingRaidCasualties(state: WorldState, event: RaidEvent, enti
 }
 
 /** Immediate decisions only. A defense must start through queueRaidDefense and run six game hours. */
-export function respondToRaidEvent(originalState: WorldState, eventId: string, choiceId: string): WorldState {
+export function respondToRaidEvent(
+  originalState: WorldState,
+  eventId: string,
+  choiceId: string,
+  ownership: 'isolated' | 'owned' = 'isolated',
+): WorldState {
   if (choiceId !== 'payoff') return originalState;
-  return resolveIncomingRaidInPlace(structuredClone(originalState), eventId, choiceId, originalState);
+  return resolveIncomingRaidInPlace(
+    ownership === 'owned' ? originalState : structuredClone(originalState),
+    eventId,
+    choiceId,
+    originalState,
+  );
 }
 
 /** The hourly simulation mutates its existing world, preserving runtime cache classes and event identity. */
@@ -1831,8 +1850,12 @@ export function respondToOutgoingRaidEvent(
   return state;
 }
 
-export function launchRaidOnRival(originalState: WorldState, rivalId: string): WorldState {
-  const state = structuredClone(originalState);
+export function launchRaidOnRival(
+  originalState: WorldState,
+  rivalId: string,
+  ownership: 'isolated' | 'owned' = 'isolated',
+): WorldState {
+  const state = ownership === 'owned' ? originalState : structuredClone(originalState);
   const rival = state.rivalSettlements.find((r) => r.id === rivalId);
   if (!rival) return state;
 
@@ -1941,11 +1964,16 @@ export function launchRaidOnRival(originalState: WorldState, rivalId: string): W
 }
 
 /** Apply the settlement fate once; war casualties and initial loot are never replayed. */
-export function resolveRaidVictory(originalState: WorldState, raidId: string, choice: string): WorldState {
+export function resolveRaidVictory(
+  originalState: WorldState,
+  raidId: string,
+  choice: string,
+  ownership: 'isolated' | 'owned' = 'isolated',
+): WorldState {
   if (!['mercy', 'tribute', 'raze'].includes(choice)) return originalState;
   const pending = originalState.pendingRaidVictories?.find((entry) => entry.raidId === raidId);
   if (!pending) return originalState;
-  const state = structuredClone(originalState);
+  const state = ownership === 'owned' ? originalState : structuredClone(originalState);
   const rival = state.rivalSettlements.find((entry) => entry.id === pending.rivalId);
   state.pendingRaidVictories = (state.pendingRaidVictories ?? []).filter((entry) => entry.raidId !== raidId);
   if (!rival) return state;

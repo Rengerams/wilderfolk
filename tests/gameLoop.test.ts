@@ -11,6 +11,7 @@ import { BASE_TICKS_PER_SECOND, GameLoop } from '../src/game/gameLoop';
 import { initGame } from '../src/game/gameEngine';
 import { createInitialView } from '../src/game/viewState';
 import { applyWorkerCommand, WORKER_CMD_PROTO, type WorkerCommand } from '../src/game/simWorker/commands';
+import { COMMAND_REPLY_DEADLINE_MS } from '../src/game/simWorker/GameWorkerHost';
 import {
   applySimTickDelta,
   simTickDeltaFromWorld,
@@ -478,7 +479,7 @@ describe('gameLoop.commandDispatch.test.ts', () => {
       vi.stubGlobal('Worker', class {});
       vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1));
       vi.stubGlobal('cancelAnimationFrame', vi.fn());
-      const clock = vi.spyOn(performance, 'now').mockReturnValue(15_000);
+      const clock = vi.spyOn(performance, 'now').mockReturnValue(COMMAND_REPLY_DEADLINE_MS + 1_000);
       try {
         if (timeoutSource === 'frame watchdog') {
           Object.assign(stalled.host, {
@@ -521,7 +522,46 @@ describe('gameLoop.commandDispatch.test.ts', () => {
       }
     });
 
-    it('waits for the worker before running colony-wide staffing commands', async () => {
+    it('keeps a slow command in flight until its transport reply deadline', async () => {
+      const world = makeWorldForEntities([human(1)], [finishedBuilding(4, BuildingType.Church)]);
+      const loop = new GameLoop(world, createInitialView(400, 300), () => null);
+      await settleLoop(loop);
+      const stalled = makeFakeHost(structuredClone(world));
+      stalled.host.whenIdle.mockResolvedValue(undefined);
+      stalled.host.sendCommand.mockReturnValue(new Promise<SimTickDelta>(() => {}));
+      const internals = loop as unknown as {
+        workerEnabled: boolean; workerHost: unknown; registerWorkerHandlers: (g: number) => void;
+        frame: (time: number) => void; lastWorkerCommandRequest: number;
+      };
+      internals.workerEnabled = true;
+      internals.workerHost = stalled.host;
+      internals.registerWorkerHandlers(0);
+      loop.applyCommand({ proto: WORKER_CMD_PROTO, op: 'demolishBuilding', buildingId: 4 });
+      await Promise.resolve();
+      await Promise.resolve();
+      vi.stubGlobal('Worker', class {});
+      vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1));
+      vi.stubGlobal('cancelAnimationFrame', vi.fn());
+      const clock = vi.spyOn(performance, 'now').mockReturnValue(COMMAND_REPLY_DEADLINE_MS - 1_000);
+      try {
+        Object.assign(stalled.host, {
+          hasTickInFlight: () => false,
+          getTicksInFlight: () => 0,
+          hasCommandInFlight: () => true,
+          canPipelineTick: () => false,
+          setPaused: vi.fn(),
+        });
+        internals.lastWorkerCommandRequest = 0;
+        internals.frame(1_000);
+        expect(stalled.host.dispose).not.toHaveBeenCalled();
+      } finally {
+        clock.mockRestore();
+        loop.stop();
+        vi.unstubAllGlobals();
+      }
+    });
+
+  it('waits for the worker before running colony-wide staffing commands', async () => {
       const world = makeWorldForEntities([human(1)], [finishedBuilding(4, BuildingType.Church)]);
       const loop = new GameLoop(world, createInitialView(400, 300), () => null);
       await settleLoop(loop);

@@ -51,13 +51,19 @@ export function getRivalGiftEligibility(
   return { ok: true };
 }
 
-export function sendRivalGift(originalState: WorldState, rivalId: string): WorldState {
+export function sendRivalGift(
+  originalState: WorldState,
+  rivalId: string,
+  ownership: 'isolated' | 'owned' = 'isolated',
+): WorldState {
   const rivalPreview = originalState.rivalSettlements.find((r) => r.id === rivalId);
   if (!rivalPreview) return originalState;
 
-  if (!getRivalGiftEligibility(originalState, rivalId).ok) return structuredClone(originalState);
+  if (!getRivalGiftEligibility(originalState, rivalId).ok) {
+    return ownership === 'owned' ? originalState : structuredClone(originalState);
+  }
 
-  const state = structuredClone(originalState);
+  const state = ownership === 'owned' ? originalState : structuredClone(originalState);
   const rival = state.rivalSettlements.find((r) => r.id === rivalId);
   if (!rival) return state;
   spendFood(state, 'gift', RIVAL_GIFT_FOOD_COST);
@@ -89,13 +95,19 @@ export function getRivalTradePactEligibility(
   return { ok: true };
 }
 
-export function establishRivalTradePact(originalState: WorldState, rivalId: string): WorldState {
+export function establishRivalTradePact(
+  originalState: WorldState,
+  rivalId: string,
+  ownership: 'isolated' | 'owned' = 'isolated',
+): WorldState {
   const rivalPreview = originalState.rivalSettlements.find((r) => r.id === rivalId);
   if (!rivalPreview) return originalState;
 
-  if (!getRivalTradePactEligibility(originalState, rivalId).ok) return structuredClone(originalState);
+  if (!getRivalTradePactEligibility(originalState, rivalId).ok) {
+    return ownership === 'owned' ? originalState : structuredClone(originalState);
+  }
 
-  const state = structuredClone(originalState);
+  const state = ownership === 'owned' ? originalState : structuredClone(originalState);
   const rival = state.rivalSettlements.find((r) => r.id === rivalId);
   if (!rival) return state;
 
@@ -124,8 +136,12 @@ export function getShowStrengthEligibility(
   return { ok: true };
 }
 
-export function showStrengthToRival(originalState: WorldState, rivalId: string): WorldState {
-  const state = structuredClone(originalState);
+export function showStrengthToRival(
+  originalState: WorldState,
+  rivalId: string,
+  ownership: 'isolated' | 'owned' = 'isolated',
+): WorldState {
+  const state = ownership === 'owned' ? originalState : structuredClone(originalState);
   const rival = state.rivalSettlements.find((r) => r.id === rivalId);
   if (!rival) return state;
 
@@ -171,8 +187,12 @@ export function getPeaceTreatyEligibility(
   return { ok: true };
 }
 
-export function signPeaceTreaty(originalState: WorldState, rivalId: string): WorldState {
-  const state = structuredClone(originalState);
+export function signPeaceTreaty(
+  originalState: WorldState,
+  rivalId: string,
+  ownership: 'isolated' | 'owned' = 'isolated',
+): WorldState {
+  const state = ownership === 'owned' ? originalState : structuredClone(originalState);
   const rival = state.rivalSettlements.find((r) => r.id === rivalId);
   if (!rival) return state;
 
@@ -380,8 +400,9 @@ export function respondToDiplomacyEvent(
   originalState: WorldState,
   eventId: string,
   choiceId: string,
+  ownership: 'isolated' | 'owned' = 'isolated',
 ): WorldState {
-  const state = structuredClone(originalState);
+  const state = ownership === 'owned' ? originalState : structuredClone(originalState);
   const idx = state.pendingDiplomacyEvents?.findIndex((e) => e.id === eventId) ?? -1;
   if (idx < 0) return state;
 

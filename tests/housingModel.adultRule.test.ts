@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HUMAN_ADULT_MIN_AGE } from '../src/game/daycycleconstants';
 import { tryGraduateHumanChild } from '../src/game/dayCycle';
-import { collectMinorHousehold, isAdultChildAtHome } from '../src/game/housingModel';
+import { collectMinorHousehold, collectOwnHousehold, isAdultChildAtHome, unitIsKinOf, unitKinIndex } from '../src/game/housingModel';
 import { human } from '../src/test/factories';
 
 describe('the one adult rule', () => {
@@ -32,6 +32,35 @@ describe('the one adult rule', () => {
     expect(collectMinorHousehold(parent, [parent, partnered]).map((member) => member.id)).toEqual([1]);
     // The housing exception is not an adulthood: age alone still blocks graduation.
     expect(tryGraduateHumanChild(partnered, 12, 3)).toBe(false);
+  });
+
+  it('builds the same household through an explicit id index', () => {
+    const partner = human(2);
+    const child = human(3, { age: HUMAN_ADULT_MIN_AGE - 1, motherId: 1 });
+    const dead = human(4, { alive: false });
+    const seed = human(1, { partnerId: 2, childrenIds: [3, 4] });
+    const humans = [seed, partner, child, dead];
+    const byId = new Map(humans.map((member) => [member.id, member]));
+
+    const indexed = collectOwnHousehold(seed, humans, byId).map((member) => member.id);
+
+    expect(indexed).toEqual([1, 2, 3]);
+    expect(indexed).toEqual(collectOwnHousehold(seed, humans).map((member) => member.id));
+  });
+
+  it('keeps parent, child and sibling kin lookup in one unit index', () => {
+    const member = human(1, { motherId: 10, fatherId: 11 });
+    const sibling = human(2, { motherId: 10, fatherId: 21 });
+    const parent = human(10);
+    const unrelated = human(3, { motherId: 30, fatherId: 31 });
+    const index = unitKinIndex([member]);
+
+    expect(unitIsKinOf(index, member)).toBe(true);
+    expect(unitIsKinOf(index, parent)).toBe(true);
+    expect(unitIsKinOf(index, sibling)).toBe(true);
+    expect(unitIsKinOf(index, unrelated)).toBe(false);
+    expect(unitIsKinOf(unitKinIndex([parent]), member)).toBe(true);
+    expect(unitIsKinOf(unitKinIndex([parent]), unrelated)).toBe(false);
   });
 
   it('treats an adult with a stale juvenile flag as an adult child at home', () => {

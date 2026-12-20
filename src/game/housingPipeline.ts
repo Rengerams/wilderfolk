@@ -2,7 +2,7 @@ import { EntityType, LEADER_OCCUPATION, BuildingType } from './gameTypes';
 import type { Building, Entity } from './gameTypes';
 import type { GenealogyRegistry } from './genealogyTypes';
 import type { ResidenceOccupancy } from './housingModel';
-import { findLivingHuman, collectFamilyMembers, collectMinorHousehold, collectOwnHousehold, indexFamilyRelations, isAdultChildAtHome, getChildCustodian, unitIsKinOf, unitKinIndex, type UnitKinIndex } from './housingModel';
+import { findLivingHuman, collectFamilyMembers, collectMinorHousehold, collectOwnHousehold, indexFamilyRelations, isAdultChildAtHome, getChildCustodian, unitIsKinOf, unitKinIndex } from './housingModel';
 import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
 import { isResidenceBuilding, isLeaderHouseResidence, getResidenceCapacity, hasResidenceAssignment, buildResidenceOccupancy, buildPlayerResidenceOccupancy, occupancyMove, isImprisoned, isResidenceOccupantEntity, residenceRoomFor, countResidentsInBuilding, isAssignableHome } from './housingModel';
 import { beginCommuteRoutePass, estimatedCommuteHours, isWithinAssignableCommute, quoteBuildingCommute, MAX_ASSIGNABLE_COMMUTE_HOURS, straightLineCommuteLowerBoundHours } from './commuteReach';
@@ -1893,7 +1893,9 @@ export function buildHousingUnits(humans: Entity[]): Entity[][] {
   const alive = humans.filter((h) => h.alive && isPlayerHuman(h));
   const visited = new Set<number>();
   const units: Entity[][] = [];
-  const childrenByCustodian = indexMinorCustody(alive, humans);
+  const humansById = new Map(humans.map((human) => [human.id, human]));
+  const aliveById = new Map(alive.map((human) => [human.id, human]));
+  const childrenByCustodian = indexMinorCustody(alive, humans, humansById);
 
   // A settler may appear in exactly one unit: a custodian can also be the partner or member of another
   // bucket, which would produce two units claiming one person. `unitByMember` enforces one home.
@@ -1905,7 +1907,7 @@ export function buildHousingUnits(humans: Entity[]): Entity[][] {
   };
 
   for (const [custodianId, children] of childrenByCustodian) {
-    const custodian = alive.find((h) => h.id === custodianId);
+    const custodian = aliveById.get(custodianId);
     if (!custodian) continue;
 
     // Reuse the unit that already holds this custodian (if any) so their children join
@@ -1914,7 +1916,7 @@ export function buildHousingUnits(humans: Entity[]): Entity[][] {
     if (!unit) {
       unit = [];
       claim(unit, custodian);
-      const partner = findLivingHuman(alive, custodian.partnerId);
+      const partner = findLivingHuman(alive, custodian.partnerId, aliveById);
       if (partner && !visited.has(partner.id)) claim(unit, partner);
       units.push(unit);
     }
@@ -1927,7 +1929,7 @@ export function buildHousingUnits(humans: Entity[]): Entity[][] {
     if (visited.has(human.id)) continue;
     // The fallback unit is the settler, a living partner and their *minor* children: `collectOwnHousehold`
     // has no age filter, so a unit spanning two houses would undo the adult-child move-out every pass.
-    const unit = collectMinorHousehold(human, alive).filter((member) => !visited.has(member.id));
+    const unit = collectMinorHousehold(human, alive, aliveById).filter((member) => !visited.has(member.id));
     if (unit.length === 0) continue;
     for (const member of unit) visited.add(member.id);
     units.push(unit);
@@ -2077,9 +2079,8 @@ function unitMoveReason(
   // A couple sharing with an unrelated couple moves in with its own family, empty house or not.
   if (residenceHostsUnrelatedCouple(unit, homeId, alive, traits)) {
     const kinHome = pickResidenceForFamily(unit, alive, residences, occupancy, traits);
-    if (kinHome !== undefined && kinHome !== homeId
-      && residenceHostsKin(unit, kinHome, alive, traits)
-      && !residenceHostsUnrelatedCouple(unit, kinHome, alive, traits)) {
+    const kinFacts = kinHome === undefined ? undefined : residenceKinFacts(unit, kinHome, alive, traits);
+    if (kinHome !== undefined && kinHome !== homeId && kinFacts?.hostsKin && !kinFacts.hostsUnrelatedCouple) {
       return 'family-reunion';
     }
   }
@@ -2604,23 +2605,31 @@ function residenceHostsOnlySingles(
   return entry.adults > 0;
 }
 
-/** Visit a residence's occupants who are not members of the unit; stop when `matches` hits. */
-function hostsNonKinOccupant(
+/** One pass over a residence's non-member occupants answers both kin questions. */
+function residenceKinFacts(
   unit: Entity[],
   residenceId: number,
   humans: Entity[],
   traits: ResidenceTraitsById | undefined,
-  matches: (occupant: Entity, partner: Entity | undefined, kin: UnitKinIndex) => boolean,
-): boolean {
+): { hostsKin: boolean; hostsUnrelatedCouple: boolean } {
   const entry = traitsFor(humans, traits).get(residenceId);
-  if (!entry) return false;
+  if (!entry) return { hostsKin: false, hostsUnrelatedCouple: false };
   const kin = unitKinIndex(unit);
+  let hostsKin = false;
+  let hostsUnrelatedCouple = false;
   for (const occupant of entry.occupants.values()) {
     if (kin.ids.has(occupant.id)) continue;
-    const partner = occupant.partnerId == null ? undefined : entry.occupants.get(occupant.partnerId);
-    if (matches(occupant, partner, kin)) return true;
+    const occupantIsKin = unitIsKinOf(kin, occupant);
+    if (occupantIsKin) hostsKin = true;
+    if (!hostsUnrelatedCouple) {
+      const partner = occupant.partnerId == null ? undefined : entry.occupants.get(occupant.partnerId);
+      if (partner && !kin.ids.has(partner.id) && !occupantIsKin && !unitIsKinOf(kin, partner)) {
+        hostsUnrelatedCouple = true;
+      }
+    }
+    if (hostsKin && hostsUnrelatedCouple) break;
   }
-  return false;
+  return { hostsKin, hostsUnrelatedCouple };
 }
 
 /** A couple in the residence that no member of the unit is related to. */
@@ -2630,31 +2639,20 @@ function residenceHostsUnrelatedCouple(
   humans: Entity[],
   traits?: ResidenceTraitsById,
 ): boolean {
-  return hostsNonKinOccupant(unit, residenceId, humans, traits, (occupant, partner, kin) =>
-    !!partner && !kin.ids.has(partner.id) && !unitIsKinOf(kin, occupant) && !unitIsKinOf(kin, partner));
-}
-
-/** A residence holding the unit's own family — the household it would rather move back in with. */
-function residenceHostsKin(
-  unit: Entity[],
-  residenceId: number,
-  humans: Entity[],
-  traits?: ResidenceTraitsById,
-): boolean {
-  return hostsNonKinOccupant(unit, residenceId, humans, traits, (occupant, _partner, kin) => unitIsKinOf(kin, occupant));
+  return residenceKinFacts(unit, residenceId, humans, traits).hostsUnrelatedCouple;
 }
 
 /** A household's own home first, then its own family, then whoever else will take it in. */
 function residencePreferenceTier(
-  unit: Entity[],
   residenceId: number,
   outsiders: number,
   hasMinor: boolean,
   humans: Entity[],
-  traits?: ResidenceTraitsById,
+  traits: ResidenceTraitsById | undefined,
+  hostsKin: boolean,
 ): number {
   if (outsiders === 0) return 0;
-  if (!residenceHostsKin(unit, residenceId, humans, traits)) return 2;
+  if (!hostsKin) return 2;
   if (hasMinor && residenceHostsOnlySingles(residenceId, humans, traits)) return 2;
   return 1;
 }
@@ -2756,13 +2754,12 @@ export function pickResidenceForFamily(
     }
 
     // Between two otherwise equal homes, a couple never picks the one holding another couple.
-    if (!loneSingle && outsiders > 0
-      && residenceHostsUnrelatedCouple(family, residence.id, humans, traits)) {
-      score += HOUSING_SCORES.OTHER_COUPLE_PENALTY;
+    let tier = 0;
+    if (!loneSingle && outsiders > 0) {
+      const kinFacts = residenceKinFacts(family, residence.id, humans, traits);
+      if (kinFacts.hostsUnrelatedCouple) score += HOUSING_SCORES.OTHER_COUPLE_PENALTY;
+      tier = residencePreferenceTier(residence.id, outsiders, hasMinor, humans, traits, kinFacts.hostsKin);
     }
-
-    const tier = loneSingle ? 0
-      : residencePreferenceTier(family, residence.id, outsiders, hasMinor, humans, traits);
     if (tier < bestTier || (tier === bestTier
       && (score < bestScore || (score === bestScore && residence.id < (best?.id ?? Infinity))))) {
       bestTier = tier;

@@ -15,6 +15,7 @@ import { applyWorkerCommand, isWorkerCommand, WORKER_CMD_PROTO, type WorkerComma
 import { getResidenceCapacity } from '../src/game/housingModel';
 import { getBuildingUpgradeEligibility } from '../src/game/buildingMaintenanceActions';
 import { collectSimulationInvariantErrors } from '../src/game/simulation/simulationInvariants';
+import { testWorldMap } from '../src/test/worldMapFixtures';
 
 function human(id: number, overrides: Partial<Entity> = {}): Entity {
   return {
@@ -356,6 +357,98 @@ describe('bounded command copies', () => {
     expect(actual.entities).toEqual(expected.entities);
     expect(actual.buildings).toEqual(expected.buildings);
     expect(world.entities[0].workerBuildingId).toBeUndefined();
+  });
+
+  it('owned recruitment mutates the worker world in place and seats the newcomer', () => {
+    const world = makeWorld([], [building(2, BuildingType.House)]);
+    world.maxHumanPopulation = 10;
+    const entities = world.entities;
+
+    const result = applyWorkerCommand(world, cmd({ op: 'recruitSettler' }), 'owned');
+
+    expect(result).toBe(world);
+    expect(world.entities).toBe(entities);
+    expect(world.entities).toHaveLength(1);
+    expect(world.entities[0].residenceBuildingId).toBe(2);
+    expect(world.resources.food).toBe(470);
+    expect(world.resources.gold).toBe(480);
+  });
+
+  it('isolated recruitment keeps the source colony unchanged', () => {
+    const world = makeWorld([], [building(2, BuildingType.House)]);
+    world.maxHumanPopulation = 10;
+    const entities = world.entities;
+
+    const next = applyWorkerCommand(world, cmd({ op: 'recruitSettler' }));
+
+    expect(next).not.toBe(world);
+    expect(world.entities).toBe(entities);
+    expect(world.entities).toHaveLength(0);
+    expect(next.entities).toHaveLength(1);
+  });
+
+  it.each([
+    {
+      name: 'repairBuilding',
+      make: () => makeWorld([], [building(2, BuildingType.Farm, { health: 40 })]),
+      command: cmd({ op: 'repairBuilding', buildingId: 2 }),
+      assertChanged: (world: WorldState) => expect(world.buildings[0].health).toBe(100),
+    },
+    {
+      name: 'repairBuildings',
+      make: () => makeWorld([], [
+        building(2, BuildingType.Farm, { health: 40 }),
+        building(3, BuildingType.Quarry, { health: 40 }),
+      ]),
+      command: cmd({ op: 'repairBuildings', buildingIds: [2, 3] }),
+      assertChanged: (world: WorldState) => expect(world.buildings.map((site) => site.health)).toEqual([100, 100]),
+    },
+    {
+      name: 'toggleWallGate',
+      make: () => makeWorld([], [building(2, BuildingType.WallGate, { gateClosed: false })]),
+      command: cmd({ op: 'toggleWallGate', buildingId: 2 }),
+      assertChanged: (world: WorldState) => expect(world.buildings[0].gateClosed).toBe(true),
+    },
+    {
+      name: 'fillBuildingWorkers',
+      make: () => makeWorld([human(1)], [
+        building(4, BuildingType.House, { completed: false, constructionProgress: 0 }),
+      ]),
+      command: cmd({ op: 'assignWorker', buildingId: 4 }),
+      assertChanged: (world: WorldState) => expect(world.buildings[0].occupants).toEqual([1]),
+    },
+    {
+      name: 'removeStaffWorkerFromBuilding',
+      make: () => makeWorld([human(1, { age: 5, isJuvenile: true })], [
+        building(4, BuildingType.House, { completed: false, constructionProgress: 0, occupants: [1] }),
+      ]),
+      command: cmd({ op: 'removeWorker', buildingId: 4, humanId: 1 }),
+      assertChanged: (world: WorldState) => expect(world.buildings[0].occupants).toEqual([]),
+    },
+    {
+      name: 'startBuilding',
+      make: () => {
+        const world = makeWorld([], []);
+        world.worldMap = testWorldMap({ tilesX: 40, tilesY: 30, seed: 7 });
+        return world;
+      },
+      command: cmd({ op: 'startBuilding', type: BuildingType.House, x: 100, y: 100 }),
+      assertChanged: (world: WorldState) => expect(world.buildings).toHaveLength(1),
+    },
+  ])('worker-owned $name mutates in place with isolated parity', ({ make, command, assertChanged }) => {
+    const original = make();
+    const source = structuredClone(original);
+    const expected = applyWorkerCommand(structuredClone(original), command);
+    const authoritative = structuredClone(original);
+
+    const result = applyWorkerCommand(authoritative, command, 'owned');
+
+    expect(result).toBe(authoritative);
+    expect(authoritative.resources).toEqual(expected.resources);
+    expect(authoritative.buildings).toEqual(expected.buildings);
+    expect(authoritative.entities).toEqual(expected.entities);
+    expect(original).toEqual(source);
+    assertChanged(authoritative);
   });
 });
 

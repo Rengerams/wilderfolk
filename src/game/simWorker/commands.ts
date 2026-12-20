@@ -279,27 +279,27 @@ export function applyWorkerCommand(world: WorldState, cmd: WorkerCommand, owners
 
   switch (cmd.op) {
     case 'startBuilding':
-      return startBuilding(world, cmd.type, cmd.x, cmd.y, cmd.rotation ?? 0);
+      return startBuilding(world, cmd.type, cmd.x, cmd.y, cmd.rotation ?? 0, false, ownership);
     case 'placeStripChain':
-      return placeStripChain(world, cmd.type, cmd.segments, cmd.rotation ?? 0);
+      return placeStripChain(world, cmd.type, cmd.segments, cmd.rotation ?? 0, ownership);
     case 'assignWorker':
       return cmd.humanId != null
         ? assignStaffWorkerToBuilding(world, cmd.buildingId, cmd.humanId, ownership)
-        : fillBuildingWorkers(world, cmd.buildingId);
+        : fillBuildingWorkers(world, cmd.buildingId, undefined, ownership);
     case 'autoStaffWorkers':
       return autoStaffAllWorkers(world, ownership);
     case 'removeWorker':
-      return removeStaffWorkerFromBuilding(world, cmd.buildingId, cmd.humanId);
+      return removeStaffWorkerFromBuilding(world, cmd.buildingId, cmd.humanId, ownership);
     case 'repairBuilding':
-      return repairBuilding(world, cmd.buildingId);
+      return repairBuilding(world, cmd.buildingId, ownership);
     case 'repairBuildings':
-      return repairBuildings(world, cmd.buildingIds);
+      return repairBuildings(world, cmd.buildingIds, ownership);
     case 'upgradeBuilding':
       return upgradeBuilding(world, cmd.buildingId, ownership);
     case 'demolishBuilding':
       return demolishBuildingInPlace(world, cmd.buildingId);
     case 'toggleWallGate':
-      return toggleWallGate(world, cmd.buildingId);
+      return toggleWallGate(world, cmd.buildingId, ownership);
     case 'demolishStripBuildings':
       return demolishStripBuildingsInPlace(world, cmd.buildingIds);
     case 'setWorkshopRecipe':
@@ -311,42 +311,42 @@ export function applyWorkerCommand(world: WorldState, cmd: WorkerCommand, owners
     case 'setBuildingStaffingMode':
       return setBuildingStaffingMode(world, cmd.buildingId, cmd.mode);
     case 'queueForgeOrder':
-      return queueForgeOrder(world, cmd.buildingId, cmd.orderId);
+      return queueForgeOrder(world, cmd.buildingId, cmd.orderId, ownership);
     case 'recruitSettler':
-      return recruitSettler(world);
+      return recruitSettler(world, ownership);
     case 'tameEntity':
-      return tameEntity(world, cmd.entityId, cmd.humanId);
+      return tameEntity(world, cmd.entityId, cmd.humanId, ownership);
     case 'notifyBuildingLocked':
       return notifyBuildingLocked(world, cmd.type);
     case 'respondToRaidEvent':
-      return queueRaidDefense(world, cmd.eventId, cmd.choiceId);
+      return queueRaidDefense(world, cmd.eventId, cmd.choiceId, ownership);
     case 'respondToOutgoingRaidEvent':
       return respondToOutgoingRaidEvent(world, cmd.eventId, cmd.choiceId);
     case 'resolveRaidVictory':
-      return resolveRaidVictory(world, cmd.eventId, cmd.choiceId);
+      return resolveRaidVictory(world, cmd.eventId, cmd.choiceId, ownership);
     case 'respondToStoryEvent':
-      return respondToStoryEvent(world, cmd.eventId, cmd.choiceId);
+      return respondToStoryEvent(world, cmd.eventId, cmd.choiceId, ownership);
     case 'startGuidedCampaign':
       startGuidedCampaign(world);
       return world;
     case 'respondToDiplomacyEvent':
-      return respondToDiplomacyEvent(world, cmd.eventId, cmd.choiceId);
+      return respondToDiplomacyEvent(world, cmd.eventId, cmd.choiceId, ownership);
     case 'sendRivalGift':
-      return sendRivalGift(world, cmd.rivalId);
+      return sendRivalGift(world, cmd.rivalId, ownership);
     case 'establishRivalTradePact':
-      return establishRivalTradePact(world, cmd.rivalId);
+      return establishRivalTradePact(world, cmd.rivalId, ownership);
     case 'showStrengthToRival':
-      return showStrengthToRival(world, cmd.rivalId);
+      return showStrengthToRival(world, cmd.rivalId, ownership);
     case 'signPeaceTreaty':
-      return signPeaceTreaty(world, cmd.rivalId);
+      return signPeaceTreaty(world, cmd.rivalId, ownership);
     case 'launchRaidOnRival':
-      return launchRaidOnRival(world, cmd.rivalId);
+      return launchRaidOnRival(world, cmd.rivalId, ownership);
     case 'provokeRival':
-      return provokeRival(world, cmd.rivalId);
+      return provokeRival(world, cmd.rivalId, ownership);
     case 'startResearch':
       return startResearch(world, cmd.researchId);
     case 'establishTradeRoute':
-      return establishTradeRoute(world, cmd.routeId);
+      return establishTradeRoute(world, cmd.routeId, ownership);
     case 'finishSpotlightLore':
       finishSpotlightLore(world, cmd.sceneId, cmd.reason);
       return world;
@@ -354,13 +354,13 @@ export function applyWorkerCommand(world: WorldState, cmd: WorkerCommand, owners
       startSpotlightLoreDebug(world);
       return world;
     case 'hostTownFestival':
-      return hostTownFestival(world, cmd.buildingId);
+      return hostTownFestival(world, cmd.buildingId, ownership);
     case 'spawnMoonHowlerDebug':
-      return spawnMoonHowlerDebug(world);
+      return spawnMoonHowlerDebug(world, ownership);
     case 'buildDebug':
       // Debug/testing only: raises any building for free, so a test run does not have to play 200
       // days to afford a Church. Placement validity is still enforced inside `startBuilding`.
-      return startBuilding(world, cmd.type as BuildingType, cmd.x, cmd.y, 0, true);
+      return startBuilding(world, cmd.type as BuildingType, cmd.x, cmd.y, 0, true, ownership);
     case 'setWorkSchedule':
       return setWorkSchedule(world, cmd.startHour, cmd.endHour);
     case 'setVenueSchedule':

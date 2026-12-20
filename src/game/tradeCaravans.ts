@@ -310,8 +310,12 @@ export function summarizeTradeRouteBlocks(
   return { ready, blocked };
 }
 
-export function establishTradeRoute(state: WorldState, routeId: string): WorldState {
-  const s = structuredClone(state);
+export function establishTradeRoute(
+  state: WorldState,
+  routeId: string,
+  ownership: 'isolated' | 'owned' = 'isolated',
+): WorldState {
+  const s = ownership === 'owned' ? state : structuredClone(state);
   const route = s.tradeRoutes.find(r => r.id === routeId);
   if (!route || route.active) return s;
 

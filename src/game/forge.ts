@@ -254,10 +254,11 @@ export function queueForgeOrder(
   originalState: WorldState,
   buildingId: number,
   orderId: ForgeOrderId,
+  ownership: 'isolated' | 'owned' = 'isolated',
 ): WorldState {
   const block = getForgeBlockReason(originalState, orderId);
   if (block) {
-    const blocked = structuredClone(originalState);
+    const blocked = ownership === 'owned' ? originalState : structuredClone(originalState);
     if (!blocked.floatingTexts) blocked.floatingTexts = [];
     addNotification(blocked, 'Forge blocked', block, 'warning');
     return blocked;
@@ -268,7 +269,7 @@ export function queueForgeOrder(
   }
   const order = getForgeOrder(orderId);
   if (!order) return originalState;
-  const state = structuredClone(originalState);
+  const state = ownership === 'owned' ? originalState : structuredClone(originalState);
   if (!state.resources) state.resources = { food: 0, wood: 0, stone: 0, gold: 0, iron: 0 };
   state.resources = { ...state.resources };
   state.villageForge = normalizeForgeState(state.villageForge);

@@ -32,7 +32,8 @@ const TAME_INTERACTION_TYPES: ReadonlySet<EntityType> = new Set([
 
 function reconcileNewSettlerAssignments(state: WorldState): void {
   const settlers = allPlayerHumans(state.entities);
-  assignMissingResidences(settlers, state.buildings, state.entities);
+  // The scheduled assignment layer owns broader housing convergence; this seats the newcomer.
+  assignMissingResidences(settlers, state.buildings, state.entities, state.tick, state.genealogyRegistry);
   // `state` supplies `worldSlices`, so the pass uses the player's workforce preset and venue
   // window rather than the defaults.
   assignMissingWorkers(settlers, state.buildings, state);
@@ -63,8 +64,11 @@ export function getRecruitSettlerEligibility(
   return { ok: true };
 }
 
-export function recruitSettler(originalState: WorldState): WorldState {
-  const state = structuredClone(originalState);
+export function recruitSettler(
+  originalState: WorldState,
+  ownership: 'isolated' | 'owned' = 'isolated',
+): WorldState {
+  const state = ownership === 'owned' ? originalState : structuredClone(originalState);
   const eligibility = getRecruitSettlerEligibility(originalState);
   if (!eligibility.ok) {
     addFloatingText(
@@ -106,8 +110,11 @@ export function recruitSettler(originalState: WorldState): WorldState {
 }
 
 /** Debug/testing-only command: curse an eligible human or spawn a cursed wanderer. */
-export function spawnMoonHowlerDebug(originalState: WorldState): WorldState {
-  const state = structuredClone(originalState);
+export function spawnMoonHowlerDebug(
+  originalState: WorldState,
+  ownership: 'isolated' | 'owned' = 'isolated',
+): WorldState {
+  const state = ownership === 'owned' ? originalState : structuredClone(originalState);
   // §5: at most one living cursed Moon Howler. The debug command is a second curse route,
   // so it must obey the owner's colony gate instead of stacking a second howler on the map.
   if (!canBeginMoonHowlerCurse(state.entities)) {
@@ -214,8 +221,13 @@ export function getTameEntityEligibility(
   return { ok: true };
 }
 
-export function tameEntity(originalState: WorldState, entityId: number, humanId: number): WorldState {
-  const state = structuredClone(originalState);
+export function tameEntity(
+  originalState: WorldState,
+  entityId: number,
+  humanId: number,
+  ownership: 'isolated' | 'owned' = 'isolated',
+): WorldState {
+  const state = ownership === 'owned' ? originalState : structuredClone(originalState);
   const entity = state.entities.find((candidate) => candidate.id === entityId);
   const human = state.entities.find((candidate) => candidate.id === humanId && candidate.type === EntityType.Human);
   // An unknown creature/settler, a non-player settler, or an already-tamed

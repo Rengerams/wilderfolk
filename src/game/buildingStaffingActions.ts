@@ -153,6 +153,7 @@ export function fillBuildingWorkers(
   originalState: WorldState,
   buildingId: number,
   preferredHumanId?: number,
+  ownership: 'isolated' | 'owned' = 'isolated',
 ): WorldState {
   const preview = originalState.buildings.find((building) => building.id === buildingId);
   // Bulk selection only applies to unfinished construction crews; completed workplaces are
@@ -161,8 +162,8 @@ export function fillBuildingWorkers(
 
   const cap = getBuildingConfig(preview.type).maxOccupants;
   
-  // Keep one clone for the entire construction-crew operation.
-  let state = structuredClone(originalState);
+  // Keep one state for the entire construction-crew operation.
+  let state = ownership === 'owned' ? originalState : structuredClone(originalState);
   let guard = 0;
   let assigned = 0;
   
@@ -229,6 +230,7 @@ export function removeStaffWorkerFromBuilding(
   originalState: WorldState,
   buildingId: number,
   humanId: number,
+  ownership: 'isolated' | 'owned' = 'isolated',
 ): WorldState {
   const source = originalState.buildings.find((candidate) => candidate.id === buildingId);
   // Completed workplaces are automatic. The legacy command may only remove a builder.
@@ -236,7 +238,7 @@ export function removeStaffWorkerFromBuilding(
   const candidate = originalState.entities.find((entity) => entity.id === humanId);
   if (!candidate || candidate.workerBuildingId != null) return originalState;
 
-  const state = structuredClone(originalState);
+  const state = ownership === 'owned' ? originalState : structuredClone(originalState);
   const human = state.entities.find((entity) => entity.id === humanId)!;
   removeWorkerTransition(human, state.buildings);
   assignMissingWorkers(allPlayerHumans(state.entities), state.buildings, state);

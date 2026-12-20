@@ -108,8 +108,9 @@ export function startBuilding(
    * Placement validity (terrain, overlap, the one-per-village rule) is still enforced.
    */
   free = false,
+  ownership: 'isolated' | 'owned' = 'isolated',
 ): WorldState {
-  const state = structuredClone(originalState);
+  const state = ownership === 'owned' ? originalState : structuredClone(originalState);
   const config = getBuildingConfig(type);
 
   const placeFailure = getPlaceBuildingFailureReason(state, type, x, y, rotation);
@@ -331,6 +332,7 @@ export function placeStripChain(
   type: BuildingType,
   segments: readonly StripSegment[],
   rotation: BuildingRotation,
+  ownership: 'isolated' | 'owned' = 'isolated',
 ): WorldState {
   if (!isStripBuildType(type) || segments.length === 0) return originalState;
   // A bridge stroke is atomic: do not leave a partial crossing because of a refused interior
@@ -342,7 +344,7 @@ export function placeStripChain(
       const cost = BUILDING_CONFIGS[type].cost;
       const shortage = segment.resourceShortage || check.resources.wood < cost.wood || check.resources.stone < cost.stone || check.resources.gold < cost.gold;
       if (!segment.valid || failure || shortage || segment.placeType !== type || segment.replacesBuildingId != null) {
-        const refused = structuredClone(originalState);
+        const refused = ownership === 'owned' ? originalState : structuredClone(originalState);
         const reason = failure ?? segment.reason;
         if (reason === 'research') return notifyBuildingLocked(refused, type);
         addFloatingText(refused, segment.x, segment.y,
@@ -354,7 +356,7 @@ export function placeStripChain(
       check.buildings.push(createBuilding(type, segment.x, segment.y, -1, segment.rotation));
     }
   }
-  const state = structuredClone(originalState);
+  const state = ownership === 'owned' ? originalState : structuredClone(originalState);
 
   let placed = 0;
   let firstX = 0;

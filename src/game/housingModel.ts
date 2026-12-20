@@ -150,17 +150,21 @@ export function residenceRoomFor(human: Entity, residence: Building, humans: Ent
 // ——— Households, custody and kin ———
 
 /** One adult-led home: settler + spouse + their children, not parents or siblings. */
-export function collectOwnHousehold(seed: Entity, humans: Entity[]): Entity[] {
+export function collectOwnHousehold(
+  seed: Entity,
+  humans: Entity[],
+  byId?: ReadonlyMap<number, Entity>,
+): Entity[] {
   const household: Entity[] = [];
   const add = (human?: Entity) => {
     if (human?.alive && !household.some((member) => member.id === human.id)) household.push(human);
   };
   add(seed);
-  const partner = humans.find((human) => human.id === seed.partnerId && human.alive);
+  const partner = humanById(humans, seed.partnerId, byId);
   add(partner);
-  for (const childId of seed.childrenIds ?? []) add(humans.find((human) => human.id === childId && human.alive));
-  if (partner) {
-    for (const childId of partner.childrenIds ?? []) add(humans.find((human) => human.id === childId && human.alive));
+  for (const childId of seed.childrenIds ?? []) add(humanById(humans, childId, byId));
+  if (partner?.alive) {
+    for (const childId of partner.childrenIds ?? []) add(humanById(humans, childId, byId));
   }
   return household;
 }
@@ -171,10 +175,14 @@ export function collectLeaderDescendants(leader: Entity, humans: Entity[]): Enti
 }
 
 /** The same household, dependent children only: an adult child is its own housing unit. */
-export function collectMinorHousehold(seed: Entity, humans: Entity[]): Entity[] {
+export function collectMinorHousehold(
+  seed: Entity,
+  humans: Entity[],
+  byId?: ReadonlyMap<number, Entity>,
+): Entity[] {
   const partnerId = seed.partnerId;
   // A partnered minor is its own housing unit; age alone still makes them a minor elsewhere.
-  return collectOwnHousehold(seed, humans).filter(
+  return collectOwnHousehold(seed, humans, byId).filter(
     (member) => member.id === seed.id || member.id === partnerId
       || (member.age < HUMAN_ADULT_MIN_AGE && member.partnerId == null),
   );
@@ -331,10 +339,10 @@ export function isAdultChildAtHome(
   return parents.some((parent) => parent.residenceBuildingId === human.residenceBuildingId);
 }
 
-/** A housing unit's member ids and their parents, built once per unit per pass. */
+/** A housing unit's member ids and the members plus their parents, built once per unit per pass. */
 export interface UnitKinIndex {
   ids: Set<number>;
-  parents: Set<number>;
+  kin: Set<number>;
 }
 
 const unitKinIndexCache = new WeakMap<Entity[], UnitKinIndex>();
@@ -343,15 +351,19 @@ export function unitKinIndex(unit: Entity[]): UnitKinIndex {
   const cached = unitKinIndexCache.get(unit);
   if (cached) return cached;
   const ids = new Set<number>();
-  const parents = new Set<number>();
+  const kin = new Set<number>();
+  const addKin = (id: number | undefined) => {
+    if (id != null) kin.add(id);
+  };
   for (const member of unit) {
     ids.add(member.id);
-    if (member.motherId != null) parents.add(member.motherId);
-    if (member.fatherId != null) parents.add(member.fatherId);
-    if (member.adoptiveMotherId != null) parents.add(member.adoptiveMotherId);
-    if (member.adoptiveFatherId != null) parents.add(member.adoptiveFatherId);
+    kin.add(member.id);
+    addKin(member.motherId);
+    addKin(member.fatherId);
+    addKin(member.adoptiveMotherId);
+    addKin(member.adoptiveFatherId);
   }
-  const index = { ids, parents };
+  const index = { ids, kin };
   unitKinIndexCache.set(unit, index);
   return index;
 }
@@ -361,13 +373,11 @@ export function unitKinIndex(unit: Entity[]): UnitKinIndex {
  * or they share a parent (siblings).
  */
 export function unitIsKinOf(index: UnitKinIndex, other: Entity): boolean {
-  if (index.ids.has(other.id) || index.parents.has(other.id)) return true;
-  if (other.motherId != null && (index.ids.has(other.motherId) || index.parents.has(other.motherId))) return true;
-  if (other.fatherId != null && (index.ids.has(other.fatherId) || index.parents.has(other.fatherId))) return true;
-  if (other.adoptiveMotherId != null
-    && (index.ids.has(other.adoptiveMotherId) || index.parents.has(other.adoptiveMotherId))) return true;
-  if (other.adoptiveFatherId != null
-    && (index.ids.has(other.adoptiveFatherId) || index.parents.has(other.adoptiveFatherId))) return true;
+  if (index.kin.has(other.id)) return true;
+  if (other.motherId != null && index.kin.has(other.motherId)) return true;
+  if (other.fatherId != null && index.kin.has(other.fatherId)) return true;
+  if (other.adoptiveMotherId != null && index.kin.has(other.adoptiveMotherId)) return true;
+  if (other.adoptiveFatherId != null && index.kin.has(other.adoptiveFatherId)) return true;
   return false;
 }
 
