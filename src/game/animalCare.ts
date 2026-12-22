@@ -82,6 +82,7 @@ export function tickAnimalCare(state: WorldState): void {
     const entityById = ensureEntityByIdMap(state);
     for (const animal of state.entities) {
       if (!animal.alive || animal.tamedBy == null) continue;
+      animal.energy = animal.maxEnergy;
       const owner =
         entityById.get(animal.tamedBy) ??
         state.entities.find((h) => h.alive && h.type === EntityType.Human && h.id === animal.tamedBy);
