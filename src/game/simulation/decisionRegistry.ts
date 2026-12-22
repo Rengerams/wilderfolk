@@ -78,6 +78,7 @@ export type DecisionKey =
   | 'grassRegrowth'
   | 'foodLedger'
   | 'herdMemory'
+  | 'animalRations'
   | 'wildlifePredation'
   | 'predatorCombat'
   | 'wildlifeReplenishment'
@@ -404,6 +405,14 @@ export const SIMULATION_DECISIONS = {
     writes: [],
     scheduledFrom: 'tickLayerSystems.tickWildlife at unobstructed human contact',
     testFile: 'tests/combatTierEffects.test.ts, tests/hospital.howler.geometry.test.ts',
+  },
+  animalRations: {
+    owner: 'animalCare.tickAnimalCare and animalCare.tryEarlyRation',
+    cadence: 'daily',
+    cadenceNote: '18:00 settlement credits advances below 20% on wildlife systems ticks before starvation. The successful tame command independently fills initial energy in settlerInteractionActions.tameEntity.',
+    writes: ['resources.food', 'storyFlags', 'entities.energy', 'entities.needs.stamina', 'notifications', 'economy ledger'],
+    scheduledFrom: 'dailyWorldEvents.tickDailyWorldEvents and tickLayerSystems.tickWildlife',
+    testFile: 'tests/animalCare.test.ts',
   },
   wildlifePredation: {
     owner: 'tickLayerSystems.tickWildlife — sole wildlife AI owner (hunt, predation, metabolism, reproduction); tickLayerSystems.tickWolfRecruitment — rare wolf migration; wildlifePopulationPolicy.getWildlifeCarryingCapacity owns the prey-supported breeding/migration cap; speciesConfig.getPreyEnergyGain owns prey energy; grassEcology.getGrazerEnergyLossPerTick owns grazer metabolism (one rule shared with grazing demand)',
