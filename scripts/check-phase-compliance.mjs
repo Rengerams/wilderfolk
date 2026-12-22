@@ -77,6 +77,20 @@ const PRODUCER_PARITY_CI_PR = {
     },
   },
 };
+// PR #297 changes only the housing sweep cache; the duty/attendance code must be byte-identical.
+const HOUSING_PACKING_PR = {
+  branch: 'fix/housing-size-packing-20261222',
+  number: '297',
+  file: 'src/game/tickLayerAssign.ts',
+  edits: [
+    ['const housingChangedThisDay = new WeakMap<WorldState, boolean>();',
+      'const housingChangedThisDay = new WeakMap<WorldState, boolean>();\n/** A bounded size-packing pass that moved households earns another final sweep until stable. */\nconst housingPackingPending = new WeakMap<WorldState, boolean>();'],
+    ['if (housingChanged || (finalDailySweep && housingChangedThisDay.get(world)) || safetyAudit) {',
+      'if (housingChanged || (finalDailySweep && (housingChangedThisDay.get(world) || housingPackingPending.get(world))) || safetyAudit) {'],
+    ['if (finalDailySweep) housingChangedThisDay.set(world, false);',
+      "if (finalDailySweep) {\n      housingChangedThisDay.set(world, false);\n      housingPackingPending.set(world, report.relocations.some((move) => move.reason === 'home-size-exchange'));\n    }"],
+  ],
+};
 const COMMIT_PATTERN = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
 const REQUIRED_IDS = {
   A1: ['A1-duty-window', 'A1-duty-consumers', 'A1-duty-hotpath', 'ALL-guard-selftest'],
@@ -365,6 +379,14 @@ function unregisteredProofPhase(manifest, { branch, prNumber, baseRef, base, hea
         return createHash('sha256').update(readSource(mergeBase, file)).digest('hex') === approved.before &&
           createHash('sha256').update(readSource(head, file)).digest('hex') === approved.after;
       }
+      if (branch === HOUSING_PACKING_PR.branch && prNumber === HOUSING_PACKING_PR.number && file === HOUSING_PACKING_PR.file) {
+        let expected = readSource(mergeBase, file);
+        for (const [before, after] of HOUSING_PACKING_PR.edits) {
+          if (expected.split(before).length !== 2) return false;
+          expected = expected.replace(before, after);
+        }
+        return expected === readSource(head, file);
+      }
       if (branch === 'fix/romantic-approach-continuity' && prNumber === '290') {
         if (file === 'src/game/humanTick.ts') {
           return outsideScopeRegions(readSource(mergeBase, file), APPROACH_SPANS) ===
@@ -595,6 +617,16 @@ function runSelfTest() {
     ['another PR cannot claim producer repair scope', { ...producerRepair, prNumber: '295' }],
     ['producer repair cannot edit a protected owner', { ...producerRepair, files: ['src/game/workAttendance.ts'] }],
   ];
+  integrationManifest.phases.A2.scopeFiles.push(HOUSING_PACKING_PR.file);
+  const housingPackingInfo = { ...integration, branch: HOUSING_PACKING_PR.branch,
+    prNumber: HOUSING_PACKING_PR.number, files: [HOUSING_PACKING_PR.file] };
+  const housingBefore = [...HOUSING_PACKING_PR.edits.map(([before]) => before), 'untouched duty'].join('\n');
+  const housingAfter = [...HOUSING_PACKING_PR.edits.map(([, after]) => after), 'untouched duty'].join('\n');
+  const housingPackingCases = [
+    ['exact housing packing replays all shipped proofs', housingPackingInfo, housingAfter, 'C'],
+    ['housing packing cannot also edit duty', housingPackingInfo, housingAfter.replace('untouched duty', 'changed duty'), /unknown phase/],
+    ['another PR cannot claim housing packing scope', { ...housingPackingInfo, prNumber: '298' }, housingAfter, /unknown phase/],
+  ];
   const displayManifest = structuredClone(integrationManifest);
   displayManifest.phases.A1.scopeFiles.push(EQUIPMENT_PANEL);
   const displayInfo = { ...integration, files: [EQUIPMENT_PANEL] };
@@ -633,6 +665,15 @@ function runSelfTest() {
     ...scopeCases.map(([label, sample, info, ancestor, expected, updatedSource]) => {
       try {
         return [label, validatePrScope(sample, info, () => ancestor, (sha) => sha === base ? oldSource : updatedSource) === expected];
+      } catch (error) {
+        return [label, expected instanceof RegExp && expected.test(error.message)];
+      }
+    }),
+    ...housingPackingCases.map(([label, info, after, expected]) => {
+      try {
+        const actual = unregisteredProofPhase(integrationManifest, info, () => true,
+          () => new Map(), sha => sha === base ? housingBefore : after);
+        return [label, expected === actual];
       } catch (error) {
         return [label, expected instanceof RegExp && expected.test(error.message)];
       }

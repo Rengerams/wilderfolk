@@ -6,6 +6,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (22 Dec 2026):** Restored the accidentally removed browser portrait regression and its HTML entry so the real UI smoke check and dead-code audit can run again.
+
 - **Fixed (22 Dec 2026):** Singles consolidate in larger residences and small families favour smaller suitable homes. Bounded daily moves preserve household integrity, family privacy, school reach and reasonable commutes.
 
 - **Fixed (22 Dec 2026):** Historical producer parity loads vocational diagnostics only when requested, stops on a failed simulation, and checks both seven-day checkpoints before starting the long comparison. Gameplay is unchanged.
