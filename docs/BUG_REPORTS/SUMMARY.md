@@ -1,5 +1,7 @@
 # Bug report summary — one line per report
 
+**2026-12-22 — [Floating TypeScript version breaks source guards](../bug_report/2026-12-22-typescript-unstable-ast-export-regression.md):** investigating; migrate the scanner to the TypeScript 7.1 public AST export after concurrent dependency upgrade; full CI pending.
+
 **2026-12-20 — [Families cannot use beds spread across shared homes](../bug_report/2026-12-20-fragmented-family-housing.md)** — resolved. Placement now checks direct moves and intact household exchanges before asking for more capacity.
 
 **2026-12-16 — [Worker-owned commands deep-copied the whole colony](../bug_report/2026-12-16-worker-commands-cloned-colony.md):** resolved; 23 more command handlers now mutate the authoritative worker world in place, while isolated fallback, preview and test calls keep copies.
@@ -252,7 +254,7 @@
 
 **2026-11-11 — [Full test gate references nonexistent Build step](../bug_report/2026-11-11-full-test-gate-unknown-build-step.md):** investigating; corrected case-sensitive runner key; long full-suite execution pending.
 
-**2026-11-11 — [Historical producer parity check is unreachable and invalid](../bug_report/2026-11-11-producer-parity-workflow-unreachable-and-invalid.md):** investigating; opt-in manual dispatch, valid comparison iteration and Bash pipefail; 360-day workflow not yet run.
+**2026-11-11 — [Historical producer parity check is unreachable and invalid](../bug_report/2026-11-11-producer-parity-workflow-unreachable-and-invalid.md):** investigating; trigger and comparison repaired; December 22 baseline import failure and masked exit fixed in seven-day smoke checks; full CI pending.
 
 **2026-11-11 — [Scenery reservations blocked ordinary walking](../bug_report/2026-11-11-scenery-reservations-blocked-walking.md):** resolved for decorative buildings; the reserved-cell claim is corrected — `Walkability.Reserved` marks a generated big rock and keeps blocking, as recorded in the 2026-11-22 boulder report. PR #127's decorative-footprint exemption stands.
 

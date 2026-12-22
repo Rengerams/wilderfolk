@@ -2,7 +2,7 @@
 // Token-level scan so comments, strings and the genetics owner's own allocation checks never count.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { createScanner, LanguageVariant, SyntaxKind } from 'typescript/unstable/ast';
+import { createScanner, LanguageVariant, SyntaxKind } from 'typescript/ast';
 import { deepStrictEqual, ok } from 'node:assert/strict';
 
 const ROOT = process.cwd();
@@ -33,6 +33,7 @@ const REGEX_PRECEDERS: ReadonlySet<SyntaxKind> = new Set([
 interface Token {
   kind: SyntaxKind;
   text: string;
+  identifier: boolean;
 }
 
 function sourcePaths(directory: string): string[] {
@@ -69,7 +70,8 @@ function tokenize(text: string): Token[] {
       }
     }
     const start = scanner.getTokenStart();
-    tokens.push({ kind, text: scanner.getTokenText() });
+    // Contextual keywords (such as source in TS 7.1) may still be legal identifiers.
+    tokens.push({ kind, text: scanner.getTokenText(), identifier: scanner.isIdentifier() });
     previousKind = kind;
     kind = scanner.scan();
     if (kind !== SyntaxKind.EndOfFile && scanner.getTokenStart() <= start) {
@@ -101,7 +103,7 @@ function traitAssignments(tokens: Token[]): TraitAssignment[] {
     const token = tokens[index];
     if (isDeclarationKeyword(token)) {
       const name = tokens[index + 1];
-      if (name?.kind !== SyntaxKind.Identifier) continue;
+      if (!name?.identifier) continue;
       for (let cursor = index + 2; cursor < tokens.length && cursor < index + 14; cursor += 1) {
         const kind = tokens[cursor].kind;
         if (kind === SyntaxKind.EqualsToken) {
@@ -114,7 +116,7 @@ function traitAssignments(tokens: Token[]): TraitAssignment[] {
     }
     if (token.kind !== SyntaxKind.EqualsToken) continue;
     const name = tokens[index - 1];
-    if (name?.kind !== SyntaxKind.Identifier || isDot(tokens[index - 2])) continue;
+    if (!name?.identifier || isDot(tokens[index - 2])) continue;
     assignments.push({ name: name.text, from: index + 1 });
   }
   return assignments;
@@ -144,7 +146,7 @@ function assignmentEnd(tokens: Token[], from: number): number {
     }
     if (depth > 0) continue;
     if (token.kind === SyntaxKind.SemicolonToken || isDeclarationKeyword(token)) return cursor;
-    if (token.kind === SyntaxKind.Identifier && tokens[cursor + 1]?.kind === SyntaxKind.EqualsToken) return cursor;
+    if (token.identifier && tokens[cursor + 1]?.kind === SyntaxKind.EqualsToken) return cursor;
   }
   return Math.min(tokens.length, from + 40);
 }
@@ -158,9 +160,9 @@ function destructuredTraitBindings(tokens: Token[]): { renamed: Set<string>; sho
     for (let cursor = index + 1; cursor < tokens.length && cursor < index + 24; cursor += 1) {
       const token = tokens[cursor];
       if (token.kind === SyntaxKind.CloseBraceToken || token.kind === SyntaxKind.OpenBraceToken) break;
-      if (token.kind !== SyntaxKind.Identifier || token.text !== 'traits') continue;
+      if (!token.identifier || token.text !== 'traits') continue;
       const next = tokens[cursor + 1];
-      if (next?.kind === SyntaxKind.ColonToken && tokens[cursor + 2]?.kind === SyntaxKind.Identifier) {
+      if (next?.kind === SyntaxKind.ColonToken && tokens[cursor + 2]?.identifier) {
         renamed.add(tokens[cursor + 2].text);
       } else if (
         next?.kind === SyntaxKind.CommaToken
@@ -189,7 +191,7 @@ function traitAliases(tokens: Token[]): ReadonlySet<string> {
       const end = assignmentEnd(tokens, from);
       let readsTraits = false;
       for (let cursor = from; cursor < end; cursor += 1) {
-        if (tokens[cursor].kind === SyntaxKind.Identifier && tokens[cursor].text === 'traits' && isDot(tokens[cursor - 1])) {
+        if (tokens[cursor].identifier && tokens[cursor].text === 'traits' && isDot(tokens[cursor - 1])) {
           readsTraits = true;
           break;
         }
@@ -211,7 +213,7 @@ function copiesAlias(
   tainted: (name: string) => boolean,
 ): boolean {
   const first = tokens[from];
-  if (first?.kind !== SyntaxKind.Identifier || isDot(tokens[from - 1]) || !tainted(first.text)) return false;
+  if (!first?.identifier || isDot(tokens[from - 1]) || !tainted(first.text)) return false;
   const next = tokens[from + 1];
   if (from + 1 >= end || next === undefined) return true;
   return next.kind === SyntaxKind.SemicolonToken
@@ -250,7 +252,7 @@ function inventory(path: string, tokens: Token[]): Record<string, number> {
       inImportClause = false;
       continue;
     }
-    if (token.kind !== SyntaxKind.Identifier) continue;
+    if (!token.identifier) continue;
 
     const previous = tokens[index - 1];
     const declared = previous?.kind === SyntaxKind.FunctionKeyword;
@@ -276,7 +278,7 @@ function inventory(path: string, tokens: Token[]): Record<string, number> {
       (token.text === 'includes' || token.text === 'some')
       && called
       && isDot(previous)
-      && subject?.kind === SyntaxKind.Identifier
+      && subject?.identifier
       && subject.text === 'traits'
       && isDot(tokens[index - 3])
       && !inPipeline(path)
@@ -287,7 +289,7 @@ function inventory(path: string, tokens: Token[]): Record<string, number> {
       (token.text === 'includes' || token.text === 'some')
       && called
       && isDot(previous)
-      && subject?.kind === SyntaxKind.Identifier
+      && subject?.identifier
       && !inPipeline(path)
     ) {
       const aliased = aliases.has(subject.text);
