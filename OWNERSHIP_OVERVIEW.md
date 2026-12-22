@@ -656,7 +656,7 @@ reported as stalled — never softened until it passes.
 
 | Decision | True owner | Cadence / called from | Key entry functions |
 |---|---|---|---|
-| Full-year vocational census | `tests/helpers/vocationalDiagnostics.ts` (read-only `observeVocationalPopulation`), `scripts/run-full-year.mts` (file output) | opt-in initial and existing monthly/final checkpoints | `writeVocationalCensus` serializes observed citizen aptitude, skill, workplace and generation from the canonical owners; no engine dependency, event callbacks, new tick or route pass. |
+| Full-year vocational census | `tests/helpers/vocationalDiagnostics.ts` (read-only `observeVocationalPopulation`), `scripts/run-full-year.mts` (file output) | opt-in initial and existing monthly/final checkpoints | `writeVocationalCensus` serializes observed citizen aptitude, skill, workplace and generation from the canonical owners; the harness loads these dependencies only with `--vocational`, so historical producer comparisons remain compatible. No engine dependency, event callbacks, new tick or route pass. |
 | Simulation residence-move diagnostics | `scripts/run-full-year.mts` | full-year checkpoint and movement measurement | `countResidenceMoves` |
 | Housing benchmark statistics | `scripts/benchmark-housing-pipeline.mts` | housing performance comparison | `median` |
 | Naming the residence behind a failed housing verdict | `scripts/run-full-year.mts` | both the per-checkpoint and the final housing assertion | `describeHousingFailure` |
