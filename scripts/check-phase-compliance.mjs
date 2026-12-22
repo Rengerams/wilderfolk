@@ -96,7 +96,18 @@ const STAFFING_VACANCY_PR = {
     },
   },
 };
-const EXACT_PATCH_PRS = [PRODUCER_PARITY_CI_PR, STAFFING_VACANCY_PR];
+// PR #299 changes only the candidate scan order and safe ranking prune.
+const STAFFING_ROUTE_ORDER_PR = {
+  branch: 'fix/staffing-route-order-20261223',
+  number: '299',
+  files: {
+    'src/game/workforce.ts': {
+      before: '416cdeb4cb9cd5202080d92ee609186ab370c0c16d795669d4c8e166d890f043',
+      after: '9d20a272ea4b9a2343b98a0a06b2360bf6e32e6bb5226d08087a6301fd0d6e15',
+    },
+  },
+};
+const EXACT_PATCH_PRS = [PRODUCER_PARITY_CI_PR, STAFFING_VACANCY_PR, STAFFING_ROUTE_ORDER_PR];
 // PR #297 changes only the housing sweep cache; the duty/attendance code must be byte-identical.
 const HOUSING_PACKING_PR = {
   branch: 'fix/housing-size-packing-20261222',
@@ -634,7 +645,12 @@ function runSelfTest() {
   integrationManifest.sharedScopeFiles.push(...Object.keys(STAFFING_VACANCY_PR.files));
   const staffScope = { ...integration, branch: STAFFING_VACANCY_PR.branch,
     prNumber: STAFFING_VACANCY_PR.number, files: ['src/game/workforce.ts'] };
+  const routeScope = { ...integration, branch: STAFFING_ROUTE_ORDER_PR.branch,
+    prNumber: STAFFING_ROUTE_ORDER_PR.number, files: ['src/game/workforce.ts'] };
   const exactPatchCases = [
+    ['staff route ordering cannot change arbitrary workforce code', routeScope],
+    ['staff route ordering cannot edit another protected owner', { ...routeScope, files: ['src/game/workAttendance.ts'] }],
+    ['another PR cannot claim staff route scope', { ...routeScope, prNumber: '300' }],
     ['staff vacancy scope cannot change arbitrary workforce code', staffScope],
     ['staff vacancy scope cannot edit an unrelated attendance owner', { ...staffScope, files: ['src/game/workAttendance.ts'] }],
     ['another PR cannot claim staff vacancy scope', { ...staffScope, prNumber: '299' }],
