@@ -1,6 +1,6 @@
 # Bug report summary — one line per report
 
-**2026-12-22 — [Floating TypeScript version breaks source guards](../bug_report/2026-12-22-typescript-unstable-ast-export-regression.md):** investigating; pin compatible 7.0.2, full CI pending.
+**2026-12-22 — [Floating TypeScript version breaks source guards](../bug_report/2026-12-22-typescript-unstable-ast-export-regression.md):** investigating; migrate the scanner to the TypeScript 7.1 public AST export after concurrent dependency upgrade; full CI pending.
 
 **2026-12-20 — [Families cannot use beds spread across shared homes](../bug_report/2026-12-20-fragmented-family-housing.md)** — resolved. Placement now checks direct moves and intact household exchanges before asking for more capacity.
 

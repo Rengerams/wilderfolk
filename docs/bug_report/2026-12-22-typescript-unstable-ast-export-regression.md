@@ -1,7 +1,7 @@
 # Floating TypeScript version breaks CI source guards
 
 - Bug: TypeScript 7.1.2 removes an unstable AST export used by repository verification tools.
-- Status: investigating — compatible version pinned, CI verification pending
+- Status: investigating — public AST export migrated, CI verification pending
 - Severity: high (required CI blocks otherwise unrelated changes)
 - Date discovered: 2026-12-22
 - Version/build: main `58a3147`, PR #294
@@ -31,10 +31,15 @@ The package lock installs the compiler API version used by existing source guard
 An unstable compiler API is not guaranteed stable across minor releases. Version 7.1.2 no longer exports this subpath; the caret range allowed the unsuitable version.
 
 ## Fix / proposed fix
-Pin TypeScript to the last known compatible 7.0.2 and regenerate the lockfile without downgrading unrelated dependencies. The source guards and build checks remain unchanged. Upgrade the compiler only with a deliberate API migration.
+The initial 7.0.2 pin proved the cause. Main then explicitly upgraded the manifest and lockfile to 7.1.2 in `2243de4`; retain those changes and migrate the sole legacy guard import to `typescript/ast`, the exported 7.1 API containing the same scanner and enums. Preserve all scanner checks; TypeScript 7.1 classifies `source` as a contextual keyword, so use the scanner’s identifier predicate alongside the original token kind to keep the existing alias-chain test passing.
 
 ## Save/migration impact
 None. Development dependency only.
 
 ## Verification result
 GitHub failure reproduced from logs. Local `npm ci` PASS; `typescript/package.json` reports 7.0.2 and `require.resolve('typescript/unstable/ast')` succeeds. `node --import tsx scripts/check-legacy-dna.mts` exits 0 (guard and scanner self-tests PASS). Both application and Node TypeScript builds passed (`tsc -p tsconfig.app.json --noEmit`, `tsc -p tsconfig.node.json --noEmit`). Compare of package versions verified no unrelated versions changed. Full Node.js CI pending.
+
+Final follow-up: main `2243de4` explicitly updates TypeScript to 7.1.2. The initial local pin results above are historical; the final fix adopts the upgraded manifest and lockfile unchanged and migrates the import.
+
+Final migration smoke: `npm ci` on the updated main lockfile PASS, TypeScript 7.1.2 public AST export resolved; the unchanged positive/negative fixture suite initially caught the new `source` contextual-keyword behavior. After using the scanner identifier predicate, the full legacy DNA guard and its scanner self-tests PASS. All existing assertions retain their original expected results.
+Both TypeScript application and node checks PASS on 7.1.2. The real phase scope and all cumulative proofs also PASS (42 files, 542 tests, every named acceptance case). Full hosted CI remains pending.

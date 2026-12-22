@@ -51,6 +51,9 @@ NOT RUN for the optional 360-day job; manual dispatch and full workload remain t
 
 ## PR #294 phase scope
 
-The phase gate correctly rejected an unregistered branch editing the protected calendar workflow. Renger approved this exact CI repair. The gate now binds permission to PR #294, its original branch, and the SHA-256 digests of the before/after workflow and compatible compiler pin in the package manifest; any other protected edit remains subject to existing policy. A current main merge base and all four recorded cutovers are still required, and all cumulative proofs run. No gameplay or proof threshold is changed.
+The phase gate correctly rejected an unregistered branch editing the protected calendar workflow. Renger approved this exact CI repair. The gate now binds permission to PR #294, its original branch, and the SHA-256 digests of the before/after workflow; any other protected edit remains subject to existing policy. A current main merge base and all four recorded cutovers are still required, and all cumulative proofs run. No gameplay or proof threshold is changed.
 
 Local phase gate verification: PASS — exact real PR diff and current main ancestry accepted, all four cutovers verified, source guards and all 42 proof files passed (542 tests, every named acceptance case). Negative scope fixtures passed, including arbitrary workflow/package changes and incorrect PR identity.
+
+The later concurrent dependency upgrade supersedes the initial compiler pin. The approved scope contains only the exact workflow edit; any package-manifest modification again fails the protected scope check.
+Replayed again on the final 7.1.2 dependency merge (`2243de4` base): all 42 proof files, 542 tests, source guards and every named case PASS.
