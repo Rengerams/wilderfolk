@@ -1,5 +1,7 @@
 # Bug report summary — one line per report
 
+**2026-12-22 — [Floating TypeScript version breaks source guards](../bug_report/2026-12-22-typescript-unstable-ast-export-regression.md):** investigating; pin compatible 7.0.2, full CI pending.
+
 **2026-12-20 — [Families cannot use beds spread across shared homes](../bug_report/2026-12-20-fragmented-family-housing.md)** — resolved. Placement now checks direct moves and intact household exchanges before asking for more capacity.
 
 **2026-12-16 — [Worker-owned commands deep-copied the whole colony](../bug_report/2026-12-16-worker-commands-cloned-colony.md):** resolved; 23 more command handlers now mutate the authoritative worker world in place, while isolated fallback, preview and test calls keep copies.

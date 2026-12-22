@@ -6,6 +6,7 @@
  *   node scripts/check-phase-compliance.mjs [--branch=<name>] [--self-test]
  * The proof run uses the repository's own vitest binary; no second test framework.
  */
+import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
@@ -60,6 +61,21 @@ const SHARED_DUTY_REST_PR = {
     'tests/hospitalShifts.test.ts',
     'tests/prisonShifts.test.ts',
   ]),
+};
+// The owner approved this exact producer CI repair for PR #294; all phase proofs still apply.
+const PRODUCER_PARITY_CI_PR = {
+  branch: 'fix/producer-parity-baseline-20261222',
+  number: '294',
+  files: {
+    '.github/workflows/calendar-scheduler.yml': {
+      before: '763ecae28f3080ea738d92e1741cc4bbe35cdc6600c64dfaf1c483e9b03b9e83',
+      after: '9d19fcb09eb1cde48bc4ee1bf749901d09ee89a7303594007563be0c69f8c933',
+    },
+    'package.json': {
+      before: '1dae7dc835a7bd372b922cb6a3b8979523afd603131404a7c3a4d7309eeab808',
+      after: '45a3087be8a20ad97ec57b4d845e8d0731c3db4bb9d6be6251e5962ada931e8e',
+    },
+  },
 };
 const COMMIT_PATTERN = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
 const REQUIRED_IDS = {
@@ -343,6 +359,12 @@ function unregisteredProofPhase(manifest, { branch, prNumber, baseRef, base, hea
   if (protectedEdits.length > 0) {
     const renames = readRenames(manifest, mergeBase, head);
     const permitted = protectedEdits.every(file => {
+      if (branch === PRODUCER_PARITY_CI_PR.branch && prNumber === PRODUCER_PARITY_CI_PR.number &&
+        Object.hasOwn(PRODUCER_PARITY_CI_PR.files, file)) {
+        const approved = PRODUCER_PARITY_CI_PR.files[file];
+        return createHash('sha256').update(readSource(mergeBase, file)).digest('hex') === approved.before &&
+          createHash('sha256').update(readSource(head, file)).digest('hex') === approved.after;
+      }
       if (branch === 'fix/romantic-approach-continuity' && prNumber === '290') {
         if (file === 'src/game/humanTick.ts') {
           return outsideScopeRegions(readSource(mergeBase, file), APPROACH_SPANS) ===
@@ -564,6 +586,15 @@ function runSelfTest() {
     ['shared integration cannot use a stale merge base', { ...integration, mergeBase: eventBase }, '', /advertised main base/],
     ['shared integration fails if any phase cutover is absent', integration, 'b'.repeat(40), /lacks implemented A2/],
   ];
+  integrationManifest.sharedScopeFiles.push(...Object.keys(PRODUCER_PARITY_CI_PR.files));
+  const producerRepair = { ...integration, branch: PRODUCER_PARITY_CI_PR.branch,
+    prNumber: PRODUCER_PARITY_CI_PR.number, files: ['.github/workflows/calendar-scheduler.yml'] };
+  const producerCases = [
+    ['approved producer repair cannot change arbitrary workflow content', producerRepair],
+    ['approved producer repair cannot change arbitrary package content', { ...producerRepair, files: ['package.json'] }],
+    ['another PR cannot claim producer repair scope', { ...producerRepair, prNumber: '295' }],
+    ['producer repair cannot edit a protected owner', { ...producerRepair, files: ['src/game/workAttendance.ts'] }],
+  ];
   const displayManifest = structuredClone(integrationManifest);
   displayManifest.phases.A1.scopeFiles.push(EQUIPMENT_PANEL);
   const displayInfo = { ...integration, files: [EQUIPMENT_PANEL] };
@@ -604,6 +635,15 @@ function runSelfTest() {
         return [label, validatePrScope(sample, info, () => ancestor, (sha) => sha === base ? oldSource : updatedSource) === expected];
       } catch (error) {
         return [label, expected instanceof RegExp && expected.test(error.message)];
+      }
+    }),
+    ...producerCases.map(([label, info]) => {
+      try {
+        unregisteredProofPhase(integrationManifest, info, () => true, () => new Map(),
+          sha => sha === base ? 'original workflow' : 'arbitrary workflow');
+        return [label, false];
+      } catch (error) {
+        return [label, /unknown phase/.test(error.message)];
       }
     }),
     ...integrationCases.map(([label, info, missing, expected]) => {
