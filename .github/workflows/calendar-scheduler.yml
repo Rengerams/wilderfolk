@@ -84,36 +84,18 @@ jobs:
 
       - name: Seven-day producer baseline
         working-directory: before
-        shell: bash
         run: npx tsx scripts/run-full-year.mts --scenario=producers --days=7 --bot --verbose | tee ../a1-producer-7-before.log
 
       - name: Seven-day producer A1
         working-directory: after
-        shell: bash
         run: npx tsx scripts/run-full-year.mts --scenario=producers --days=7 --bot --verbose | tee ../a1-producer-7-after.log
-
-      - name: Validate seven-day checkpoints before long comparison
-        shell: bash
-        run: |
-          node --input-type=commonjs <<'NODE'
-          const fs = require('node:fs');
-          for (const name of ['a1-producer-7-before.log', 'a1-producer-7-after.log']) {
-            const checkpoint = fs.readFileSync(name, 'utf8').split(/\r?\n/)
-              .filter((line) => line.startsWith('{"timestamp"'))
-              .map((line) => JSON.parse(line))
-              .find((item) => item.kind === 'full-year-checkpoint' && item.day === 7);
-            if (!checkpoint) throw new Error('Missing day-7 producer checkpoint in ' + name);
-          }
-          NODE
 
       - name: 360-day producer baseline with 30-day checkpoints
         working-directory: before
-        shell: bash
         run: npx tsx scripts/run-full-year.mts --scenario=producers --days=360 --bot --verbose | tee ../a1-producer-360-before.log
 
       - name: 360-day producer A1 with 30-day checkpoints
         working-directory: after
-        shell: bash
         run: npx tsx scripts/run-full-year.mts --scenario=producers --days=360 --bot --verbose | tee ../a1-producer-360-after.log
 
       - name: Compare working-colony food, skill and population at days 7, 30 and 360

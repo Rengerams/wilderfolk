@@ -27,6 +27,8 @@ import {
   setRelationshipDiagnosticsEnabled,
 } from '../src/game/relationshipDiagnostics';
 import { resetSimRng } from '../src/game/simRng';
+import { observeVocationalPopulation } from '../tests/helpers/vocationalDiagnostics';
+import { VOCATIONAL_APTITUDE_BALANCE } from '../src/game/personality/activityAptitudes';
 import {
   PACING_TICK_BUDGET_MS,
   SCENARIOS,
@@ -124,14 +126,6 @@ function readRunOptions(args: readonly string[]): RunOptions {
 }
 
 const options = readRunOptions(process.argv.slice(2));
-// The producer-parity workflow copies this harness into a historical checkout.
-// That revision has no vocational diagnostics; only load them for the opt-in census.
-const vocationalDiagnostics = options.vocational
-  ? {
-    observePopulation: (await import('../tests/helpers/vocationalDiagnostics')).observeVocationalPopulation,
-    balance: (await import('../src/game/personality/activityAptitudes')).VOCATIONAL_APTITUDE_BALANCE,
-  }
-  : null;
 const TOTAL_DAYS = options.days;
 const TOTAL_TICKS = TOTAL_DAYS * TICKS_PER_DAY;
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -140,8 +134,8 @@ const runId = new Date().toISOString().replaceAll(':', '-').replaceAll('.', '-')
 const logPath = resolve(logDirectory, `full-year-${runId}.jsonl`);
 const vocationalPath = resolve(logDirectory, `vocational-${runId}.jsonl`);
 function writeVocationalCensus(day: number, world: WorldState): void {
-  if (!vocationalDiagnostics) return;
-  const census = vocationalDiagnostics.observePopulation(world);
+  if (!options.vocational) return;
+  const census = observeVocationalPopulation(world);
   appendFileSync(vocationalPath, JSON.stringify({ kind: 'census', day, tick: world.tick, ...census }) + '\n', 'utf8');
   writeLog({ kind: 'vocational-checkpoint', day, tick: world.tick, byJob: census.byJob,
     byGeneration: census.byGeneration }, `[vocational] day ${day} people=${census.citizens.length}`);
@@ -435,9 +429,9 @@ function run(): void {
   activeWorld = world;
   const { startTick, startYear, restocksAtCheckpoint, settlement } = prepared;
   const observer = createColonyObserver(world);
-  if (vocationalDiagnostics) {
+  if (options.vocational) {
     writeFileSync(vocationalPath, JSON.stringify({ kind: 'start', seed: options.seed, scenario: options.scenario,
-      days: TOTAL_DAYS, bot: options.bot, balance: vocationalDiagnostics.balance,
+      days: TOTAL_DAYS, bot: options.bot, balance: VOCATIONAL_APTITUDE_BALANCE,
       scope: 'read-only checkpoint census; not individual decisions or route-checked candidate pools' }) + '\n', 'utf8');
     writeVocationalCensus(0, world);
   }
@@ -472,7 +466,7 @@ function run(): void {
     days: TOTAL_DAYS,
     ticks: TOTAL_TICKS,
     checkpointIntervalDays: CHECKPOINT_INTERVAL_DAYS,
-    vocationalTrace: vocationalDiagnostics ? { path: vocationalPath, mode: 'checkpoint-census', balance: vocationalDiagnostics.balance } : null,
+    vocationalTrace: options.vocational ? { path: vocationalPath, mode: 'checkpoint-census', balance: VOCATIONAL_APTITUDE_BALANCE } : null,
     settlement,
     initialPopulation: summarizeLivingPopulation(world),
     initialResources: {
@@ -653,7 +647,7 @@ function run(): void {
 
   writeLog({
     kind: 'full-year-complete',
-    vocationalTrace: vocationalDiagnostics ? { path: vocationalPath, mode: 'checkpoint-census', balance: vocationalDiagnostics.balance } : null,
+    vocationalTrace: options.vocational ? { path: vocationalPath, mode: 'checkpoint-census', balance: VOCATIONAL_APTITUDE_BALANCE } : null,
     scenario: options.scenario,
     restocksAtCheckpoint,
     elapsedMs: Math.round(performance.now() - startedAt),
