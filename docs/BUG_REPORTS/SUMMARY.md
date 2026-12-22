@@ -4,6 +4,8 @@
 
 **2026-12-22 — [Settled housing leaves villas underused](../bug_report/2026-12-22-housing-size-allocation-stalls.md):** resolved locally; suitable homes are packed by size in bounded daily sweeps while preserving families and commute constraints. CI pending.
 
+**2026-12-22 — [Paid rations leave tamed animals hungry](../bug_report/2026-12-22-tamed-rations-missing-energy.md)** — open. Fix in PR #296 awaits integration verification.
+
 **2026-12-22 — [Floating TypeScript version breaks source guards](../bug_report/2026-12-22-typescript-unstable-ast-export-regression.md):** investigating; migrate the scanner to the TypeScript 7.1 public AST export after concurrent dependency upgrade; full CI pending.
 
 **2026-12-20 — [Families cannot use beds spread across shared homes](../bug_report/2026-12-20-fragmented-family-housing.md)** — resolved. Placement now checks direct moves and intact household exchanges before asking for more capacity.

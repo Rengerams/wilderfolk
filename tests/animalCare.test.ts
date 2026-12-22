@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { initGame } from '../src/game/worldGen';
 import { MapSize, EntityType } from '../src/game/gameTypes';
 import { DAYS_PER_YEAR, getColonyDay, TICKS_PER_DAY } from '../src/game/dayCycle';
-import { countTamedAnimals, getAnimalCareStatus, tickAnimalCare } from '../src/game/animalCare';
+import { countTamedAnimals, getAnimalCareStatus, tickAnimalCare, tryEarlyRation } from '../src/game/animalCare';
 
 function setColonyDay(state: ReturnType<typeof initGame>, day: number): void {
   state.year = Math.floor(day / DAYS_PER_YEAR);
@@ -16,11 +16,36 @@ function addTamed(state: ReturnType<typeof initGame>): void {
     x: 200,
     y: 200,
     alive: true,
+    energy: 7,
+    maxEnergy: 90,
     tamedBy: 1,
   } as never);
 }
 
 describe('A1 post-taming animal care', () => {
+  it('advances only the hungry pet’s ration and credits it at dinner across a state clone', () => {
+    const state = initGame({ size: MapSize.Medium, seed: 1 });
+    setColonyDay(state, 10);
+    addTamed(state);
+    addTamed(state);
+    const pet = state.entities[state.entities.length - 1];
+    pet.energy = 18;
+    state.resources.food = 1;
+    tryEarlyRation(state, pet);
+    expect(pet.energy).toBe(18);
+    pet.energy = 0;
+    tryEarlyRation(state, pet);
+    expect(pet.energy).toBe(90);
+    expect(state.resources.food).toBeCloseTo(0.55);
+    pet.energy = 7;
+    tryEarlyRation(state, pet);
+    const resumed = structuredClone(state);
+    tickAnimalCare(resumed);
+    expect(resumed.resources.food).toBeCloseTo(0.1);
+    expect(resumed.entities[resumed.entities.length - 1].energy).toBe(7);
+    expect(resumed.entities[resumed.entities.length - 2].energy).toBe(90);
+  });
+
   it('counts tamed animals', () => {
     const state = initGame({ size: MapSize.Medium, seed: 1 });
     addTamed(state);
@@ -44,6 +69,13 @@ describe('A1 post-taming animal care', () => {
     state.resources.food = 50;
     setColonyDay(state, 10);
     tickAnimalCare(state);
+    const first = state.entities[state.entities.length - 2];
+    const second = state.entities[state.entities.length - 1];
+    expect(first.energy).toBe(first.maxEnergy);
+    expect(second.energy).toBe(second.maxEnergy);
+    first.energy = 20;
+    tickAnimalCare(state);
+    expect(first.energy).toBe(20);
     expect(state.resources.food).toBeCloseTo(50 - 0.9);
     expect(getAnimalCareStatus(state)).toBe('fed');
   });
@@ -54,6 +86,8 @@ describe('A1 post-taming animal care', () => {
     state.resources.food = 0;
     setColonyDay(state, 10);
     tickAnimalCare(state);
+    tryEarlyRation(state, state.entities[state.entities.length - 1]);
+    expect(state.entities[state.entities.length - 1].energy).toBe(7);
     expect(getAnimalCareStatus(state)).toBe('warning');
   });
 

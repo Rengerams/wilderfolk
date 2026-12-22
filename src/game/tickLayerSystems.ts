@@ -33,7 +33,7 @@ import {
   getGrazerEnergyLossPerTick,
   isGrazerType,
 } from './grassEcology';
-import { tamedAnimalsFedToday } from './animalCare';
+import { tamedAnimalsFedToday, tryEarlyRation } from './animalCare';
 import { isPlayerHuman } from './playerHuman';
 import { appendDeathAge, citizenFullName, humanDisplayName } from './citizenId';
 import { rollPredatorCombat } from './combat';
@@ -342,6 +342,7 @@ export function tickWildlife(state: WorldState, ctx: TickContext): void {
         : config.energyLossPerTick;
       entity.energy -= (baseMetabolism + winterPenalty) * step;
 
+      if (entity.tamedBy != null) tryEarlyRation(state, entity);
       if (entity.energy <= 0) {
         markWildlifeDead(ctx, entity, wildlifeDeathsThisTick, state.tick, state);
         changePreyCount(entity.type, -1);
