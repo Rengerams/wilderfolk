@@ -56,6 +56,7 @@ const REQUIRED_DECISIONS = [
   'grassRegrowth',
   'foodLedger',
   'herdMemory',
+  'animalRations',
   'wildlifePredation',
   'wildlifeReplenishment',
   'inventionFair',
