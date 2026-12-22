@@ -16,6 +16,8 @@ function addTamed(state: ReturnType<typeof initGame>): void {
     x: 200,
     y: 200,
     alive: true,
+    energy: 7,
+    maxEnergy: 90,
     tamedBy: 1,
   } as never);
 }
@@ -44,6 +46,13 @@ describe('A1 post-taming animal care', () => {
     state.resources.food = 50;
     setColonyDay(state, 10);
     tickAnimalCare(state);
+    const first = state.entities[state.entities.length - 2];
+    const second = state.entities[state.entities.length - 1];
+    expect(first.energy).toBe(first.maxEnergy);
+    expect(second.energy).toBe(second.maxEnergy);
+    first.energy = 20;
+    tickAnimalCare(state);
+    expect(first.energy).toBe(20);
     expect(state.resources.food).toBeCloseTo(50 - 0.9);
     expect(getAnimalCareStatus(state)).toBe('fed');
   });
@@ -54,6 +63,7 @@ describe('A1 post-taming animal care', () => {
     state.resources.food = 0;
     setColonyDay(state, 10);
     tickAnimalCare(state);
+    expect(state.entities[state.entities.length - 1].energy).toBe(7);
     expect(getAnimalCareStatus(state)).toBe('warning');
   });
 
