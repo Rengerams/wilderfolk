@@ -250,6 +250,7 @@ export function tameEntity(
   if (cost === null) return state;
   spendFood(state, 'taming', cost);
   entity.tamedBy = human.id;
+  entity.energy = entity.maxEnergy;
   addFloatingText(state, entity.x, entity.y - 15, 'Tamed!', '#22c55e');
   logEvent(state, 'migration', `${human.name || 'A settler'} tamed a ${entity.type}`);
   return state;
