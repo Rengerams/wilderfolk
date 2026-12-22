@@ -2593,12 +2593,8 @@ function exchangeHomesBySize(units: Entity[][], buildings: Building[], context: 
     for (const small of candidates) {
       const group = singles.get(small.id);
       if (!group) continue;
-      // Keep voluntary worker exchanges local. An unpriced or disconnected walk cannot qualify.
-      if ((family.some((member) => member.workerBuildingId != null) || group.some((member) => member.workerBuildingId != null))
-        && (straightLineCommuteLowerBoundHours(large, small, speed) > MAX_ASSIGNABLE_COMMUTE_HOURS
-          || !(cachedCommuteHours(large, small.id, index.roads, speed, cache, index.buildingsById) <= MAX_ASSIGNABLE_COMMUTE_HOURS))) continue;
-      if (!pupilsKeepSchoolReach(family, small, index.roads, speed, cache, index.buildingsById)
-        || !pupilsKeepSchoolReach(group, large, index.roads, speed, cache, index.buildingsById)) continue;
+      if (!sizeMoveKeepsCommute(family, large, small, index, speed, cache)
+        || !sizeMoveKeepsCommute(group, small, large, index, speed, cache)) continue;
       const projected = { ...context, occupancy: new Map(occupancy).set(small.id, 0).set(large.id, 0) };
       if (destinationRefusedByWriter(family, small.id, projected, 'assignment')
         || destinationRefusedByWriter(group, large.id, projected, 'assignment')) continue;
@@ -2620,11 +2616,13 @@ function sizeMoveKeepsCommute(
   speed: number, cache: Map<string, number>,
 ): boolean {
   for (const member of unit) {
+    // A bonded apprentice has an effective training site but no normal work assignment.
+    if (member.apprenticeOfId != null) return false;
     if (member.workerBuildingId == null && member.schoolBuildingId == null) continue;
     const before = memberCommuteHours(member, home, index.roads, speed, cache, index.buildingsById);
     const after = memberCommuteHours(member, target, index.roads, speed, cache, index.buildingsById);
     if (Number.isNaN(before) || !Number.isFinite(after)
-      || after - before > RELOCATION_MAX_MEMBER_REGRESSION_HOURS) return false;
+      || after > before) return false;
   }
   return pupilsKeepSchoolReach(unit, target, index.roads, speed, cache, index.buildingsById);
 }
@@ -2651,10 +2649,13 @@ function packHomesBySize(units: Entity[][], buildings: Building[], context: Hous
     const count = occupancy.get(home.id) ?? 0;
     const currentSinglesOnly = residenceHostsOnlySingles(home.id, alive, traits);
     // Alone children and other incomplete households must be left to the mandatory custody repair.
-    if (!single && unit.length === 1) continue;
+    if ((!single && unit.length === 1) || unit.some((member) => member.apprenticeOfId != null)) continue;
+    const currentCommute = householdCommuteHours(unit, home, index.roads, speed, cache, index.buildingsById);
+    if (Number.isNaN(currentCommute)) continue;
     const candidates = homes.filter((target) => {
       if (target.id === home.id) return true;
       if (!familyFitsInResidence(unit, target, alive, occupancy)) return false;
+      if (householdCommuteLowerBound(unit, target, speed, index.buildingsById) > currentCommute) return false;
       const targetCapacity = getResidenceCapacity(target);
       const targetCount = occupancy.get(target.id) ?? 0;
       if (!single) return targetCapacity < cap;
@@ -2664,8 +2665,8 @@ function packHomesBySize(units: Entity[][], buildings: Building[], context: Hous
     });
     if (candidates.length <= 1) continue;
     const refused = new Set<number>();
-    // A long route search for every rejected candidate would defeat daily sweep budgeting.
-    for (let attempt = 0; attempt < 3; attempt++) {
+    // Reject each destination at most once; route quoting already has a shared search budget.
+    for (let attempt = 0; attempt < candidates.length - 1; attempt++) {
       const picked = pickResidenceForFamily(unit, alive, candidates, occupancy, traits, refused);
       if (picked == null || picked === home.id) break;
       const target = index.residencesById.get(picked);
