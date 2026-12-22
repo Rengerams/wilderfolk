@@ -8,6 +8,8 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (22 Dec 2026):** The staff panel shows eligible idle adults and potentially reachable candidates instead of listing every settler as unavailable. Automatic employment and assigned rosters are unchanged.
+
 - **Fixed (22 Dec 2026):** Restored the accidentally removed browser portrait regression and its HTML entry so the real UI smoke check and dead-code audit can run again.
 
 - **Fixed (22 Dec 2026):** Singles consolidate in larger residences and small families favour smaller suitable homes. Bounded daily moves preserve family privacy, school reach and existing commutes; bonded apprentices stay near their training sites.
