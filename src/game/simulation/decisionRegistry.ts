@@ -78,7 +78,6 @@ export type DecisionKey =
   | 'grassRegrowth'
   | 'foodLedger'
   | 'herdMemory'
-  | 'animalRations'
   | 'wildlifePredation'
   | 'predatorCombat'
   | 'wildlifeReplenishment'
@@ -406,23 +405,17 @@ export const SIMULATION_DECISIONS = {
     scheduledFrom: 'tickLayerSystems.tickWildlife at unobstructed human contact',
     testFile: 'tests/combatTierEffects.test.ts, tests/hospital.howler.geometry.test.ts',
   },
-  animalRations: {
-    owner: 'animalCare.tickAnimalCare',
-    cadence: 'daily',
-    cadenceNote: '18:00 settlement credits advances below 20% on wildlife systems ticks before starvation. The successful tame command independently fills initial energy in settlerInteractionActions.tameEntity.',
-    writes: ['resources.food', 'storyFlags', 'entities.energy', 'entities.needs.stamina', 'notifications', 'economyLedger'],
-    scheduledFrom: 'dailyWorldEvents.tickDailyWorldEvents → animalCare.tickAnimalCare',
-    testFile: 'tests/animalCare.test.ts',
-  },
   wildlifePredation: {
-    owner: 'animalCare.tryEarlyRation owns early pet feeding via economyLedger.spendFood; tickLayerSystems.tickWildlife — sole wildlife AI owner (hunt, predation, metabolism, reproduction); tickLayerSystems.tickWolfRecruitment — rare wolf migration; wildlifePopulationPolicy.getWildlifeCarryingCapacity owns the prey-supported breeding/migration cap; speciesConfig.getPreyEnergyGain owns prey energy; grassEcology.getGrazerEnergyLossPerTick owns grazer metabolism (one rule shared with grazing demand)',
+    owner: 'animalCare.tickAnimalCare settles daily pet rations and animalCare.tryEarlyRation owns early pet feeding via economyLedger.spendFood; tickLayerSystems.tickWildlife — sole wildlife AI owner (hunt, predation, metabolism, reproduction); tickLayerSystems.tickWolfRecruitment — rare wolf migration; wildlifePopulationPolicy.getWildlifeCarryingCapacity owns the prey-supported breeding/migration cap; speciesConfig.getPreyEnergyGain owns prey energy; grassEcology.getGrazerEnergyLossPerTick owns grazer metabolism (one rule shared with grazing demand)',
     cadence: 'systems',
-    cadenceNote: 'Every WILDLIFE_LAYER_INTERVAL ticks, processed pets below 20% after metabolism may draw one daily ration before the starvation check; out-of-focus wildlife runs every 8th pulse except active Moon Howlers, which always run on the systems cadence and pursue exposed human prey even when fed; animal prey remains hunger-gated. The temporary form keeps human calendar age. Active howlers route blocked pursuits through the shared path owner using a cached wildlife-restricted grid derived from the same water/bridge predicate as the step integrator, with route verdicts scoped to grid identity, skip definitive unreachable prey, cannot attack through blocked segments, and ignore wildlife road repulsion. Moonslayer uses the pre-death form and death removes the original type bucket; forward world state to killHuman for genealogy and leader vacancy, and clear hunter links to the slain predator rather than the defender. Predators leave rabbits at/below the shared scarcity floor, and wolf/fox breeding and rare wolf recruitment cannot exceed shared prey-supported capacity; the 3-day restock remains with worldGen. Wildlife uses shared walk-step obstacles with the shared water terrain predicate, including shallow water; dry births and migration use worldGen.isPassableWildlifePosition; completed bridges allowed for movement; legacy wet wildlife recovers through the shared nearest-stand search. Hungry Wildkin hunts deer/rabbit only and pays apex metabolism; it is never prey and never grazes. Wildkin is on the predator roster that grazers scent-flee. No human prey for Wildkin.',
+    cadenceNote: 'At 18:00 tickAnimalCare credits early payments, feeds remaining pets and rewards owners. Every WILDLIFE_LAYER_INTERVAL ticks, processed pets below 20% after metabolism may draw one daily ration before the starvation check; out-of-focus wildlife runs every 8th pulse except active Moon Howlers, which always run on the systems cadence and pursue exposed human prey even when fed; animal prey remains hunger-gated. The temporary form keeps human calendar age. Active howlers route blocked pursuits through the shared path owner using a cached wildlife-restricted grid derived from the same water/bridge predicate as the step integrator, with route verdicts scoped to grid identity, skip definitive unreachable prey, cannot attack through blocked segments, and ignore wildlife road repulsion. Moonslayer uses the pre-death form and death removes the original type bucket; forward world state to killHuman for genealogy and leader vacancy, and clear hunter links to the slain predator rather than the defender. Predators leave rabbits at/below the shared scarcity floor, and wolf/fox breeding and rare wolf recruitment cannot exceed shared prey-supported capacity; the 3-day restock remains with worldGen. Wildlife uses shared walk-step obstacles with the shared water terrain predicate, including shallow water; dry births and migration use worldGen.isPassableWildlifePosition; completed bridges allowed for movement; legacy wet wildlife recovers through the shared nearest-stand search. Hungry Wildkin hunts deer/rabbit only and pays apex metabolism; it is never prey and never grazes. Wildkin is on the predator roster that grazers scent-flee. No human prey for Wildkin.',
     writes: [
       'entity.energy',
       'resources.food',
       'economyLedger',
       'storyFlags',
+      'entities.needs.stamina',
+      'notifications',
       'entity.huntTargetId',
       'entity.alive (prey death)',
       'entity.x',
@@ -437,7 +430,7 @@ export const SIMULATION_DECISIONS = {
       'eventLog',
       'floatingTexts',
     ],
-    scheduledFrom: 'gameTick → tickLayerSystems.tickLayerSystems → tickWildlife / tickWolfRecruitment; tickWildlife → animalCare.tryEarlyRation → economyLedger.spendFood (taming)',
+    scheduledFrom: 'gameTick → tickLayerSystems.tickLayerSystems → tickWildlife / tickWolfRecruitment; tickWildlife → animalCare.tryEarlyRation → economyLedger.spendFood (taming); tickLayerDaily → dailyWorldEvents.tickDailyWorldEvents → animalCare.tickAnimalCare',
     testFile: 'tests/animalCare.test.ts, tests/wildkin.apexRole.test.ts, tests/ecosystemPressure.winterDemand.test.ts, tests/wildlife.populationPolicy.test.ts',
   },
   ecosystemMetrics: {
