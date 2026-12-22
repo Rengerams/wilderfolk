@@ -1,6 +1,6 @@
 # Wilderfolk Ownership Overview
 
-- `tests/browser/villagePortraitUI.tsx` owns the Goals browser regression invoked by `scripts/browser-smoke.mjs --portrait-regression` via `tests/browser/portrait.html`. Entry `runVillagePortraitUI` uses `requireElement`, `portraitDialog`, `scoreInDialog`, `noop`, `renderParent` and `click`.
+- `tests/browser/villagePortraitUI.tsx` owns the Goals browser regression invoked by `scripts/browser-smoke.mjs --portrait-regression` via `tests/browser/portrait.html`. Entry `runVillagePortraitUI` uses `requireElement`, `portraitDialog`, `scoreInDialog`, `noop`, `renderParent`, `click` and `scores`.
 
 ## 2026-12-16 — first romantic meetings
 
