@@ -67,6 +67,44 @@ describe('automatic employment in the building inspector', () => {
   });
 });
 
+describe('automatic vacancy explanation', () => {
+  it('replaces every blanket refusal with aggregate eligibility and possible commute', () => {
+    const farm = building(6, BuildingType.Farm, { x: 0, y: 0 });
+    const farHome = building(7, BuildingType.House, { x: 3000, y: 0 });
+    const otherJob = building(8, BuildingType.Farm);
+    const site = building(9, BuildingType.House, { completed: false, occupants: [6] });
+    const people = [
+      human(1, { name: 'NearbyIdle', x: 0, y: 0 }),
+      human(2, { name: 'FarIdle', residenceBuildingId: farHome.id, x: 0, y: 0 }),
+      human(3, { name: 'Employed', workerBuildingId: otherJob.id }),
+      human(4, { name: 'Apprentice', apprenticeOfId: 3 }),
+      human(5, { name: 'Child', age: 8, isJuvenile: true }),
+      human(6, { name: 'Builder' }),
+      human(7, { name: 'Prisoner', prisonBuildingId: 10 }),
+    ];
+    const html = renderPanel(farm, makeWorld(people, [farm, farHome, otherJob, site]));
+    expect(html).toContain('Idle eligible adults: 2');
+    expect(html).toContain('Potentially within commute range: 1');
+    expect(html).toContain('nearby count is an upper bound');
+    expect(html).not.toContain('individual worker selection is unavailable');
+    expect(html).not.toContain('more unavailable');
+    expect(html).not.toContain('NearbyIdle');
+    expect(html).not.toContain('FarIdle');
+  });
+
+  it('distinguishes no eligible adults from homes beyond the possible commute range', () => {
+    const farm = building(6, BuildingType.Farm, { x: 0, y: 0 });
+    const home = building(7, BuildingType.House, { x: 3000, y: 0 });
+    const occupied = renderPanel(farm, makeWorld([human(1, { apprenticeOfId: 3 })], [farm, home]));
+    expect(occupied).toContain('Idle eligible adults: 0');
+    expect(occupied).toContain('No unassigned eligible adults');
+    const distant = renderPanel(farm, makeWorld([human(2, { residenceBuildingId: home.id })], [farm, home]));
+    expect(distant).toContain('Idle eligible adults: 1');
+    expect(distant).toContain('Potentially within commute range: 0');
+    expect(distant).toContain('Closer housing may help');
+  });
+});
+
 describe("the inspector measures a Prison by the owner's guard posts", () => {
   it('counts guards, not guards and prisoners, against the posts', () => {
     const guards = [1, 2, 3].map((id) => human(id, { workerBuildingId: 9 }));
@@ -287,16 +325,18 @@ describe('workshop affordability belongs to the recipe owner', () => {
   });
 });
 
-describe('a completed post that stands empty explains itself', () => {  it("renders the staffing owner's refusals for a completed workplace, not only for construction", () => {
+describe('a partially staffed completed workplace explains itself', () => {
+  it('counts idle candidates separately from the assigned roster', () => {
     const farm = building(41, BuildingType.Farm, { occupants: [2] });
     const idle = human(1, { name: 'IdleUnique' });
     const assigned = human(2, { name: 'AssignedUnique', workerBuildingId: farm.id });
     const html = renderPanel(farm, makeWorld([idle, assigned], [farm]));
 
-    expect(html).toContain('Unavailable');
-    expect(html).toContain('IdleUnique — Employment is automatic; individual worker selection is unavailable.');
-    // The assigned worker is the post holder, not an unavailable candidate.
-    expect(html).not.toContain('AssignedUnique — Employment is automatic');
+    expect(html).toContain('Idle eligible adults: 1');
+    expect(html).toContain('Potentially within commute range: 1');
+    expect(html).toContain('AssignedUnique');
+    expect(html).not.toContain('IdleUnique');
+    expect(html).not.toContain('Unavailable');
   });
 });
 

@@ -39,8 +39,7 @@ import { getBuildingConfig } from '../game/buildingConfig';
 import { getWorkSchedule, getWorkScheduleLabel } from '../game/workSchedule';
 import { staffingCapFor, SMITH_BONUS_PER_WORKER, SMITH_BONUS_CAP } from '../game/workforce';
 import { explainBuildingStaffing } from '../game/dashboardData';
-import { getSettlerWorkReason, getUnstaffedPostNote, workplaceDutyLabel } from '../game/workAbsence';
-import { playerHumansFrom } from '../game/playerHuman';
+import { getSettlerWorkReason, workplaceDutyLabel } from '../game/workAbsence';
 import { getWorkerSkillMultiplier } from '../game/skills';
 import { WALL_SEGMENT_BASE_BONUS, WATCHTOWER_BASE_BONUS, MILITIA_BALANCE, getWallSegmentCap } from '../game/defenseStructures';
 import { FORGE_BONUSES } from '../game/forge';
@@ -53,9 +52,6 @@ import type { ForgeOrderId } from '../game/gameTypes';
 import type { WorkerCommand } from '../game/simWorker/commands';
 
 const BlacksmithForgePanel = lazyWithRetry(() => import('./BlacksmithForgePanel'));
-
-/** Settlers named under the empty worker picker before the rest are only counted. */
-const STAFFING_REFUSAL_LIMIT = 4;
 
 function ownerOutputHint(building: Building, state: WorldState): string | null {
   const type = building.type;
@@ -179,15 +175,10 @@ export default function SelectedBuildingPanel({
   const builders = !building.completed
     ? state.entities.filter((e) => building.occupants.includes(e.id))
     : [];
-  // The empty-picker notice's "why": the staffing owner's own refusal per settler, asked only in the
-  // branch that renders that notice.
-  const staffRefusals = (building.completed ? BUILDING_JOB_TYPES[building.type] !== undefined : config.maxOccupants > 0)
-    && !canAssignWorker
-    && staffedWorkers < staffingCap
-    ? explainBuildingStaffing(state, building.id, playerHumansFrom(state.entities).map((entity) => entity.id))
-      .refusals
-      // The roster beside this list already names the people who hold the post; never call them unavailable.
-      .filter((refusal) => !staffRosterIds.includes(refusal.settlerId))
+  // The staffing owner supplies aggregate eligibility and a cheap commute upper bound.
+  const vacancyLines = (building.completed ? BUILDING_JOB_TYPES[building.type] !== undefined : config.maxOccupants > 0)
+    && staffedWorkers < staffingCap && (building.completed || !canAssignWorker)
+    ? explainBuildingStaffing(state, building.id).vacancyLines
     : [];
   const terrainMult = getTerrainEfficiencyMultiplier(state, building);
   const adjacencyMult = getAdjacencyMultiplier(state, building);
@@ -718,38 +709,18 @@ export default function SelectedBuildingPanel({
           defaultOpen
           storageKey={`building-workers-${building.id}`}
         >
-          {getUnstaffedPostNote(building) && (
-            <p className="mb-1 text-[11px] text-amber-200">{getUnstaffedPostNote(building)}</p>
-          )}
-          <div className="grid grid-cols-2 gap-1">
-          {!building.completed && (
-            <p className="col-span-2 text-[11px] text-sky-300">Builders are assigned automatically — no manual crew needed.</p>
-          )}
-          {building.completed && BUILDING_JOB_TYPES[building.type] && (
-            <p className="col-span-2 text-[11px] text-sky-300">Employment is automatic; existing jobs are retained.</p>
-          )}
-          {!canAssignWorker && staffedWorkers < staffingCap && (!building.completed || staffRefusals.length > 0) && (
-            <div className="col-span-2 space-y-0.5">
-              {!building.completed && (
-                <p className="text-[11px] text-stone-300">No idle settlers — recruit or free up workers.</p>
-              )}
-              {staffRefusals.length > 0 && (
-                <>
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">Unavailable</p>
-                  {staffRefusals.slice(0, STAFFING_REFUSAL_LIMIT).map((staffRefusal) => (
-                    <p key={staffRefusal.settlerId} className="text-[10px] text-amber-200/90">
-                      {staffRefusal.name} — {staffRefusal.label}
-                    </p>
-                  ))}
-                  {staffRefusals.length > STAFFING_REFUSAL_LIMIT && (
-                    <p className="text-[10px] text-stone-400">
-                      +{staffRefusals.length - STAFFING_REFUSAL_LIMIT} more unavailable.
-                    </p>
-                  )}
-                </>
-              )}
-            </div>
-          )}
+          <div className="space-y-1">
+            {!building.completed && (
+              <p className="text-[11px] text-sky-300">Builders are assigned automatically — no manual crew needed.</p>
+            )}
+            {building.completed && BUILDING_JOB_TYPES[building.type] && (
+              <p className="text-[11px] text-sky-300">Employment is automatic; existing jobs are retained.</p>
+            )}
+            {vacancyLines.map((line) => (
+              <p key={line.label} className={line.tone === 'warn' ? 'text-[11px] text-amber-200' : 'text-[11px] text-stone-300'}>
+                {line.label === 'Vacancy' ? line.value : `${line.label}: ${line.value}`}
+              </p>
+            ))}
           </div>
         </CollapsibleSection>
       )}

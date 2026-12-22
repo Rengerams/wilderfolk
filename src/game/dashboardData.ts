@@ -23,8 +23,10 @@ import {
   isHomelessSettler,
   isResidenceBuildingType,
 } from './housingModel';
-import { staffingCapFor } from './workforce';
-import { buildWorkplaceIndexes, resolveHumanWorkplace } from './workforceSummary';
+import { isIdleWorkforceCandidate, staffingCapFor } from './workforce';
+import { MAX_ASSIGNABLE_COMMUTE_HOURS, straightLineCommuteLowerBoundHours } from './commuteReach';
+import { SPECIES_CONFIG } from './speciesConfig';
+import { buildConstructionCrewIndex, buildWorkplaceIndexes, resolveHumanWorkplace } from './workforceSummary';
 import { BUILDING_TYPE_CODES } from './buildings';
 import { getBuildingConfig } from './buildingConfig';
 import { formatCitizenName } from './citizenId';
@@ -734,6 +736,8 @@ export interface BuildingStaffingExplanation {
   /** One entry per requested settler the owner refuses. */
   refusals: StaffingRefusal[];
   lines: ExplanationLine[];
+  /** Aggregate vacancy context, not individual manual-assignment refusals. */
+  vacancyLines: ExplanationLine[];
 }
 
 /** The settler ids holding this building's slots, in roster order. */
@@ -768,6 +772,7 @@ export function explainBuildingStaffing(
       workerCount: 0,
       acceptsWorker: false,
       refusals: [],
+      vacancyLines: [],
       lines: [{ label: 'Staffing', value: 'That building no longer exists.', tone: 'warn' }],
     };
   }
@@ -832,6 +837,33 @@ export function explainBuildingStaffing(
     });
   }
 
-  return { mode: 'auto', capacity, workerCount, acceptsWorker, refusals, lines };
+  const vacancyLines: ExplanationLine[] = [];
+  if (takesStaff && !isResidence && workerCount < capacity) {
+    const crewIds = new Set(buildConstructionCrewIndex(state.buildings).keys());
+    const idle = state.entities.filter((entity) => isIdleWorkforceCandidate(entity, crewIds));
+    vacancyLines.push({ label: 'Idle eligible adults', value: String(idle.length), tone: idle.length ? 'neutral' : 'warn' });
+    if (idle.length === 0) {
+      vacancyLines.push({ label: 'Vacancy', value: 'No unassigned eligible adults. Recruit settlers; automatic transfers may also free a worker.', tone: 'warn' });
+    } else if (building.completed) {
+      const byId = new Map(state.buildings.map((site) => [site.id, site]));
+      const speed = SPECIES_CONFIG[EntityType.Human].speed;
+      const nearby = idle.filter((entity) => {
+        const origin = byId.get(entity.residenceBuildingId ?? -1) ?? entity;
+        return straightLineCommuteLowerBoundHours(origin, building, speed) <= MAX_ASSIGNABLE_COMMUTE_HOURS;
+      }).length;
+      vacancyLines.push({ label: 'Potentially within commute range', value: String(nearby), tone: nearby ? 'neutral' : 'warn' });
+      vacancyLines.push({
+        label: 'Vacancy',
+        value: nearby
+          ? 'Automatic staffing checks actual routes and competing vacancies; the nearby count is an upper bound.'
+          : 'No idle adults could reach this post within the commute limit from their home or current location. Closer housing may help.',
+        tone: nearby ? 'neutral' : 'warn',
+      });
+    } else {
+      vacancyLines.push({ label: 'Vacancy', value: 'Free builders exist; automatic staffing also prioritizes completed workplaces.', tone: 'neutral' });
+    }
+  }
+
+  return { mode: 'auto', capacity, workerCount, acceptsWorker, refusals, lines, vacancyLines };
 }
 

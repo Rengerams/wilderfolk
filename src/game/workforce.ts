@@ -287,7 +287,7 @@ export function rankOverstaffedDonorBuildings(
 }
 
 /** Shared idle employment eligibility, including construction and apprenticeship reservations. */
-function isIdleWorkforceCandidate(human: Entity, crewIds: ReadonlySet<number>): boolean {
+export function isIdleWorkforceCandidate(human: Entity, crewIds: ReadonlySet<number>): boolean {
   return human.alive && isPlayerHuman(human) && human.age >= HUMAN_ADULT_MIN_AGE
     && !hasWorkAssignment(human) && human.apprenticeOfId == null
     && !isImprisoned(human) && !crewIds.has(human.id);
