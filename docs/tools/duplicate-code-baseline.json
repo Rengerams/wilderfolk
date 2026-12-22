@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-12T18:10:06.397Z",
+  "generatedAt": "2026-12-22T19:52:59.240Z",
   "clones": [
     {
       "hash": "c7f691ce6c9fb11cffd93bd568cd6f2886c6bf77",
@@ -10,11 +10,19 @@
       "count": 1
     },
     {
-      "hash": "5441990c98308ffe8cf983bd066864c8334fde5e",
-      "fileA": "src/game/pathfindingMetrics.ts",
-      "fileB": "src/game/spatialQueryMetrics.ts",
-      "tokens": 86,
-      "lines": 12,
+      "hash": "d0acabcadf55dbedc0adf9264f3e1c0a6c1e1591",
+      "fileA": "src/game/familyTree.ts",
+      "fileB": "src/game/familyTree.ts",
+      "tokens": 105,
+      "lines": 8,
+      "count": 1
+    },
+    {
+      "hash": "cb0d939533f0ae2485b0c5fcf247915c8d26077f",
+      "fileA": "src/game/renderer/terrain.ts",
+      "fileB": "src/game/renderer/terrain.ts",
+      "tokens": 96,
+      "lines": 8,
       "count": 1
     },
     {
@@ -23,6 +31,14 @@
       "fileB": "src/game/renderer/whittakerTerrain.ts",
       "tokens": 106,
       "lines": 9,
+      "count": 1
+    },
+    {
+      "hash": "32fdd8980a7bea1bf35c63229b9bc37bdb218303",
+      "fileA": "src/game/spatialGrid.ts",
+      "fileB": "src/game/spatialGrid.ts",
+      "tokens": 81,
+      "lines": 8,
       "count": 1
     },
     {
