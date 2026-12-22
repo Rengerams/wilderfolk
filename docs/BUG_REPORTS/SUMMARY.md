@@ -2,6 +2,8 @@
 
 **2026-12-22 — [Automatic staffing panel lists every settler as unavailable](../bug_report/2026-12-22-staffing-panel-blanket-refusals.md):** replaced blanket refusals with aggregate eligibility and a possible commute count; no change to staffing rules.
 
+**2026-12-23 — [Preschool children use the late teenage bedtime](../bug_report/2026-12-23-preschool-bedtime-too-late.md):** age-specific homeward and sleep window; no fabricated arrival.
+
 **2026-12-22 — [Browser portrait regression entry removed](../bug_report/2026-12-22-missing-portrait-browser-regression.md):** restored both deleted fixtures without changing the audit or weakening the test.
 
 **2026-12-22 — [Settled housing leaves villas underused](../bug_report/2026-12-22-housing-size-allocation-stalls.md):** resolved locally; suitable homes are packed by size in bounded daily sweeps while preserving families and commute constraints. CI pending.

@@ -21,6 +21,7 @@ import { getSpotlightGatherTarget } from './spotlightLore';
 
 import {
   isAsleepAtHome,
+  childSleepPlan,
   isFestivalGatherer,
   prefersHomeTonightFor,
   preShiftSleepPlan,
@@ -32,7 +33,7 @@ import {
   isOnWorkScheduleShift,
   isWithinWorkCommuteLead,
 } from './workSchedule';
-import { isWorkDay, TICKS_PER_DAY, TICKS_PER_HOUR } from './dayCycleClock';
+import { isWorkDay } from './dayCycleClock';
 import { HUMAN_MAX_LIFESPAN_YEARS, tryGraduateHumanChild, syncHumanAgeFromCalendar, PER_TICK_RATE_SCALE, isWeekend, getAbsoluteCalendarDay, isNightHour, isNewCalendarDayTick, EVENING_START, isStartOfClockHour } from './dayCycle';
 import { hasResidenceAssignment, isNearResidence, isResidenceBuilding, shareResidence } from './housingModel';
 import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
@@ -633,7 +634,6 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
 
     // Duty owns the next bedtime: finish sleeping before the commute, not at shift start.
     let nextShiftStartTick: number | null = null;
-    const todayStartTick = getAbsoluteCalendarDay(state.tick) * TICKS_PER_DAY;
     if (isPrisonGuardAtPost) {
       if (!onPrisonShift && shift.upcoming) nextShiftStartTick = shift.upcoming.startTick;
     } else if (isHospitalDoctor) {
@@ -655,11 +655,8 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
         + (isPrisonGuardAtPost ? 0.5 : 0) : 0;
     // Children have a mandatory home/sleep window even without a workplace. School commute
     // is still protected by the existing duty gates below.
-    const childBedtime = isPlayerHuman(entity) && entity.age < HUMAN_ADULT_MIN_AGE;
-    const childWakeTick = todayStartTick + (hourOfDay >= 6 ? TICKS_PER_DAY : 0) + 6 * TICKS_PER_HOUR;
-    const preShiftSleep = childBedtime
-      ? preShiftSleepPlan(state.tick, childWakeTick, 0)
-      : preShiftSleepPlan(state.tick, nextShiftStartTick, scheduledCommuteHours);
+    const preShiftSleep = childSleepPlan(entity, hourOfDay)
+      ?? preShiftSleepPlan(state.tick, nextShiftStartTick, scheduledCommuteHours);
 
     // Attendance is a schedule fact, not a viewport one: crediting it above the off-screen throttle
     // is what stops a workplace's output from tracking where the camera happens to be.

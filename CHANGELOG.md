@@ -2,6 +2,8 @@
 
 - Taming restores full energy. Pets below 20% can take their daily ration early, with no second charge at 18:00.
 
+- Preschool children head home at 18:00 and sleep from 20:00 to 06:00 once they arrive. School-age children retain their existing schedule.
+
 - Settlers keep walking toward a potential date or affair partner between searches. Travel stops when the meeting becomes invalid. Only real contact can build interest.
 
 - Phase C: settle verified work at the final daily tick before resetting attendance; retain site/job provenance and use native nutrition, rest and stamina instead of a separate schedule penalty. Save and worker state carry the closing markers and current attendance ledger.
