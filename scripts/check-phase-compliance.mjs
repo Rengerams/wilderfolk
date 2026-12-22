@@ -71,6 +71,10 @@ const PRODUCER_PARITY_CI_PR = {
       before: '763ecae28f3080ea738d92e1741cc4bbe35cdc6600c64dfaf1c483e9b03b9e83',
       after: '9d19fcb09eb1cde48bc4ee1bf749901d09ee89a7303594007563be0c69f8c933',
     },
+    'package.json': {
+      before: 'c66d26b22ebb20999e6638588f324e8f6e35fe22b2c09ce2f633d0a5cb076921',
+      after: '38a5745eea941b31a47575e5308f0852f810916e186375c130975c2ecdc06047',
+    },
   },
 };
 const COMMIT_PATTERN = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
@@ -582,7 +586,7 @@ function runSelfTest() {
     ['shared integration cannot use a stale merge base', { ...integration, mergeBase: eventBase }, '', /advertised main base/],
     ['shared integration fails if any phase cutover is absent', integration, 'b'.repeat(40), /lacks implemented A2/],
   ];
-  integrationManifest.sharedScopeFiles.push(...Object.keys(PRODUCER_PARITY_CI_PR.files), 'package.json');
+  integrationManifest.sharedScopeFiles.push(...Object.keys(PRODUCER_PARITY_CI_PR.files));
   const producerRepair = { ...integration, branch: PRODUCER_PARITY_CI_PR.branch,
     prNumber: PRODUCER_PARITY_CI_PR.number, files: ['.github/workflows/calendar-scheduler.yml'] };
   const producerCases = [

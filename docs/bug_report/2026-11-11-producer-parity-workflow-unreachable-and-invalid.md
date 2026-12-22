@@ -57,3 +57,5 @@ Local phase gate verification: PASS — exact real PR diff and current main ance
 
 The later concurrent dependency upgrade supersedes the initial compiler pin. The approved scope contains only the exact workflow edit; any package-manifest modification again fails the protected scope check.
 Replayed again on the final 7.1.2 dependency merge (`2243de4` base): all 42 proof files, 542 tests, source guards and every named case PASS.
+
+Follow-up: the concurrent dependency update also added unused standalone `ast`. On PR #294 only, the package-manifest digest pair now permits precisely its removal; the upgraded TypeScript version is preserved and every other protected change remains rejected. The complete cumulative phase proof is still required.

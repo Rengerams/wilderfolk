@@ -8,6 +8,7 @@
 
 - **Fixed (22 Dec 2026):** Historical producer parity loads vocational diagnostics only when requested, stops on a failed simulation, and checks both seven-day checkpoints before starting the long comparison. Gameplay is unchanged.
 - **Fixed (22 Dec 2026):** Use the public TypeScript 7.1 AST export and recognize contextual identifiers in the source guard; permit only the approved producer workflow repair to replay all cumulative phase proofs; no phase checks are disabled.
+- **Fixed (22 Dec 2026):** Remove an unused standalone AST dependency and stale Knip resolution exception; both dependency audits pass without ignoring the package.
 
 - **Fixed (20 Dec 2026):** Families can reunite by moving other households together into shared homes. A pending move no longer triggers a building warning. Small families prefer smaller homes and can trade a large private home for a smaller one full of single adults.
 - **Performance (16 Dec 2026):** Worker-owned build, repair, staffing, forge, diplomacy, raid, story, festival and trade commands now mutate the authoritative world in place; isolated fallback, preview and test calls keep whole-world copies.
