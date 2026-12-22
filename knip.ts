@@ -28,8 +28,6 @@ const config: KnipConfig = {
   // facades must earn reachability from real entry points like any other module.
   includeEntryExports: true,
 
-  // The smoke harness is imported by URL inside the Vite browser, not by Node.
-  ignoreUnresolved: ['/tests/browser/villagePortraitUI.tsx'],
   // These are lint executables/plugins rather than application imports.
   ignoreDependencies: [
     'oxlint', 'oxlint-tsgolint',
