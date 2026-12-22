@@ -1,6 +1,6 @@
 # Changelog
 
-- Daily rations now refill each living tamed animal’s energy when the colony pays for food.
+- Taming restores full energy. Pets below 20% can take their daily ration early, with no second charge at 18:00.
 
 - Settlers keep walking toward a potential date or affair partner between searches. Travel stops when the meeting becomes invalid. Only real contact can build interest.
 
