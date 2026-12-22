@@ -43,6 +43,99 @@ describe('family shortage, reunion and a single residence writer', () => {
     expect(assignMissingResidences(settlers, homes).relocations).toEqual([]);
   });
 
+  it('fills one roomy singles villa before opening another and reserves smaller vacancies for families', () => {
+    const house = building(0, BuildingType.House, { level: 3 });
+    const villa = building(1, BuildingType.Villa, { level: 3 });
+    const spareVilla = building(2, BuildingType.Villa, { level: 3 });
+    const smallFamily = family(1, house.id, 100);
+    const singles = Array.from({ length: 10 }, (_, i) => human(200 + i, {
+      age: 30, residenceBuildingId: i < 5 ? villa.id : undefined,
+    }));
+    const settlers = [...smallFamily, ...singles];
+    const report = assignMissingResidences(settlers, [house, villa, spareVilla]);
+    expect(report.violations).toEqual([]);
+    expect(house.occupants).toEqual(smallFamily.map((member) => member.id));
+    expect(villa.occupants).toEqual(singles.map((single) => single.id));
+    expect(spareVilla.occupants).toEqual([]);
+    expect(assignMissingResidences(settlers, [house, villa, spareVilla]).relocations).toEqual([]);
+  });
+
+  it('repackages occupied villas and smaller homes without separating families or displacing singles', () => {
+    const large = building(0, BuildingType.Villa, { level: 3 });
+    const singlesVilla = building(1, BuildingType.Villa, { level: 3 });
+    const house = building(2, BuildingType.House, { level: 3 });
+    const mansion = building(3, BuildingType.Mansion, { level: 3 });
+    const secondHouse = building(4, BuildingType.House, { level: 3 });
+    const a = family(1, large.id, 100);
+    const b = family(1, large.id, 200);
+    const c = family(1, house.id, 300);
+    const singles = Array.from({ length: 8 }, (_, i) => human(400 + i, {
+      age: 30, residenceBuildingId: i < 2 ? mansion.id : i < 4 ? secondHouse.id : singlesVilla.id,
+    }));
+    const settlers = [...a, ...b, ...c, ...singles];
+    const homes = [large, singlesVilla, house, mansion, secondHouse];
+    for (let day = 0; day < 3; day++) {
+      const report = assignMissingResidences(settlers, homes);
+      expect(report.violations).toEqual([]);
+      for (const household of [a, b, c]) {
+        expect(new Set(household.map((member) => member.residenceBuildingId)).size).toBe(1);
+      }
+    }
+    expect([...a, ...b, ...c].every((member) => [house.id, mansion.id, secondHouse.id].includes(member.residenceBuildingId!))).toBe(true);
+    expect(singles.every((single) => [large.id, singlesVilla.id].includes(single.residenceBuildingId!))).toBe(true);
+    expect(assignMissingResidences(settlers, homes).relocations).toEqual([]);
+  });
+
+  it('leaves a bonded apprentice near their training site during optional packing', () => {
+    const home = building(1, BuildingType.House, { x: 0, level: 3 });
+    const farVilla = building(2, BuildingType.Villa, { x: 3000, level: 3 });
+    const job = building(3, BuildingType.Farm, { x: 0 });
+    const master = human(10, { age: 30, residenceBuildingId: home.id, workerBuildingId: job.id });
+    const apprentice = human(11, { age: 19, residenceBuildingId: home.id, apprenticeOfId: master.id });
+    const others = [master, apprentice];
+    const report = assignMissingResidences(others, [home, farVilla, job]);
+    expect(report.violations).toEqual([]);
+    expect(apprentice.residenceBuildingId).toBe(home.id);
+  });
+
+  it('does not undo a valuable commute with successive smaller homes', () => {
+    const villa = building(1, BuildingType.Villa, { x: 0, level: 3 });
+    const mansion = building(2, BuildingType.Mansion, { x: 300, level: 3 });
+    const house = building(3, BuildingType.House, { x: 360, level: 3 });
+    const job = building(4, BuildingType.Farm, { x: 0 });
+    const household = family(1, villa.id, 100);
+    household[0].workerBuildingId = job.id;
+    household[1].workerBuildingId = job.id;
+    const homes = [villa, mansion, house, job];
+    for (let day = 0; day < 5; day++) {
+      const report = assignMissingResidences(household, homes);
+      expect(report.violations).toEqual([]);
+      expect(household.every((member) => member.residenceBuildingId === villa.id)).toBe(true);
+    }
+  });
+
+  it('skips all distant villas to find a suitable fourth villa for a worker', () => {
+    const house = building(1, BuildingType.House, { x: 0, level: 3 });
+    const distant = [2, 3, 4].map((id) => building(id, BuildingType.Villa, { x: 3000, level: 3 }));
+    const near = building(5, BuildingType.Villa, { x: 0, level: 3 });
+    const job = building(6, BuildingType.Farm, { x: 0 });
+    const singles = [10, 11].map((id) => human(id, { age: 30, residenceBuildingId: house.id, workerBuildingId: job.id }));
+    const report = assignMissingResidences(singles, [house, ...distant, near, job]);
+    expect(report.violations).toEqual([]);
+    expect(singles.every((single) => single.residenceBuildingId === near.id)).toBe(true);
+  });
+
+  it('keeps a large family intact in a villa when the smaller houses cannot hold it', () => {
+    const house = building(0, BuildingType.House, { level: 3 });
+    const mansion = building(1, BuildingType.Mansion, { level: 1 });
+    const villa = building(2, BuildingType.Villa, { level: 3 });
+    const household = family(10, villa.id);
+    const report = assignMissingResidences(household, [house, mansion, villa]);
+    expect(report.violations).toEqual([]);
+    expect(villa.occupants).toEqual(household.map((member) => member.id));
+    expect(assignMissingResidences(household, [house, mansion, villa]).relocations).toEqual([]);
+  });
+
   it('reunites a split family by moving another intact family into a shared house on the next pulse', () => {
     const shared = building(0, BuildingType.House);
     const mansion = building(1, BuildingType.Mansion);

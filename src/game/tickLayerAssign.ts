@@ -28,6 +28,8 @@ export const LAYER_ASSIGN_PHASE_TICK = LAYER_ASSIGN_FIRST_HOUR * TICKS_PER_HOUR;
 const lastHousingSignature = new WeakMap<WorldState, string>();
 /** A change earlier in the day still gets its final commute sweep even after the change is reconciled. */
 const housingChangedThisDay = new WeakMap<WorldState, boolean>();
+/** A bounded size-packing pass that moved households earns another final sweep until stable. */
+const housingPackingPending = new WeakMap<WorldState, boolean>();
 
 function housingSignature(world: WorldState, humans: readonly WorldState['entities'][number][]): string {
   const parts: (number | string)[] = [world.villageLeaderId ?? -1];
@@ -115,7 +117,7 @@ export function tickLayerAssign(world: WorldState, ctx: TickContext): void {
   // Revisit the final bucket after changes earlier today; keep a weekly defensive full sweep.
   const safetyAudit = finalDailySweep && Math.floor(world.tick / (LAYER_ASSIGN_INTERVAL * 4)) % 7 === 0;
   let auditReport: HousingReport | undefined;
-  if (housingChanged || (finalDailySweep && housingChangedThisDay.get(world)) || safetyAudit) {
+  if (housingChanged || (finalDailySweep && (housingChangedThisDay.get(world) || housingPackingPending.get(world))) || safetyAudit) {
     // The manor hold is the sweep's first phase: one run, one ledger, one write path.
     const report = assignMissingResidences(
       eligibleForHousing, updatedBuildings, allHumans, world.tick, world.genealogyRegistry,
@@ -123,7 +125,10 @@ export function tickLayerAssign(world: WorldState, ctx: TickContext): void {
     );
     if (safetyAudit) auditReport = report;
     lastHousingSignature.set(world, housingSignature(world, allHumans));
-    if (finalDailySweep) housingChangedThisDay.set(world, false);
+    if (finalDailySweep) {
+      housingChangedThisDay.set(world, false);
+      housingPackingPending.set(world, report.relocations.some((move) => move.reason === 'home-size-exchange'));
+    }
   }
   // The weekly audit is the production observer of the pipeline's own invariant report.
   if (auditReport && auditReport.violations.length > 0) {

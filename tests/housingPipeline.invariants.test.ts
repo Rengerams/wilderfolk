@@ -261,6 +261,28 @@ describe('same-tick newcomers reach the assignment pulse', () => {
   });
 });
 
+describe('bounded daily housing size packing', () => {
+  it('continues on the next final sweep without an intervening roster change', () => {
+    const houses = Array.from({ length: 5 }, (_, i) => building(i + 1, BuildingType.House, { level: 3 }));
+    const villas = [building(10, BuildingType.Villa, { level: 3 }), building(11, BuildingType.Villa, { level: 3 })];
+    const people = Array.from({ length: 24 }, (_, i) => human(100 + i, {
+      age: 30, residenceBuildingId: houses[i % houses.length].id,
+    }));
+    const world = worldWith(people, [...houses, ...villas], WEEKLY_AUDIT_TICK + LAYER_ASSIGN_INTERVAL * 4);
+    const inVilla = () => people.filter((person) => villas.some((villa) => villa.id === person.residenceBuildingId)).length;
+
+    tickLayerAssign(world, assignContext(world, people));
+    expect(inVilla()).toBe(16);
+    world.tick += LAYER_ASSIGN_INTERVAL * 4;
+    tickLayerAssign(world, assignContext(world, people));
+    expect(inVilla()).toBe(24);
+    const settled = people.map((person) => person.residenceBuildingId);
+    world.tick += LAYER_ASSIGN_INTERVAL * 4;
+    tickLayerAssign(world, assignContext(world, people));
+    expect(people.map((person) => person.residenceBuildingId)).toEqual(settled);
+  });
+});
+
 describe('the weekly audit observes the housing invariant report', () => {
   it('names a minor left without a home while their custodian is housed', () => {
     const house = building(1, BuildingType.House);
