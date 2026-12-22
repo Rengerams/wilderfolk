@@ -1906,12 +1906,10 @@ export function reassignDivorcedResidences(
 // ——— Ranking, traits and commute selection ———
 
 const HOUSING_SCORES = {
-  SINGLES_ALREADY_HOSTED: 50,
   COUPLE_HOST_PENALTY: 100,
   OUTSIDER_MULTIPLIER_NORMAL: 1000,
   OUTSIDER_MULTIPLIER_SHORTAGE: 10,
   MINOR_IN_SINGLES_PENALTY: 10_000,
-  SINGLES_ALTERNATIVE_PENALTY: 10_000,
   /** Between two otherwise equal homes, a couple never picks the one holding another couple. */
   OTHER_COUPLE_PENALTY: 20,
 } as const;
@@ -2169,7 +2167,8 @@ function unitMoveReason(
   if (homeId == null) return 'household-reunion';
 
   if (isLoneSettler(unit, alive)) {
-    if (!unitSharesResidenceWithOutsiders(unit, alive, homeId, playerOccupancy)) return undefined;
+    if (!unitSharesResidenceWithOutsiders(unit, alive, homeId, playerOccupancy)
+      || residenceHostsOnlySingles(homeId, alive, traits)) return undefined;
     if (hasEmptyResidenceForUnit(unit, alive, residences, occupancy)) return 'private-home-available';
     if (
       residenceHostsCouple(homeId, alive, traits) &&
@@ -2574,7 +2573,10 @@ function exchangeHomesBySize(units: Entity[][], buildings: Building[], context: 
   // An absent or protected resident still owns a bed, so only consider fully accounted-for homes.
   const shared = residences.filter((home) => singles.get(home.id)?.length === getResidenceCapacity(home)
     && occupancy.get(home.id) === getResidenceCapacity(home));
-  if (!shared.length || !families.length) return;
+  if (!shared.length || !families.length) {
+    packHomesBySize(units, buildings, context);
+    return;
+  }
   const index = buildCommuteRelocationIndex(residences, buildings, occupancy);
   const cache = new Map<string, number>();
   const speed = SPECIES_CONFIG[EntityType.Human].speed;
@@ -2606,6 +2608,75 @@ function exchangeHomesBySize(units: Entity[][], buildings: Building[], context: 
       ledger.report.stats.considered += moves.length;
       ledger.report.stats.moved += moves.length;
       singles.delete(small.id);
+      break;
+    }
+  }
+  packHomesBySize(units, buildings, context);
+}
+
+/** Size packing must keep existing work and school travel viable; never undo a valuable commute move. */
+function sizeMoveKeepsCommute(
+  unit: Entity[], home: Building, target: Building, index: CommuteRelocationIndex,
+  speed: number, cache: Map<string, number>,
+): boolean {
+  for (const member of unit) {
+    if (member.workerBuildingId == null && member.schoolBuildingId == null) continue;
+    const before = memberCommuteHours(member, home, index.roads, speed, cache, index.buildingsById);
+    const after = memberCommuteHours(member, target, index.roads, speed, cache, index.buildingsById);
+    if (Number.isNaN(before) || !Number.isFinite(after)
+      || after - before > RELOCATION_MAX_MEMBER_REGRESSION_HOURS) return false;
+  }
+  return pupilsKeepSchoolReach(unit, target, index.roads, speed, cache, index.buildingsById);
+}
+
+/** A bounded daily packing pass moves intact units only to a strictly better size allocation. */
+function packHomesBySize(units: Entity[][], buildings: Building[], context: HousingMoveContext): void {
+  const { alive, occupancy, residences, traits, ledger } = context;
+  const homes = residences.filter((home) => !isLeaderHouseResidence(home) && isAssignableHome(home));
+  const index = buildCommuteRelocationIndex(homes, buildings, occupancy);
+  const cache = new Map<string, number>();
+  const speed = SPECIES_CONFIG[EntityType.Human].speed;
+  beginCommuteRoutePass();
+  // Free large beds for singles first by moving smaller families; then fill singles homes.
+  const ordered = units.map((unit) => ({ unit, single: isLoneSettler(unit, alive) }))
+    .sort((a, b) => Number(a.single) - Number(b.single) || a.unit.length - b.unit.length
+      || lowestMemberId(a.unit) - lowestMemberId(b.unit));
+  let moved = 0;
+  for (const { unit, single } of ordered) {
+    if (moved >= MAX_RELOCATIONS_PER_DAY * 2) break;
+    const id = unitResidenceId(unit);
+    const home = id == null ? undefined : index.residencesById.get(id);
+    if (!home || unit.some((member) => member.residenceBuildingId !== id || ledger.settled.has(member.id))) continue;
+    const cap = getResidenceCapacity(home);
+    const count = occupancy.get(home.id) ?? 0;
+    const currentSinglesOnly = residenceHostsOnlySingles(home.id, alive, traits);
+    // Alone children and other incomplete households must be left to the mandatory custody repair.
+    if (!single && unit.length === 1) continue;
+    const candidates = homes.filter((target) => {
+      if (target.id === home.id) return true;
+      if (!familyFitsInResidence(unit, target, alive, occupancy)) return false;
+      const targetCapacity = getResidenceCapacity(target);
+      const targetCount = occupancy.get(target.id) ?? 0;
+      if (!single) return targetCapacity < cap;
+      if (targetCount > 0 && !residenceHostsOnlySingles(target.id, alive, traits)) return false;
+      return !currentSinglesOnly || targetCapacity > cap
+        || (targetCapacity === cap && targetCount >= count);
+    });
+    if (candidates.length <= 1) continue;
+    const refused = new Set<number>();
+    // A long route search for every rejected candidate would defeat daily sweep budgeting.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const picked = pickResidenceForFamily(unit, alive, candidates, occupancy, traits, refused);
+      if (picked == null || picked === home.id) break;
+      const target = index.residencesById.get(picked);
+      if (!target || !sizeMoveKeepsCommute(unit, home, target, index, speed, cache)
+        || !relocateHousehold(unit, picked, 'homeless', 'assignment', context, { auditReason: 'home-size-exchange' })) {
+        refused.add(picked);
+        continue;
+      }
+      moved++;
+      ledger.report.stats.considered++;
+      ledger.report.stats.moved++;
       break;
     }
   }
@@ -2793,21 +2864,6 @@ function residencePreferenceTier(
   return 1;
 }
 
-function anyOpenBeds(
-  humans: Entity[],
-  residences: Building[],
-  occupancy?: ResidenceOccupancy,
-  excluded?: ReadonlySet<number>,
-): boolean {
-  return residences.some(
-    (r) =>
-      isAssignableHome(r) &&
-      !isLeaderHouseResidence(r) &&
-      !excluded?.has(r.id) &&
-      countResidentsInBuilding(humans, r.id, occupancy) < getResidenceCapacity(r),
-  );
-}
-
 export function pickResidenceForFamily(
   family: Entity[],
   humans: Entity[],
@@ -2825,23 +2881,6 @@ export function pickResidenceForFamily(
   // per-residence question below by lookup.
   const traits = traitsFor(humans, traitsIn);
 
-  let emptyHouseCount = 0;
-  const singlesFriendlyHouseIds = new Set<number>();
-
-  for (const r of residences) {
-    if (!isAssignableHome(r) || isLeaderHouseResidence(r) || excluded?.has(r.id)) continue;
-    const count = countResidentsInBuilding(humans, r.id, occupancy);
-    if (count === 0) {
-      emptyHouseCount++;
-    }
-    if (familyFitsInResidence(family, r, humans, occupancy) && (count === 0 || residenceHostsOnlySingles(r.id, humans, traits))) {
-      singlesFriendlyHouseIds.add(r.id);
-    }
-  }
-
-  const anyEmptyHouse = emptyHouseCount > 0;
-  const housingShortage = !anyEmptyHouse || !anyOpenBeds(humans, residences, occupancy, excluded);
-
   let best: Building | undefined;
   let bestScore = Infinity;
   let bestTier = Infinity;
@@ -2855,50 +2894,31 @@ export function pickResidenceForFamily(
     const alreadyHere = familyAlreadyInResidence(family, residence.id);
     const outsiders = count - alreadyHere;
     const cap = getResidenceCapacity(residence);
-    const largeFamilyBonus = family.length > 4 ? cap * 10 : 0;
-
-    // O(1) singles alternative check via pre-aggregated Set
-    const hasOtherSinglesFriendlyHouse = singlesFriendlyHouseIds.size > (singlesFriendlyHouseIds.has(residence.id) ? 1 : 0);
-
     let score: number;
-    if (loneSingle) {
-      if (count === 0) {
-        score = -cap;
-      } else if (anyEmptyHouse) {
-        score = HOUSING_SCORES.OUTSIDER_MULTIPLIER_NORMAL + outsiders * 100 + count;
-      } else if (residenceHostsOnlySingles(residence.id, humans, traits)) {
-        score = alreadyHere > 0 ? HOUSING_SCORES.SINGLES_ALREADY_HOSTED + count : count;
-      } else if (residenceHostsCouple(residence.id, humans, traits)) {
-        if (hasOtherSinglesFriendlyHouse) {
-          score = HOUSING_SCORES.SINGLES_ALTERNATIVE_PENALTY + outsiders * 100 + count;
-        } else {
-          score = HOUSING_SCORES.COUPLE_HOST_PENALTY + outsiders;
-        }
-      } else if (alreadyHere > 0) {
-        score = HOUSING_SCORES.SINGLES_ALREADY_HOSTED + count;
-      } else {
-        score = outsiders * HOUSING_SCORES.OUTSIDER_MULTIPLIER_NORMAL + count;
-      }
-    } else if (outsiders === 0) {
-      // Save the larger private home for more residents when this household fits a smaller one.
-      score = cap;
-    } else if (housingShortage) {
-      score = outsiders * HOUSING_SCORES.OUTSIDER_MULTIPLIER_SHORTAGE + count - largeFamilyBonus;
-    } else {
-      score = outsiders * HOUSING_SCORES.OUTSIDER_MULTIPLIER_NORMAL + count - largeFamilyBonus;
-    }
-
-    if (hasMinor && residenceHostsOnlySingles(residence.id, humans, traits)) {
-      score += HOUSING_SCORES.MINOR_IN_SINGLES_PENALTY;
-    }
-
-    // Between two otherwise equal homes, a couple never picks the one holding another couple.
     let tier = 0;
-    if (!loneSingle && outsiders > 0) {
-      const kinFacts = residenceKinFacts(family, residence.id, humans, traits);
-      if (kinFacts.hostsUnrelatedCouple) score += HOUSING_SCORES.OTHER_COUPLE_PENALTY;
-      tier = residencePreferenceTier(residence.id, outsiders, hasMinor, humans, traits, kinFacts.hostsKin);
+    if (loneSingle) {
+      // A shared singles home and an empty home have equal priority: use the largest
+      // suitable one and fill it before opening another of the same size.
+      const singlesFriendly = outsiders === 0 || residenceHostsOnlySingles(residence.id, humans, traits);
+      tier = singlesFriendly ? 0 : 1;
+      score = singlesFriendly ? -cap * 100 - outsiders : outsiders * HOUSING_SCORES.OUTSIDER_MULTIPLIER_NORMAL + count;
+      if (!singlesFriendly && residenceHostsCouple(residence.id, humans, traits)) {
+        score += HOUSING_SCORES.COUPLE_HOST_PENALTY;
+      }
+    } else {
+      // Keep privacy/kin priority, then choose the smallest capacity that fits the
+      // whole unit. At equal capacity, fewer unrelated occupants are preferable.
+      score = cap * 100 + outsiders * HOUSING_SCORES.OUTSIDER_MULTIPLIER_SHORTAGE;
+      if (outsiders > 0) {
+        const kinFacts = residenceKinFacts(family, residence.id, humans, traits);
+        if (kinFacts.hostsUnrelatedCouple) score += HOUSING_SCORES.OTHER_COUPLE_PENALTY;
+        tier = residencePreferenceTier(residence.id, outsiders, hasMinor, humans, traits, kinFacts.hostsKin);
+      }
+      if (hasMinor && residenceHostsOnlySingles(residence.id, humans, traits)) {
+        score += HOUSING_SCORES.MINOR_IN_SINGLES_PENALTY;
+      }
     }
+
     if (tier < bestTier || (tier === bestTier
       && (score < bestScore || (score === bestScore && residence.id < (best?.id ?? Infinity))))) {
       bestTier = tier;
