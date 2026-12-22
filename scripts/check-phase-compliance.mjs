@@ -77,6 +77,26 @@ const PRODUCER_PARITY_CI_PR = {
     },
   },
 };
+// PR #298 changes only the vacancy projection and exports the existing idle predicate.
+const STAFFING_VACANCY_PR = {
+  branch: 'fix/staffing-vacancy-explanation-20261222',
+  number: '298',
+  files: {
+    'src/components/SelectedBuildingPanel.tsx': {
+      before: '589b9bcb011b3204320f2304d159e201055a3ab86c706e262d643a93840589ac',
+      after: 'dd33440730e4d5e44e0ca19a8327725b8e495de4fa32bd4a3b849e98066a86bd',
+    },
+    'src/game/dashboardData.ts': {
+      before: 'e1971f6d53c88f09456828d369421ee02c2b159c57990b2d401795c87a845dfc',
+      after: '4f641ee9c549637a4f4de4ad56fdc10d3c139c3445e290c46ebed5e14a68d4a3',
+    },
+    'src/game/workforce.ts': {
+      before: 'a5ffc9758a01a1aed0f8b99443e2924cfc7e88e489a2594daf3f1ee66d2606a9',
+      after: '416cdeb4cb9cd5202080d92ee609186ab370c0c16d795669d4c8e166d890f043',
+    },
+  },
+};
+const EXACT_PATCH_PRS = [PRODUCER_PARITY_CI_PR, STAFFING_VACANCY_PR];
 // PR #297 changes only the housing sweep cache; the duty/attendance code must be byte-identical.
 const HOUSING_PACKING_PR = {
   branch: 'fix/housing-size-packing-20261222',
@@ -373,9 +393,9 @@ function unregisteredProofPhase(manifest, { branch, prNumber, baseRef, base, hea
   if (protectedEdits.length > 0) {
     const renames = readRenames(manifest, mergeBase, head);
     const permitted = protectedEdits.every(file => {
-      if (branch === PRODUCER_PARITY_CI_PR.branch && prNumber === PRODUCER_PARITY_CI_PR.number &&
-        Object.hasOwn(PRODUCER_PARITY_CI_PR.files, file)) {
-        const approved = PRODUCER_PARITY_CI_PR.files[file];
+      const exactPatch = EXACT_PATCH_PRS.find((pr) => branch === pr.branch && prNumber === pr.number);
+      if (exactPatch && Object.hasOwn(exactPatch.files, file)) {
+        const approved = exactPatch.files[file];
         return createHash('sha256').update(readSource(mergeBase, file)).digest('hex') === approved.before &&
           createHash('sha256').update(readSource(head, file)).digest('hex') === approved.after;
       }
@@ -611,7 +631,13 @@ function runSelfTest() {
   integrationManifest.sharedScopeFiles.push(...Object.keys(PRODUCER_PARITY_CI_PR.files));
   const producerRepair = { ...integration, branch: PRODUCER_PARITY_CI_PR.branch,
     prNumber: PRODUCER_PARITY_CI_PR.number, files: ['.github/workflows/calendar-scheduler.yml'] };
-  const producerCases = [
+  integrationManifest.sharedScopeFiles.push(...Object.keys(STAFFING_VACANCY_PR.files));
+  const staffScope = { ...integration, branch: STAFFING_VACANCY_PR.branch,
+    prNumber: STAFFING_VACANCY_PR.number, files: ['src/game/workforce.ts'] };
+  const exactPatchCases = [
+    ['staff vacancy scope cannot change arbitrary workforce code', staffScope],
+    ['staff vacancy scope cannot edit an unrelated attendance owner', { ...staffScope, files: ['src/game/workAttendance.ts'] }],
+    ['another PR cannot claim staff vacancy scope', { ...staffScope, prNumber: '299' }],
     ['approved producer repair cannot change arbitrary workflow content', producerRepair],
     ['approved producer repair cannot change arbitrary package content', { ...producerRepair, files: ['package.json'] }],
     ['another PR cannot claim producer repair scope', { ...producerRepair, prNumber: '295' }],
@@ -678,7 +704,7 @@ function runSelfTest() {
         return [label, expected instanceof RegExp && expected.test(error.message)];
       }
     }),
-    ...producerCases.map(([label, info]) => {
+    ...exactPatchCases.map(([label, info]) => {
       try {
         unregisteredProofPhase(integrationManifest, info, () => true, () => new Map(),
           sha => sha === base ? 'original workflow' : 'arbitrary workflow');
