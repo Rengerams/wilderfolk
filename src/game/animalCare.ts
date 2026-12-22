@@ -2,7 +2,7 @@
  * Post-taming animal care: each tamed animal consumes 15% of a human's daily food (0.45/day).
  * Status steps fed → warning → shortage → fed when rations resume.
  */
-import type { WorldState } from './gameTypes';
+import type { Entity, WorldState } from './gameTypes';
 import { EntityType } from './gameTypes';
 import { getColonyDay } from './dayCycle';
 import { addNotification } from './simEffects';
@@ -54,22 +54,53 @@ export function tamedAnimalsFedToday(state: WorldState): boolean {
   return (state.storyFlags?.[FLAG_FED_DAY] ?? -1) === getColonyDay(state);
 }
 
+const EARLY_RATION = 'animal_care_early_';
+const LOW_ENERGY_RATIO = 0.2;
+
+/** Advance this pet's daily ration before the wildlife starvation check. */
+export function tryEarlyRation(state: WorldState, animal: Entity): void {
+  if (!animal.alive || animal.tamedBy == null || animal.energy >= animal.maxEnergy * LOW_ENERGY_RATIO) return;
+  const day = getColonyDay(state);
+  const key = EARLY_RATION + animal.id;
+  if (state.storyFlags?.[key] === day || tamedAnimalsFedToday(state)) return;
+  if (state.resources.food < ANIMAL_DAILY_FOOD) return;
+  spendFood(state, 'taming', ANIMAL_DAILY_FOOD);
+  state.storyFlags ??= {};
+  state.storyFlags[key] = day;
+  animal.energy = animal.maxEnergy;
+}
+
 /** Daily bounded care pulse — called after building production in tickLayerDaily. */
 export function tickAnimalCare(state: WorldState): void {
+  const day = getColonyDay(state);
+  const flags = state.storyFlags;
+  let hasEarlyRations = false;
+  if (flags) {
+    for (const key of Object.keys(flags)) {
+      if (!key.startsWith(EARLY_RATION)) continue;
+      if (flags[key] === day) hasEarlyRations = true;
+      else delete flags[key];
+    }
+  }
   const tamed = countTamedAnimals(state);
   if (tamed === 0) return;
+  let unpaid = tamed;
+  if (hasEarlyRations) {
+    for (const pet of state.entities) {
+      if (pet.alive && pet.tamedBy != null && flags?.[EARLY_RATION + pet.id] === day) unpaid--;
+    }
+  }
 
-  const colonyDay = getColonyDay(state);
   const lastFedDay = state.storyFlags?.[FLAG_FED_DAY] ?? -1;
-  const alreadyFedToday = lastFedDay === colonyDay;
+  const alreadyFedToday = lastFedDay === day;
   const previousStatus = getAnimalCareStatus(state);
-  const cost = tamed * ANIMAL_DAILY_FOOD;
+  const cost = unpaid * ANIMAL_DAILY_FOOD;
 
   if (!alreadyFedToday && state.resources.food >= cost) {
-    spendFood(state, 'taming', cost);
+    if (cost > 0) spendFood(state, 'taming', cost);
     state.storyFlags = {
       ...state.storyFlags,
-      [FLAG_FED_DAY]: colonyDay,
+      [FLAG_FED_DAY]: day,
       [FLAG_STATUS]: STATUS_CODES.fed,
       [FLAG_WARNING_DAY]: -1,
       [FLAG_SHORTAGE_DAY]: -1,
@@ -82,7 +113,7 @@ export function tickAnimalCare(state: WorldState): void {
     const entityById = ensureEntityByIdMap(state);
     for (const animal of state.entities) {
       if (!animal.alive || animal.tamedBy == null) continue;
-      animal.energy = animal.maxEnergy;
+      if (flags?.[EARLY_RATION + animal.id] !== day) animal.energy = animal.maxEnergy;
       const owner =
         entityById.get(animal.tamedBy) ??
         state.entities.find((h) => h.alive && h.type === EntityType.Human && h.id === animal.tamedBy);
@@ -103,11 +134,11 @@ export function tickAnimalCare(state: WorldState): void {
     // `FLAG_SHORTAGE_DAY` records an announced shortage, so the warning fires once per episode;
     // the fed branch clears both markers.
     const shortageAlreadyAnnounced = (state.storyFlags?.[FLAG_SHORTAGE_DAY] ?? -1) >= 0;
-    if (warningDay >= 0 && colonyDay - warningDay >= 2) {
+    if (warningDay >= 0 && day - warningDay >= 2) {
       // Two consecutive days without food → shortage.
       state.storyFlags = {
         ...state.storyFlags,
-        [FLAG_SHORTAGE_DAY]: colonyDay,
+        [FLAG_SHORTAGE_DAY]: day,
         [FLAG_STATUS]: STATUS_CODES.shortage,
       };
       if (!shortageAlreadyAnnounced) {
@@ -116,7 +147,7 @@ export function tickAnimalCare(state: WorldState): void {
     } else if (warningDay < 0) {
       state.storyFlags = {
         ...state.storyFlags,
-        [FLAG_WARNING_DAY]: colonyDay,
+        [FLAG_WARNING_DAY]: day,
         [FLAG_STATUS]: STATUS_CODES.warning,
       };
       addNotification(state, '🐾 Animal rations low', 'No food ration available for tamed animals today.', 'warning');
