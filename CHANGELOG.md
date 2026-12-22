@@ -6,6 +6,7 @@
 
 ## 0.6.5.2 [Unreleased]
 
+- **Fixed (20 Dec 2026):** Families can reunite by moving other households together into shared homes. A pending move no longer triggers a building warning. Small families prefer smaller homes and can trade a large private home for a smaller one full of single adults.
 - **Performance (16 Dec 2026):** Worker-owned build, repair, staffing, forge, diplomacy, raid, story, festival and trade commands now mutate the authoritative world in place; isolated fallback, preview and test calls keep whole-world copies.
 - **Performance (16 Dec 2026):** Large-colony housing sweeps index households once and reuse one occupant kin pass per candidate home, cutting the heaviest assignment tick by about a third on the supplied save.
 - **Fixed (16 Dec 2026):** Slow worker commands keep their full reply deadline before the watchdog drops them; recruiting a settler no longer copies the whole colony or forces an unscheduled housing sweep.
