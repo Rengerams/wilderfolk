@@ -20,7 +20,7 @@ import { TICKS_PER_HOUR } from './dayCycleClock';
 import { isPlayerHuman } from './playerHuman';
 import { buildConstructionCrewIndex } from './workforceSummary';
 import { humanDisplayName } from './citizenId';
-import { assignMissingResidences, reassignDivorcedResidences, relocateJobSeekerForVacancy, restoreCustodyAfterRelease } from './housingPipeline';
+import { assignMissingResidences, createJobSeekerRelocationSearch, reassignDivorcedResidences, relocateJobSeekerForVacancy, restoreCustodyAfterRelease } from './housingPipeline';
 import { hasWorkAssignment, isImprisoned, isResidenceBuildingType } from './housingModel';
 import { prisonGuardCapacity } from './prisonShifts';
 import { logEvent } from './eventLog';
@@ -1063,6 +1063,7 @@ function staffJobsBeforeConstruction(
   const constructionIds = new Set(buildConstructionCrewIndex(buildings).keys());
   const { counts: workerCounts, pupilCounts } = buildWorkforceAssignmentIndex(alive);
   let relocatedJobSeeker = false;
+  let relocationSearch: ReturnType<typeof createJobSeekerRelocationSearch> | undefined;
   for (const site of jobBuildings) {
     const selected = focus.includes(workforceSectorForBuilding(site.type)!);
     const fillPriority = (policy === 'survival' && isFoodWorkplace(site)) || selected;
@@ -1079,7 +1080,8 @@ function staffJobsBeforeConstruction(
     if (relocatedJobSeeker || (workerCounts.get(site.id) ?? 0) >= relocationTarget) continue;
     const unemployed = alive.filter((person) => isIdleWorkforceCandidate(person, constructionIds));
     if (unemployed.length === 0) continue;
-    if (!relocateJobSeekerForVacancy(unemployed, alive, buildings, site)) continue;
+    relocationSearch ??= createJobSeekerRelocationSearch(alive, buildings);
+    if (!relocateJobSeekerForVacancy(unemployed, alive, buildings, site, relocationSearch)) continue;
     relocatedJobSeeker = true;
     // The housing owner moved the household; the ordinary workforce owner appoints the worker.
     // Even an already seeded barracks has remaining posts to fill.

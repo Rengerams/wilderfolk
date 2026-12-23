@@ -1,5 +1,7 @@
 # Bug report summary — one line per report
 
+**2026-12-23 — [Optional kin reunion reverses a viable commute](../bug_report/2026-12-23-kin-reunion-commute-regression.md):** locally verified shared commute guard protects intact housed households while allowing mandatory repairs and feasible kin reunions.
+
 **2026-12-23 — [School seats remain assigned beyond the commute limit](../bug_report/2026-12-23-school-route-starvation.md):** release impossible seats, refresh bounded route requests, and match reachable vacancies including enrollment-increasing transfers.
 
 **2026-12-23 — [Minors can reserve hotel beds independently](../bug_report/2026-12-23-unaccompanied-child-hotel-lodging.md):** require a parent or custodian physically lodged in the same hotel; release unaccompanied beds and retain homeward fallback.
@@ -21,7 +23,7 @@
 **2026-12-20 — [Families cannot use beds spread across shared homes](../bug_report/2026-12-20-fragmented-family-housing.md)** — resolved. Placement now checks direct moves and intact household exchanges before asking for more capacity.
 
 **2026-12-16 — [Worker-owned commands deep-copied the whole colony](../bug_report/2026-12-16-worker-commands-cloned-colony.md):** resolved; 23 more command handlers now mutate the authoritative worker world in place, while isolated fallback, preview and test calls keep copies.
-**2026-12-16 — [Housing kin scans make the assignment tick exceed the worker watchdog](../bug_report/2026-12-16-housing-kin-scan-stalls-assignment-tick.md):** resolved; household lookup is indexed once and each candidate home's kin checks share one occupant walk, roughly halving the heavy assignment tick locally.
+**2026-12-16 — [Housing kin scans make the assignment tick exceed the worker watchdog](../bug_report/2026-12-16-housing-kin-scan-stalls-assignment-tick.md):** resolved locally; follow-up kin-key indexing and one-pass ranking reduced eight D305 housing pulses by 68%; new live trace pending.
 **2026-12-16 — [Slow worker command dropped before its reply deadline](../bug_report/2026-12-16-recruit-command-dropped-before-reply-deadline.md):** resolved; the frame watchdog now waits for the command reply deadline, and worker-owned recruitment avoids a whole-colony copy and unscheduled housing sweep.
 **2026-12-16 — [Spotlight cannot start at a built-up Village Square](../bug_report/2026-12-16-spotlight-square-stage-cannot-start.md):** resolved; exact stage marks ignore neighbours that only share their grid tile, and crowded rings seat the largest 6–10 chorus that fits.
 **2026-12-16 — [Relationship measurement missed seeded residents and full days](../bug_report/2026-12-16-relationship-measurement.md)** — resolved.
