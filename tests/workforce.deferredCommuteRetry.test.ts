@@ -5,7 +5,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BuildingType } from '../src/game/gameTypes';
 import type { WorldState } from '../src/game/gameTypes';
-import { assignMissingWorkers } from '../src/game/workforce';
+import { assignMissingWorkers, assignWorkerInPlace } from '../src/game/workforce';
 import { building, human } from '../src/test/factories';
 
 const route = vi.hoisted(() => ({
@@ -13,6 +13,8 @@ const route = vi.hoisted(() => ({
   searches: 0,
   budgets: [] as number[],
   grid: { cols: 128, rows: 128 },
+  origins: [] as number[],
+  nearOnly: false,
 }));
 
 vi.mock('../src/game/pathfinding', async (importOriginal) => {
@@ -22,8 +24,9 @@ vi.mock('../src/game/pathfinding', async (importOriginal) => {
     getCurrentPathGrid: () => route.grid,
     findRouteCostOutcome: (_grid: unknown, _sx: number, _sy: number, _tx: number, _ty: number, maxNodes: number) => {
       route.searches++;
+      route.origins.push(_sx);
       route.budgets.push(maxNodes);
-      return route.deferred
+      return (route.nearOnly ? _sx !== _tx - 1 : route.deferred)
         ? { cost: null, budgetExhausted: true }
         : { cost: 1, budgetExhausted: false };
     },
@@ -31,6 +34,24 @@ vi.mock('../src/game/pathfinding', async (importOriginal) => {
 });
 
 describe('budget-deferred workforce commute', () => {
+  it('prices a nearby applicant before distant pending routes consume the hiring budget', () => {
+    route.grid = { cols: 128, rows: 128 };
+    route.origins = [];
+    route.nearOnly = true;
+    try {
+      const barracks = building(2000, BuildingType.Barracks, { x: 400, y: 400 });
+      const nearby = human(1000, { x: 390, y: 400 });
+      // Earlier people are potentially within range, but their routes are unresolved.
+      const far = Array.from({ length: 300 }, (_, i) =>
+        human(i + 1, { x: 650 + (i % 20) * 10, y: 300 + Math.floor(i / 20) * 10 }));
+      expect(assignWorkerInPlace(barracks, [...far, nearby], [barracks])).toBe(true);
+      expect(barracks.occupants).toEqual([nearby.id]);
+      expect(route.origins).toEqual([39]);
+    } finally {
+      route.nearOnly = false;
+    }
+  });
+
   it('retries an unchanged colony at the next staffing pulse instead of waiting a week', () => {
     route.deferred = true;
     route.searches = 0;

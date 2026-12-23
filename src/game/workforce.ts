@@ -756,15 +756,19 @@ function pickIdleWorkerForBuilding(
   let bestBand = Infinity;
   let bestScore = -Infinity;
   let bestDays = -Infinity;
-  for (const candidate of humans) {
-    if (!isIdleWorkforceCandidate(candidate, crewIds) || excludedWorkers?.has(candidate.id)) continue;
-    const home = candidate.residenceBuildingId == null
-      ? undefined
-      : buildingById.get(candidate.residenceBuildingId);
-    const origin = home ?? candidate;
-    // Exclude geometrically impossible commutes before spending an A* search allowance.
-    if (straightLineCommuteLowerBoundHours(origin, building, SPECIES_CONFIG[EntityType.Human].speed)
-      > MAX_ASSIGNABLE_COMMUTE_HOURS) continue;
+  const speed = SPECIES_CONFIG[EntityType.Human].speed;
+  const candidates = humans.flatMap((candidate, order) => {
+    if (!isIdleWorkforceCandidate(candidate, crewIds) || excludedWorkers?.has(candidate.id)) return [];
+    const origin = (candidate.residenceBuildingId == null
+      ? undefined : buildingById.get(candidate.residenceBuildingId)) ?? candidate;
+    const lowerBound = straightLineCommuteLowerBoundHours(origin, building, speed);
+    return lowerBound <= MAX_ASSIGNABLE_COMMUTE_HOURS ? [{ candidate, origin, lowerBound, order }] : [];
+  }).sort((a, b) => a.lowerBound - b.lowerBound || a.order - b.order);
+  let bestOrder = Infinity;
+  for (const { candidate, origin, lowerBound, order } of candidates) {
+    // Spend the shared route budget on the closest possible commutes first.
+    // Once a worker is confirmed, later bands cannot outrank them.
+    if (worker && commuteQuarterHourBand(lowerBound) > bestBand) break;
     if (!isWithinAssignableCommute(
       candidate, building, buildings, SPECIES_CONFIG[EntityType.Human].speed, buildingById,
     )) continue;
@@ -785,12 +789,14 @@ function pickIdleWorkerForBuilding(
     const fit = evaluateWorkerFit(candidate, job);
     if (worker && band === bestBand && (fit.selectionScore < bestScore
       || (fit.selectionScore === bestScore && (fit.creditedDays < bestDays
-        || (fit.creditedDays === bestDays && distance >= bestDistance))))) continue;
+        || (fit.creditedDays === bestDays && (distance > bestDistance
+          || (distance === bestDistance && order >= bestOrder))))))) continue;
     worker = candidate;
     bestDistance = distance;
     bestBand = band;
     bestScore = fit.selectionScore;
     bestDays = fit.creditedDays;
+    bestOrder = order;
   }
   return worker;
 }

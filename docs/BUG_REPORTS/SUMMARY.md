@@ -1,5 +1,7 @@
 # Bug report summary — one line per report
 
+**2026-12-23 — [Nearby job applicants wait behind distant route requests](../bug_report/2026-12-23-workforce-nearby-route-starvation.md):** confirmed with a bounded-route regression; sort safe lower bounds and prune worse bands before pricing.
+
 **2026-12-22 — [Automatic staffing panel lists every settler as unavailable](../bug_report/2026-12-22-staffing-panel-blanket-refusals.md):** replaced blanket refusals with aggregate eligibility and a possible commute count; no change to staffing rules.
 
 **2026-12-22 — [Browser portrait regression entry removed](../bug_report/2026-12-22-missing-portrait-browser-regression.md):** restored both deleted fixtures without changing the audit or weakening the test.
