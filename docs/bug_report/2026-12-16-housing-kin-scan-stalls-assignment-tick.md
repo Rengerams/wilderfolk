@@ -72,3 +72,11 @@ None. No saved fields or schema changed.
 - `npm test -- standard` — PASS: 492 files, 3,844 tests, including type-check, lint, ownership and semantic gates.
 - `npm run build` — PASS.
 - Live browser stall replay — NOT REPRODUCED in this environment; the owner's exact run remains unverified.
+
+## Follow-up — 2026-12-23
+
+The owner supplied a new performance trace at 2,068 inhabitants: housing averaged 1,751 ms (max 4,156 ms), workforce averaged 1,084 ms (max 2,066 ms), and the slowest simulation update was 6,453 ms. On the available Y2 day 305 save, CPU profiling identified kin scans as the main assignment cost (about 5.8 s exclusive in `unitIsKinOf` and `residenceKinFacts`).
+
+The canonical residence ranking now visits each candidate once when a writer/route gate must reject a candidate, and maintains kin-key multiplicities only in the stable family placement phase. An unrelated home can be recognized without repeated per-occupant kin tests. Private homes skip unnecessary vacancy scans. Workforce's pre-construction housing search reuses households, occupancy, and route facts until one successful relocation, while reading current employment eligibility for each site.
+
+Eight fixed-world assignment pulses on the same D305 save: before housing 1,688/631/351/278/1,570/345/315/282 ms; after 533/192/123/121/384/123/123/125 ms. Total housing time fell from 5,460 to 1,724 ms (~68%); staffing totals 759 to 721 ms. All eight reported housing violations remain zero and employment remains 934. These are local timings, not browser frame times, nor a replay of the latest day-685 save. The full live performance target still needs post-merge measurement.

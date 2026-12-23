@@ -1,6 +1,7 @@
 # Changelog
 
 - Auto-play industry messages identify the adult population; food bootstrap messages report all settlers and actual crop sites. Production and staffing rules remain unchanged.
+- Housing sweeps rank destinations once, index kin during stable placement, and prevent voluntary family reunions from undoing commute improvements. Staffing reuses one housing search per pass.
 
 - School enrollment drops provably over-limit seats immediately and retries pending routes. Reachable vacancy exchanges let more children attend without overcrowding or losing an existing pupil.
 

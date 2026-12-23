@@ -171,7 +171,7 @@ export interface HousingMoveContext {
   playerOccupancy?: ResidenceOccupancy;
   /** Called after each residence write, so a pass can tell real progress from a refused assignment. */
   onMove?: () => void;
-  /** Commute pricing inputs; present only during the commute phase. */
+  /** Commute pricing inputs for optional, already-housed moves. */
   commute?: { cache: Map<string, number>; walkSpeed: number; index: CommuteRelocationIndex };
 }
 
@@ -507,9 +507,16 @@ function planPlacement(
   }
 
   const auditReason = reason === 'assignment' ? trigger : undefined;
-  const picked = findAcceptedDestination(members, context.alive, context, residences, reason);
-  return picked === undefined
-    ? { move: false, reason, why: 'no accepted destination', auditReason }
+  // An intact and housed couple's preference for kin is optional, not a custody repair.
+  const commute = context.commute;
+  const optionalReunion = trigger === 'family-reunion' && commute !== undefined;
+  const homeId = unitResidenceId(members);
+  const home = homeId == null ? undefined : commute?.index.residencesById.get(homeId);
+  const picked = findAcceptedDestination(members, context.alive, context, residences, reason,
+    optionalReunion && home ? (target) => target.id === home.id
+      || optionalMoveKeepsCommute(members, home, target, commute.index, commute.walkSpeed, commute.cache) : undefined);
+  return picked === undefined || (optionalReunion && picked === homeId)
+    ? { move: false, settled: optionalReunion, reason, why: 'no accepted destination', auditReason }
     : { move: true, to: picked, reason, why: auditReason ?? why, auditReason };
 }
 
@@ -520,20 +527,10 @@ function findAcceptedDestination(
   context: HousingMoveContext,
   residences: Building[],
   reason: ResidenceMoveReason,
+  accepts?: (home: Building) => boolean,
 ): number | undefined {
-  const refused = new Set<number>();
-  for (let attempt = 0; attempt <= residences.length; attempt += 1) {
-    const picked = pickResidenceForFamily(
-      members, alive, residences, context.occupancy, context.traits, refused,
-    );
-    if (picked === undefined) return undefined;
-    if (destinationRefusedByWriter(members, picked, context, reason)) {
-      refused.add(picked);
-      continue;
-    }
-    return picked;
-  }
-  return undefined;
+  return pickResidenceForFamily(members, alive, residences, context.occupancy, context.traits, undefined,
+    (home) => !destinationRefusedByWriter(members, home.id, context, reason) && (!accepts || accepts(home)));
 }
 
 /** Unhouse only when no destination exists; a unit that could move is not surplus. */
@@ -1275,6 +1272,11 @@ export function assignMissingResidences(
 
   // Phase 5 — homeless: seat every household the colony has beds for, relieving capacity as it goes.
   beginHousingPhase(ledger, alive);
+  const placementCommute = {
+    cache: new Map<string, number>(), walkSpeed: SPECIES_CONFIG[EntityType.Human].speed,
+    index: buildCommuteRelocationIndex(residences, buildings, buildResidenceOccupancy(residents)),
+  };
+  beginCommuteRoutePass();
   if (sweepTick === undefined) {
     for (let pass = 0; pass < 24; pass++) {
       ledger.report.stats.passes += 1;
@@ -1283,8 +1285,9 @@ export function assignMissingResidences(
       // through every pick below instead of rebuilt per pick.
       const occupancy = buildResidenceOccupancy(residents);
       const playerOccupancy = buildPlayerResidenceOccupancy(alive);
-      const traits = buildResidenceTraits(residents);
+      const traits = buildResidenceTraits(residents, true);
       const context = standaloneMoveContext(alive, residences, occupancy, traits, ledger, playerOccupancy);
+      context.commute = placementCommute;
       const moves = moveCounter();
       context.onMove = moves.onMove;
       const housingUnits = sortHousingUnitsForAssignment(
@@ -1304,7 +1307,7 @@ export function assignMissingResidences(
       if (evicted) {
         // Rebalance clears residences without the maps — rebuild both before fill.
         const afterEvict = buildResidenceOccupancy(residents);
-        const traitsAfterEvict = buildResidenceTraits(residents);
+        const traitsAfterEvict = buildResidenceTraits(residents, true);
         fillHomelessAfterEviction(alive, residences, afterEvict, traitsAfterEvict, ledger);
       }
       if (reassigned === 0 && !evicted) break;
@@ -1319,8 +1322,9 @@ export function assignMissingResidences(
       ledger.report.stats.passes += 1;
       const occupancy = buildResidenceOccupancy(residents);
       const playerOccupancy = buildPlayerResidenceOccupancy(alive);
-      const traits = buildResidenceTraits(residents);
+      const traits = buildResidenceTraits(residents, true);
       const context = standaloneMoveContext(alive, residences, occupancy, traits, ledger, playerOccupancy);
+      context.commute = placementCommute;
       const moves = moveCounter();
       context.onMove = moves.onMove;
       const orderedUnits = sortHousingUnitsForAssignment(sweepUnits, alive, residences, occupancy, traits, playerOccupancy);
@@ -1334,7 +1338,7 @@ export function assignMissingResidences(
     }
     if (rebalanceOvercrowdedResidences(residents, residences, ledger)) {
       const afterEvict = buildResidenceOccupancy(residents);
-      const traitsAfterEvict = buildResidenceTraits(residents);
+      const traitsAfterEvict = buildResidenceTraits(residents, true);
       fillHomelessAfterEviction(alive, residences, afterEvict, traitsAfterEvict, ledger);
     }
 
@@ -1344,8 +1348,9 @@ export function assignMissingResidences(
       ledger.report.stats.passes += 1;
       const occupancy = buildResidenceOccupancy(residents);
       const playerOccupancy = buildPlayerResidenceOccupancy(alive);
-      const traits = buildResidenceTraits(residents);
+      const traits = buildResidenceTraits(residents, true);
       const context = standaloneMoveContext(alive, residences, occupancy, traits, ledger, playerOccupancy);
+      context.commute = placementCommute;
       const ordered = sortHousingUnitsForAssignment(housingUnitsBase, alive, residences, occupancy, traits, playerOccupancy);
       for (const unit of ordered) {
         placeHomelessUnit(unit, housingUnitsBase, genealogyPool, context);
@@ -1354,7 +1359,7 @@ export function assignMissingResidences(
   }
   if (sweepTick === undefined || activeSweepBucket(sweepTick) === RESIDENCE_SWEEP_BUCKETS - 1) {
     exchangeHomesBySize(housingUnitsBase, buildings, standaloneMoveContext(
-      alive, residences, buildResidenceOccupancy(residents), buildResidenceTraits(residents), ledger,
+      alive, residences, buildResidenceOccupancy(residents), buildResidenceTraits(residents, true), ledger,
     ));
   }
   endHousingPhase(ledger, 'homeless', alive);
@@ -2165,6 +2170,7 @@ function unitMoveReason(
       && canSeatCustodianGroup(group, alive, residences, currentOccupancy)) ? repairReason : undefined;
   }
   if (homeId == null) return 'household-reunion';
+  if (countResidentsInBuilding(alive, homeId, occupancy) === unit.length) return undefined;
 
   if (isLoneSettler(unit, alive)) {
     if (!unitSharesResidenceWithOutsiders(unit, alive, homeId, playerOccupancy)
@@ -2189,7 +2195,6 @@ function unitMoveReason(
   }
 
   if (!hasEmptyResidenceForUnit(unit, alive, residences, occupancy)) return undefined;
-  if (countResidentsInBuilding(alive, homeId, occupancy) === unit.length) return undefined;
   return unitSharesResidenceWithOutsiders(unit, alive, homeId, playerOccupancy) ? 'private-home-available' : undefined;
 }
 
@@ -2400,6 +2405,24 @@ function pupilsKeepSchoolReach(
   return true;
 }
 
+interface JobSeekerRelocationSearch {
+  context: HousingMoveContext;
+  units: Entity[][];
+  buildingById: ReadonlyMap<number, Building>;
+  schoolQuotes: Map<string, number>;
+}
+
+/** One staffing prepass may reuse this snapshot until the first successful move. */
+export function createJobSeekerRelocationSearch(alive: Entity[], buildings: Building[]): JobSeekerRelocationSearch {
+  const residences = listPlayerResidences(buildings);
+  return {
+    context: standaloneMoveContext(alive, residences),
+    units: buildHousingUnits(alive),
+    buildingById: new Map(buildings.map((site) => [site.id, site])),
+    schoolQuotes: new Map<string, number>(),
+  };
+}
+
 /**
  * Housing owner's job-seeker handoff. The workforce can request one eligible
  * unemployed household near a completed vacant post; this owner alone decides
@@ -2413,30 +2436,28 @@ export function relocateJobSeekerForVacancy(
   alive: Entity[],
   buildings: Building[],
   workplace: Building,
+  search?: ReturnType<typeof createJobSeekerRelocationSearch>,
 ): boolean {
   if (eligibleAdults.length === 0 || !workplace.completed) return false;
-  const eligibleIds = new Set(eligibleAdults.map((worker) => worker.id));
-  const units = buildHousingUnits(alive).filter((unit) =>
-    unit.some((member) => eligibleIds.has(member.id))
-    // Moving a worker's spouse or another employed household member would change
-    // an existing commute. Only a wholly jobless unit may volunteer.
-    && unit.every((member) => member.workerBuildingId == null && member.apprenticeOfId == null && !isImprisoned(member))
-    && unit.every((member) => member.residenceBuildingId === unit[0].residenceBuildingId)
-  );
-  if (units.length === 0) return false;
-  const residences = listPlayerResidences(buildings);
-  if (residences.length === 0) return false;
-  const context = standaloneMoveContext(alive, residences);
-  const buildingById = new Map(buildings.map((site) => [site.id, site]));
+  const { context, units: allUnits, buildingById, schoolQuotes } = search ?? createJobSeekerRelocationSearch(alive, buildings);
+  const { residences, occupancy } = context;
   const walkSpeed = SPECIES_CONFIG[EntityType.Human].speed;
-  const schoolQuotes = new Map<string, number>();
-  const homes = residences.filter((home) =>
-    straightLineCommuteLowerBoundHours(home, workplace, walkSpeed) <= MAX_ASSIGNABLE_COMMUTE_HOURS
+  const homes = residences.filter((home) => !isLeaderHouseResidence(home)
+    && (occupancy.get(home.id) ?? 0) < getResidenceCapacity(home)
+    && straightLineCommuteLowerBoundHours(home, workplace, walkSpeed) <= MAX_ASSIGNABLE_COMMUTE_HOURS
   ).sort((a, b) => {
     const da = Math.hypot(a.x - workplace.x, a.y - workplace.y);
     const db = Math.hypot(b.x - workplace.x, b.y - workplace.y);
     return da - db || a.id - b.id;
   });
+  if (!homes.length) return false;
+  const eligibleIds = new Set(eligibleAdults.map((worker) => worker.id));
+  const units = allUnits.filter((unit) =>
+    unit.some((member) => eligibleIds.has(member.id))
+    && unit.every((member) => member.workerBuildingId == null && member.apprenticeOfId == null && !isImprisoned(member))
+    && unit.every((member) => member.residenceBuildingId === unit[0].residenceBuildingId)
+  );
+  if (units.length === 0) return false;
   const commuteProbe = eligibleAdults[0];
   for (const home of homes) {
     // Don't spend a routed-commute search on a full home or an already housed unit.
@@ -2593,8 +2614,8 @@ function exchangeHomesBySize(units: Entity[][], buildings: Building[], context: 
     for (const small of candidates) {
       const group = singles.get(small.id);
       if (!group) continue;
-      if (!sizeMoveKeepsCommute(family, large, small, index, speed, cache)
-        || !sizeMoveKeepsCommute(group, small, large, index, speed, cache)) continue;
+      if (!optionalMoveKeepsCommute(family, large, small, index, speed, cache)
+        || !optionalMoveKeepsCommute(group, small, large, index, speed, cache)) continue;
       const projected = { ...context, occupancy: new Map(occupancy).set(small.id, 0).set(large.id, 0) };
       if (destinationRefusedByWriter(family, small.id, projected, 'assignment')
         || destinationRefusedByWriter(group, large.id, projected, 'assignment')) continue;
@@ -2610,8 +2631,8 @@ function exchangeHomesBySize(units: Entity[][], buildings: Building[], context: 
   packHomesBySize(units, buildings, context);
 }
 
-/** Size packing must keep existing work and school travel viable; never undo a valuable commute move. */
-function sizeMoveKeepsCommute(
+/** Voluntary packing or kin sharing must not undo existing work and school travel. */
+function optionalMoveKeepsCommute(
   unit: Entity[], home: Building, target: Building, index: CommuteRelocationIndex,
   speed: number, cache: Map<string, number>,
 ): boolean {
@@ -2664,22 +2685,14 @@ function packHomesBySize(units: Entity[][], buildings: Building[], context: Hous
         || (targetCapacity === cap && targetCount >= count);
     });
     if (candidates.length <= 1) continue;
-    const refused = new Set<number>();
-    // Reject each destination at most once; route quoting already has a shared search budget.
-    for (let attempt = 0; attempt < candidates.length - 1; attempt++) {
-      const picked = pickResidenceForFamily(unit, alive, candidates, occupancy, traits, refused);
-      if (picked == null || picked === home.id) break;
-      const target = index.residencesById.get(picked);
-      if (!target || !sizeMoveKeepsCommute(unit, home, target, index, speed, cache)
-        || !relocateHousehold(unit, picked, 'homeless', 'assignment', context, { auditReason: 'home-size-exchange' })) {
-        refused.add(picked);
-        continue;
-      }
-      moved++;
-      ledger.report.stats.considered++;
-      ledger.report.stats.moved++;
-      break;
-    }
+    const picked = pickResidenceForFamily(unit, alive, candidates, occupancy, traits, undefined,
+      (target) => target.id === home.id || (optionalMoveKeepsCommute(unit, home, target, index, speed, cache)
+        && !destinationRefusedByWriter(unit, target.id, context, 'assignment')));
+    if (picked == null || picked === home.id) continue;
+    if (!relocateHousehold(unit, picked, 'homeless', 'assignment', context, { auditReason: 'home-size-exchange' })) continue;
+    moved++;
+    ledger.report.stats.considered++;
+    ledger.report.stats.moved++;
   }
 }
 
@@ -2739,16 +2752,29 @@ interface ResidenceTraits {
   /** Occupants whose partner is a housemate; above zero is the "hosts a couple" predicate. */
   pairs: number;
   occupants: Map<number, Entity>;
+  /** Multiplicity of the canonical kin keys across all occupants. */
+  kinCounts?: Map<number, number>;
 }
-export type ResidenceTraitsById = Map<number, ResidenceTraits>;
+export type ResidenceTraitsById = Map<number, ResidenceTraits> & { kinIndexed?: boolean };
+
+function adjustResidenceKinCounts(entry: ResidenceTraits, human: Entity, delta: 1 | -1): void {
+  const counts = entry.kinCounts;
+  if (!counts) return;
+  for (const id of unitKinIndex([human]).kin) {
+    const count = (counts.get(id) ?? 0) + delta;
+    if (count > 0) counts.set(id, count);
+    else counts.delete(id);
+  }
+}
 
 function addResidenceOccupant(traits: ResidenceTraitsById, residenceId: number, human: Entity): void {
   let entry = traits.get(residenceId);
   if (!entry) {
-    entry = { adults: 0, minors: 0, pairs: 0, occupants: new Map() };
+    entry = { adults: 0, minors: 0, pairs: 0, occupants: new Map(), kinCounts: traits.kinIndexed ? new Map() : undefined };
     traits.set(residenceId, entry);
   }
   entry.occupants.set(human.id, human);
+  adjustResidenceKinCounts(entry, human, 1);
   if (human.age >= HUMAN_ADULT_MIN_AGE) entry.adults += 1;
   if (human.age < HUMAN_ADULT_MIN_AGE && human.partnerId == null) entry.minors += 1;
   if (human.partnerId != null && entry.occupants.has(human.partnerId)) entry.pairs += 1;
@@ -2758,6 +2784,7 @@ function removeResidenceOccupant(traits: ResidenceTraitsById, residenceId: numbe
   const entry = traits.get(residenceId);
   if (!entry) return;
   entry.occupants.delete(human.id);
+  adjustResidenceKinCounts(entry, human, -1);
   if (human.age >= HUMAN_ADULT_MIN_AGE) entry.adults -= 1;
   if (human.age < HUMAN_ADULT_MIN_AGE && human.partnerId == null) entry.minors -= 1;
   if (human.partnerId != null && entry.occupants.has(human.partnerId)) entry.pairs -= 1;
@@ -2765,8 +2792,9 @@ function removeResidenceOccupant(traits: ResidenceTraitsById, residenceId: numbe
 }
 
 /** One walk over the colony; a house with no occupant gets no entry. */
-export function buildResidenceTraits(humans: readonly Entity[]): ResidenceTraitsById {
+export function buildResidenceTraits(humans: readonly Entity[], indexKin = false): ResidenceTraitsById {
   const traits: ResidenceTraitsById = new Map();
+  traits.kinIndexed = indexKin;
   for (const human of humans) {
     if (!human.alive || !isResidenceOccupantEntity(human)) continue;
     const residenceId = human.residenceBuildingId;
@@ -2823,6 +2851,24 @@ function residenceKinFacts(
   const entry = traitsFor(humans, traits).get(residenceId);
   if (!entry) return { hostsKin: false, hostsUnrelatedCouple: false };
   const kin = unitKinIndex(unit);
+  const counts = entry.kinCounts;
+  let sharesKinKey = !counts;
+  if (counts) {
+    for (const key of kin.kin) {
+      if (!counts.has(key)) continue;
+      sharesKinKey = true;
+      break;
+    }
+  }
+  if (!sharesKinKey) {
+    // Without a shared kin key every pair of housemates is unrelated to the moving unit.
+    for (const occupant of entry.occupants.values()) {
+      if (occupant.partnerId != null && entry.occupants.has(occupant.partnerId)) {
+        return { hostsKin: false, hostsUnrelatedCouple: true };
+      }
+    }
+    return { hostsKin: false, hostsUnrelatedCouple: false };
+  }
   let hostsKin = false;
   let hostsUnrelatedCouple = false;
   for (const occupant of entry.occupants.values()) {
@@ -2872,6 +2918,7 @@ export function pickResidenceForFamily(
   occupancy?: ResidenceOccupancy,
   traitsIn?: ResidenceTraitsById,
   excluded?: ReadonlySet<number>,
+  accepts?: (home: Building) => boolean,
 ): number | undefined {
   if (residences.length === 0 || family.length === 0) return undefined;
 
@@ -2881,6 +2928,8 @@ export function pickResidenceForFamily(
   // A threaded map is the pass's own; without one, one walk over the colony answers every
   // per-residence question below by lookup.
   const traits = traitsFor(humans, traitsIn);
+  const counts = occupancy ?? buildResidenceOccupancy(humans);
+  const ranked: { residence: Building; tier: number; score: number }[] = [];
 
   let best: Building | undefined;
   let bestScore = Infinity;
@@ -2889,12 +2938,11 @@ export function pickResidenceForFamily(
   for (const residence of residences) {
     if (!isAssignableHome(residence) || isLeaderHouseResidence(residence)) continue;
     if (excluded?.has(residence.id)) continue;
-    if (!familyFitsInResidence(family, residence, humans, occupancy)) continue;
-
-    const count = countResidentsInBuilding(humans, residence.id, occupancy);
+    const count = counts.get(residence.id) ?? 0;
     const alreadyHere = familyAlreadyInResidence(family, residence.id);
     const outsiders = count - alreadyHere;
     const cap = getResidenceCapacity(residence);
+    if (outsiders + family.length > cap) continue;
     let score: number;
     let tier = 0;
     if (loneSingle) {
@@ -2911,6 +2959,7 @@ export function pickResidenceForFamily(
       // whole unit. At equal capacity, fewer unrelated occupants are preferable.
       score = cap * 100 + outsiders * HOUSING_SCORES.OUTSIDER_MULTIPLIER_SHORTAGE;
       if (outsiders > 0) {
+        if (!accepts && bestTier === 0) continue;
         const kinFacts = residenceKinFacts(family, residence.id, humans, traits);
         if (kinFacts.hostsUnrelatedCouple) score += HOUSING_SCORES.OTHER_COUPLE_PENALTY;
         tier = residencePreferenceTier(residence.id, outsiders, hasMinor, humans, traits, kinFacts.hostsKin);
@@ -2920,6 +2969,10 @@ export function pickResidenceForFamily(
       }
     }
 
+    if (accepts) {
+      ranked.push({ residence, tier, score });
+      continue;
+    }
     if (tier < bestTier || (tier === bestTier
       && (score < bestScore || (score === bestScore && residence.id < (best?.id ?? Infinity))))) {
       bestTier = tier;
@@ -2928,6 +2981,10 @@ export function pickResidenceForFamily(
     }
   }
 
+  if (accepts) {
+    ranked.sort((a, b) => a.tier - b.tier || a.score - b.score || a.residence.id - b.residence.id);
+    return ranked.find(({ residence }) => accepts(residence))?.residence.id;
+  }
   return best?.id;
 }
 

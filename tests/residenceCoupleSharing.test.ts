@@ -10,6 +10,7 @@ import { createEntity } from '../src/game/entityFactory';
 import {
   applyRelocation,
   buildHousingUnits,
+  buildResidenceTraits,
   pickResidenceForFamily,
   planRelocation,
   standaloneMoveContext,
@@ -55,6 +56,11 @@ describe('a couple never shares its house with another couple', () => {
     const plan = planRelocation(unit, 'homeless', standaloneMoveContext(humans, residences));
     expect(plan).toMatchObject({ move: true, auditReason: 'family-reunion' });
     expect(pickResidenceForFamily(unit, humans, residences)).toBe(familyHome.id);
+    const indexed = standaloneMoveContext(humans, residences, undefined, buildResidenceTraits(humans, true));
+    const indexedPlan = planRelocation(unit, 'homeless', indexed);
+    expect(indexedPlan).toEqual(plan);
+    expect(applyRelocation(unit, indexedPlan, 'homeless', indexed)?.to).toBe(familyHome.id);
+    expect(indexed.traits).toEqual(buildResidenceTraits(humans, true));
   });
 
   it('leaves a couple living with its own parents where it is', () => {

@@ -4,7 +4,7 @@ import { BuildingType, EntityType } from '../src/game/gameTypes';
 import type { Building, Entity } from '../src/game/gameTypes';
 import { createBuilding } from '../src/game/worldGen';
 import { createEntity } from '../src/game/entityFactory';
-import { assignMissingResidences } from '../src/game/housingPipeline';
+import { assignMissingResidences, createJobSeekerRelocationSearch, relocateJobSeekerForVacancy } from '../src/game/housingPipeline';
 import { pickCommuteRelocation, RELOCATION_MIN_SAVED_HOURS, RELOCATION_MIN_IMPROVEMENT_RATIO } from '../src/game/housingPipeline';
 import { commuteLeadHoursFor, MAX_ASSIGNABLE_COMMUTE_HOURS } from '../src/game/commuteReach';
 import { TICKS_PER_DAY } from '../src/game/dayCycle';
@@ -194,6 +194,65 @@ describe('assignMissingResidences — the daily commute move', () => {
     assignMissingResidences(humans, buildings, humans, FINAL_DAILY_ASSIGN_PULSE);
     expect(father.residenceBuildingId).toBe(nearHome.id);
     expect(mother.residenceBuildingId).toBe(nearHome.id);
+  });
+
+  it('does not undo a viable commute just to share with extended family', () => {
+    const nearHome = house(1, NEAR_X);
+    const kinHome = house(2, FAR_X);
+    const job = workplace(3, NEAR_X);
+    const workerA = worker(20, nearHome.id, job.id);
+    const workerB = worker(21, nearHome.id, job.id);
+    workerA.partnerId = workerB.id;
+    workerB.partnerId = workerA.id;
+    const unrelatedA = worker(30, nearHome.id, job.id);
+    const unrelatedB = worker(31, nearHome.id, job.id);
+    unrelatedA.partnerId = unrelatedB.id;
+    unrelatedB.partnerId = unrelatedA.id;
+    const parent = worker(40, kinHome.id, job.id);
+    parent.age = 65;
+    parent.workerBuildingId = undefined;
+    workerA.motherId = parent.id;
+    const humans = [workerA, workerB, unrelatedA, unrelatedB, parent];
+    const buildings = [nearHome, kinHome, job];
+
+    for (let day = 0; day < 3; day++) {
+      const report = assignMissingResidences(humans, buildings, humans,
+        FINAL_DAILY_ASSIGN_PULSE + day * TICKS_PER_DAY);
+      expect(report.violations).toEqual([]);
+      expect(workerA.residenceBuildingId).toBe(nearHome.id);
+      expect(workerB.residenceBuildingId).toBe(nearHome.id);
+    }
+
+    // A changed commute can make the same kin reunion viable; do not ban reunion entirely.
+    job.x = FAR_X;
+    const report = assignMissingResidences(humans, buildings, humans,
+      FINAL_DAILY_ASSIGN_PULSE + 3 * TICKS_PER_DAY);
+    expect(workerA.residenceBuildingId).toBe(kinHome.id);
+    expect(workerB.residenceBuildingId).toBe(kinHome.id);
+    expect(report.relocations.some(move => move.reason === 'family-reunion')).toBe(true);
+  });
+
+  it('reuses a vacancy search without treating a newly employed spouse as idle', () => {
+    const farHome = house(1, FAR_X);
+    const nearHome = house(2, NEAR_X);
+    const nearJob = workplace(3, NEAR_X);
+    const unreachableJob = workplace(4, 4000);
+    const adultA = worker(20, farHome.id, nearJob.id);
+    const adultB = worker(21, farHome.id, nearJob.id);
+    adultA.workerBuildingId = undefined;
+    adultB.workerBuildingId = undefined;
+    adultA.partnerId = adultB.id;
+    adultB.partnerId = adultA.id;
+    const humans = [adultA, adultB];
+    const buildings = [farHome, nearHome, nearJob, unreachableJob];
+    const search = createJobSeekerRelocationSearch(humans, buildings);
+    expect(relocateJobSeekerForVacancy(humans, humans, buildings, unreachableJob, search)).toBe(false);
+    adultB.workerBuildingId = nearJob.id;
+    expect(relocateJobSeekerForVacancy([adultA], humans, buildings, nearJob, search)).toBe(false);
+    expect(adultA.residenceBuildingId).toBe(farHome.id);
+    adultB.workerBuildingId = undefined;
+    expect(relocateJobSeekerForVacancy(humans, humans, buildings, nearJob, search)).toBe(true);
+    expect(humans.map(member => member.residenceBuildingId)).toEqual([nearHome.id, nearHome.id]);
   });
 
   it('swaps two occupied homes when both workers end up closer to their jobs', () => {
