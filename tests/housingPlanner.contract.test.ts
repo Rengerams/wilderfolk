@@ -80,6 +80,19 @@ describe('the relocation plan contract', () => {
     expect(report.relocations.length).toBeGreaterThan(0);
   });
 
+  it('ranks once and visits refused destinations in the same preference order', () => {
+    const homes = [building(13, BuildingType.House), building(10, BuildingType.House),
+      building(12, BuildingType.House), building(11, BuildingType.House)];
+    const unit = family();
+    const visited: number[] = [];
+    const picked = pickResidenceForFamily(unit, unit, homes, undefined, undefined, undefined, (home) => {
+      visited.push(home.id);
+      return home.id === 13;
+    });
+    expect(visited).toEqual([10, 11, 12, 13]);
+    expect(picked).toBe(13);
+  });
+
   it('plans deterministically without writing', () => {
     const homes = [building(10, BuildingType.House)];
     const unit = family();

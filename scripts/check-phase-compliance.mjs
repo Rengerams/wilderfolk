@@ -145,7 +145,18 @@ const HOTEL_SUPERVISION_PR = {
     },
   },
 };
-const EXACT_PATCH_PRS = [PRODUCER_PARITY_CI_PR, STAFFING_VACANCY_PR, STAFFING_ROUTE_ORDER_PR, HOTEL_SUPERVISION_PR];
+// PR #304 reuses the housing search during the staffing prepass; duty code is unchanged.
+const ASSIGNMENT_SEARCH_PR = {
+  branch: 'fix/assignment-performance-20261223',
+  number: '304',
+  files: {
+    'src/game/workforce.ts': {
+      before: '9d20a272ea4b9a2343b98a0a06b2360bf6e32e6bb5226d08087a6301fd0d6e15',
+      after: '1f9e318ecf678f1798585cbd258adefcd33b8de411ed86c26b49f157400eba0c',
+    },
+  },
+};
+const EXACT_PATCH_PRS = [ASSIGNMENT_SEARCH_PR, PRODUCER_PARITY_CI_PR, STAFFING_VACANCY_PR, STAFFING_ROUTE_ORDER_PR, HOTEL_SUPERVISION_PR];
 // PR #297 changes only the housing sweep cache; the duty/attendance code must be byte-identical.
 const HOUSING_PACKING_PR = {
   branch: 'fix/housing-size-packing-20261222',
@@ -689,7 +700,12 @@ function runSelfTest() {
     prNumber: STAFFING_ROUTE_ORDER_PR.number, files: ['src/game/workforce.ts'] };
   const hotelScope = { ...integration, branch: HOTEL_SUPERVISION_PR.branch,
     prNumber: HOTEL_SUPERVISION_PR.number, files: ['src/game/humanTick.ts'] };
+  const assignmentSearchScope = { ...integration, branch: ASSIGNMENT_SEARCH_PR.branch,
+    prNumber: ASSIGNMENT_SEARCH_PR.number, files: ['src/game/workforce.ts'] };
   const exactPatchCases = [
+    ['assignment search cannot change arbitrary workforce code', assignmentSearchScope],
+    ['assignment search cannot edit an unrelated attendance owner', { ...assignmentSearchScope, files: ['src/game/workAttendance.ts'] }],
+    ['another PR cannot claim assignment search scope', { ...assignmentSearchScope, prNumber: '305' }],
     ['hotel supervision cannot change arbitrary realtime code', hotelScope],
     ['hotel supervision cannot edit an unrelated attendance owner', { ...hotelScope, files: ['src/game/workAttendance.ts'] }],
     ['another PR cannot claim hotel supervision scope', { ...hotelScope, prNumber: '302' }],
