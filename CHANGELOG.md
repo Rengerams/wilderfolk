@@ -1,5 +1,7 @@
 # Changelog
 
+- Children may reserve a hotel bed only where an adult parent or custodian is already lodged. They go home if supervision ends; existing bed limits and actual arrival requirements remain.
+
 - Taming restores full energy. Pets below 20% can take their daily ration early, with no second charge at 18:00.
 
 - Preschool children head home at 18:00 and sleep from 20:00 to 06:00 once they arrive. School-age children retain their existing schedule.

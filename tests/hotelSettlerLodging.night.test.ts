@@ -20,6 +20,7 @@ import { isPlayerHuman } from '../src/game/playerHuman';
 import { resetSimRng, setSimSeed } from '../src/game/simRng';
 import { initGame } from '../src/game/worldGen';
 import { tickHumans } from '../src/game/humanTick';
+import { getHumanActivityProjection } from '../src/game/humanStatus';
 
 const TEST_SEED = 20_261_010;
 /** 23:00 — deep night, so `stayIn` is unconditional and the old hourly home snap would fire. */
@@ -154,6 +155,111 @@ afterEach(() => {
 });
 
 describe('settler lodging overnight', () => {
+  it('lets a minor reserve only at the hotel where a parent or custodian is already lodging', () => {
+    const state = newWorld();
+    const home = house(1, 100, WALKER_Y);
+    const nearby = hotel(2, WALKER_X, WALKER_Y);
+    const familyHotel = hotel(3, WALKER_X + 40, WALKER_Y);
+    const child = settler(1, { age: 1, isJuvenile: true, x: WALKER_X, y: WALKER_Y,
+      residenceBuildingId: home.id, motherId: 2 });
+    const mother = settler(2, { x: familyHotel.x, y: familyHotel.y, residenceBuildingId: home.id,
+      hotelStayBuildingId: familyHotel.id, hotelStayUntilTick: state.tick + TICKS_PER_HOUR });
+    const stranger = settler(3, { x: nearby.x, y: nearby.y, residenceBuildingId: home.id,
+      indoorBuildingId: nearby.id, hotelStayBuildingId: nearby.id, hotelStayUntilTick: state.tick + TICKS_PER_HOUR });
+    state.buildings = [home, nearby, familyHotel];
+    state.entities = [child, mother, stranger];
+    const index = createHotelLodgingIndex(state.buildings, state.entities, state.tick);
+
+    expect(lodgingHotelFor(child, state.buildings, state.entities, state.tick, index)).toBeUndefined();
+    expect(child.hotelStayBuildingId).toBeUndefined();
+    mother.indoorBuildingId = familyHotel.id;
+    expect(lodgingHotelFor(child, state.buildings, state.entities, state.tick, index)).toBe(familyHotel);
+    expect(index.settlerLodgers(familyHotel.id)).toBe(2);
+    expect(getHotelRoster(familyHotel, state.entities, state.tick).lodgers).toEqual([child, mother]);
+    expect(isSettlerLodgingAtHotel(child, state.buildings, state.tick, undefined, index.people)).toBe(false);
+    child.indoorBuildingId = familyHotel.id;
+    child.x = familyHotel.x;
+    expect(isSettlerLodgingAtHotel(child, state.buildings, state.tick, child.indoorBuildingId, index.people)).toBe(true);
+    expect(getHumanActivityProjection(state, child)).toMatchObject({
+      activity: 'Sleeping at hotel', target: { buildingId: familyHotel.id },
+    });
+    mother.indoorBuildingId = undefined;
+    expect(isSettlerLodgingAtHotel(child, state.buildings, state.tick, child.indoorBuildingId, index.people)).toBe(false);
+    expect(index.settlerLodgers(familyHotel.id)).toBe(1);
+    expect(getHotelRoster(familyHotel, state.entities, state.tick).lodgers).toEqual([mother]);
+    tickHotelLodging(state);
+    expect(child.hotelStayBuildingId).toBeUndefined();
+  });
+
+  it('credits a child sleep only after real entry beside an adult lodger', () => {
+    const state = newWorld();
+    const home = house(1, 100, WALKER_Y);
+    const inn = hotel(2, WALKER_X, WALKER_Y);
+    const father = settler(2, { x: inn.x, y: inn.y, residenceBuildingId: home.id,
+      indoorBuildingId: inn.id, hotelStayBuildingId: inn.id, hotelStayUntilTick: state.tick + TICKS_PER_HOUR });
+    const child = settler(1, { age: 1, isJuvenile: true, x: inn.x, y: inn.y,
+      fatherId: father.id, residenceBuildingId: home.id, needs: { nutrition: 80, rest: 40, stamina: 60 } });
+    state.buildings = [home, inn];
+    state.entities = [child, father];
+    setSimSeed(TEST_SEED);
+    tickHumans(state, contextFor(state, state.entities));
+    expect(child.hotelStayBuildingId).toBe(inn.id);
+    expect(child.indoorBuildingId).toBe(inn.id);
+    expect(child.needs!.rest).toBeLessThan(40);
+    const before = child.needs!.rest;
+    state.tick++;
+    tickHumans(state, contextFor(state, state.entities));
+    expect(child.needs!.rest).toBeGreaterThan(before);
+    father.alive = false;
+    state.tick++;
+    tickHotelLodging(state);
+    expect(child.hotelStayBuildingId).toBeUndefined();
+    expect(getHotelRoster(inn, state.entities, state.tick).lodgers).toEqual([]);
+  });
+
+  it('clears an unaccompanied saved child reservation and walks home during realtime', () => {
+    const state = newWorld();
+    const home = house(1, 100, WALKER_Y);
+    const inn = hotel(2, WALKER_X + 90, WALKER_Y);
+    const child = settler(1, { age: 1, isJuvenile: true, x: WALKER_X, y: WALKER_Y,
+      residenceBuildingId: home.id, hotelStayBuildingId: inn.id, hotelStayUntilTick: state.tick + TICKS_PER_HOUR,
+      needs: { nutrition: 80, rest: 40, stamina: 60, severeHungerTicks: 0 } });
+    state.buildings = [home, inn];
+    state.entities = [child];
+    expect(countHotelSettlerLodgers(inn, state.entities, state.tick)).toBe(0);
+    tickHotelLodging(state);
+    expect(child.hotelStayBuildingId).toBeUndefined();
+    setSimSeed(TEST_SEED);
+    tickHumans(state, contextFor(state, [child]));
+    expect(child.vx).toBeLessThan(0);
+    expect(child.hotelStayBuildingId).toBeUndefined();
+    expect(child.needs!.rest).toBeLessThan(40);
+  });
+
+  it('accepts a resident adoptive guardian but never exceeds the eight-bed capacity', () => {
+    const state = newWorld();
+    const home = house(1, 100, WALKER_Y);
+    const inn = hotel(2, WALKER_X, WALKER_Y);
+    const guardian = settler(2, { x: inn.x, y: inn.y, residenceBuildingId: home.id,
+      indoorBuildingId: inn.id, hotelStayBuildingId: inn.id, hotelStayUntilTick: state.tick + TICKS_PER_HOUR });
+    const child = settler(1, { age: 12, isJuvenile: true, x: inn.x, y: inn.y,
+      residenceBuildingId: home.id, adoptiveFatherId: guardian.id });
+    const others = Array.from({ length: HOTEL_GUEST_CAPACITY - 1 }, (_, i) =>
+      settler(10 + i, { x: inn.x, y: inn.y, residenceBuildingId: home.id,
+        hotelStayBuildingId: inn.id, hotelStayUntilTick: state.tick + TICKS_PER_HOUR }));
+    state.buildings = [home, inn];
+    state.entities = [child, guardian, ...others];
+    const index = createHotelLodgingIndex(state.buildings, state.entities, state.tick);
+    expect(lodgingHotelFor(child, state.buildings, state.entities, state.tick, index)).toBeUndefined();
+    checkoutHotelLodger(others[0], index);
+    expect(lodgingHotelFor(child, state.buildings, state.entities, state.tick, index)).toBe(inn);
+    expect(index.settlerLodgers(inn.id)).toBe(HOTEL_GUEST_CAPACITY);
+    checkoutHotelLodger(guardian, index);
+    expect(index.settlerLodgers(inn.id)).toBe(HOTEL_GUEST_CAPACITY - 2);
+    checkoutHotelLodger(child, index);
+    expect(index.settlerLodgers(inn.id)).toBe(HOTEL_GUEST_CAPACITY - 2);
+  });
+
   it('does not double-release a bed before lazy index initialization', () => {
     const state = newWorld();
     const home = house(1, 100, WALKER_Y);
