@@ -77,6 +77,25 @@ const PRODUCER_PARITY_CI_PR = {
     },
   },
 };
+// PR #300 only changes the age-specific sleep plan and its consumers.
+const CHILD_SLEEP_PR = {
+  branch: 'fix/preschool-bedtime-20261223',
+  number: '300',
+  files: {
+    'src/game/humanSchedule.ts': {
+      before: 'ae5e84d2ef3b4d1b7c04e23c4e364d52e4c9bdddef040b632db7256f9958e531',
+      after: '8c45e3538dc3b624e44a269774449493487843a72d92d458e7dad5115cd0bc24',
+    },
+    'src/game/humanTick.ts': {
+      before: '76b20ee900ed2efa43883087fa9bfcaa8a739f676e0b79d1025458f907dd2a36',
+      after: '595f73b44718263789ced35e6ae97e80817ab98f13ab014f5e70e13253f89bba',
+    },
+    'src/game/humanStatus.ts': {
+      before: '488607f1291d9b6de4ad569a76cb1a310a6edcd2e6e42c9203272aeea12ac198',
+      after: '42b5f69307c483d4cf1ce729704be6a61a6e0ac42be1d535bb33ff97346aba1e',
+    },
+  },
+};
 // PR #298 changes only the vacancy projection and exports the existing idle predicate.
 const STAFFING_VACANCY_PR = {
   branch: 'fix/staffing-vacancy-explanation-20261222',
@@ -404,7 +423,7 @@ function unregisteredProofPhase(manifest, { branch, prNumber, baseRef, base, hea
   if (protectedEdits.length > 0) {
     const renames = readRenames(manifest, mergeBase, head);
     const permitted = protectedEdits.every(file => {
-      const exactPatch = EXACT_PATCH_PRS.find((pr) => branch === pr.branch && prNumber === pr.number);
+      const exactPatch = [CHILD_SLEEP_PR, ...EXACT_PATCH_PRS].find((pr) => branch === pr.branch && prNumber === pr.number);
       if (exactPatch && Object.hasOwn(exactPatch.files, file)) {
         const approved = exactPatch.files[file];
         return createHash('sha256').update(readSource(mergeBase, file)).digest('hex') === approved.before &&
@@ -643,6 +662,7 @@ function runSelfTest() {
   const producerRepair = { ...integration, branch: PRODUCER_PARITY_CI_PR.branch,
     prNumber: PRODUCER_PARITY_CI_PR.number, files: ['.github/workflows/calendar-scheduler.yml'] };
   integrationManifest.sharedScopeFiles.push(...Object.keys(STAFFING_VACANCY_PR.files));
+  integrationManifest.sharedScopeFiles.push(...Object.keys(CHILD_SLEEP_PR.files));
   const staffScope = { ...integration, branch: STAFFING_VACANCY_PR.branch,
     prNumber: STAFFING_VACANCY_PR.number, files: ['src/game/workforce.ts'] };
   const routeScope = { ...integration, branch: STAFFING_ROUTE_ORDER_PR.branch,
@@ -658,6 +678,12 @@ function runSelfTest() {
     ['approved producer repair cannot change arbitrary package content', { ...producerRepair, files: ['package.json'] }],
     ['another PR cannot claim producer repair scope', { ...producerRepair, prNumber: '295' }],
     ['producer repair cannot edit a protected owner', { ...producerRepair, files: ['src/game/workAttendance.ts'] }],
+    ['preschool sleep cannot change arbitrary realtime code', { ...integration, branch: CHILD_SLEEP_PR.branch,
+      prNumber: CHILD_SLEEP_PR.number, files: ['src/game/humanTick.ts'] }],
+    ['another PR cannot claim preschool sleep scope', { ...integration, branch: CHILD_SLEEP_PR.branch,
+      prNumber: '301', files: ['src/game/humanTick.ts'] }],
+    ['preschool sleep cannot edit an unrelated attendance owner', { ...integration, branch: CHILD_SLEEP_PR.branch,
+      prNumber: CHILD_SLEEP_PR.number, files: ['src/game/workAttendance.ts'] }],
   ];
   integrationManifest.phases.A2.scopeFiles.push(HOUSING_PACKING_PR.file);
   const housingPackingInfo = { ...integration, branch: HOUSING_PACKING_PR.branch,

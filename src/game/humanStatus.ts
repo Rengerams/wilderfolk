@@ -7,7 +7,7 @@ import { citizenGivenName } from './citizenId';
 import { JobType } from './gameTypes';
 import { getAbsoluteCalendarDay, getHourOfDay } from './dayCycleClock';
 import { EVENING_START } from './dayCycle';
-import { isAsleepAtHome, isFestivalGatherer, prefersHomeTonightFor } from './humanSchedule';
+import { childSleepPlan, isAsleepAtHome, isFestivalGatherer, prefersHomeTonightFor } from './humanSchedule';
 import { isNearResidence } from './housingModel';
 import { getWorkSchedule, getWorkScheduleLabel } from './workSchedule';
 import { getAssignedSchool, isSchoolAge, isAttendingSchool, hasTeacherPresent,
@@ -115,7 +115,7 @@ export function getHumanActivityStatus(
   const shift = resolveShift(state, entity, workplace);
   const onWorkSchedule = !entity.isJuvenile && workplace != null && shift.onShift;
   // The verdict is the simulation owner's, so the label cannot drift from what the settler does.
-  if (isFestivalGatherer(hourOfDay, festivalActive, onWorkSchedule || workReason.code === 'walking-to-work' || schoolSchedule.onShift || schoolSchedule.commuteDue, entity.job === JobType.Innkeeper)) {
+  if (isFestivalGatherer(hourOfDay, festivalActive, onWorkSchedule || workReason.code === 'walking-to-work' || schoolSchedule.onShift || schoolSchedule.commuteDue || childSleepPlan(entity, hourOfDay)?.headHome === true, entity.job === JobType.Innkeeper)) {
     return 'Gathering at festival';
   }
 

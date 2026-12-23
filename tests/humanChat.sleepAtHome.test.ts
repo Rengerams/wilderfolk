@@ -19,7 +19,7 @@ import { isPlayerHuman } from '../src/game/playerHuman';
 import { initGame } from '../src/game/worldGen';
 import { SOCIAL_STAGGER } from '../src/game/adaptiveSpatialQuery';
 import { tickHumans } from '../src/game/humanTick';
-import { commuteHumanToBuilding, enterHumanBuilding, homeStandPosition } from '../src/game/simulation/humanMovement';
+import { commuteHumanToBuilding, enterHumanBuilding, homeStandPosition, isCommutingToBuilding } from '../src/game/simulation/humanMovement';
 
 const TEST_SEED = 20_260_916;
 const AMBIENT_CHANCE = 0.036 * PER_TICK_RATE_SCALE;
@@ -153,6 +153,31 @@ afterEach(() => {
 });
 
 describe('isAsleepAtHome', () => {
+  it('sends a preschool child home at 18:00 and observes sleep only after arrival at 20:00', () => {
+    const state = newWorld();
+    const home = house(1, { occupants: [1] });
+    const child = settler(1, { age: 1, isJuvenile: true, x: 350, y: 100,
+      residenceBuildingId: home.id, needs: { nutrition: 90, rest: 50, stamina: 70 } });
+    state.entities = [child];
+    state.buildings = [home];
+    state.tick = TICKS_PER_DAY + 18 * TICKS_PER_HOUR;
+    tickHumans(state, contextFor(state, [child]));
+    expect(isCommutingToBuilding(child, home)).toBe(true);
+    expect(child.indoorBuildingId).toBeUndefined();
+    expect(child.needs!.rest).toBeLessThan(50);
+    for (let i = 1; i <= 2 * TICKS_PER_HOUR; i++) {
+      state.tick++;
+      tickHumans(state, contextFor(state, [child]));
+    }
+    expect(child.indoorBuildingId).toBe(home.id);
+    expect(isAsleepAtHome(child, [home], 20)).toBe(true);
+    const rest = child.needs!.rest;
+    state.tick++;
+    tickHumans(state, contextFor(state, [child]));
+    expect(child.needs!.rest).toBeGreaterThan(rest);
+    expect(isAsleepAtHome({ ...child, age: 6 }, [home], 20)).toBe(false);
+  });
+
   const home = house(1);
   const atHome = settler(1, { x: home.x + home.width / 2, y: home.y + home.height / 2, residenceBuildingId: home.id });
 
