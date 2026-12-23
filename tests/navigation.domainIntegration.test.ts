@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BuildingType, EntityType, PATH_CELL, TerrainType } from '../src/game/gameTypes';
 import { beginCommuteRoutePass, isWithinAssignableCommute, quoteBuildingCommute } from '../src/game/commuteReach';
 import { findSchoolForChild, syncSchoolAssignments } from '../src/game/education';
-import { resetPathGridCaches, setCurrentPathMap } from '../src/game/pathfinding';
+import { resetPathGridCaches, setCurrentPathMap, beginNavigationTick, advanceNavigationTick, endNavigationTick } from '../src/game/pathfinding';
 import { building, human } from '../src/test/factories';
 import { testWorldMap } from '../src/test/worldMapFixtures';
 
@@ -51,6 +51,56 @@ describe('shared navigation decisions use the same real walkable map', () => {
     const assigned = syncSchoolAssignments([child], [home, school], true, 8);
     expect(assigned.has(child.id)).toBe(false);
     expect(child.schoolBuildingId).toBeUndefined();
+  });
+
+  it('releases a geometrically impossible old seat immediately and resumes pending nearby school prices', () => {
+    const map = testWorldMap({ tilesX: 220, tilesY: 45, seed: 4004 });
+    const home = building(23, BuildingType.House, { x: 100, y: 200 });
+    const far = building(24, BuildingType.School, { x: 1700, y: 200, occupants: [100] });
+    const near = building(25, BuildingType.School, { x: 240, y: 200, occupants: [101] });
+    const child = human(26, { age: 10, x: near.x, y: near.y,
+      residenceBuildingId: home.id, schoolBuildingId: far.id });
+    const buildings = [home, far, near];
+    setCurrentPathMap(map, buildings);
+    for (let tick = 1; tick <= 30; tick++) {
+      beginNavigationTick(tick);
+      try {
+        syncSchoolAssignments([child], buildings, false, 8);
+        expect(child.schoolBuildingId).not.toBe(far.id);
+        advanceNavigationTick();
+      } finally { endNavigationTick(); }
+      if (child.schoolBuildingId === near.id) break;
+    }
+    expect(child.schoolBuildingId).toBe(near.id);
+  });
+
+  it('opens a full nearby school seat by moving a flexible pupil to another reachable vacancy', () => {
+    const home = building(50, BuildingType.House, { x: 100, y: 200 });
+    const flexibleHome = building(51, BuildingType.House, { x: 550, y: 200 });
+    const near = building(52, BuildingType.School, { x: 250, y: 200, occupants: [100] });
+    const alternative = building(53, BuildingType.School, { x: 900, y: 200, occupants: [101] });
+    const fixed = Array.from({ length: 9 }, (_, i) => human(1000 + i, {
+      age: 10, x: home.x, y: home.y, residenceBuildingId: home.id, schoolBuildingId: near.id,
+    }));
+    const flexible = human(60, { age: 10, x: flexibleHome.x, y: flexibleHome.y,
+      residenceBuildingId: flexibleHome.id, schoolBuildingId: near.id });
+    const waiting = human(61, { age: 10, x: home.x, y: home.y, residenceBuildingId: home.id });
+    const pupils = [...fixed, flexible, waiting];
+    const buildings = [home, flexibleHome, near, alternative];
+    setCurrentPathMap(null);
+    flexible.indoorBuildingId = near.id;
+    syncSchoolAssignments(pupils, buildings, false, 8);
+    expect(waiting.schoolBuildingId).toBeUndefined();
+    expect(flexible.schoolBuildingId).toBe(near.id);
+    flexible.indoorBuildingId = undefined;
+    const assignments = syncSchoolAssignments(pupils, buildings, false, 8);
+    expect(assignments.size).toBe(pupils.length);
+    expect(waiting.schoolBuildingId).toBe(near.id);
+    expect(flexible.schoolBuildingId).toBe(alternative.id);
+    expect(fixed.every((child) => child.schoolBuildingId === near.id)).toBe(true);
+    syncSchoolAssignments(pupils, buildings, false, 8);
+    expect(flexible.schoolBuildingId).toBe(alternative.id);
+    expect(waiting.schoolBuildingId).toBe(near.id);
   });
 
   it('keeps a valid incumbent school seat on the daily review', () => {

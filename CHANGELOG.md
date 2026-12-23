@@ -1,5 +1,7 @@
 # Changelog
 
+- School enrollment drops provably over-limit seats immediately and retries pending routes. Reachable vacancy exchanges let more children attend without overcrowding or losing an existing pupil.
+
 - Children may reserve a hotel bed only where an adult parent or custodian is already lodged. They go home if supervision ends; existing bed limits and actual arrival requirements remain.
 
 - Taming restores full energy. Pets below 20% can take their daily ration early, with no second charge at 18:00.

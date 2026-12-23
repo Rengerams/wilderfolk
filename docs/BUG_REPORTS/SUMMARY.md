@@ -1,5 +1,7 @@
 # Bug report summary — one line per report
 
+**2026-12-23 — [School seats remain assigned beyond the commute limit](../bug_report/2026-12-23-school-route-starvation.md):** release impossible seats, refresh bounded route requests, and match reachable vacancies including enrollment-increasing transfers.
+
 **2026-12-23 — [Minors can reserve hotel beds independently](../bug_report/2026-12-23-unaccompanied-child-hotel-lodging.md):** require a parent or custodian physically lodged in the same hotel; release unaccompanied beds and retain homeward fallback.
 
 **2026-12-23 — [Nearby job applicants wait behind distant route requests](../bug_report/2026-12-23-workforce-nearby-route-starvation.md):** confirmed with a bounded-route regression; sort safe lower bounds and prune worse bands before pricing.

@@ -14,7 +14,7 @@ import { evaluateAptitudeInfluence } from './personality/traitEvaluation';
 import { isAtBuildingReach } from './buildingAccess';
 import { commuteDistanceFromResidence } from './simulation/humanMovement';
 import { getCurrentPathGrid } from './pathfinding';
-import { quoteBuildingCommute, commuteLeadHoursFor, MAX_ASSIGNABLE_COMMUTE_HOURS } from './commuteReach';
+import { quoteBuildingCommute, commuteLeadHoursFor, MAX_ASSIGNABLE_COMMUTE_HOURS, straightLineCommuteLowerBoundHours, beginCommuteRoutePass } from './commuteReach';
 import { SPECIES_CONFIG } from './speciesConfig';
 
 /** School days for basic graduation perks. */
@@ -105,6 +105,46 @@ export function findNearestStaffedSchool(
   return best;
 }
 
+interface SchoolRouteOption {
+  school: Building;
+  cost: number;
+}
+
+/** Impossible even at the best road speed is a final verdict, not a pending path search. */
+function schoolWithinPossibleReach(origin: Entity | Building, school: Building, walkSpeed: number): boolean {
+  return straightLineCommuteLowerBoundHours(origin, school, walkSpeed) <= MAX_ASSIGNABLE_COMMUTE_HOURS;
+}
+
+/** Price only potentially viable vacancies; preserve the distinction between pending and rejected. */
+function priceSchoolRoutes(
+  child: Entity,
+  home: Building | undefined,
+  schools: readonly Building[],
+  reserved: ReadonlyMap<number, number> | undefined,
+  walkSpeed: number,
+): { options: SchoolRouteOption[]; pending: Set<number> } {
+  const gridReady = !!getCurrentPathGrid();
+  const options: SchoolRouteOption[] = [];
+  const pending = new Set<number>();
+  for (const school of schools) {
+    if ((reserved?.get(school.id) ?? 0) >= schoolCapacity(school)
+      || !schoolWithinPossibleReach(home ?? child, school, walkSpeed)) continue;
+    const route = gridReady ? quoteBuildingCommute(home ?? child, school, walkSpeed) : null;
+    if (route?.status === 'pending') {
+      pending.add(school.id);
+      continue;
+    }
+    if (route?.status === 'unreachable') continue;
+    const distance = route?.status === 'priced'
+      ? route.costTiles * PATH_CELL : commuteDistanceFromResidence(child, home, school);
+    const hours = route?.status === 'priced'
+      ? route.leadHours : commuteLeadHoursFor(distance, walkSpeed);
+    if (hours <= MAX_ASSIGNABLE_COMMUTE_HOURS) options.push({ school, cost: distance });
+  }
+  options.sort((a, b) => a.cost - b.cost);
+  return { options, pending };
+}
+
 export function findSchoolForChild(
   child: Entity,
   buildings: readonly Building[],
@@ -115,45 +155,69 @@ export function findSchoolForChild(
   const schools = findStaffedSchools(buildings);
   const home = buildings.find((b) => b.id === child.residenceBuildingId);
   const current = schools.find((b) => b.id === child.schoolBuildingId);
-  if (current && !reviewTransfer && (reserved?.get(current.id) ?? 0) < schoolCapacity(current)) return current;
+  if (current && !reviewTransfer && (reserved?.get(current.id) ?? 0) < schoolCapacity(current)
+    && schoolWithinPossibleReach(home ?? child, current, walkSpeed)) return current;
 
-  const gridReady = !!getCurrentPathGrid();
-  let best: Building | undefined;
-  let bestCost = Infinity;
-  let currentCost = Infinity;
-  let currentEligible = false;
-  let currentPending = false;
-  let pending = false;
-  for (const school of schools) {
-    if ((reserved?.get(school.id) ?? 0) >= schoolCapacity(school)) continue;
-    const route = gridReady ? quoteBuildingCommute(home ?? child, school, walkSpeed) : null;
-    if (route?.status === 'pending') {
-      pending = true;
-      if (current?.id === school.id) currentPending = true;
-      continue;
-    }
-    if (route?.status === 'unreachable') continue;
-    const distance = route?.status === 'priced'
-      ? route.costTiles * PATH_CELL : commuteDistanceFromResidence(child, home, school);
-    const hours = route?.status === 'priced'
-      ? route.leadHours : commuteLeadHoursFor(distance, walkSpeed);
-    if (current?.id === school.id) currentCost = distance;
-    if (hours > MAX_ASSIGNABLE_COMMUTE_HOURS) continue;
-    if (current?.id === school.id) currentEligible = true;
-    const cost = distance;
-    if (cost < bestCost) {
-      best = school;
-      bestCost = cost;
-    }
+  const { options, pending } = priceSchoolRoutes(child, home, schools, reserved, walkSpeed);
+  const best = options[0];
+  const incumbent = options.find((option) => option.school.id === current?.id);
+  if (current && pending.has(current.id)) return current;
+  if (!incumbent) return best?.school;
+  if (pending.size || !best || current?.id === best.school.id) return incumbent.school;
+  if (incumbent.cost - best.cost < 12 || best.cost > incumbent.cost * 0.75) return incumbent.school;
+  return best.school;
+}
+
+interface SchoolPlacementPupil {
+  child: Entity;
+  options?: SchoolRouteOption[];
+}
+
+/** Find an augmenting vacancy path without discarding any enrolled child's seat. */
+function matchSchoolVacancies(
+  waiting: readonly SchoolPlacementPupil[],
+  assignments: ReadonlyMap<number, Building>,
+  children: readonly Entity[],
+  optionsFor: (child: Entity) => SchoolRouteOption[],
+): Map<number, Building> {
+  const matches = new Map<number, Building>();
+  const bySchool = new Map<number, SchoolPlacementPupil[]>();
+  for (const child of children) {
+    const current = assignments.get(child.id);
+    if (!current) continue;
+    const pupils = bySchool.get(current.id) ?? [];
+    pupils.push({ child });
+    bySchool.set(current.id, pupils);
   }
-  // The current seat survives missing route evidence, not a completed over-limit or
-  // unreachable verdict. Free an ineligible seat even when no alternative is available.
-  if (!current) return best;
-  if (currentPending) return current;
-  if (!currentEligible) return best;
-  if (pending || !best || current.id === best.id) return current;
-  if (currentCost - bestCost < 12 || bestCost > currentCost * 0.75) return current;
-  return best;
+  const place = (pupil: SchoolPlacementPupil, visited: Set<number>): boolean => {
+    const options = pupil.options ??= optionsFor(pupil.child);
+    for (const { school } of options) {
+      if (visited.has(school.id)) continue;
+      const occupants = bySchool.get(school.id) ?? [];
+      if (occupants.length >= schoolCapacity(school)) continue;
+      occupants.push(pupil);
+      bySchool.set(school.id, occupants);
+      matches.set(pupil.child.id, school);
+      return true;
+    }
+    for (const { school } of options) {
+      if (visited.has(school.id)) continue;
+      visited.add(school.id);
+      const occupants = bySchool.get(school.id) ?? [];
+      for (let i = 0; i < occupants.length; i++) {
+        if (occupants[i].child.indoorBuildingId === school.id || !place(occupants[i], visited)) continue;
+        occupants[i] = pupil;
+        matches.set(pupil.child.id, school);
+        return true;
+      }
+    }
+    return false;
+  };
+  // Scarce confirmed options first; ties retain the world's existing order.
+  for (const pupil of [...waiting].sort((a, b) => a.options!.length - b.options!.length)) {
+    if (pupil.options!.length) place(pupil, new Set());
+  }
+  return matches;
 }
 
 /** Keep existing seats first; review closer schools on a new day. */
@@ -164,7 +228,9 @@ export function syncSchoolAssignments(
   walkSpeed: number,
 ): Map<number, Building> {
   const assignments = new Map<number, Building>();
-  const staffed = new Map(findStaffedSchools(buildings).map((school) => [school.id, school]));
+  const schools = findStaffedSchools(buildings);
+  const staffed = new Map(schools.map((school) => [school.id, school]));
+  const buildingsById = new Map(buildings.map((building) => [building.id, building]));
   const reserved = new Map<number, number>();
   const children = humans.filter(isSchoolAge);
   // A settler who is no longer a pupil holds no seat: released here, where it is assigned, so no
@@ -176,25 +242,41 @@ export function syncSchoolAssignments(
   }
   for (const child of children) {
     const current = staffed.get(child.schoolBuildingId ?? -1);
-    if (!current || (reserved.get(current.id) ?? 0) >= schoolCapacity(current)) {
+    const home = buildingsById.get(child.residenceBuildingId ?? -1);
+    if (!current || (reserved.get(current.id) ?? 0) >= schoolCapacity(current)
+      || (home != null && !schoolWithinPossibleReach(home, current, walkSpeed))) {
       child.schoolBuildingId = undefined;
       continue;
     }
     assignments.set(child.id, current);
     reserved.set(current.id, (reserved.get(current.id) ?? 0) + 1);
   }
-  for (const child of children) {
-    const current = assignments.get(child.id);
-    if (current && !reviewTransfers) continue;
-    if (current) reserved.set(current.id, (reserved.get(current.id) ?? 1) - 1);
-    const selected = findSchoolForChild(child, buildings, reserved, reviewTransfers, walkSpeed);
-    if (selected) {
-      assignments.set(child.id, selected);
-      reserved.set(selected.id, (reserved.get(selected.id) ?? 0) + 1);
-    } else {
-      assignments.delete(child.id);
+  if (reviewTransfers || assignments.size < children.length) beginCommuteRoutePass();
+  if (reviewTransfers) {
+    for (const child of children) {
+      const current = assignments.get(child.id);
+      if (!current) continue;
+      reserved.set(current.id, (reserved.get(current.id) ?? 1) - 1);
+      const selected = findSchoolForChild(child, buildings, reserved, true, walkSpeed);
+      if (selected) {
+        assignments.set(child.id, selected);
+        reserved.set(selected.id, (reserved.get(selected.id) ?? 0) + 1);
+      } else assignments.delete(child.id);
+      child.schoolBuildingId = selected?.id;
     }
-    child.schoolBuildingId = selected?.id;
+  }
+  const waiting = children.filter((child) => !assignments.has(child.id));
+  if (!waiting.length || !schools.some((school) => (reserved.get(school.id) ?? 0) < schoolCapacity(school))) return assignments;
+  const optionsFor = (child: Entity): SchoolRouteOption[] =>
+    priceSchoolRoutes(child, buildingsById.get(child.residenceBuildingId ?? -1), schools, undefined, walkSpeed).options;
+  const candidates = waiting.map((child) => ({ child, options: optionsFor(child) }));
+  const matched = matchSchoolVacancies(candidates, assignments, children, optionsFor);
+  for (const child of children) {
+    const school = matched.get(child.id);
+    if (school) {
+      child.schoolBuildingId = school.id;
+      assignments.set(child.id, school);
+    }
   }
   return assignments;
 }
