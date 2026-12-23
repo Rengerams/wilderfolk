@@ -126,7 +126,26 @@ const STAFFING_ROUTE_ORDER_PR = {
     },
   },
 };
-const EXACT_PATCH_PRS = [PRODUCER_PARITY_CI_PR, STAFFING_VACANCY_PR, STAFFING_ROUTE_ORDER_PR];
+// PR #301 changes only supervised hotel lodging consumers; all shipped phase proofs still apply.
+const HOTEL_SUPERVISION_PR = {
+  branch: 'fix/child-hotel-supervision-20261223',
+  number: '301',
+  files: {
+    'src/game/humanTick.ts': {
+      before: '595f73b44718263789ced35e6ae97e80817ab98f13ab014f5e70e13253f89bba',
+      after: 'aa1ec7d691058256096bcffee83100db289edaf0e2d8f6bc2afe9519d211ead7',
+    },
+    'src/game/humanStatus.ts': {
+      before: '42b5f69307c483d4cf1ce729704be6a61a6e0ac42be1d535bb33ff97346aba1e',
+      after: 'a4e710ec40fad7ccae8e6b79eba3f6df2439dabf2351f0be17735df517233589',
+    },
+    'src/components/SelectedBuildingPanel.tsx': {
+      before: 'dd33440730e4d5e44e0ca19a8327725b8e495de4fa32bd4a3b849e98066a86bd',
+      after: '07a8e502954ea0d2a1b089f454e3ab491968c170172870a03bd68af206391840',
+    },
+  },
+};
+const EXACT_PATCH_PRS = [PRODUCER_PARITY_CI_PR, STAFFING_VACANCY_PR, STAFFING_ROUTE_ORDER_PR, HOTEL_SUPERVISION_PR];
 // PR #297 changes only the housing sweep cache; the duty/attendance code must be byte-identical.
 const HOUSING_PACKING_PR = {
   branch: 'fix/housing-size-packing-20261222',
@@ -663,11 +682,17 @@ function runSelfTest() {
     prNumber: PRODUCER_PARITY_CI_PR.number, files: ['.github/workflows/calendar-scheduler.yml'] };
   integrationManifest.sharedScopeFiles.push(...Object.keys(STAFFING_VACANCY_PR.files));
   integrationManifest.sharedScopeFiles.push(...Object.keys(CHILD_SLEEP_PR.files));
+  integrationManifest.sharedScopeFiles.push(...Object.keys(HOTEL_SUPERVISION_PR.files));
   const staffScope = { ...integration, branch: STAFFING_VACANCY_PR.branch,
     prNumber: STAFFING_VACANCY_PR.number, files: ['src/game/workforce.ts'] };
   const routeScope = { ...integration, branch: STAFFING_ROUTE_ORDER_PR.branch,
     prNumber: STAFFING_ROUTE_ORDER_PR.number, files: ['src/game/workforce.ts'] };
+  const hotelScope = { ...integration, branch: HOTEL_SUPERVISION_PR.branch,
+    prNumber: HOTEL_SUPERVISION_PR.number, files: ['src/game/humanTick.ts'] };
   const exactPatchCases = [
+    ['hotel supervision cannot change arbitrary realtime code', hotelScope],
+    ['hotel supervision cannot edit an unrelated attendance owner', { ...hotelScope, files: ['src/game/workAttendance.ts'] }],
+    ['another PR cannot claim hotel supervision scope', { ...hotelScope, prNumber: '302' }],
     ['staff route ordering cannot change arbitrary workforce code', routeScope],
     ['staff route ordering cannot edit another protected owner', { ...routeScope, files: ['src/game/workAttendance.ts'] }],
     ['another PR cannot claim staff route scope', { ...routeScope, prNumber: '300' }],

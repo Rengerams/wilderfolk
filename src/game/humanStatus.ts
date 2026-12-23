@@ -4,11 +4,12 @@
  */
 import type { Building, Entity, WorldState } from './gameTypes';
 import { citizenGivenName } from './citizenId';
-import { JobType } from './gameTypes';
+import { BuildingType, JobType } from './gameTypes';
 import { getAbsoluteCalendarDay, getHourOfDay } from './dayCycleClock';
 import { EVENING_START } from './dayCycle';
 import { childSleepPlan, isAsleepAtHome, isFestivalGatherer, prefersHomeTonightFor } from './humanSchedule';
 import { isNearResidence } from './housingModel';
+import { holdsSettlerHotelBed, hotelLodgingPeople, isSettlerLodgingAtHotel } from './hotelStay';
 import { getWorkSchedule, getWorkScheduleLabel } from './workSchedule';
 import { getAssignedSchool, isSchoolAge, isAttendingSchool, hasTeacherPresent,
   isSchoolTime, isChildAtSchool, resolveSchoolSchedule, SCHOOL_START_HOUR, SCHOOL_END_HOUR } from './education';
@@ -130,6 +131,12 @@ export function getHumanActivityStatus(
     if (home) {
       return isNearResidence(entity, state.buildings) ? 'Sleeping (recovering)' : 'Walking home to sleep';
     }
+  }
+  if (entity.hotelStayBuildingId != null) {
+    const people = hotelLodgingPeople(state.entities, state.genealogyRegistry);
+    if (isSettlerLodgingAtHotel(entity, state.buildings, state.tick, entity.indoorBuildingId, people)) return 'Sleeping at hotel';
+    const hotel = state.buildings.find((building) => building.id === entity.hotelStayBuildingId && building.completed && building.type === BuildingType.Hotel);
+    if (hotel && holdsSettlerHotelBed(entity, hotel.id, state.tick, people) && isCommutingToBuilding(entity, hotel)) return 'Walking to hotel';
   }
   if (isAsleepAtHome(entity, state.buildings, hourOfDay, onWorkSchedule)) return 'Sleeping';
 
@@ -292,6 +299,10 @@ export function getHumanActivityProjection(
     }
     if (!entity.isJuvenile && entity.combatTicks != null && entity.combatTicks > 0) {
       return { kind: 'combat', label: 'Combat', x: entity.x, y: entity.y };
+    }
+    if (activity === 'Walking to hotel' || activity === 'Sleeping at hotel') {
+      const hotel = state.buildings.find((building) => building.id === entity.hotelStayBuildingId);
+      if (hotel) return { kind: 'nearby-building', label: labelFor(hotel), buildingId: hotel.id, ...buildingAccessPoint(hotel) };
     }
     if (activity === 'Walking home' && homeBuilding) {
       const point = buildingAccessPoint(homeBuilding);

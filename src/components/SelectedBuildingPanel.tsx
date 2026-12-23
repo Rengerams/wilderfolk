@@ -28,7 +28,7 @@ import { BUILDING_TYPE_CODES, MINE_ORES, mineOreForMode, type MineMode } from '.
 import { canHostTownFestival, describeTownHallPerks, TOWN_HALL_FESTIVAL_COST, TOWN_HALL_FESTIVAL_DAYS } from '../game/townHall';
 import { prisonPrisonerCapacity, prisonShiftsAtHour, vacantPrisonShifts } from '../game/prisonShifts';
 import { prisonGuardIds, projectPrisonDutyRoster } from '../game/prisonGuardDuty';
-import { describeHotelRoster, getHotelRoster, isSettlerLodgingAtHotel } from '../game/hotelStay';
+import { describeHotelRoster, getHotelRoster, hotelLodgingPeople, isSettlerLodgingAtHotel } from '../game/hotelStay';
 
 import { describeHospitalReputation, describeHospitalRoster, getHospitalRoster } from '../game/hospitalCare';
 import { hospitalDoctorRoster, hospitalCoverageSummary, countHospitalRestingDoctors, doctorHospitalDuty, HOSPITAL_SHIFT_WINDOWS } from '../game/hospitalShifts';
@@ -462,8 +462,9 @@ export default function SelectedBuildingPanel({
           );
         })()}
         {building.completed && building.type === BuildingType.Hotel && (() => {
-          const roster = getHotelRoster(building, state.entities, state.tick);
+          const roster = getHotelRoster(building, state.entities, state.tick, state.genealogyRegistry);
           const summary = describeHotelRoster(roster, building.occupants.length > 0);
+          const hotelPeople = hotelLodgingPeople(state.entities, state.genealogyRegistry);
           return (
             <div className="mt-2 space-y-1 rounded-lg border border-cyan-700/40 bg-cyan-950/30 p-2">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-cyan-300">
@@ -476,7 +477,7 @@ export default function SelectedBuildingPanel({
                     <li key={lodger.id} className="flex items-baseline justify-between gap-2 text-[11px]">
                       <span className="truncate text-stone-200">{formatCitizenName(lodger)}</span>
                       <span className="shrink-0 text-emerald-300">
-                        {isSettlerLodgingAtHotel(lodger, state.buildings, state.tick)
+                        {isSettlerLodgingAtHotel(lodger, state.buildings, state.tick, lodger.indoorBuildingId, hotelPeople)
                           ? 'settler · asleep' : 'settler · bed reserved'}
                       </span>
                     </li>

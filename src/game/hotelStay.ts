@@ -19,7 +19,10 @@ import {
 import { commuteLeadHoursFor, MAX_ASSIGNABLE_COMMUTE_HOURS } from './commuteReach';
 import { commuteDistanceToBuilding } from './simulation/humanMovement';
 import { isPlayerHuman } from './playerHuman';
-import { hasResidenceAssignment } from './housingModel';
+import { getChildCustodian, hasResidenceAssignment } from './housingModel';
+import { childSleepPlan } from './humanSchedule';
+import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
+import type { GenealogyRegistry } from './genealogyTypes';
 import { SPECIES_CONFIG } from './speciesConfig';
 import { addNotification } from './simEffects';
 import { logEvent } from './eventLog';
@@ -109,37 +112,70 @@ function lodgingHotelsFor(
   return hotels;
 }
 
-/** A living settler's assigned bed, including the walk to the hotel. */
-function holdsSettlerHotelBed(entity: Entity, hotelId: number, tick: number): boolean {
+/** A current reservation pointer, before checking a minor's supervision. */
+function hasLiveHotelReservation(entity: Entity, hotelId: number, tick: number): boolean {
   return entity.alive && isPlayerHuman(entity)
     && entity.prisonBuildingId == null && !entity.raidDeploymentId
     && entity.hotelStayBuildingId === hotelId
     && entity.hotelStayUntilTick != null && tick < entity.hotelStayUntilTick;
 }
 
-/** Reserved settler beds, including guests who have not arrived yet. */
-export function countHotelSettlerLodgers(hotel: Building, entities: readonly Entity[], tick: number): number {
-  let lodgers = 0;
-  for (const entity of entities) {
-    if (holdsSettlerHotelBed(entity, hotel.id, tick)) lodgers++;
-  }
-  return lodgers;
+export interface HotelLodgingPeople {
+  readonly byId: ReadonlyMap<number, Entity>;
+  readonly genealogy?: GenealogyRegistry;
 }
 
-/** Settler reservations per hotel for the capacity check. */
-function buildHotelSettlerLodgerCounts(
+/** Build the family lookup only if a minor is actually evaluated. */
+export function hotelLodgingPeople(entities: readonly Entity[], genealogy?: GenealogyRegistry): HotelLodgingPeople {
+  let byId: ReadonlyMap<number, Entity> | undefined;
+  return { get byId() { return byId ??= new Map(entities.map((entity) => [entity.id, entity])); }, genealogy };
+}
+
+/** Only an adult parent or the canonical custodian already inside this hotel can accompany a minor. */
+function hasHotelGuardian(entity: Entity, hotelId: number, tick: number, people?: HotelLodgingPeople): boolean {
+  if (entity.age >= HUMAN_ADULT_MIN_AGE) return true;
+  if (!people) return false;
+  const { byId, genealogy } = people;
+  const custodian = getChildCustodian(entity, [], byId, genealogy);
+  for (const id of [entity.motherId, entity.fatherId, entity.adoptiveMotherId, entity.adoptiveFatherId, custodian?.id]) {
+    const adult = id == null ? undefined : byId.get(id);
+    if (adult && adult.age >= HUMAN_ADULT_MIN_AGE && adult.indoorBuildingId === hotelId
+        && hasLiveHotelReservation(adult, hotelId, tick)) return true;
+  }
+  return false;
+}
+
+/** A reservation is valid only while any minor is accompanied. */
+export function holdsSettlerHotelBed(entity: Entity, hotelId: number, tick: number, people?: HotelLodgingPeople): boolean {
+  return hasLiveHotelReservation(entity, hotelId, tick) && hasHotelGuardian(entity, hotelId, tick, people);
+}
+
+/** Reserved settler beds, including guests who have not arrived yet. */
+export function countHotelSettlerLodgers(
+  hotel: Building, entities: readonly Entity[], tick: number, genealogy?: GenealogyRegistry,
+): number {
+  const people = hotelLodgingPeople(entities, genealogy);
+  let count = 0;
+  for (const entity of entities) {
+    if (holdsSettlerHotelBed(entity, hotel.id, tick, people)) count++;
+  }
+  return count;
+}
+
+/** Raw reservation identities; supervision is checked against live state on every capacity read. */
+function buildHotelSettlerReservations(
   hotels: readonly Building[],
   entities: readonly Entity[],
   tick: number,
-): Map<number, number> {
-  const counts = new Map<number, number>();
-  for (const hotel of hotels) counts.set(hotel.id, 0);
+): Map<number, Map<number, Entity>> {
+  const reservations = new Map<number, Map<number, Entity>>();
+  for (const hotel of hotels) reservations.set(hotel.id, new Map());
   for (const entity of entities) {
     const id = entity.hotelStayBuildingId;
-    if (id == null || !counts.has(id) || !holdsSettlerHotelBed(entity, id, tick)) continue;
-    counts.set(id, counts.get(id)! + 1);
+    if (id == null || !hasLiveHotelReservation(entity, id, tick)) continue;
+    reservations.get(id)?.set(entity.id, entity);
   }
-  return counts;
+  return reservations;
 }
 
 /** Per-tick hotel list and settler-bed counts, so a lodging check never rescans every entity. */
@@ -147,7 +183,8 @@ export interface HotelLodgingIndex {
   readonly hotels: readonly Building[];
   readonly buildingsById?: ReadonlyMap<number, Building>;
   settlerLodgers(hotelId: number): number;
-  reserve(hotelId: number): void;
+  readonly people: HotelLodgingPeople;
+  reserve(entity: Entity): void;
   release(entity: Entity): void;
 }
 
@@ -157,6 +194,7 @@ export function createHotelLodgingIndex(
   entities: readonly Entity[],
   tick: number,
   buildingsById?: ReadonlyMap<number, Building>,
+  people: HotelLodgingPeople = hotelLodgingPeople(entities),
 ): HotelLodgingIndex {
   let hotels: Building[] | null = null;
   const ensureHotels = (): Building[] => {
@@ -169,26 +207,31 @@ export function createHotelLodgingIndex(
     }
     return hotels;
   };
-  let counts: Map<number, number> | null = null;
-  const ensureCounts = (): Map<number, number> => {
-    counts ??= buildHotelSettlerLodgerCounts(ensureHotels(), entities, tick);
-    return counts;
+  let reservations: Map<number, Map<number, Entity>> | null = null;
+  const ensureReservations = (): Map<number, Map<number, Entity>> => {
+    reservations ??= buildHotelSettlerReservations(ensureHotels(), entities, tick);
+    return reservations;
   };
   return {
     get hotels() {
       return ensureHotels();
     },
     buildingsById,
-    settlerLodgers: (hotelId) => ensureCounts().get(hotelId) ?? 0,
-    reserve: (hotelId) => {
-      const byHotel = ensureCounts();
-      byHotel.set(hotelId, (byHotel.get(hotelId) ?? 0) + 1);
+    people,
+    settlerLodgers: (hotelId) => {
+      let count = 0;
+      for (const entity of ensureReservations().get(hotelId)?.values() ?? []) {
+        if (holdsSettlerHotelBed(entity, hotelId, tick, people)) count++;
+      }
+      return count;
+    },
+    reserve: (entity) => {
+      const hotelId = entity.hotelStayBuildingId;
+      if (hotelId != null) ensureReservations().get(hotelId)?.set(entity.id, entity);
     },
     release: (entity) => {
       const id = entity.hotelStayBuildingId;
-      // Before checkout: an unbuilt index will see the cleared pointer on its first read.
-      if (counts == null || id == null || !counts.has(id) || !holdsSettlerHotelBed(entity, id, tick)) return;
-      counts.set(id, Math.max(0, counts.get(id)! - 1));
+      if (id != null) reservations?.get(id)?.delete(entity.id);
     },
   };
 }
@@ -199,10 +242,11 @@ export function isSettlerLodgingAtHotel(
   buildings: readonly Building[] | ReadonlyMap<number, Building>,
   tick: number,
   indoorBuildingId = entity.indoorBuildingId,
+  people?: HotelLodgingPeople,
 ): boolean {
   const hour = getHourOfDay(tick);
-  if (!isNightHour(hour) || indoorBuildingId == null ||
-      !holdsSettlerHotelBed(entity, indoorBuildingId, tick) || !needsHotelBed(entity, buildings, hour)) return false;
+  if (!(childSleepPlan(entity, hour)?.sleep ?? isNightHour(hour)) || indoorBuildingId == null ||
+      !holdsSettlerHotelBed(entity, indoorBuildingId, tick, people) || !needsHotelBed(entity, buildings, hour)) return false;
   const hotel = buildingFrom(buildings, indoorBuildingId);
   return hotel?.completed === true && hotel.type === BuildingType.Hotel;
 }
@@ -214,6 +258,7 @@ export function lodgingHotelFor(
   entities: readonly Entity[],
   tick: number,
   index?: HotelLodgingIndex,
+  people: HotelLodgingPeople = index?.people ?? hotelLodgingPeople(entities),
 ): Building | undefined {
   const hour = getHourOfDay(tick);
   const buildingsForHome = index?.buildingsById ?? buildings;
@@ -226,7 +271,7 @@ export function lodgingHotelFor(
   }
 
   // A settler already holding a valid bed keeps it without scanning the hotel list every tick.
-  if (previousHotelId != null && holdsSettlerHotelBed(entity, previousHotelId, tick)) {
+  if (previousHotelId != null && holdsSettlerHotelBed(entity, previousHotelId, tick, people)) {
     const reserved = index?.buildingsById?.get(previousHotelId)
       ?? buildings.find((b) => b.id === previousHotelId);
     const home = buildingFrom(buildingsForHome, entity.residenceBuildingId!);
@@ -246,13 +291,14 @@ export function lodgingHotelFor(
   );
   checkoutHotelLodger(entity, index);
   for (const hotel of hotels) {
+    if (!hasHotelGuardian(entity, hotel.id, tick, people)) continue;
     const settlerLodgers = index
       ? index.settlerLodgers(hotel.id)
-      : countHotelSettlerLodgers(hotel, entities, tick);
+      : countHotelSettlerLodgers(hotel, entities, tick, people.genealogy);
     if (!hotelHasVacancy(settlerLodgers)) continue;
     entity.hotelStayBuildingId = hotel.id;
     entity.hotelStayUntilTick = hotelCheckoutTick(tick);
-    index?.reserve(hotel.id);
+    index?.reserve(entity);
     return hotel;
   }
   return undefined;
@@ -297,33 +343,41 @@ export function tickHotelLodging(state: WorldState): void {
     (b) => b.completed && b.type === BuildingType.Hotel,
   );
   const byId = new Map(state.buildings.map((b) => [b.id, b]));
-  for (const entity of state.entities) {
-    if (entity.hotelStayBuildingId == null) continue;
-    const hotel = byId.get(entity.hotelStayBuildingId);
+  const people = hotelLodgingPeople(state.entities, state.genealogyRegistry);
+  // Check guardian departures before their dependents, regardless of entity order.
+  const minors: Entity[] = [];
+  const clearInvalid = (entity: Entity): void => {
+    const hotel = byId.get(entity.hotelStayBuildingId!);
     if (!hotel?.completed || hotel.type !== BuildingType.Hotel
-      || !holdsSettlerHotelBed(entity, hotel.id, state.tick) || !needsHotelBed(entity, byId, hour)) {
+      || !holdsSettlerHotelBed(entity, hotel.id, state.tick, people) || !needsHotelBed(entity, byId, hour)) {
       checkoutHotelLodger(entity);
     }
+  };
+  for (const entity of state.entities) {
+    if (entity.hotelStayBuildingId == null) continue;
+    if (entity.age < HUMAN_ADULT_MIN_AGE) minors.push(entity);
+    else clearInvalid(entity);
   }
-  const settlerLodgersByHotel = buildHotelSettlerLodgerCounts(hotels, state.entities, state.tick);
+  for (const minor of minors) clearInvalid(minor);
+  const index = createHotelLodgingIndex(state.buildings, state.entities, state.tick, byId, people);
 
   // A hotel holding every bed, counting the settlers asleep in it, is the threshold; the day stamp
   // makes that one summary per night rather than one per tick.
   const colonyDay = getColonyDay(state);
   const fullHotel = hotels.find(
     (h) =>
-      (settlerLodgersByHotel.get(h.id) ?? 0) >= HOTEL_GUEST_CAPACITY,
+      index.settlerLodgers(h.id) >= HOTEL_GUEST_CAPACITY,
   );
   if (fullHotel && (state.storyFlags?.[HOTEL_LODGING_NOTICE_DAY_FLAG] ?? -1) !== colonyDay) {
     state.storyFlags = { ...state.storyFlags, [HOTEL_LODGING_NOTICE_DAY_FLAG]: colonyDay };
     // Report the entire city's occupied beds, not a single hotel's eight-bed cap.
     const occupiedBeds = hotels.reduce(
-      (total, hotel) => total + (settlerLodgersByHotel.get(hotel.id) ?? 0),
+      (total, hotel) => total + index.settlerLodgers(hotel.id),
       0,
     );
     const totalBeds = hotels.length * HOTEL_GUEST_CAPACITY;
     const fullHotels = hotels.filter(
-      (hotel) => (settlerLodgersByHotel.get(hotel.id) ?? 0) >= HOTEL_GUEST_CAPACITY,
+      (hotel) => index.settlerLodgers(hotel.id) >= HOTEL_GUEST_CAPACITY,
     ).length;
     const summary = `${occupiedBeds}/${totalBeds} beds occupied across ${hotels.length} hotel${hotels.length === 1 ? '' : 's'} (${fullHotels} full)`;
     addNotification(
@@ -346,7 +400,8 @@ export function hotelierGreetGuests(
   if (isDialogueBusy(hotelier)) return;
   // Once per clock hour — not every sub-hour tick.
   if (!isStartOfClockHour(state.tick)) return;
-  const guests = state.entities.filter((e) => holdsSettlerHotelBed(e, hotel.id, state.tick) && e.indoorBuildingId === hotel.id).length;
+  const guests = getHotelRoster(hotel, state.entities, state.tick, state.genealogyRegistry).lodgers
+    .filter((e) => e.indoorBuildingId === hotel.id).length;
   if (guests <= 0) return;
   if (personDayRoll(hotelier.id, state.tick, 913 + getHourOfDay(state.tick)) > 0.35) return;
   requestDialogue({ eventKey: guests >= 3 ? 'hotel.service.busy' : 'hotel.service.welcome', speaker: hotelier, tick: state.tick, durationHours: dialogueHoursFromNominalTicks(44) });
@@ -364,8 +419,10 @@ export function getHotelRoster(
   hotel: Building,
   entities: readonly Entity[],
   tick: number,
+  genealogy?: GenealogyRegistry,
 ): HotelRosterEntry {
-  const lodgers = entities.filter((e) => holdsSettlerHotelBed(e, hotel.id, tick));
+  const people = hotelLodgingPeople(entities, genealogy);
+  const lodgers = entities.filter((e) => holdsSettlerHotelBed(e, hotel.id, tick, people));
   return { hotelId: hotel.id, lodgers };
 }
 

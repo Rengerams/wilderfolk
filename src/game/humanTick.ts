@@ -90,6 +90,7 @@ import {
   tickHumanCivicVenueService,
   tickTavernService,
 } from './humanVenueBehavior';
+import type { HotelLodgingPeople } from './hotelStay';
 import {
   checkoutHotelLodger,
   createHotelLodgingIndex,
@@ -237,9 +238,10 @@ function observeHumanSleep(entity: Entity, context: {
   overrideNightSleep: boolean;
   buildingById: Map<number, Building>;
   overnightTrystIds: ReadonlySet<number>;
+  hotelPeople: HotelLodgingPeople;
   tick: number;
 }): { sleeping: boolean; hasHospital: boolean } {
-  const { hourOfDay, previousIndoorBuildingId, onDuty, recoveringSleep, scheduledSleep, overrideNightSleep, buildingById, overnightTrystIds, tick } = context;
+  const { hourOfDay, previousIndoorBuildingId, onDuty, recoveringSleep, scheduledSleep, overrideNightSleep, buildingById, overnightTrystIds, hotelPeople, tick } = context;
   const night = isNightHour(hourOfDay);
   // Soldiers sleeping at their field camp still use the one physiology recovery owner.
   if (entity.raidDeploymentId) return { sleeping: night, hasHospital: false };
@@ -256,7 +258,7 @@ function observeHumanSleep(entity: Entity, context: {
   const atHome = !!home && isResidenceBuilding(home)
     && previousIndoorBuildingId === home.id;
   const atHotel = previousIndoorBuildingId != null
-    && isSettlerLodgingAtHotel(entity, buildingById, tick, previousIndoorBuildingId);
+    && isSettlerLodgingAtHotel(entity, buildingById, tick, previousIndoorBuildingId, hotelPeople);
   const ward = previousIndoorBuildingId == null ? undefined : buildingById.get(previousIndoorBuildingId);
   const hasHospital = isRestingHospitalPatient(entity, ward, tick, previousIndoorBuildingId);
 
@@ -472,7 +474,9 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
 
   // Lodging runs for every settler each tick; build the hotel list and bed counts once so a
   // candidate hotel never rescans every entity for each settler.
-  const hotelLodging = createHotelLodgingIndex(updatedBuildings, allHumans, state.tick, buildingById);
+  const hotelLodging = createHotelLodgingIndex(updatedBuildings, allHumans, state.tick, buildingById, {
+    byId: entityById, genealogy: state.genealogyRegistry,
+  });
   // Ceremony seats are the same id-sorted ranks for every settler; build them once per tick.
   const ceremonySeats = state.electionCeremony ? buildCeremonySeatIndex(state) : undefined;
 
@@ -750,7 +754,7 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
     const sleep = observeHumanSleep(entity, {
       hourOfDay, previousIndoorBuildingId, onDuty: onDutyForSleep, recoveringSleep,
       scheduledSleep: preShiftSleep.sleep, overrideNightSleep: preShiftSleep.overrideNight,
-      buildingById, overnightTrystIds, tick: state.tick,
+      buildingById, overnightTrystIds, hotelPeople: hotelLodging.people, tick: state.tick,
     });
     const sleepingForNeeds = sleep.sleeping;
     const courtshipPresence = {
@@ -1474,7 +1478,7 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
       (isMarriedOrExpecting(entity) || hasAffairPartner(entity, entityById)) &&
       isAffairEncounterTick(entity.id, state.tick) &&
       !isAsleepAtHome(entity, buildingById, hourOfDay) &&
-      !isSettlerLodgingAtHotel(entity, buildingById, state.tick)
+      !isSettlerLodgingAtHotel(entity, buildingById, state.tick, entity.indoorBuildingId, hotelLodging.people)
     ) {
       // A missed work/sleep hour no longer forfeits the entire day's gossip opportunity.
       tryDailyAffairGossip(
