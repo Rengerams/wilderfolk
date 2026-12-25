@@ -1,0 +1,44 @@
+name: Producer growth verification (PR 305)
+on:
+  push:
+    branches: [verify/producer-growth-305-20261225]
+permissions:
+  contents: read
+jobs:
+  producer-growth:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 15505ec9e4098c9ae1e2c359085d7c73aff6cedc
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '26.12.1'
+          cache: npm
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      - name: Run existing 360-day producer harness
+        shell: bash
+        run: |
+          set -o pipefail
+          npx tsx scripts/run-full-year.mts --scenario=producers --days=360 --seed=12345 --bot --verbose | tee producer-growth.log
+      - name: Verify the full run completed
+        shell: bash
+        run: |
+          node --input-type=commonjs <<'NODE'
+          const rows = require('node:fs').readFileSync('producer-growth.log','utf8').split(/\r?\n/)
+            .filter(line => line.startsWith('{"timestamp"')).map(line => JSON.parse(line));
+          const end = rows.find(row => row.kind === 'full-year-complete' && row.days === 360);
+          const checkpoints = rows.filter(row => row.kind === 'full-year-checkpoint');
+          if (!end || !checkpoints.some(row => row.day === 360)) throw new Error('Missing completed 360-day run');
+          for (const row of checkpoints) {
+            if (row.health.invariants.violations !== 0) throw new Error('Invariant violations at day ' + row.day);
+            console.log(JSON.stringify({day: row.day, settlers: row.population.settlers, working: row.health.workforce.working, staffedFarms: row.health.workforce.staffedFarms, residences: row.health.housing.residences, food: row.food, wood: row.wood, skillPoints: row.skillPoints}));
+          }
+          NODE
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: producer-growth-305
+          path: producer-growth.log
+          retention-days: 7
