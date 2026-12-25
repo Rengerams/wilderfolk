@@ -602,7 +602,7 @@ function decideFood(state: WorldState): VirtualPlayerDecision | null {
             ? `build a ${BUILDING_CONFIGS[type].label} — actual food production trails consumption`
             : forecastRisk
               ? `build a ${BUILDING_CONFIGS[type].label} — projected demand will overtake measured food production`
-              : `build a ${BUILDING_CONFIGS[type].label} — ${built} producer${built === 1 ? '' : 's'} for ${adultSettlerCount(state)} settlers`,
+              : `build a ${BUILDING_CONFIGS[type].label} — ${cropSites} crop producer${cropSites === 1 ? '' : 's'} for ${settlers} settlers`,
     };
   }
 
@@ -755,7 +755,7 @@ function decideIndustry(state: WorldState, storeOnly = false): VirtualPlayerDeci
         ? 'build a Store — wood, stone or iron storage is nearing capacity'
         : short
         ? `build a ${BUILDING_CONFIGS[entry.type].label} — only ${Math.floor(stock)} ${entry.stock} left`
-        : `build a ${BUILDING_CONFIGS[entry.type].label} — ${owned.length} for ${adultSettlerCount(state)} settlers`,
+        : `build a ${BUILDING_CONFIGS[entry.type].label} — ${owned.length} for ${adultSettlerCount(state)} adults`,
     };
   }
 
@@ -1665,14 +1665,14 @@ export function virtualPlayerWaitingReason(state: WorldState): string | null {
       // No standing producer cannot "keep up": the ones that are missing are named by price below.
       if (store) return `Storage is nearing capacity — ${buildingBlockReason(state, entry.type, true)}`;
       if (!scaling) return `${stock} ${entry.stock} left — the ${label} cannot keep up`;
-      return `${built} producer${built === 1 ? '' : 's'} for ${adultSettlerCount(state)} settlers — ${buildingBlockReason(state, entry.type, true)}`;
+      return `${built} producer${built === 1 ? '' : 's'} for ${adultSettlerCount(state)} adults — ${buildingBlockReason(state, entry.type, true)}`;
     }
     if (buildingNow) {
       return `${BUILDING_CONFIGS[buildingNow].label} is still going up — a ${label} waits its turn`;
     }
     return store
       ? `Material storage is nearing capacity — ${buildingBlockReason(state, entry.type, true)}`
-      : `${short ? `${stock} ${entry.stock} left` : `${built} for ${adultSettlerCount(state)} settlers`} — ${buildingBlockReason(state, entry.type, scaling)}`;
+      : `${short ? `${stock} ${entry.stock} left` : `${built} for ${adultSettlerCount(state)} adults`} — ${buildingBlockReason(state, entry.type, scaling)}`;
   }
 
   return null;

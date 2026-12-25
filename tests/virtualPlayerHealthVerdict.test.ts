@@ -297,10 +297,14 @@ describe('the health verdict at the owner numbers', () => {
     // Working-age people and children both eat, though only adults can take a Farm
     // assignment, so the plan counts all mouths rather than adult workers.
     const colony = ownerColony(30, {}, { mills: 0, farms: 3 });
-    for (const person of colony.entities.slice(18)) person.isJuvenile = true;
+    for (const person of colony.entities.slice(18)) {
+      person.age = 8;
+      person.isJuvenile = true;
+    }
 
     const decision = decideVirtualPlayerAction(colony);
     expect(decision?.command).toMatchObject({ op: 'startBuilding', type: BuildingType.Farm });
+    expect(decision?.reason).toContain('3 crop producers for 30 settlers');
   });
 
   it('builds a second Farm before the nominal two-worker Farm is asked to feed seven settlers', () => {
@@ -760,7 +764,23 @@ describe('the ladder builds ahead of need, bounded by the owners', () => {
 
     expect(decision).not.toBeNull();
     expect(decision!.command).toMatchObject({ op: 'startBuilding', type: BuildingType.LumberMill });
-    expect(decision!.reason).toContain('24 settlers');
+    expect(decision!.reason).toContain('24 adults');
+  });
+
+  it('names adults rather than the total population in industry proposals and waits', () => {
+    const world = ownerColony(30, {
+      resources: { food: 500, wood: 500, stone: 500, gold: 500, iron: 30 },
+    }, { mills: 1, farms: 7 });
+    for (const person of world.entities.slice(24)) {
+      person.age = 8;
+      person.isJuvenile = true;
+    }
+
+    expect(decideVirtualPlayerAction(world)?.command)
+      .toMatchObject({ op: 'startBuilding', type: BuildingType.LumberMill });
+    expect(decideVirtualPlayerAction(world)?.reason).toContain('1 for 24 adults');
+    world.worldMap = unbuildableWorldMap();
+    expect(hudStatus(world)).toContain('1 producer for 24 adults');
   });
 
   it('names the price and the resource it is saving for', () => {

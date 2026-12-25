@@ -1,5 +1,6 @@
 # Bug report summary — one line per report
 
+**2026-12-23 — [Auto-play labels adult counts as all settlers](../bug_report/2026-12-23-autoplay-population-label.md):** distinguish industry adult counts from total food demand in action and waiting messages.
 **2026-12-23 — [Optional kin reunion reverses a viable commute](../bug_report/2026-12-23-kin-reunion-commute-regression.md):** locally verified shared commute guard protects intact housed households while allowing mandatory repairs and feasible kin reunions.
 
 **2026-12-23 — [School seats remain assigned beyond the commute limit](../bug_report/2026-12-23-school-route-starvation.md):** release impossible seats, refresh bounded route requests, and match reachable vacancies including enrollment-increasing transfers.
