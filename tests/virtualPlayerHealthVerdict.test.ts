@@ -2,6 +2,10 @@
  * The auto-play verdict must agree with the HUD: these guards drive the real action ladder
  * (`decideVirtualPlayerAction`) and the real status projection on the owner's numbers.
  */
+import { testWorldMap, blockedColumn } from '../src/test/worldMapFixtures';
+import { getReadOnlyPathGrid } from '../src/game/pathfinding';
+import { quoteBuildingCommute, MAX_ASSIGNABLE_COMMUTE_HOURS } from '../src/game/commuteReach';
+import { SPECIES_CONFIG } from '../src/game/speciesConfig';
 import { describe, expect, it } from 'vitest';
 import { BuildingType, BUILDING_CONFIGS, EntityType, MapPreset, MapSize, ResearchType, Season, WeatherType } from '../src/game/gameTypes';
 import type {
@@ -751,6 +755,51 @@ describe('the ladder builds ahead of need, bounded by the owners', () => {
     const decision = decideVirtualPlayerAction(healthy);
     expect(decision?.command).not.toMatchObject({ op: 'startBuilding', type: BuildingType.Farm });
     expect(decision?.command).not.toMatchObject({ op: 'startBuilding', type: BuildingType.Greenhouse });
+  });
+
+  it.each([5, 17])('recovers depleted material supply with a commutable site for %i adults despite an inaccessible producer', (adults) => {
+    const worldMap = testWorldMap({ tilesX: 120, tilesY: 90, tileType: blockedColumn(52) });
+    const world = ownerColony(adults, {
+      worldMap, width: 1200, height: 900,
+      resources: { food: 500, wood: 500, stone: 0, gold: 500, iron: 300 },
+    }, { farms: Math.ceil(adults / 5), extraBuildings: [building(550, BuildingType.Quarry, { x: 700, y: 300 })] });
+    const decision = decideVirtualPlayerAction(world);
+    expect(decision?.command).toMatchObject({ op: 'startBuilding', type: BuildingType.Quarry });
+    if (decision?.command.op !== 'startBuilding') throw new Error('expected producer');
+    const site = building(551, BuildingType.Quarry, decision.command);
+    const grid = getReadOnlyPathGrid(worldMap, [...world.buildings, site]);
+    const home = world.buildings.find(b => b.id === 100)!;
+    const commute = quoteBuildingCommute(home, site, SPECIES_CONFIG[EntityType.Human].speed, grid);
+    expect(commute.status).toBe('priced');
+    if (commute.status === 'priced') expect(commute.leadHours).toBeLessThanOrEqual(MAX_ASSIGNABLE_COMMUTE_HOURS);
+    expect(site.x).toBeLessThan(520);
+  });
+
+  it('does not replace a reachable empty Quarry solely because the material shelf is depleted', () => {
+    const worldMap = testWorldMap({ tilesX: 120, tilesY: 90, tileType: blockedColumn(52) });
+    const world = ownerColony(5, {
+      worldMap, width: 1200, height: 900,
+      resources: { food: 500, wood: 500, stone: 0, gold: 500, iron: 300 },
+    }, { extraBuildings: [building(550, BuildingType.Quarry, { x: 400, y: 530 })] });
+    expect(decideVirtualPlayerAction(world)?.command).not.toMatchObject({ op: 'startBuilding', type: BuildingType.Quarry });
+  });
+
+  it('does not build the next food producer on road frontage across an impassable river', () => {
+    const worldMap = testWorldMap({ tilesX: 120, tilesY: 90, tileType: blockedColumn(52) });
+    const world = ownerColony(5, {
+      worldMap, width: 1200, height: 900,
+      resources: { food: 1, wood: 500, stone: 500, gold: 500, iron: 300 },
+    }, { extraBuildings: [building(550, BuildingType.Road, { x: 700, y: 300 })] });
+    const decision = decideVirtualPlayerAction(world);
+    expect(decision?.command).toMatchObject({ op: 'startBuilding', type: BuildingType.Farm });
+    if (decision?.command.op !== 'startBuilding') throw new Error('expected producer');
+    const site = building(551, BuildingType.Farm, decision.command);
+    const home = world.buildings.find(b => b.id === 100)!;
+    const commute = quoteBuildingCommute(home, site, SPECIES_CONFIG[EntityType.Human].speed,
+      getReadOnlyPathGrid(worldMap, [...world.buildings, site]));
+    expect(commute.status).toBe('priced');
+    if (commute.status === 'priced') expect(commute.leadHours).toBeLessThanOrEqual(MAX_ASSIGNABLE_COMMUTE_HOURS);
+    expect(site.x).toBeLessThan(520);
   });
 
   it('keeps adding producers as the village grows instead of stopping at the first', () => {

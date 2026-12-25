@@ -66,7 +66,10 @@ import {
   validateVenueSchedule,
   type VenueScheduleKind,
 } from './venueSchedule';
-import { findPath, getPathGrid, pathWaypoints } from './pathfinding';
+import { findPath, getPathGrid, getReadOnlyPathGrid, pathWaypoints, type PathGrid } from './pathfinding';
+import { createBuilding } from './worldGen';
+import { MAX_ASSIGNABLE_COMMUTE_HOURS, quoteBuildingCommute, straightLineCommuteLowerBoundHours } from './commuteReach';
+import { SPECIES_CONFIG } from './speciesConfig';
 import { inferStripRotation, type StripSegment } from './stripBuild';
 
 /** One proposed auto-play action plus the short player-facing reason for it. */
@@ -217,6 +220,27 @@ function canSpendKeepingReserve(state: WorldState, cost: Partial<Resources>): bo
   return canAffordKeepingRepair(state, cost);
 }
 
+/** Visible residence locations, not predictions of individual staffing. Unhoused adults can walk from their current location. */
+function workplaceOrigins(state: WorldState): (Building | { x: number; y: number })[] {
+  const occupied = new Set(state.entities.filter(person => person.alive && isPlayerHuman(person)
+    && person.age >= HUMAN_ADULT_MIN_AGE).map(person => person.residenceBuildingId));
+  return [...state.buildings.filter(home => isResidenceBuilding(home) && occupied.has(home.id)),
+    ...state.entities.filter(person => person.alive && isPlayerHuman(person)
+      && person.age >= HUMAN_ADULT_MIN_AGE && person.residenceBuildingId == null)];
+}
+
+/** A producer is useful only if a real route reaches it within the existing commute policy. */
+function hasCommutableOrigin(origins: readonly ({ x: number; y: number } | Building)[], site: Building, grid: PathGrid): boolean {
+  const speed = SPECIES_CONFIG[EntityType.Human].speed;
+  const candidates = origins.map(origin => ({ origin, bound: straightLineCommuteLowerBoundHours(origin, site, speed) }))
+    .filter(({ bound }) => bound <= MAX_ASSIGNABLE_COMMUTE_HOURS)
+    .sort((a, b) => a.bound - b.bound);
+  return candidates.some(({ origin }) => {
+    const quote = quoteBuildingCommute(origin, site, speed, grid);
+    return quote.status === 'priced' && quote.leadHours <= MAX_ASSIGNABLE_COMMUTE_HOURS;
+  });
+}
+
 /**
  * The spot the placement owner accepts, with an optional extra condition the caller owns (a
  * hunting spot's prey reach). The placement owner decides legality; the caller adds nothing else.
@@ -232,6 +256,19 @@ function findPlacementSpot(
   const stepX = width + GRID_SIZE;
   const stepY = height + GRID_SIZE;
   const rings = VirtualPlayer.PLACEMENT_SEARCH_RINGS;
+  const needsCommute = FOOD_PRODUCER_TYPES.includes(type) || INDUSTRY_BUILD_ORDER.some(entry => entry.type === type && type !== BuildingType.Store);
+  const origins = needsCommute ? workplaceOrigins(state) : [];
+  const currentGrid = needsCommute && state.worldMap && origins.length > 0
+    ? getPathGrid(state.worldMap, state.buildings) : null;
+  const accepts = (spot: { x: number; y: number }): boolean => {
+    if (accept && !accept(spot)) return false;
+    if (!currentGrid || !state.worldMap) return true;
+    const candidate = createBuilding(type, spot.x, spot.y, -1, rotation);
+    if (!hasCommutableOrigin(origins, candidate, currentGrid)) return false;
+    // Confirm against the finished footprint, not a path through the future walls.
+    candidate.completed = true;
+    return hasCommutableOrigin(origins, candidate, getReadOnlyPathGrid(state.worldMap, [...state.buildings, candidate]));
+  };
 
   // Use established roads as the first village frontage, rather than placing a new
   // building on an unrelated camp-centered ring. The real placement owner still
@@ -255,7 +292,7 @@ function findPlacementSpot(
           const y = horizontal ? roadY + side * (road.height / 2 + height / 2 + GRID_SIZE) : roadY + along * GRID_SIZE;
           const spot = snapBuildingCenter(type, x, y, rotation);
           if (!canPlaceBuilding(state, type, spot.x, spot.y, rotation)) continue;
-          if (accept && !accept(spot)) continue;
+          if (!accepts(spot)) continue;
           return spot;
         }
       }
@@ -270,7 +307,7 @@ function findPlacementSpot(
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
         const spot = snapBuildingCenter(type, camp.x + dx * stepX, camp.y + dy * stepY, rotation);
         if (!canPlaceBuilding(state, type, spot.x, spot.y, rotation)) continue;
-        if (accept && !accept(spot)) continue;
+        if (!accepts(spot)) continue;
         return spot;
       }
     }
@@ -739,13 +776,18 @@ function decideIndustry(state: WorldState, storeOnly = false): VirtualPlayerDeci
       (building) => building.type === entry.type,
     );
     if (owned.length > 0) {
-      // A wanted extra copy falls through to the build; a stand-in for an existing producer does not.
-      if (!scaling && !store) continue;
+      // A depleted shelf may recover with a reachable replacement, but not duplicate a working or reachable site.
+      if (!store && !scaling) {
+        if (!short || !state.worldMap || owned.some(building => !building.completed || building.occupants.length > 0)) continue;
+        const origins = workplaceOrigins(state);
+        const grid = getPathGrid(state.worldMap, state.buildings);
+        if (origins.length === 0 || owned.some(building => hasCommutableOrigin(origins, building, grid))) continue;
+      }
     }
 
     if (underConstruction) continue;
     if (!canAfford(state, BUILDING_CONFIGS[entry.type].cost)) continue;
-    if ((scaling || store) && !canSpendKeepingReserve(state, BUILDING_CONFIGS[entry.type].cost)) continue;
+    if ((store || (scaling && !short)) && !canSpendKeepingReserve(state, BUILDING_CONFIGS[entry.type].cost)) continue;
     const spot = findPlacementSpot(state, entry.type, 0);
     if (!spot) continue;
 

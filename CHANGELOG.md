@@ -1,5 +1,7 @@
 # Changelog
 
+- Auto-play checks real residential routes before placing food and material producers, including the finished footprint. A depleted material supply can recover from unreachable empty workplaces without relaxing the commute limit.
+
 - Auto-play industry messages identify the adult population; food bootstrap messages report all settlers and actual crop sites. Production and staffing rules remain unchanged.
 - Housing sweeps rank destinations once, index kin during stable placement, and prevent voluntary family reunions from undoing commute improvements. Staffing reuses one housing search per pass.
 
