@@ -75,6 +75,51 @@ describe('an oversized custodian group splits across homes', () => {
     expect(unit.map((member) => member.residenceBuildingId)).toEqual(before);
   });
 
+  it('repairs a reversed sibling split atomically even when both homes are full', () => {
+    const unit = guardianUnit([2, 4, 6, 8, 10, 12]);
+    const first = building(100, BuildingType.House);
+    const second = building(101, BuildingType.House);
+    const guardian = unit[0];
+    const youngest = unit[1];
+    const oldest = unit[unit.length - 1];
+    for (const member of unit) member.residenceBuildingId = member === youngest ? second.id : first.id;
+    const tenants = Array.from({ length: 5 }, (_, i) =>
+      human(200 + i, { residenceBuildingId: second.id }));
+    const humans = [...unit, ...tenants];
+    const homes = [first, second];
+    expectWithinCapacity(humans, homes);
+    const report = assignMissingResidences(humans, homes, humans);
+    expect(report.violations).toEqual([]);
+    expect(guardian.residenceBuildingId).toBe(first.id);
+    expect(youngest.residenceBuildingId).toBe(first.id);
+    expect(oldest.residenceBuildingId).toBe(second.id);
+    expect(tenants.every((tenant) => tenant.residenceBuildingId === second.id)).toBe(true);
+    expectWithinCapacity(humans, homes);
+    expect(assignMissingResidences(humans, homes, humans).relocations).toEqual([]);
+  });
+
+  it('does not count a guardian living apart from every child as a settled split', () => {
+    const unit = guardianUnit([2, 4, 6, 8, 10, 12]);
+    const first = building(100, BuildingType.House);
+    const second = building(101, BuildingType.House);
+    const guardian = unit[0];
+    const youngest = unit[1];
+    const oldest = unit[unit.length - 1];
+    for (const member of unit) member.residenceBuildingId = member === guardian ? first.id : second.id;
+    const tenants = Array.from({ length: 5 }, (_, i) =>
+      human(200 + i, { residenceBuildingId: first.id }));
+    const humans = [...unit, ...tenants];
+    const homes = [first, second];
+    expectWithinCapacity(humans, homes);
+    const report = assignMissingResidences(humans, homes, humans);
+    expect(report.violations).toEqual([]);
+    expect(guardian.residenceBuildingId).toBe(second.id);
+    expect(youngest.residenceBuildingId).toBe(second.id);
+    expect(oldest.residenceBuildingId).toBe(first.id);
+    expectWithinCapacity(humans, homes);
+    expect(assignMissingResidences(humans, homes, humans).relocations).toEqual([]);
+  });
+
   it('keeps the shortage named instead of splitting illegally when every bed is taken', () => {
     const unit = guardianUnit([2, 4, 6, 8, 10, 12]);
     const tenants = Array.from({ length: 12 }, (_, index) =>

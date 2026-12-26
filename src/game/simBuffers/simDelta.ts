@@ -79,6 +79,7 @@ export interface SimTickDelta {
   hotelSchedule: WorldState['hotelSchedule'];
   workforcePolicy: WorldState['workforcePolicy'];
   workforceFocus?: WorldState['workforceFocus'];
+  districtPlan?: WorldState['districtPlan'];
   screenShakeImpulse: number;
   floatingTexts: WorldState['floatingTexts'];
   deathParticles: WorldState['deathParticles'];
@@ -356,6 +357,7 @@ export function extractSimTickDelta(
     hotelSchedule: getVenueSchedule(world, 'hotel'),
     workforcePolicy: getWorkforcePolicy(world),
     workforceFocus: getWorkforceFocus(world),
+    districtPlan: deltaCloneOptional(world.districtPlan, cloneMode) ?? undefined,
     screenShakeImpulse: world.screenShakeImpulse,
     floatingTexts: deltaClone(world.floatingTexts, cloneMode),
     deathParticles: deltaClone(world.deathParticles, cloneMode),
@@ -592,7 +594,7 @@ export function splitStaticProps(delta: SimTickDelta, sent: Set<number>): void {
 
 /** Profile fields the replica reads but the simulation writes rarely (bounded by a refresh). */
 const PROFILE_FIELDS = [
-  'skills', 'genomeV2', 'marks', 'careerHistory', 'careerMilestones', 'childhoodFriendsIds', 'battleLeadershipAwards',
+  'skills', 'genomeV2', 'marks', 'careerHistory', 'careerMilestones', 'hiringDecisionReceipt', 'childhoodFriendsIds', 'battleLeadershipAwards',
 ] as const;
 
 /** Re-ship profile fields at least this often, so a missed writer can only be briefly stale. */
@@ -672,6 +674,7 @@ export function applySimTickDelta(
   world.hotelSchedule = delta.hotelSchedule ? { ...delta.hotelSchedule } : getVenueSchedule(world, 'hotel');
   world.workforcePolicy = normalizeWorkforcePolicy(delta.workforcePolicy);
   world.workforceFocus = normalizeWorkforceFocus(delta.workforceFocus);
+  world.districtPlan = deltaCloneOptional(delta.districtPlan, cloneMode) ?? undefined;
   world.screenShakeImpulse = delta.screenShakeImpulse;
   world.floatingTexts = deltaClone(delta.floatingTexts, cloneMode);
   world.deathParticles = deltaClone(delta.deathParticles, cloneMode);

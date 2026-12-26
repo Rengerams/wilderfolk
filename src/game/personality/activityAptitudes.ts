@@ -22,6 +22,12 @@ export type AptitudeActivityId =
   | 'defense'
   | 'courtship'
   | 'company'
+  | 'socialLeisure'
+  | 'outdoorLeisure'
+  | 'quietLeisure'
+  | 'parentalCompany'
+  | 'romanticTemptation'
+  | 'remembrance'
   | 'bereavement'
   | 'communityReaction'
   | 'conception'
@@ -60,8 +66,8 @@ export interface AptitudeActivity {
 }
 
 /**
- * The activity registry. `conflict` is a cost activity: its factor multiplies a feud chance, so a
- * low factor is good for the settler. Every other entry is an effectiveness factor.
+ * Cost activities multiply an unwanted chance; other entries change effectiveness or preference.
+ * A low cost factor benefits the settler.
  */
 export const APTITUDE_ACTIVITIES: Readonly<Record<AptitudeActivityId, AptitudeActivity>> = {
   friendship: {
@@ -223,6 +229,60 @@ export const APTITUDE_ACTIVITIES: Readonly<Record<AptitudeActivityId, AptitudeAc
     ],
     marks: [{ mark: 'pretty', weight: 0.12 }],
   },
+  socialLeisure: {
+    id: 'socialLeisure', label: 'Choosing social leisure', cap: 0.20,
+    weights: [
+      { aptitude: 'sociability', weight: 0.42 },
+      { aptitude: 'cooperation', weight: 0.24 },
+      { aptitude: 'flexibility', weight: 0.18 },
+      { aptitude: 'composure', weight: -0.16 },
+    ],
+  },
+  outdoorLeisure: {
+    id: 'outdoorLeisure', label: 'Exploring outdoors', cap: 0.20,
+    weights: [
+      { aptitude: 'curiosity', weight: 0.36 },
+      { aptitude: 'riskTaking', weight: 0.24 },
+      { aptitude: 'perception', weight: 0.24 },
+      { aptitude: 'discipline', weight: -0.16 },
+    ],
+  },
+  quietLeisure: {
+    id: 'quietLeisure', label: 'Choosing quiet leisure', cap: 0.20,
+    weights: [
+      { aptitude: 'composure', weight: 0.34 },
+      { aptitude: 'patience', weight: 0.26 },
+      { aptitude: 'creativity', weight: 0.20 },
+      { aptitude: 'sociability', weight: -0.20 },
+    ],
+  },
+  parentalCompany: {
+    id: 'parentalCompany', label: 'Spending time with children', cap: 0.20,
+    weights: [
+      { aptitude: 'sensitivity', weight: 0.32 },
+      { aptitude: 'cooperation', weight: 0.28 },
+      { aptitude: 'patience', weight: 0.26 },
+      { aptitude: 'riskTaking', weight: -0.14 },
+    ],
+  },
+  romanticTemptation: {
+    id: 'romanticTemptation', label: 'Romantic temptation', cap: 0.15, cost: true,
+    weights: [
+      { aptitude: 'riskTaking', weight: 0.32 },
+      { aptitude: 'initiative', weight: 0.18 },
+      { aptitude: 'discipline', weight: -0.26 },
+      { aptitude: 'cooperation', weight: -0.24 },
+    ],
+  },
+  remembrance: {
+    id: 'remembrance', label: 'Remembering loved ones', cap: 0.20,
+    weights: [
+      { aptitude: 'sensitivity', weight: 0.36 },
+      { aptitude: 'persistence', weight: 0.26 },
+      { aptitude: 'patience', weight: 0.24 },
+      { aptitude: 'flexibility', weight: -0.14 },
+    ],
+  },
   bereavement: {
     id: 'bereavement', label: 'Recovering from grief', cap: 0.15,
     weights: [
@@ -371,6 +431,12 @@ export const APTITUDE_ACTIVITY_OWNERS: Readonly<Record<AptitudeActivityId, strin
   defense: 'src/game/militiaBalance.ts',
   courtship: 'src/game/simulation/humanRelationships.ts',
   company: 'src/game/socialLife.ts',
+  socialLeisure: 'src/game/humanLeisureBehavior.ts',
+  outdoorLeisure: 'src/game/humanLeisureBehavior.ts',
+  quietLeisure: 'src/game/humanLeisureBehavior.ts',
+  parentalCompany: 'src/game/humanLeisureBehavior.ts',
+  romanticTemptation: 'src/game/simulation/humanRelationships.ts',
+  remembrance: 'src/game/humanLeisureBehavior.ts',
   bereavement: 'src/game/humanLifecycleCleanup.ts',
   communityReaction: 'src/game/raidAftermath.ts',
   conception: 'src/game/simulation/humanRelationships.ts',

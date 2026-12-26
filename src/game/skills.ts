@@ -3,6 +3,7 @@ import { BuildingType, BUILDING_JOB_TYPES, JOB_LABELS, JobType, isJobType } from
 import { TICKS_PER_DAY } from './dayCycleClock';
 import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
 import { evaluateWorkerFit } from './careers/workerFit';
+import { getCareerSpecialization } from './careers/careerProgression';
 import { readSkill } from './skillRead';
 import { PROFILE_REVISION, bumpRevision } from './entityRevision';
 import { isPlayerHuman, isPlayerHumanShiftOwner } from './playerHuman';
@@ -152,6 +153,7 @@ export function getWorkerSkillMultiplier(
   if (!skillJob) return 1;
   let total = 0;
   let traitFactorSum = 0;
+  let specialistFactorSum = 0;
   let validWorkers = 0;
   const seen = new Set<number>();
   for (const id of workedIds ?? building.occupants) {
@@ -164,11 +166,12 @@ export function getWorkerSkillMultiplier(
     const fit = evaluateWorkerFit(h, skillJob);
     total += fit.skill;
     traitFactorSum += fit.aptitudeFactor;
+    specialistFactorSum += getCareerSpecialization(skillJob, fit.creditedDays, fit.skill)?.outputFactor ?? 1;
     validWorkers++;
   }
   if (validWorkers === 0) return 1;
   const avg = total / validWorkers;
   const traitMult = traitFactorSum / validWorkers;
-  return (1 + avg * 0.02) * traitMult; // up to 3x at skill 100
+  return (1 + avg * 0.02) * traitMult * (specialistFactorSum / validWorkers);
 }
 

@@ -26,7 +26,7 @@ import { settleDailyVillageWorkAttendance } from './dailyWorkAttendance';
 import { tickBuildingProgress, tickDailyBuildingEconomy, tickStaticDaily } from './dailyBuildingEconomy';
 import { tickScheduledTownHallAudiences } from './townHall';
 import { settleDailyEcology, tickDailyWorldEvents, tickYearBoundaryWorldEvents } from './dailyWorldEvents';
-import { applyDailyWeatherEffects, updateWeather } from './worldEvents';
+import { applyDailyWeatherEffects, tickLocalStormEmergency, updateWeather } from './worldEvents';
 
 // Chronicles
 import { advanceValleyChronicle, VALLEY_CHAPTERS } from './valleyChronicle';
@@ -53,6 +53,7 @@ export function tickLayerDaily(
     tickGrassDaily(state, ctx, allAlive);
     profileEnd('daily.tickGrassDaily', stage9);
     updateWeather(state);
+    tickLocalStormEmergency(state);
   }
 
   // 06:00 — social layers; the living list excludes later same-day arrivals.

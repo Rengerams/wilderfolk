@@ -43,14 +43,21 @@ export function getRepairBuildingEligibility(
   return getRepairBuildingEligibilityFor(state, state.buildings.find((candidate) => candidate.id === buildingId));
 }
 
+/** Structural eligibility is independent of the current repair budget. */
+export function getRepairStructureEligibility(building: Building | undefined): { ok: boolean; blockReason?: string } {
+  if (!building) return { ok: false, blockReason: 'No such building' };
+  if (!building.completed) return { ok: false, blockReason: 'Still under construction' };
+  if (building.health >= building.maxHealth) return { ok: false, blockReason: 'Already at full health' };
+  return { ok: true };
+}
+
 /** Same repair rule without an O(buildings) ID lookup inside a batch sweep. */
 export function getRepairBuildingEligibilityFor(
   state: Pick<WorldState, 'resources'>,
   building: Building | undefined,
 ): { ok: boolean; blockReason?: string } {
-  if (!building) return { ok: false, blockReason: 'No such building' };
-  if (!building.completed) return { ok: false, blockReason: 'Still under construction' };
-  if (building.health >= building.maxHealth) return { ok: false, blockReason: 'Already at full health' };
+  const structural = getRepairStructureEligibility(building);
+  if (!structural.ok) return structural;
   if (state.resources.wood < REPAIR_COST.wood || state.resources.stone < REPAIR_COST.stone) {
     return { ok: false, blockReason: `Need ${REPAIR_COST.wood}w ${REPAIR_COST.stone}s` };
   }
@@ -71,8 +78,8 @@ export function repairBuilding(
   if (!eligibility.ok) {
     // An unfinished or already whole building stays silent (the UI never
     // offers the button); a real repair the colony cannot pay for shows the cost.
-    const structural = !building.completed || building.health >= building.maxHealth;
-    if (!structural) {
+    const structural = getRepairStructureEligibility(building);
+    if (structural.ok) {
       const centre = getBuildingCenter(building);
       addFloatingText(
         state,
@@ -93,10 +100,31 @@ export function repairBuilding(
   return state;
 }
 
-/**
- * Repair several damaged structures in one authoritative action; each target is checked
- * against the *remaining* budget by the repair owner.
- */
+/** Preview a repair batch in requested priority order using the same gate as the command. */
+export function previewRepairBuildings(state: Pick<WorldState, 'buildings' | 'resources'>, buildingIds: readonly number[]) {
+  const buildings = new Map(state.buildings.map(building => [building.id, building]));
+  const resources = { ...state.resources };
+  const repairableIds: number[] = [];
+  const blocked: { buildingId: number; reason: string }[] = [];
+  for (const id of new Set(buildingIds)) {
+    const eligibility = getRepairBuildingEligibilityFor({ resources }, buildings.get(id));
+    if (!eligibility.ok) {
+      blocked.push({ buildingId: id, reason: eligibility.blockReason ?? 'Cannot repair' });
+      continue;
+    }
+    repairableIds.push(id);
+    resources.wood -= REPAIR_COST.wood;
+    resources.stone -= REPAIR_COST.stone;
+  }
+  return {
+    repairableIds,
+    blocked,
+    cost: { wood: repairableIds.length * REPAIR_COST.wood, stone: repairableIds.length * REPAIR_COST.stone },
+    remaining: { wood: resources.wood, stone: resources.stone },
+  };
+}
+
+/** Repair several structures in requested priority order, repricing against the live stock. */
 export function repairBuildings(
   originalState: WorldState,
   buildingIds: readonly number[],
@@ -104,23 +132,19 @@ export function repairBuildings(
 ): WorldState {
   if (buildingIds.length === 0) return originalState;
   const state = ownership === 'owned' ? originalState : structuredClone(originalState);
-  const requested = new Set(buildingIds);
-  let repaired = 0;
+  const plan = previewRepairBuildings(state, buildingIds);
+  const repairable = new Set(plan.repairableIds);
   let first: Building | undefined;
-
   for (const building of state.buildings) {
-    if (!requested.has(building.id)) continue;
-    if (!getRepairBuildingEligibilityFor(state, building).ok) continue;
-    state.resources.wood -= REPAIR_COST.wood;
-    state.resources.stone -= REPAIR_COST.stone;
+    if (!repairable.has(building.id)) continue;
     building.health = building.maxHealth;
-    repaired++;
     first ??= building;
   }
-
-  if (first && repaired > 0) {
+  state.resources.wood -= plan.cost.wood;
+  state.resources.stone -= plan.cost.stone;
+  if (first) {
     // One brief effect per batch, not hundreds of notifications or particles.
-    addFloatingText(state, first.x, first.y - 10, `Repaired ${repaired} structures`, '#22c55e');
+    addFloatingText(state, first.x, first.y - 10, `Repaired ${plan.repairableIds.length} structures`, '#22c55e');
   }
   return state;
 }

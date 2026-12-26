@@ -1,3 +1,5 @@
+import type { PriorityAlertVisibility } from './priorityAlerts';
+
 const AUTOSAVE_KEY = 'wilderfolk-autosave';
 const TUTORIALS_ENABLED_KEY = 'wilderfolk-tutorials-enabled';
 const JUICE_EFFECTS_KEY = 'wilderfolk-juice-effects';
@@ -134,4 +136,23 @@ export function saveValleyStageWarnings(enabled: boolean): void {
 
 export function saveShowFps(enabled: boolean): void {
   writeBoolPreference(SHOW_FPS_KEY, enabled);
+}
+
+const PRIORITY_ALERT_VISIBILITY_KEY = 'wilderfolk-priority-alert-visibility';
+
+export function loadPriorityAlertVisibility(): PriorityAlertVisibility {
+  try {
+    const value = getStorage()?.getItem(PRIORITY_ALERT_VISIBILITY_KEY);
+    return value === 'warnings' || value === 'critical' ? value : 'all';
+  } catch {
+    return 'all';
+  }
+}
+
+export function savePriorityAlertVisibility(value: PriorityAlertVisibility): void {
+  try {
+    getStorage()?.setItem(PRIORITY_ALERT_VISIBILITY_KEY, value);
+  } catch {
+    /* ignore storage quotas / private mode errors */
+  }
 }

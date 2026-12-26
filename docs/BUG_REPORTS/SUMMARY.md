@@ -1,11 +1,25 @@
 # Bug report summary — one line per report
 
+**2026-12-26 — [Auto-play prioritises a Silo over food recovery](../bug_report/2026-12-26-autoplay-silo-before-food-recovery.md):** resolved locally; declining production takes priority over optional food storage and proposals derive actual caps from completed buildings.
+
+**2026-12-26 — [Scheduled absence charges phantom labor](../bug_report/2026-12-26-scheduled-absence-phantom-labor-drain.md):** resolved locally; physiological work cost uses witnessed attendance, including builders, and preserves interrupted night-duty recovery. Focused regressions passed.
+
+**2026-12-26 — [Short homeward sleep lead](../bug_report/2026-12-26-pre-shift-homeward-commute-too-short.md):** resolved locally; pre-shift plan reserves the planned commute in both directions, without claiming sleep before arrival. Focused regressions passed.
+
+**2026-12-26 — [Critical alerts truncated before HUD rendering](../bug_report/2026-12-26-critical-alert-truncation.md):** complete severity list reaches the HUD; critical items survive every filter and collapsed strip. Local regression passed.
+
+**2026-12-26 — [Custodian split fails to repair reversed sibling placement](../bug_report/2026-12-26-custodian-split-order-repair.md):** resolved locally; the same youngest-first verdict drives placement and audit, and the canonical atomic exchange repairs full homes without eviction.
+
+**2026-12-26 — [Auto-play stock-blind industry growth](../bug_report/2026-12-26-autoplay-stock-blind-industry-growth.md):** resolved locally; one stock-aware demand projection defers optional producers and keeps actual shortage recovery available during other material construction. Focused verification passed; long-run CI pending.
+
+**2026-12-26 — [Spouse grave visits forget historical partners](../bug_report/2026-12-26-widowed-settler-grave-memory.md):** resolved locally; actual family history allows remembered grave visits after the living relationship is cleared.
+
 **2026-12-26 — [Fishing Spots without shore access trap assigned fishers](../bug_report/2026-12-26-fishing-spot-shore-access.md):** resolved locally; new placements require a walkable shore approach, existing blocked posts release active fishers, and the staffing panel explains why. Full CI pending.
 
 **2026-12-25 — [Auto-play places uncommutable producers](../bug_report/2026-12-25-autoplay-uncommutable-producer-placement.md):** investigating; choose confirmed reachable food/material plots and allow depleted-material recovery, with long-run verification in progress.
 
 **2026-12-23 — [Auto-play labels adult counts as all settlers](../bug_report/2026-12-23-autoplay-population-label.md):** distinguish industry adult counts from total food demand in action and waiting messages.
-**2026-12-23 — [Optional kin reunion reverses a viable commute](../bug_report/2026-12-23-kin-reunion-commute-regression.md):** locally verified shared commute guard protects intact housed households while allowing mandatory repairs and feasible kin reunions.
+**2026-12-23 — [Optional housing moves reverse viable commutes](../bug_report/2026-12-23-kin-reunion-commute-regression.md):** locally verified shared guard also covers private-home, singles and adult-child choices; commute moves and swaps preserve bonded apprentices; mandatory repairs remain eligible.
 
 **2026-12-23 — [School seats remain assigned beyond the commute limit](../bug_report/2026-12-23-school-route-starvation.md):** release impossible seats, refresh bounded route requests, and match reachable vacancies including enrollment-increasing transfers.
 
@@ -121,7 +135,7 @@
 **2026-11-28 — [Settled ecology type import cycle](../bug_report/2026-11-28-ecology-type-import-cycle.md):** investigating; move the shared metrics interface to dependency-free ecologyTypes; strict architecture regression reported red; fresh CI pending.
 
 **2026-11-28 — [Daily RNG rounds up rare mortality](../bug_report/2026-11-28-daily-rng-rare-mortality.md):** investigating; shared day-roll mixer resolves sub-bucket probabilities; deterministic million-roll comparison reproduced inflated mortality; regression CI pending.
-**2026-11-28 — [Leader custody exception](../bug_report/2026-11-28-leader-custody-exception.md):** investigating; saved child #4913 lives with elected mother #2383 while ordinary custody selects father #2552; canonical custody now prefers the eligible elected parent after separation; regression CI pending.
+**2026-11-28 — [Leader custody exception](../bug_report/2026-11-28-leader-custody-exception.md):** original elected-parent priority retained; 26 December follow-up makes manor protection respect actual custody of the leader's stepchildren and rehomes already-seated non-entitled children directly with their custodian or by lawful family placement. Local regression verified; hosted CI pending.
 
 **2026-11-28 — [Large settlements forced into ecological collapse](../bug_report/2026-11-28-large-city-ecology-scaling.md):** investigating; weighted land use and industrial attendance replace flat penalties; city-scale regression added; CI pending.
 

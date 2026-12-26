@@ -1,4 +1,4 @@
-# Optional kin reunion reverses a viable commute
+# Optional housing moves reverse viable commutes
 
 - Bug: An intact, housed couple can be relocated to extended family even when its existing commute is made much worse.
 - Status: resolved locally; PR checks pending
@@ -27,3 +27,12 @@ Reuse the existing optional-move commute gate for intact, housed kin reunions. R
 
 ## Verification
 The regression fails on baseline main (`expected 2 to be 1`) and passes on the patch. On the available Y2 day 305 save, eight fixed-world assignment pulses preserve 934 employed residents and have zero reported housing violations; this is not a full replay of the newer supplied performance report.
+
+
+## Follow-up — 2026-12-26
+
+The same root cause remained in the private-home, singles-separation and adult-child preferences: the optional move ranked a distant residence independently of the already accepted commute gate. A household with a bonded apprentice could also move or swap because the daily commute price only included explicit work/school assignments. In the affected fixtures the trainee had no normal job assignment, but had a valid reciprocal skilled mentor at a staffed training site.
+
+- Reproduced: private-home/singles move and bonded apprentice commute pick fail on the original code (two assertions in the existing commute suite); a working adult child's scheduled move chooses a distant empty home (adultChild.moveOutTarget.test.ts). Removing just the apprentice swap guard reproduces the occupied-home swap failure.
+- Fix: reuse the existing optional preference gate for every voluntary privacy/kin/singles destination and thread the same route index into the scheduled leave-home decision. Retain the current home when the optional move would worsen a commute or price is pending. Apply the established bonded-apprentice exclusion to daily commute picks and swaps as well as packing; mandatory custody, capacity and homelessness decisions remain available.
+- Verification: the targeted regressions pass; the same private-home and leave-home preferences remain available when the candidate becomes reachable without regression. Existing commute and custody fixtures pass. Save layout and phase scheduling are unchanged. Hosted CI and a new elapsed-year replay have not yet been run against the combined follow-up patch.

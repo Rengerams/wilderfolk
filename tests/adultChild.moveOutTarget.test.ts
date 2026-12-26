@@ -33,6 +33,23 @@ describe('tryMoveOutOfFamilyHome', () => {
 });
 
 describe('assignMissingResidences — the adult-child phase', () => {
+  it('does not send an employed adult child out of reach of their existing job', () => {
+    const { parent, child, familyHome } = adultChildWorld();
+    familyHome.x = 0;
+    const vacant = building(1, BuildingType.House, { x: 3000, y: familyHome.y });
+    const job = building(2, BuildingType.Farm, { x: familyHome.x, y: familyHome.y });
+    child.workerBuildingId = job.id;
+    parent.workerBuildingId = job.id;
+    const people = [parent, child];
+    const buildings = [familyHome, vacant, job];
+    expect(assignMissingResidences(people, buildings).relocations).toEqual([]);
+    expect(child.residenceBuildingId).toBe(familyHome.id);
+
+    vacant.x = familyHome.x;
+    expect(assignMissingResidences(people, buildings).violations).toEqual([]);
+    expect(child.residenceBuildingId).toBe(vacant.id);
+  });
+
   it('keeps the adult child home when a prisoner still holds a bed in the vacant house', () => {
     const { parent, child, familyHome } = adultChildWorld();
     // A sentence reserves the bed, so this house is not free for a departing household.

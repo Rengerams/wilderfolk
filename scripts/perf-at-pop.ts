@@ -1,6 +1,6 @@
 /**
  * Tick cost vs player-human count: city fixture tiers, or a real save via `PERF_SAVE`. Env: PERF_TICKS,
- * PERF_POPS, PERF_PROFILE, PERF_ROUNDTRIP, PERF_SEED, PERF_RELOCATION, SIM_FULL_SIM. Run: `npx tsx scripts/perf-at-pop.ts`.
+ * PERF_POPS, PERF_PROFILE, PERF_ROUNDTRIP, PERF_SEED, PERF_RELOCATION, PERF_RENDER, SIM_FULL_SIM. Run: `npx tsx scripts/perf-at-pop.ts`.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -20,6 +20,7 @@ import { setCurrentPathMap, resetPathGridCaches } from '../src/game/pathfinding'
 import { BUILDING_CONFIGS, BuildingType, PATH_CELL } from '../src/game/gameTypes';
 import { testWorldMap } from '../src/test/worldMapFixtures';
 import { EntityType, MapSize } from '../src/game/gameTypes';
+import { packRenderSoA } from '../src/game/simBuffers/packRenderSoA';
 import { getSimFocus } from './simFocus';
 import { isPlayerHuman } from '../src/game/playerHuman';
 import { preloadDialogueBank } from '../src/game/dialogueTrees';
@@ -262,6 +263,26 @@ function benchmarkRelocation(population: number, spareHomes: number): void {
     assignmentHash: createHash('sha256').update(JSON.stringify(humans.map((human) => [human.id, human.residenceBuildingId]))).digest('hex') }));
 }
 
+/** Opt-in isolated render transfer cost using the same real city fixture as tick profiling. */
+function benchmarkRenderPacking(state: ReturnType<typeof initGame>): void {
+  const alive = state.entities.filter((entity) => entity.alive);
+  const focuses = [undefined, getSimFocus(state), { minX: 400, maxX: 1600, minY: 400, maxY: 1600 }];
+  let buffer: ArrayBuffer | undefined;
+  for (let i = 0; i < WARMUP; i++) buffer = packRenderSoA(state, buffer, undefined, focuses[i % focuses.length], alive).buffer;
+  const cpu = process.cpuUsage();
+  const start = performance.now();
+  for (let i = 0; i < TICKS; i++) buffer = packRenderSoA(state, buffer, undefined, focuses[i % focuses.length], alive).buffer;
+  const elapsed = performance.now() - start;
+  const used = process.cpuUsage(cpu);
+  const hash = createHash('sha256');
+  for (const focus of focuses) hash.update(new Uint8Array(packRenderSoA(state, buffer, undefined, focus, alive).buffer));
+  console.log('RENDER_RESULT ' + JSON.stringify({
+    population: countPlayerHumans(state), alive: alive.length, packs: TICKS,
+    averageMs: elapsed / TICKS, averageCpuMs: (used.user + used.system) / 1000 / TICKS,
+    bufferHash: hash.digest('hex'),
+  }));
+}
+
 async function main() {
   enableSeededGlobalRandom();
   await preloadDialogueBank();
@@ -351,6 +372,7 @@ async function main() {
       console.log(`Infrastructure visual save: ${INFRASTRUCTURE_VISUAL_SAVE}`);
       return;
     }
+    if (process.env.PERF_RENDER === '1') { benchmarkRenderPacking(state); continue; }
     bench(state, `City ${pop} player humans${INFRASTRUCTURE ? ' infrastructure' : ''}`, fullSim ? undefined : focus, targets, true);
   }
   if (REPORT) writeFileSync(REPORT, JSON.stringify({ version: 2, node: process.version, platform: process.platform, arch: process.arch, seed: SEED, fullSim, profiling: PROFILE, createdAt: new Date().toISOString(), reports: benchmarkReports }, null, 2) + '\n');

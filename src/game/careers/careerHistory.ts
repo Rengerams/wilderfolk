@@ -45,14 +45,17 @@ export function normalizeCareerHistory(raw: unknown): CareerHistory | undefined 
 
 /** Sole write path for attended career credits; final-tick attendance settlement supplies observed hours. */
 export function recordCareerWork<T extends CareerWorker>(
-  worker: T, site: Building, job: JobType, day: number, observedHours: number,
+  worker: T, site: Building | Pick<Building, 'id' | 'type' | 'completed'>, job: JobType, day: number, observedHours: number,
+  source: 'settled-shift' | 'construction-receipt' = 'settled-shift',
 ): boolean {
   if (!isJobType(job) || !isPlayerHumanShiftOwner(worker) || !worker.alive
     || worker.age < HUMAN_ADULT_MIN_AGE) return false;
   if (!Number.isSafeInteger(day) || day < 0 || day > MAX_CAREER_DAY
     || !Number.isFinite(observedHours) || observedHours <= 0) return false;
-  // Credit the witnessed prior shift, not the worker's current job or roster.
-  if (worker.scheduleLastWorkedSiteId !== site.id || worker.scheduleLastWorkedJob !== job
+  if (source === 'construction-receipt') {
+    // The construction payer supplies its site snapshot and explicitly witnessed Builder hours.
+    if (job !== JobType.Builder || site.completed) return false;
+  } else if (worker.scheduleLastWorkedSiteId !== site.id || worker.scheduleLastWorkedJob !== job
     || !site.completed || BUILDING_JOB_TYPES[site.type] !== job) return false;
   const previous = worker.careerHistory?.[job];
   if (previous && (previous.lastDay >= day || previous.days >= MAX_CREDITED_DAYS)) return false;

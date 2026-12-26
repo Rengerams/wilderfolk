@@ -24,6 +24,7 @@ import {
   consumeWorkshopRecipeInputs,
   applyFoodSpoilage,
   updateStorageCaps,
+  winterHeatingWoodNeeded,
 } from './economy';
 import { refreshFoodLedgerTotals, rollEconomyLedgerForDay } from './economyLedger';
 import { getAvailableStorageHeadroom } from './resourceUtils';
@@ -79,6 +80,9 @@ import {
   WORK_SKILL_PER_SHIFT,
 } from './skills';
 import { readSkill } from './skillRead';
+import { recordCareerWork } from './careers/careerHistory';
+import { advanceCareerProgression } from './careers/careerProgression';
+import { getAbsoluteCalendarDay } from './dayCycleClock';
 import { assignMissingWorkers, getSmithBonus } from './workforce';
 import { isPlayerHuman, isPlayerHumanShiftOwner } from './playerHuman';
 import { adjustHumanStamina, getHumanNeedsWorkMultiplier } from './simulation/humanPhysiology';
@@ -149,7 +153,7 @@ export function tickWinterHeating(
   // Day boundary: attempt to heat the village
   let canHeat = true;
   if (state.tick > 0 && humanCount > 0) {
-    const woodNeeded = Math.ceil(humanCount / 5);
+    const woodNeeded = winterHeatingWoodNeeded(humanCount);
     if (state.resources.wood >= woodNeeded) {
       state.resources.wood -= woodNeeded;
       canHeat = true;
@@ -189,7 +193,8 @@ export function tickBuildingProgress(state: WorldState, buildingIndex?: Readonly
   const attendanceBuildingById = buildingIndex ?? new Map(state.buildings.map(b => [b.id, b]));
   const entityById = new Map<number, Entity>();
   const livingPlayerHumans: Entity[] = [];
-  const buildersBySite = new Map<number, Map<number, number>>();
+  const buildersBySite = new Map<number, Map<number, { fixedTicks: number; explicitBuilderTicks: number }>>();
+  const careerReceipts = new Map<number, { site: Pick<Building, 'id' | 'type' | 'completed'>; hours: number }>();
 
   for (let i = 0; i < state.entities.length; i++) {
     const e = state.entities[i];
@@ -202,8 +207,13 @@ export function tickBuildingProgress(state: WorldState, buildingIndex?: Readonly
       for (const entry of getWorkdayAttendance(e, attendanceBuildingById).entries) {
         const site = attendanceBuildingById.get(entry.siteId);
         if (!site || site.completed || (entry.job != null && entry.job !== JobType.Builder) || entry.fixedPostTicks <= 0) continue;
-        const shares = buildersBySite.get(site.id) ?? new Map<number, number>();
-        shares.set(e.id, (shares.get(e.id) ?? 0) + entry.fixedPostTicks);
+        const shares = buildersBySite.get(site.id) ?? new Map<number, { fixedTicks: number; explicitBuilderTicks: number }>();
+        const row = shares.get(e.id) ?? { fixedTicks: 0, explicitBuilderTicks: 0 };
+        row.fixedTicks += entry.fixedPostTicks;
+        if (entry.job === JobType.Builder && e.scheduleWorkSegmentsToday !== undefined) {
+          row.explicitBuilderTicks += entry.fixedPostTicks;
+        }
+        shares.set(e.id, row);
         buildersBySite.set(site.id, shares);
       }
     }
@@ -226,9 +236,10 @@ export function tickBuildingProgress(state: WorldState, buildingIndex?: Readonly
       // Only witnessed attendance at this site counts; no previous-day hours fallback.
       // Builders have no ordinary workerBuildingId, but the attendance owner knows their site.
       const attendedShares = new Map<number, number>();
-      for (const [id, fixedTicks] of buildersBySite.get(building.id) ?? []) {
+      const witnessedCrew = buildersBySite.get(building.id);
+      for (const [id, row] of witnessedCrew ?? []) {
         const share = getWorkplacePresenceShare(
-          fixedTicks / TICKS_PER_HOUR, 1, ordinaryWorkHours, true,
+          row.fixedTicks / TICKS_PER_HOUR, 1, ordinaryWorkHours, true,
         );
         if (share > 0) attendedShares.set(id, share);
       }
@@ -272,6 +283,13 @@ export function tickBuildingProgress(state: WorldState, buildingIndex?: Readonly
       const job = getJobForBuilding(building.type, 'construction');
       for (const [id, presenceShare] of attendedShares) {
         gainSkill(state, id, job, WORK_SKILL_PER_SHIFT * presenceShare, entityById);
+        const explicitTicks = witnessedCrew?.get(id)?.explicitBuilderTicks ?? 0;
+        if (explicitTicks > 0 && !careerReceipts.has(id)) {
+          careerReceipts.set(id, {
+            site: { id: building.id, type: building.type, completed: building.completed },
+            hours: explicitTicks / TICKS_PER_HOUR,
+          });
+        }
       }
 
       if (building.constructionProgress >= 100) {
@@ -332,6 +350,15 @@ export function tickBuildingProgress(state: WorldState, buildingIndex?: Readonly
         state.resources.wood -= woodCost;
         building.health = Math.min(building.maxHealth, building.health + repairAmount);
       }
+    }
+  }
+
+  // Defer career credit until every site has priced its crew using the same previous history.
+  const day = getAbsoluteCalendarDay(state.tick);
+  for (const [id, receipt] of careerReceipts) {
+    const builder = entityById.get(id);
+    if (builder && recordCareerWork(builder, receipt.site, JobType.Builder, day, receipt.hours, 'construction-receipt')) {
+      advanceCareerProgression(builder, JobType.Builder, day, 'work');
     }
   }
 

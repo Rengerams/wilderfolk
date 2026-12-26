@@ -325,6 +325,40 @@ describe('the weekly audit observes the housing invariant report', () => {
     expect(world.eventLog.some((entry) => entry.message.startsWith('Housing audit'))).toBe(false);
   });
 
+  it.each([
+    { childHome: 2, full: false },
+    { childHome: 1, full: false },
+    { childHome: 1, full: true },
+  ])('reconciles a leader’s stepchild from #$childHome with the divorced custodian (full: $full)', ({ childHome, full }) => {
+    const manor = building(1, BuildingType.LeaderHouse);
+    const oldHome = building(2, BuildingType.House);
+    const custodianHome = building(3, BuildingType.House);
+    const leader = human(10, { occupation: LEADER_OCCUPATION, partnerId: 11, residenceBuildingId: manor.id });
+    const mother = human(11, {
+      gender: 'female', partnerId: leader.id, residenceBuildingId: manor.id,
+      childrenIds: [13], pastPartnerTicks: { 12: 2 },
+    });
+    const father = human(12, {
+      gender: 'male', residenceBuildingId: custodianHome.id,
+      childrenIds: [13], pastPartnerTicks: { 11: 2 },
+    });
+    const child = human(13, { motherId: mother.id, fatherId: father.id, age: 6, isJuvenile: true, residenceBuildingId: childHome });
+    const tenants = full ? Array.from({ length: 5 }, (_, i) =>
+      human(30 + i, { residenceBuildingId: custodianHome.id })) : [];
+    const people = [leader, mother, father, child, ...tenants];
+    const world = worldWith(people, [manor, oldHome, custodianHome], WEEKLY_AUDIT_TICK);
+    world.villageLeaderId = leader.id;
+
+    tickLayerAssign(world, assignContext(world, people));
+    expect(child.residenceBuildingId).toBe(father.residenceBuildingId);
+    expect(child.residenceBuildingId).not.toBe(manor.id);
+    if (full) {
+      expect(father.residenceBuildingId).toBe(oldHome.id);
+      expect(tenants.every((tenant) => tenant.residenceBuildingId === custodianHome.id)).toBe(true);
+    }
+    expect(world.eventLog.some((entry) => entry.message.startsWith('Housing audit'))).toBe(false);
+  });
+
   it('audits custodial separation for a protected manor family', () => {
     const manor = building(1, BuildingType.LeaderHouse);
     const cottage = building(2, BuildingType.House);

@@ -181,6 +181,18 @@ describe('independent physiological advancement', () => {
     expect(restored.needs!.breakUntilRecovered).toBeUndefined();
   });
 
+  it('keeps owed daytime recovery pending through an absence during the same night duty', () => {
+    const e = person({ needs: { nutrition: 90, rest: 60, stamina: 80 } });
+    advanceHumanNeeds(e, { tick: 100, sleeping: false, working: true, nightDuty: true, dutyInProgress: true, moving: false });
+    expect(e.needs!.nightDutyRecoveryPending).toBe(true);
+    advanceHumanNeeds(e, { tick: 101, sleeping: false, working: false, nightDuty: true, dutyInProgress: true, moving: true });
+    expect(e.needs!.nightDutyRecoveryPending).toBe(true);
+    expect(e.needs!.sleepRecoveryUntilTick).toBeUndefined();
+    advanceHumanNeeds(e, { tick: 102, sleeping: false, working: false, dutyInProgress: false, moving: true });
+    expect(e.needs!.nightDutyRecoveryPending).toBeUndefined();
+    expect(e.needs!.sleepRecoveryUntilTick).toBeGreaterThan(102);
+  });
+
   it('treats zero stamina as recoverable and clamps bad old energy', () => {
     const e = person({ energy: Number.NaN, maxEnergy: 0 });
     expect(legacyHumanNeeds(e.energy, e.maxEnergy).stamina).toBe(80);

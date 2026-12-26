@@ -10,6 +10,7 @@ import { MINE_ORES, type MineMode } from '../buildings';
 import { MAX_STRIP_SEGMENTS, type StripSegment } from '../stripBuild';
 import { sendRivalGift, establishRivalTradePact, showStrengthToRival, signPeaceTreaty, respondToDiplomacyEvent } from '../rivalDiplomacy';
 import { setWorkSchedule, validateWorkSchedule } from '../workSchedule';
+import { isDistrictDraft, saveDistrict, removeDistrict, type DistrictDraft } from '../districts';
 import { setVenueSchedule, validateVenueSchedule, type VenueScheduleKind } from '../venueSchedule';
 import {
   isWorkforcePreset,
@@ -87,7 +88,9 @@ export type WorkerCommand =
   | { proto: 1; op: 'setWorkSchedule'; startHour: number; endHour: number }
   | { proto: 1; op: 'setVenueSchedule'; venue: VenueScheduleKind; startHour: number; endHour: number }
   | { proto: 1; op: 'setWorkforcePolicy'; preset: WorkforcePreset }
-  | { proto: 1; op: 'setWorkforceFocus'; sector: WorkforceFocusSector; enabled: boolean };
+  | { proto: 1; op: 'setWorkforceFocus'; sector: WorkforceFocusSector; enabled: boolean }
+  | { proto: 1; op: 'saveDistrict'; district: DistrictDraft; districtId?: number }
+  | { proto: 1; op: 'removeDistrict'; districtId: number };
 
 const WORKER_COMMAND_OPS = [
   'startBuilding',
@@ -132,6 +135,8 @@ const WORKER_COMMAND_OPS = [
   'setVenueSchedule',
   'setWorkforcePolicy',
   'setWorkforceFocus',
+  'saveDistrict',
+  'removeDistrict',
 ] as const satisfies readonly WorkerCommand['op'][];
 type MissingOps = Exclude<WorkerCommand['op'], (typeof WORKER_COMMAND_OPS)[number]>;
 const WORKER_COMMAND_OP_SET: [MissingOps] extends [never] ? Set<WorkerCommand['op']> : never =
@@ -222,6 +227,11 @@ function validateWorkerCommandShape(cmd: { op: WorkerCommand['op'] } & Record<st
       return validateWorkSchedule(cmd.startHour, cmd.endHour).ok;
     case 'setVenueSchedule':
       return (cmd.venue === 'tavern' || cmd.venue === 'hotel') && validateVenueSchedule(cmd.startHour, cmd.endHour).ok;
+    case 'saveDistrict':
+      return isDistrictDraft(cmd.district) && (cmd.districtId === undefined
+        || (typeof cmd.districtId === 'number' && Number.isSafeInteger(cmd.districtId) && cmd.districtId > 0));
+    case 'removeDistrict':
+      return typeof cmd.districtId === 'number' && Number.isSafeInteger(cmd.districtId) && cmd.districtId > 0;
     case 'setWorkforcePolicy':
       return isWorkforcePreset(cmd.preset);
     case 'setWorkforceFocus':
@@ -365,6 +375,10 @@ export function applyWorkerCommand(world: WorldState, cmd: WorkerCommand, owners
       return setWorkSchedule(world, cmd.startHour, cmd.endHour);
     case 'setVenueSchedule':
       return setVenueSchedule(world, cmd.venue, cmd.startHour, cmd.endHour);
+    case 'saveDistrict':
+      return saveDistrict(world, cmd.district, cmd.districtId);
+    case 'removeDistrict':
+      return removeDistrict(world, cmd.districtId);
     case 'setWorkforcePolicy':
       return setWorkforcePolicy(world, cmd.preset);
     case 'setWorkforceFocus': {

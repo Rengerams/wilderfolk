@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.6.5.3 [Unreleased]
+
+- **Fixed (26 Dec 2026):** The district editor closes on colony transitions, preventing a pending boundary or selection from leaking into another save.
+
+- **Added (26 Dec 2026):** Optional district expansion preferences guide auto-play placement of compatible buildings. Legal road frontage and commute checks remain binding, with a normal fallback when the preferred area cannot serve the need.
+
+- **Added (26 Dec 2026):** Draw, name, edit and inspect districts with real resident and job counts, cross-district commutes, walkable entrances, defense structures and residential beauty. Boundaries persist in saves and never override staffing or housing.
+
+- **Added (26 Dec 2026):** Aptitudes shape real off-duty leisure, eligible caregiver choices, family companionship and adult romantic temptation. Settlers remember historical family graves; no second genetics owner or extra save fields.
+
+- **Performance (26 Dec 2026):** Children on blocked terrain skip impossible companion and play-site searches while retaining their existing group, retry, and movement decisions.
+
+- Automatic hires now remember actual route and vocational ranking evidence, including bounded checked alternatives; older jobs and later transfers never receive invented hiring explanations.
+
+- **Fixed (26 Dec 2026):** Auto-play recovers declining food production before adding optional Silos. Storage proposals read real capacity, not yesterday’s shelf size; a truly full food shelf can still receive a Silo.
+
+- **Fixed (26 Dec 2026):** Work stamina and nutrition costs use witnessed labor, including construction, not missed shifts. Overnight recovery survives interrupted duty, and homeward sleep planning reserves the existing commute lead in both directions.
+
+- **Fixed (26 Dec 2026):** Non-entitled manor stepchildren join their actual custodian through the normal housing writer, directly if a bed exists or by moving the intact custodian household to a fitting home. No intermediate eviction separates them.
+
+- **Performance (26 Dec 2026):** Large colonies use stable counting ranges instead of sorting the render overflow roster, retaining exactly the same priority, ties and slot references.
+
+- **Added (26 Dec 2026):** Rare local storms warn before damaging one completed building. Durable receipts prevent repeat strikes; clickable alerts and auto-play prioritise normal paid repairs after essential housing and food. The older global disaster system remains off.
+
+- The council now explains current decisions and witnessed work history, offers bounded vacancy and route-removal previews, filters large rosters, and previews ordered mass repairs. Critical alerts remain visible under all local alert filters.
+
+- **Fixed (26 Dec 2026):** The manor only protects minor children whose canonical custodian is the leader or the leader's partner. A stepchild assigned to a divorced parent outside the manor can now take a lawful family bed.
+
+- **Fixed (26 Dec 2026):** Repair necessary custodian splits in youngest-first order using one atomic move, even when both homes are full. Preserve the custodian's existing home when feasible and never treat a guardian apart from all children as settled.
+
+- **Fixed (26 Dec 2026):** Voluntary private-home, singles separation and adult-child moves preserve existing school and work commutes. Daily commute moves and swaps leave bonded apprentices near their training site.
+
+- **Added (26 Dec 2026):** Explicit witnessed construction work now earns Builder career days. Productive trade specialization activates at 240 credited days and maintained skill 75, adding a bounded 10% crew output factor without changing hiring or skills.
+
+- **Fixed (26 Dec 2026):** Auto-play postpones speculative material producers when their shelves are full or stocked for planned growth. Real shortages take priority during other material construction; waiting messages use the same demand.
+
+- **Added (26 Dec 2026):** Seasonal preparedness in Nature tracks food reserve days, recent stock flow, future winter heating costs and storage gaps, vacant assignable beds, homelessness and material reserves.
+
 ## 0.6.5.2 — 26 Dec 2026
 
 - **Release (26 Dec 2026):** Synchronize browser, game and desktop versions for 0.6.5.2; refresh the introduction and release notes while retaining supported save formats.

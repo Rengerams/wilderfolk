@@ -769,11 +769,9 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
     if (isPlayerHuman(entity)) {
       advanceHumanNeeds(entity, {
         tick: state.tick, sleeping: sleepingForNeeds,
-        working: !entity.raidDeploymentId
-          && (onJobShift)
-          && (entity.workerBuildingId != null || apprenticeSite != null),
-        nightDuty: !entity.raidDeploymentId
-          && (onJobShift) && isNightHour(hourOfDay),
+        working: workPresence != null,
+        nightDuty: !entity.raidDeploymentId && shift.onShift && isNightHour(hourOfDay),
+        dutyInProgress: !entity.raidDeploymentId && shift.onShift,
         // The on-map body is frozen during deployment, but the war-band marches by day.
         // Price it as normal movement, not a fictional local work shift.
         moving: entity.raidDeploymentId

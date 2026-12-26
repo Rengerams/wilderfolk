@@ -784,12 +784,14 @@ describe('the ladder builds ahead of need, bounded by the owners', () => {
     expect(decideVirtualPlayerAction(world)?.command).not.toMatchObject({ op: 'startBuilding', type: BuildingType.Quarry });
   });
 
-  it('does not build the next food producer on road frontage across an impassable river', () => {
+  it.each([false, true])('does not build the next food producer across an impassable river (preferred district: %s)', (preferred) => {
     const worldMap = testWorldMap({ tilesX: 120, tilesY: 90, tileType: blockedColumn(52) });
     const world = ownerColony(5, {
       worldMap, width: 1200, height: 900,
       resources: { food: 1, wood: 500, stone: 500, gold: 500, iron: 300 },
     }, { extraBuildings: [building(550, BuildingType.Road, { x: 700, y: 300 })] });
+    if (preferred) world.districtPlan = { nextId: 2, districts: [{ id: 1, name: 'Far bank', kind: 'farming',
+      preferExpansion: true, left: 620, top: 100, right: 1000, bottom: 700 }] };
     const decision = decideVirtualPlayerAction(world);
     expect(decision?.command).toMatchObject({ op: 'startBuilding', type: BuildingType.Farm });
     if (decision?.command.op !== 'startBuilding') throw new Error('expected producer');
@@ -802,11 +804,61 @@ describe('the ladder builds ahead of need, bounded by the owners', () => {
     expect(site.x).toBeLessThan(520);
   });
 
+  it('leaves near-full material shelves alone, even when the daily capacity snapshot is stale', () => {
+    const world = ownerColony(24, {
+      resources: { food: 500, wood: 790, stone: 290, gold: 500, iron: 290 },
+      storageMax: { wood: 9999, stone: 9999, iron: 9999, gold: 20000, food: 800 },
+    }, { farms: 7, extraBuildings: [
+      building(550, BuildingType.Quarry, { occupants: [18], x: 500, y: 540 }),
+      building(551, BuildingType.Mine, { occupants: [19], x: 590, y: 550 }),
+    ] });
+    const action = decideVirtualPlayerAction(world);
+    expect(action).not.toBeNull();
+    expect(action?.command.op === 'startBuilding'
+      && ([BuildingType.LumberMill, BuildingType.Quarry, BuildingType.Mine] as readonly BuildingType[]).includes(action.command.type)).toBe(false);
+    expect(virtualPlayerWaitingReason(world)).not.toContain('producer for 24 adults');
+  });
+
+  it('does not request new producers solely because a completed storehouse reduces shelf utilisation', () => {
+    const world = ownerColony(24, {
+      resources: { food: 500, wood: 790, stone: 650, gold: 500, iron: 750 },
+    }, { farms: 7, extraBuildings: [
+      building(550, BuildingType.Quarry, { occupants: [18], x: 500, y: 540 }),
+      building(551, BuildingType.Mine, { occupants: [19], x: 590, y: 550 }),
+      building(552, BuildingType.WoodStorehouse, { x: 670, y: 550 }),
+      building(553, BuildingType.LumberMill, { completed: false, constructionProgress: 20, x: 750, y: 550 }),
+    ] });
+    expect(virtualPlayerWaitingReason(world)).toBeNull();
+    world.buildings.pop();
+    const action = decideVirtualPlayerAction(world);
+    expect(action?.command.op === 'startBuilding'
+      && ([BuildingType.LumberMill, BuildingType.Quarry, BuildingType.Mine] as readonly BuildingType[]).includes(action.command.type)).toBe(false);
+    expect(virtualPlayerWaitingReason(world)).toBeNull();
+    world.resources.wood = 700; // Below 3 low-stock floors per planned producer (2 * 120 * 3).
+    expect(decideVirtualPlayerAction(world)?.command).toMatchObject({ op: 'startBuilding', type: BuildingType.LumberMill });
+  });
+
+  it('recovers a depleted shelf ahead of optional construction on another material', () => {
+    const world = ownerColony(24, {
+      resources: { food: 500, wood: 500, stone: 0, gold: 500, iron: 150 },
+    }, { farms: 7 });
+    expect(decideVirtualPlayerAction(world)?.command).toMatchObject({ op: 'startBuilding', type: BuildingType.Quarry });
+    world.buildings.push(building(553, BuildingType.LumberMill, {
+      x: 750, y: 550, completed: false, constructionProgress: 20,
+    }));
+    const action = decideVirtualPlayerAction(world);
+    expect(action?.command).toMatchObject({ op: 'startBuilding', type: BuildingType.Quarry });
+    const applied = applyWorkerCommand(world, action!.command);
+    expect(applied.buildings.some(site => site.type === BuildingType.Quarry && !site.completed)).toBe(true);
+    expect(decideVirtualPlayerAction(applied)?.command).not.toMatchObject({ op: 'startBuilding', type: BuildingType.Quarry });
+  });
+
   it('keeps adding producers as the village grows instead of stopping at the first', () => {
     // One Lumber Mill for 24 settlers is under the ladder's own one-per-12 line, so the village has
-    // outgrown what it built — the state the trigger-only ladder sat in.
+    // outgrown what it built, and the wood reserve has not yet reached the scaling target.
+    // Keep iron above its emergency floor so the fixture actually isolates optional growth.
     const world = ownerColony(24, {
-      resources: { food: 500, wood: 500, stone: 500, gold: 500, iron: 30 },
+      resources: { food: 500, wood: 500, stone: 500, gold: 500, iron: 150 },
     }, { mills: 1, farms: 7 });
 
     const decision = decideVirtualPlayerAction(world);
@@ -818,7 +870,7 @@ describe('the ladder builds ahead of need, bounded by the owners', () => {
 
   it('names adults rather than the total population in industry proposals and waits', () => {
     const world = ownerColony(30, {
-      resources: { food: 500, wood: 500, stone: 500, gold: 500, iron: 30 },
+      resources: { food: 500, wood: 500, stone: 500, gold: 500, iron: 150 },
     }, { mills: 1, farms: 7 });
     for (const person of world.entities.slice(24)) {
       person.age = 8;
@@ -1018,6 +1070,29 @@ describe('food-chain decisions under a recorded deficit', () => {
 });
 
 describe('the storage buildings the owner reported missing', () => {
+  it('prioritises new production over a Silo during a measured recurring meal deficit with high reserves', () => {
+    const world = ownerColony(12, {
+      tick: 4 * TICKS_PER_DAY,
+      resources: { food: 760, wood: 500, stone: 200, gold: 500, iron: 150 },
+      storageMax: { wood: 800, stone: 300, food: 800, gold: 20000, iron: 300 },
+      foodHistory: [1, 2, 3].map(day => ({ day, produced: { farms: 20 }, consumed: { meals: 55 } })),
+    }, { farms: 2, extraBuildings: [building(550, BuildingType.Mill, { x: 700, y: 440 })] });
+    for (const site of world.buildings) {
+      if (site.type === BuildingType.Farm) site.level = 3;
+    }
+    const decision = decideVirtualPlayerAction(world);
+    expect(decision?.command).toMatchObject({ op: 'startBuilding', type: BuildingType.Farm });
+    expect(decision?.reason).toContain('actual food production trails consumption');
+  });
+
+  it('uses the completed Silo capacity rather than queueing another on a stale daily cap', () => {
+    const world = ownerColony(12, {
+      resources: { food: 760, wood: 300, stone: 200, gold: 100, iron: 150 },
+      storageMax: { wood: 800, stone: 300, food: 800, gold: 20000, iron: 300 },
+    }, { farms: 3, mills: 4, extraBuildings: [building(550, BuildingType.Silo, { x: 700, y: 440 })] });
+    expect(decideVirtualPlayerAction(world)?.command).not.toMatchObject({ op: 'startBuilding', type: BuildingType.Silo });
+  });
+
   it('builds a Silo when the store it widens — food — is nearly full', () => {
     // A Silo expands the food shelf at 90%+ utilization; it does not treat
     // a moderate harvest reserve or a negative food flow as storage pressure.

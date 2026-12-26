@@ -1,3 +1,4 @@
+import { hiringCandidateEvidence, recordHiringDecisionReceipt, MAX_HIRING_ALTERNATIVES, type HiringCandidateEvidence, type HiringDecisionReceipt } from './workforceDecisionHistory';
 import type { Building, Entity, WorldState } from './gameTypes';
 import {
   BuildingType,
@@ -14,7 +15,7 @@ import { getBuildingConfig } from './buildingConfig';
 import { SPECIES_CONFIG } from './speciesConfig';
 import {
   beginCommuteRoutePass, isWithinAssignableCommute, wereCommuteRouteChecksDeferred,
-  straightLineCommuteLowerBoundHours, MAX_ASSIGNABLE_COMMUTE_HOURS, quoteBuildingCommute, commuteQuarterHourBand,
+  straightLineCommuteLowerBoundHours, MAX_ASSIGNABLE_COMMUTE_HOURS, quoteBuildingCommute, commuteQuarterHourBand, type CommuteVerdict,
 } from './commuteReach';
 import { TICKS_PER_HOUR } from './dayCycleClock';
 import { isPlayerHuman } from './playerHuman';
@@ -677,15 +678,15 @@ function swapReachableWorkersIntoVacancies(
         movedThisPass, false, buildingById);
       if (!worker) continue;
       const replacement = pickIdleWorkerForBuilding(
-        donor, idle, buildings, crewIds, buildingById, movedThisPass,
+        donor, idle, buildings, crewIds, buildingById, movedThisPass, currentTick,
       );
       if (!replacement) continue;
 
       transferWorkerBetweenBuildings(worker, donor, needy, currentTick);
       movedThisPass.add(worker.id);
-      idle.splice(idle.indexOf(replacement), 1);
-      assignWorkerTransition(replacement, donor);
-      movedThisPass.add(replacement.id);
+      idle.splice(idle.indexOf(replacement.worker), 1);
+      if (assignWorkerTransition(replacement.worker, donor)) recordHiringDecisionReceipt(replacement.worker, replacement.receipt);
+      movedThisPass.add(replacement.worker.id);
       index.counts.set(needy.id, (index.counts.get(needy.id) ?? 0) + 1);
       index.movable.set(donor.id, (index.movable.get(donor.id) ?? 0) - 1);
       transfersLeft--;
@@ -748,7 +749,8 @@ function pickIdleWorkerForBuilding(
   crewIds: ReadonlySet<number>,
   buildingById: ReadonlyMap<number, Building>,
   excludedWorkers?: ReadonlySet<number>,
-): Entity | undefined {
+  currentTick?: number,
+): { worker: Entity; receipt?: HiringDecisionReceipt } | undefined {
   const job = BUILDING_JOB_TYPES[building.type];
   if (!job || !building.completed) return undefined;
   const buildingX = building.x + building.width / 2;
@@ -759,8 +761,18 @@ function pickIdleWorkerForBuilding(
   let bestScore = -Infinity;
   let bestDays = -Infinity;
   const speed = SPECIES_CONFIG[EntityType.Human].speed;
+  let eligible = 0;
+  let checked = 0;
+  let rejected = 0;
+  let pending = 0;
+  const alternatives: HiringCandidateEvidence[] = [];
+  let selected: HiringCandidateEvidence | undefined;
+  const remember = (row: HiringCandidateEvidence) => {
+    if (currentTick != null && alternatives.length < MAX_HIRING_ALTERNATIVES) alternatives.push(row);
+  };
   const candidates = humans.flatMap((candidate, order) => {
     if (!isIdleWorkforceCandidate(candidate, crewIds) || excludedWorkers?.has(candidate.id)) return [];
+    eligible++;
     const origin = (candidate.residenceBuildingId == null
       ? undefined : buildingById.get(candidate.residenceBuildingId)) ?? candidate;
     const lowerBound = straightLineCommuteLowerBoundHours(origin, building, speed);
@@ -771,9 +783,16 @@ function pickIdleWorkerForBuilding(
     // Spend the shared route budget on the closest possible commutes first.
     // Once a worker is confirmed, later bands cannot outrank them.
     if (worker && commuteQuarterHourBand(lowerBound) > bestBand) break;
-    if (!isWithinAssignableCommute(
-      candidate, building, buildings, SPECIES_CONFIG[EntityType.Human].speed, buildingById,
-    )) continue;
+    checked++;
+    let admissionQuote: CommuteVerdict = { status: 'pending', reason: 'no-grid' };
+    const admitted = isWithinAssignableCommute(candidate, building, buildings, speed, buildingById, undefined, quote => { admissionQuote = quote; });
+    const evidence = hiringCandidateEvidence(candidate.id, admissionQuote, admitted);
+    if (!admitted) {
+      rejected++;
+      if (evidence.route === 'pending') pending++;
+      remember(evidence);
+      continue;
+    }
     const route = quoteBuildingCommute(origin, building, SPECIES_CONFIG[EntityType.Human].speed);
     const dx = origin.x - buildingX;
     const dy = origin.y - buildingY;
@@ -787,12 +806,15 @@ function pickIdleWorkerForBuilding(
     // Among reachable commutes in the same quarter-hour band, skill and DNA can genuinely
     // influence hiring. Longer commutes and established assignments retain their protection.
     const band = commuteQuarterHourBand(distance);
-    if (worker && band > bestBand) continue;
+    if (worker && band > bestBand) { remember({ ...evidence, band, rankHours: distance }); continue; }
     const fit = evaluateWorkerFit(candidate, job);
+    const scored = { ...evidence, band, rankHours: distance, fit: fit.selectionScore, skill: fit.skill, aptitudeFactor: fit.aptitudeFactor, creditedDays: fit.creditedDays, order };
     if (worker && band === bestBand && (fit.selectionScore < bestScore
       || (fit.selectionScore === bestScore && (fit.creditedDays < bestDays
         || (fit.creditedDays === bestDays && (distance > bestDistance
-          || (distance === bestDistance && order >= bestOrder))))))) continue;
+          || (distance === bestDistance && order >= bestOrder))))))) { remember(scored); continue; }
+    if (selected) remember(selected);
+    selected = scored;
     worker = candidate;
     bestDistance = distance;
     bestBand = band;
@@ -800,7 +822,12 @@ function pickIdleWorkerForBuilding(
     bestDays = fit.creditedDays;
     bestOrder = order;
   }
-  return worker;
+  if (!worker || !selected) return undefined;
+  return { worker, receipt: currentTick == null ? undefined : {
+    tick: currentTick, buildingId: building.id, selected, alternatives,
+    eligible, beyondLowerBound: eligible - candidates.length, prunedByBand: candidates.length - checked,
+    checked, rejected, pending,
+  } };
 }
 
 export function assignWorkerInPlace(
@@ -810,6 +837,7 @@ export function assignWorkerInPlace(
   constructionWorkerIds?: Set<number>,
   buildingById?: ReadonlyMap<number, Building>,
   workerCounts?: Map<number, number>,
+  currentTick?: number,
 ): boolean {
   const job = BUILDING_JOB_TYPES[building.type];
   if (!job || !building.completed) return false;
@@ -826,10 +854,11 @@ export function assignWorkerInPlace(
   // vacant slot repeated expensive commute checks O(N log N) times.
   const crewIds = constructionWorkerIds ?? new Set(buildConstructionCrewIndex(buildings).keys());
   const index = buildingById ?? new Map(buildings.map(site => [site.id, site]));
-  const worker = pickIdleWorkerForBuilding(building, humans, buildings, crewIds, index);
-  if (!worker) return false;
+  const selection = pickIdleWorkerForBuilding(building, humans, buildings, crewIds, index, undefined, currentTick);
+  if (!selection) return false;
 
-  const assigned = assignWorkerTransition(worker, building);
+  const assigned = assignWorkerTransition(selection.worker, building);
+  if (assigned) recordHiringDecisionReceipt(selection.worker, selection.receipt);
   if (assigned && workerCounts) workerCounts.set(building.id, workerCount + 1);
   return assigned;
 }
@@ -1091,7 +1120,7 @@ function staffJobsBeforeConstruction(
       ? (site.type === BuildingType.School ? preferredSchoolStaff(site, pupilCounts) : staffingCapFor(site, alive, workerCounts.get(site.id) ?? 0).cap)
       : 1;
     while ((workerCounts.get(site.id) ?? 0) < target
-      && assignWorkerInPlace(site, alive, buildings, constructionIds, buildingById, workerCounts)) {
+      && assignWorkerInPlace(site, alive, buildings, constructionIds, buildingById, workerCounts, world.tick)) {
       // First try all applicants already able to commute from their current homes.
     }
     const relocationTarget = site.type === BuildingType.School
@@ -1105,7 +1134,7 @@ function staffJobsBeforeConstruction(
     relocatedJobSeeker = true;
     // The housing owner moved the household; the ordinary workforce owner appoints the worker.
     // Even an already seeded barracks has remaining posts to fill.
-    assignWorkerInPlace(site, alive, buildings, constructionIds, buildingById, workerCounts);
+    assignWorkerInPlace(site, alive, buildings, constructionIds, buildingById, workerCounts, world.tick);
   }
   return relocatedJobSeeker;
 }
@@ -1128,7 +1157,7 @@ export function staffJobBuildings(
   const staffStart = profileStart();
   for (let i = 0; i < jobBuildings.length; i++) {
     const building = jobBuildings[i];
-    while (assignWorkerInPlace(building, alive, buildings, constructionWorkerIds, buildingById, workerCounts)) {
+    while (assignWorkerInPlace(building, alive, buildings, constructionWorkerIds, buildingById, workerCounts, worldSlices?.tick)) {
       // Fill available posts through the canonical worker transition.
     }
   }
@@ -1234,7 +1263,7 @@ export function assignMissingWorkers(
         site.completed && site.type === type
         && (counts.get(site.id) ?? 0) === 0,
       );
-      if (producer) assignWorkerInPlace(producer, alive, buildings, crewIds, buildingById, counts);
+      if (producer) assignWorkerInPlace(producer, alive, buildings, crewIds, buildingById, counts, worldSlices?.tick);
     }
   }
   // The preset's jobs get their hands before construction can take the whole idle pool.

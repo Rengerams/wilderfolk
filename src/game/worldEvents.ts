@@ -1,5 +1,8 @@
 import type { Entity, WorldState, Building } from './gameTypes';
-import { EntityType, Season, WeatherType } from './gameTypes';
+import { BUILDING_CONFIGS, BUILDING_JOB_TYPES, EntityType, Season, WeatherType } from './gameTypes';
+import { getAbsoluteCalendarDay, getTickOfDay } from './dayCycleClock';
+import { isAssignableHome } from './housingModel';
+import { getBuildingCenter } from './buildingGeometry';
 import { killHuman, isProductionTick, EVENT_INTERVAL, systemsPulsesFromLegacy } from './dayCycle';
 import { ensureEntityByIdMap, unindexLivingEntity } from './entityIndex';
 import { formatCitizenName, formatDeathLog } from './citizenId';
@@ -221,6 +224,106 @@ export function applyDailyWeatherEffects(state: WorldState): void {
     );
     logEvent(state, 'event', `A storm damaged ${damaged.length} ${noun}`);
   }
+}
+
+const LOCAL_STORM_MIN_DAY = 30;
+const LOCAL_STORM_COOLDOWN_DAYS = 60;
+const LOCAL_STORM_RECOVERY_DAYS = 14;
+const LOCAL_STORM_WARNING_CHANCE = 0.1;
+const LOCAL_STORM_DAMAGE_FRACTION = 0.3;
+
+/** A single eligible completed home/workplace, never a decoration or already condemned building. */
+function isLocalStormTarget(building: Building): boolean {
+  return building.completed && (isAssignableHome(building) || BUILDING_JOB_TYPES[building.type] != null)
+    && Number.isFinite(building.maxHealth) && Number.isFinite(building.health)
+    && building.health > STORM_DAMAGE_HEALTH_FLOOR && building.health <= building.maxHealth;
+}
+
+/** Older and malformed story flag maps cannot introduce a future warning. */
+function localStormWarnedDay(state: WorldState, today: number): number | null {
+  const warned = state.storyFlags?.local_storm_warned_day;
+  return warned != null && Number.isSafeInteger(warned) && warned >= LOCAL_STORM_MIN_DAY && warned <= today ? warned : null;
+}
+
+/** The active warning or bounded repair priority, derived from persisted event receipts. */
+export function getLocalStormEmergency(state: WorldState): {
+  phase: 'warning' | 'recovery'; building: Building; daysLeft: number;
+} | null {
+  const flags = state.storyFlags;
+  const day = getAbsoluteCalendarDay(state.tick);
+  const warned = localStormWarnedDay(state, day);
+  const id = flags?.local_storm_building_id;
+  if (warned == null
+    || id == null || !Number.isSafeInteger(id) || id < 0
+    || (flags?.local_storm_closed_day ?? -1) >= warned || day >= warned + 1 + LOCAL_STORM_RECOVERY_DAYS) return null;
+  const building = state.buildings.find(candidate => candidate.id === id && candidate.completed);
+  if (!building) return null;
+  const struck = flags?.local_storm_struck_day;
+  if (struck !== warned + 1 || day < struck) {
+    return day <= warned + 1 ? { phase: 'warning', building, daysLeft: Math.max(0, warned + 1 - day) } : null;
+  }
+  const repairHealth = flags?.local_storm_repair_health;
+  const daysLeft = struck + LOCAL_STORM_RECOVERY_DAYS - day;
+  return daysLeft > 0 && repairHealth != null && Number.isFinite(repairHealth) && building.health < repairHealth
+    ? { phase: 'recovery', building, daysLeft } : null;
+}
+
+/** One local storm warning, next-day strike, and bounded normal-repair priority; old disasters stay dormant. */
+export function tickLocalStormEmergency(state: WorldState): void {
+  if (getTickOfDay(state.tick) !== 0) return;
+  const day = getAbsoluteCalendarDay(state.tick);
+  const flags = state.storyFlags;
+  const warned = localStormWarnedDay(state, day);
+  if (warned != null) {
+    const closed = (flags?.local_storm_closed_day ?? -1) >= warned;
+    if (!closed && day > warned && flags?.local_storm_struck_day !== warned + 1) {
+      const target = state.buildings.find(building => building.id === flags?.local_storm_building_id);
+      // Settle exactly once, including a demolished target or a stale warning loaded too late.
+      state.storyFlags = { ...flags, local_storm_struck_day: warned + 1, local_storm_repair_health: 0 };
+      if (day !== warned + 1 || !target || !isLocalStormTarget(target)) {
+        state.storyFlags.local_storm_closed_day = day;
+        logEvent(state, 'event', 'The local storm warning closed without new building damage');
+        return;
+      }
+      const before = target.health;
+      const resistance = Math.max(0, Math.min(1, getMultiplier(state, 'disaster_resist')));
+      const damaged = applyStormDamageToBuildings([target], resistance, Math.ceil(target.maxHealth * LOCAL_STORM_DAMAGE_FRACTION));
+      if (damaged.length === 0) {
+        state.storyFlags.local_storm_closed_day = day;
+        return;
+      }
+      state.storyFlags.local_storm_repair_health = before;
+      const detail = `The ${BUILDING_CONFIGS[target.type].label} lost ${before - target.health} health. Use its normal Repair action; no other buildings were struck.`;
+      addNotification(state, 'Storm repair needed', detail, 'warning', getBuildingCenter(target));
+      logEvent(state, 'event', `A local storm damaged ${BUILDING_CONFIGS[target.type].label} #${target.id}`);
+      return;
+    }
+    if (!closed && flags?.local_storm_struck_day === warned + 1) {
+      const target = state.buildings.find(building => building.id === flags.local_storm_building_id);
+      if (!target || target.health >= flags.local_storm_repair_health || day >= warned + 1 + LOCAL_STORM_RECOVERY_DAYS) {
+        state.storyFlags = { ...flags, local_storm_closed_day: day };
+        logEvent(state, 'event', !target ? 'Local storm recovery closed: the affected structure no longer stands'
+          : target.health >= flags.local_storm_repair_health ? 'Local storm recovery complete: the damaged building was restored'
+            : 'Local storm emergency priority ended; any remaining damage still requires normal repairs');
+      }
+    }
+    if (day < warned + LOCAL_STORM_COOLDOWN_DAYS) return;
+  }
+  if (day < LOCAL_STORM_MIN_DAY || state.weather !== WeatherType.Storm || flags?.local_storm_last_roll_day === day) return;
+  state.storyFlags = { ...state.storyFlags, local_storm_last_roll_day: day };
+  const rng = getSimRng('localStormEmergency');
+  if (rng() >= LOCAL_STORM_WARNING_CHANCE) return;
+  const targets = state.buildings.filter(isLocalStormTarget).sort((a, b) => a.id - b.id);
+  if (targets.length === 0) return;
+  const target = targets[Math.floor(rng() * targets.length)];
+  state.storyFlags = {
+    ...state.storyFlags, local_storm_warned_day: day, local_storm_building_id: target.id,
+    local_storm_struck_day: -1, local_storm_repair_health: 0, local_storm_closed_day: -1,
+  };
+  addNotification(state, 'Local storm warning',
+    `Strong winds threaten ${BUILDING_CONFIGS[target.type].label} #${target.id} overnight. Keep repair materials available.`,
+    'warning', getBuildingCenter(target));
+  logEvent(state, 'event', `Storm warning for ${BUILDING_CONFIGS[target.type].label} #${target.id}; damage possible overnight`);
 }
 
 export function updateDisasters(state: WorldState): void {

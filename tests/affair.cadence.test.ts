@@ -2,6 +2,8 @@
  * Affair cadence: movement and visual feedback cannot advance the relationship.
  * The hourly encounter owner alone progresses and establishes a verified pair.
  */
+import { genomeFrom } from './helpers/genome';
+import { evaluateAptitudeInfluence } from '../src/game/personality/traitEvaluation';
 import { personDayRoll } from '../src/game/simRng';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BuildingType, EntityType, Season, WeatherType } from '../src/game/gameTypes';
@@ -157,6 +159,29 @@ describe('affair cadence (Objective 9)', () => {
     paramour.prisonBuildingId = 99;
     gameTick(state);
     expect(wife.romanticApproachId).toBeUndefined();
+  });
+
+  it('uses bounded romantic temptation at the real hourly encounter without bypassing contact', () => {
+    const tempted = genomeFrom({ riskTaking: 98, initiative: 95, discipline: 5, cooperation: 5 });
+    const restrained = genomeFrom({ riskTaking: 5, initiative: 5, discipline: 98, cooperation: 95 });
+    const low = 0.1 * evaluateAptitudeInfluence({ genomeV2: restrained }, 'romanticTemptation').factor;
+    const high = 0.1 * evaluateAptitudeInfluence({ genomeV2: tempted }, 'romanticTemptation').factor;
+    expect(high).toBeGreaterThan(low);
+    const day = Array.from({ length: 5000 }, (_, d) => d).find(d => {
+      const roll = personDayRoll(1, d * TICKS_PER_DAY, 6118);
+      return roll >= low && roll < high;
+    })!;
+    expect(day).toBeDefined();
+    for (const [genome, expected] of [[tempted, true], [restrained, false]] as const) {
+      const { state, wife, husband, paramour } = affairFixture();
+      wife.genomeV2 = paramour.genomeV2 = genome;
+      wife.affairCandidates![3].lastEncounterDay = day;
+      paramour.affairCandidates![1].lastEncounterDay = day;
+      state.tick = day * TICKS_PER_DAY + 19 * TICKS_PER_HOUR - 1;
+      tryHourlyAffairEncounter(state, wife, new Map(state.entities.map(p => [p.id, p])), [], new Map(), 0, 18,
+        undefined, [husband, paramour], 400, 300);
+      expect(wife.affairPartnerId === paramour.id || (wife.affairCandidates?.[3]?.progress ?? 0) > 95).toBe(expected);
+    }
   });
 
   it('can establish at a later off-duty contact in the same day after an earlier blocked opportunity', () => {

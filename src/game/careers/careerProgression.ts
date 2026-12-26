@@ -25,6 +25,37 @@ export const CAREER_TIER_LABELS: Readonly<Record<CareerTier, string>> = {
   master: 'Master',
 };
 
+// Specialisation uses actual trade history plus maintained skill; never a new saved counter.
+export const CAREER_SPECIALIZATION = { days: 240, skill: 75, outputFactor: 1.10 } as const;
+
+const SPECIALIST_TITLES: Readonly<Partial<Record<JobType, string>>> = {
+  [JobType.Farmer]: 'Agricultural specialist',
+  [JobType.Lumberjack]: 'Forestry specialist',
+  [JobType.Miner]: 'Extraction specialist',
+  [JobType.Fisher]: 'Fisheries specialist',
+  [JobType.Hunter]: 'Hunting specialist',
+  [JobType.Merchant]: 'Commerce specialist',
+  [JobType.Blacksmith]: 'Metalworking specialist',
+  [JobType.Builder]: 'Construction specialist',
+};
+
+interface CareerSpecialization {
+  readonly title: string;
+  readonly active: boolean;
+  readonly outputFactor: number;
+}
+
+/** Only roles with an earned output multiplier are eligible; a lapse in skill suspends the benefit. */
+export function getCareerSpecialization(
+  job: JobType, creditedDays: number, currentSkill: number,
+): CareerSpecialization | undefined {
+  const title = SPECIALIST_TITLES[job];
+  if (!title) return undefined;
+  const active = Number.isSafeInteger(creditedDays) && creditedDays >= CAREER_SPECIALIZATION.days
+    && Number.isFinite(currentSkill) && currentSkill >= CAREER_SPECIALIZATION.skill;
+  return { title, active, outputFactor: active ? CAREER_SPECIALIZATION.outputFactor : 1 };
+}
+
 export function normalizeCareerMilestones(raw: unknown, history?: CareerHistory): CareerMilestones | undefined {
   if (raw === undefined || raw === null) return undefined;
   if (typeof raw !== 'object' || Array.isArray(raw)) return undefined;
