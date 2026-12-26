@@ -1,5 +1,7 @@
 # Bug report summary — one line per report
 
+**2026-12-25 — [Auto-play places uncommutable producers](../bug_report/2026-12-25-autoplay-uncommutable-producer-placement.md):** investigating; choose confirmed reachable food/material plots and allow depleted-material recovery, with long-run verification in progress.
+
 **2026-12-23 — [Auto-play labels adult counts as all settlers](../bug_report/2026-12-23-autoplay-population-label.md):** distinguish industry adult counts from total food demand in action and waiting messages.
 **2026-12-23 — [Optional kin reunion reverses a viable commute](../bug_report/2026-12-23-kin-reunion-commute-regression.md):** locally verified shared commute guard protects intact housed households while allowing mandatory repairs and feasible kin reunions.
 
