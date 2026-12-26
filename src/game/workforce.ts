@@ -19,6 +19,8 @@ import {
 import { TICKS_PER_HOUR } from './dayCycleClock';
 import { isPlayerHuman } from './playerHuman';
 import { buildConstructionCrewIndex } from './workforceSummary';
+import { getPathGrid } from './pathfinding';
+import { buildingAccessPoints } from './buildingAccess';
 import { humanDisplayName } from './citizenId';
 import { assignMissingResidences, createJobSeekerRelocationSearch, reassignDivorcedResidences, relocateJobSeekerForVacancy, restoreCustodyAfterRelease } from './housingPipeline';
 import { hasWorkAssignment, isImprisoned, isResidenceBuildingType } from './housingModel';
@@ -901,16 +903,34 @@ function assignBuilderInPlace(
   return true;
 }
 
+/** No access point is stronger evidence than a pending or lengthy household commute. */
+function inaccessibleFishingPosts(world: WorldState | undefined, buildings: Building[]): ReadonlySet<number> {
+  const blocked = new Set<number>();
+  if (!world?.worldMap || !buildings.some(site => site.completed && site.type === BuildingType.FishingSpot)) return blocked;
+  const grid = getPathGrid(world.worldMap, buildings);
+  for (const site of buildings) {
+    if (site.completed && site.type === BuildingType.FishingSpot && buildingAccessPoints(site, grid).length === 0) blocked.add(site.id);
+  }
+  return blocked;
+}
+
 export function prepareWorkforce(
   humans: Entity[],
   buildings: Building[],
   buildingIndex?: ReadonlyMap<number, Building>,
+  blockedFishingPosts: ReadonlySet<number> = new Set(),
 ): Entity[] {
   const alive = humans.filter((h) => h.alive && isPlayerHuman(h));
   const buildingById = buildingIndex ?? new Map(buildings.map(site => [site.id, site]));
 
   for (let i = 0; i < alive.length; i++) {
     const human = alive[i];
+    if (human.workerBuildingId != null && blockedFishingPosts.has(human.workerBuildingId)
+      && !isImprisoned(human) && human.raidDeploymentId == null) {
+      // Preserve earned skills, witnessed attendance and custody reservations.
+      clearWorkerAssignment(human, buildings);
+      continue;
+    }
 
     // Existing fishing crews used to share the hunting profession. Keep their post and skills.
     if (human.job === JobType.Hunter && human.workerBuildingId != null) {
@@ -1129,7 +1149,7 @@ export function staffJobBuildings(
  * capacity or survival priority changes — O(player humans + buildings), unlike candidate evaluation.
  */
 const lastWorkforceSignature = new WeakMap<WorldState, string>();
-function workforceSignature(world: WorldState, humans: readonly Entity[]): string {
+function workforceSignature(world: WorldState, humans: readonly Entity[], blockedFishingPosts: ReadonlySet<number>): string {
   const week = Math.floor(world.tick / (7 * TICKS_PER_DAY));
   const priority = getWorkforcePolicy(world);
   const focus = getWorkforceFocus(world).join(',');
@@ -1154,7 +1174,7 @@ function workforceSignature(world: WorldState, humans: readonly Entity[]): strin
   const sites = world.buildings.map((site) =>
     `${site.id}:${site.type}:${site.completed ? 1 : 0}:${site.level ?? 1}:${site.completed ? '' : site.occupants.join(',')}`,
   );
-  return `${week}|${priority}|${focus}|${resourceNeeds}|${residents.join(';')}|${sites.join(';')}`;
+  return `${week}|${priority}|${focus}|${resourceNeeds}|${[...blockedFishingPosts].join(',')}|${residents.join(';')}|${sites.join(';')}`;
 }
 
 /**
@@ -1176,8 +1196,9 @@ export function assignMissingWorkers(
   const world = worldSlices as WorldState | undefined;
   const cacheable = world?.entities != null && world.entities.length >= humans.length
     && world.buildings === buildings && world.tick != null;
+  const blockedFishingPosts = inaccessibleFishingPosts(world, buildings);
   if (world && cacheable) {
-    const signature = workforceSignature(world, humans);
+    const signature = workforceSignature(world, humans, blockedFishingPosts);
     if (!forceReconcile && lastWorkforceSignature.get(world) === signature) return;
   }
 
@@ -1194,11 +1215,11 @@ export function assignMissingWorkers(
   const buildingById = buildingIndex && buildingIndex.size === buildings.length
     && buildings.every(site => buildingIndex.get(site.id) === site)
     ? buildingIndex : new Map(buildings.map(site => [site.id, site]));
-  const alive = prepareWorkforce(humans, buildings, buildingById);
+  const alive = prepareWorkforce(humans, buildings, buildingById, blockedFishingPosts);
   profileEnd('workforce.prepare', prepStart);
   const policy = getWorkforcePolicy(worldSlices ?? {});
   const focus = getWorkforceFocus(worldSlices ?? {});
-  const jobBuildings = completedJobBuildings(buildings, policy, focus);
+  const jobBuildings = completedJobBuildings(buildings, policy, focus).filter(site => !blockedFishingPosts.has(site.id));
   // Reserve one idle producer when a core material is exhausted, before builders
   // consume every free hand. Existing jobs remain assigned.
   if (worldSlices?.resources && (worldSlices.resources.wood <= 0 || worldSlices.resources.stone <= 0)) {
@@ -1232,7 +1253,7 @@ export function assignMissingWorkers(
     } else {
       // Only a fully priced pass may be cached. Unchanged future pulses can
       // skip expensive matching without starving deferred applicants.
-      lastWorkforceSignature.set(world, workforceSignature(world, humans));
+      lastWorkforceSignature.set(world, workforceSignature(world, humans, blockedFishingPosts));
     }
   }
 }

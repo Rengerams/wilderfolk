@@ -316,7 +316,7 @@ export function buildStripPreview(
  * The one reason a whole stroke was refused, chosen from the per-segment verdicts.
  * `research` outranks terrain because a locked piece is refused on any ground.
  */
-const STRIP_REFUSAL_PRIORITY = ['research', 'terrain', 'unique', 'blocked'] as const;
+const STRIP_REFUSAL_PRIORITY = ['research', 'terrain', 'unique', 'blocked', 'access'] as const;
 
 function worstStripRefusal(
   segments: readonly StripSegment[],

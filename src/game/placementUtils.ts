@@ -7,6 +7,9 @@ import { isWalkableTerrainType, tileAt, Walkability } from './terrain/terrainGri
 // The "what a terrain type is" pair moved to a leaf so `terrainGrid` can read it without importing
 // this module back — that edge was a runtime cycle.
 import { isReinforceableTerrainType, isWaterTerrainType } from './terrain/terrainTraits';
+import { buildingAccessPoints } from './buildingAccess';
+import { getReadOnlyPathGrid, previewSolidObstacleGrid, type PathGrid } from './pathfinding';
+import { createBuilding } from './worldGen';
 
 /** Keep building footprints slightly inside the map edge so sprites are not clipped. */
 export const MAP_EDGE_INSET = 1;
@@ -300,6 +303,25 @@ export function isUniqueBuildingAlreadyBuilt(
   );
 }
 
+/** Cache only the answer for each candidate on this exact topology, not a full preview grid. */
+const fishingAccessPreviewMemo = new WeakMap<PathGrid, Map<string, boolean>>();
+
+function fishingSpotHasShoreAccess(world: PlacementCheckWorld, x: number, y: number, rotation: BuildingRotation): boolean {
+  if (!world.worldMap) return false;
+  const grid = getReadOnlyPathGrid(world.worldMap, [...world.buildings]);
+  let verdicts = fishingAccessPreviewMemo.get(grid);
+  if (!verdicts) fishingAccessPreviewMemo.set(grid, verdicts = new Map());
+  const key = `${x}:${y}:${rotation}`;
+  const cached = verdicts.get(key);
+  if (cached !== undefined) return cached;
+  const candidate = createBuilding(BuildingType.FishingSpot, x, y, -1, rotation);
+  candidate.completed = true;
+  const access = buildingAccessPoints(candidate, previewSolidObstacleGrid(grid, candidate)).length > 0;
+  if (verdicts.size >= 1024) verdicts.clear();
+  verdicts.set(key, access);
+  return access;
+}
+
 /**
  * The one placement decision: the first rule that refuses this spot, in the canvas's order, or
  * `null` when the spot is legal. Preview (`canPlaceBuilding`) and commit both call it.
@@ -310,7 +332,7 @@ export function getPlaceBuildingFailureReason(
   x: number,
   y: number,
   rotation: BuildingRotation = 0,
-): 'terrain' | 'blocked' | 'research' | 'unique' | null {
+): 'terrain' | 'blocked' | 'research' | 'unique' | 'access' | null {
   const config = getBuildingConfig(type);
   const { width, height } = getBuildingFootprintForType(type, rotation);
   if (!isFootprintWithinMapBounds(width, height, x, y, world.width, world.height)) return 'blocked';
@@ -328,6 +350,7 @@ export function getPlaceBuildingFailureReason(
     && !stripCrossingIsTheOnlyOverlap(world.buildings, x, y, width, height, type)) {
     return 'blocked';
   }
+  if (type === BuildingType.FishingSpot && !fishingSpotHasShoreAccess(world, x, y, rotation)) return 'access';
   return null;
 }
 

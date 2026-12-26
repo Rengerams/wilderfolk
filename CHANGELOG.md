@@ -1,5 +1,7 @@
 # Changelog
 
+- **Fixed (26 Dec 2026):** Fishing Spots need a walkable shore approach in preview and construction. Existing inaccessible docks retain their structures but release active fishers for reachable vacancies; the staffing panel explains the blocked access.
+
 - **Docs (26 Dec 2026):** Reconcile the 0.6.5.2 roadmap with merged gameplay, career and scheduling, ecology, navigation, housing, worker and interface changes; distinguish live features, disabled systems and remaining scope.
 
 - Auto-play checks real residential routes before placing food and material producers, including the finished footprint. A depleted material supply can recover from unreachable empty workplaces without relaxing the commute limit.

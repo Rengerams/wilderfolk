@@ -319,6 +319,13 @@ export function getReadOnlyPathGrid(map: WorldMap, buildings?: Building[]): Path
   return readOnlyGridCache;
 }
 
+/** Read-only hypothetical solid footprint; leave the live grid and route caches unchanged. */
+export function previewSolidObstacleGrid(grid: PathGrid, building: Building): PathGrid {
+  const blocked = grid.blocked.slice();
+  stampBuildingFootprint(blocked, grid.cols, grid.rows, building);
+  return { ...grid, blocked };
+}
+
 /**
  * Choose the geometrically closest walkable tile centre. Scan Chebyshev rings in order, but
  * keep looking while a future ring can still contain a *closer* centre than the best so far.
