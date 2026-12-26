@@ -14,6 +14,7 @@ import {
 } from '../src/game/workforce';
 import {
   getWorkforceFocus,
+  getEffectiveWorkforceFocus,
   normalizeWorkforceFocus,
   setWorkforceFocus,
   workforceSectorForBuilding,
@@ -39,6 +40,59 @@ describe('workforce sector focus: real staffing', () => {
     expect(church.occupants).toHaveLength(2);
     expect(workers.find((person) => person.workerBuildingId === church.id && person.id !== 3)?.job)
       .toBe(JobType.Priest);
+  });
+
+  it('fills a real hospital vacancy during the medical priority without changing player focus or stripping the final food producer', () => {
+    const farm = building(10, BuildingType.Farm, { occupants: [1, 2] });
+    const hospital = building(11, BuildingType.Hospital, { occupants: [3] });
+    const workers = [
+      human(1, { workerBuildingId: farm.id, job: JobType.Farmer }),
+      human(2, { workerBuildingId: farm.id, job: JobType.Farmer }),
+      human(3, { workerBuildingId: hospital.id, job: JobType.Doctor }),
+    ];
+    const world = initGame({ skipTerrain: true, seed: 125 });
+    world.entities = workers;
+    world.buildings = [farm, hospital];
+    world.humanPopulation = workers.length;
+    world.resources.food = 5000;
+    world.resources.wood = 500;
+    world.resources.stone = 500;
+    world.tick = 30 * TICKS_PER_DAY;
+    world.workforceFocus = [];
+    world.storyFlags = { local_illness_warned_day: 30, local_illness_building_id: 50, local_illness_closed_day: -1 };
+    assignMissingWorkers(workers, world.buildings, world);
+    expect(countWorkersAtBuilding(workers, hospital.id)).toBe(2);
+    expect(countWorkersAtBuilding(workers, farm.id)).toBe(1);
+    expect(world.workforceFocus).toEqual([]);
+    world.tick += 7 * TICKS_PER_DAY;
+    expect(getEffectiveWorkforceFocus(world)).toEqual([]);
+    assignMissingWorkers(workers, world.buildings, world);
+    expect(world.workforceFocus).toEqual([]);
+    expect(countWorkersAtBuilding(workers, hospital.id)).toBeGreaterThanOrEqual(1);
+  });
+
+  it('does not elevate healthcare over a real measured food shortage', () => {
+    const farm = building(10, BuildingType.Farm, { occupants: [1, 2] });
+    const hospital = building(11, BuildingType.Hospital, { occupants: [3] });
+    const workers = [
+      human(1, { workerBuildingId: farm.id, job: JobType.Farmer }),
+      human(2, { workerBuildingId: farm.id, job: JobType.Farmer }),
+      human(3, { workerBuildingId: hospital.id, job: JobType.Doctor }),
+    ];
+    const world = initGame({ skipTerrain: true, seed: 125 });
+    world.entities = workers;
+    world.buildings = [farm, hospital];
+    world.humanPopulation = workers.length;
+    world.resources.food = 2;
+    world.resources.wood = 500;
+    world.resources.stone = 500;
+    world.tick = 30 * TICKS_PER_DAY;
+    world.foodHistory = [27, 28, 29].map(day => ({ day, produced: { farms: 1 }, consumed: { meals: 10 } }));
+    world.workforceFocus = [];
+    world.storyFlags = { local_illness_warned_day: 30, local_illness_building_id: 50, local_illness_closed_day: -1 };
+    assignMissingWorkers(workers, world.buildings, world);
+    expect(countWorkersAtBuilding(workers, hospital.id)).toBe(1);
+    expect(countWorkersAtBuilding(workers, farm.id)).toBe(2);
   });
 
   it('can fill all four church jobs from separate safe surpluses without draining a final producer', () => {

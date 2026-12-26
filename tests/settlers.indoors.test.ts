@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { building, human } from '../src/test/factories';
 import { BuildingType, EntityType, JobType, type WorldState } from '../src/game/gameTypes';
-import { commuteDistanceToBuilding, commuteHumanToBuilding, enterHumanBuilding, homeStandPosition, humanBuildingTarget } from '../src/game/simulation/humanMovement';
+import { commuteDistanceToBuilding, commuteHumanToBuilding, enterHumanBuilding, homeStandPosition, humanBuildingTarget, isCommutingToBuilding } from '../src/game/simulation/humanMovement';
 import { buildingAccessPoint } from '../src/game/buildingAccess';
 import { tickHumanHospitalPatientCare } from '../src/game/humanHospitalBehavior';
 import { packEntityRenderMeta, buildRenderEntityShim } from '../src/game/simBuffers/entityRenderMeta';
@@ -97,6 +97,108 @@ describe('settlers inside buildings', () => {
       expect(learner.apprenticeOfId).toBe(worker.id);
       expect(farm.occupants).not.toContain(learner.id);
     }
+  });
+
+  it.each([false, true])('charges absence as actual activity rather than scheduled labour (walking: %s)', (walking) => {
+    const world = initGame({ skipTerrain: true, seed: 629 });
+    world.worldMap = null;
+    const farm = building(10, BuildingType.Farm, { x: 300, y: 300, occupants: [1] });
+    const worker = human(1, {
+      x: 100, y: 100, vx: walking ? 1 : 0, job: JobType.Farmer, workerBuildingId: farm.id,
+      needs: { nutrition: 100, rest: 100, stamina: 100 },
+    });
+    world.entities = [worker];
+    world.buildings = [farm];
+    world.entityByType = undefined;
+    world.entityById = undefined;
+    world.paused = false;
+    world.tick = 10 * TICKS_PER_HOUR + 1;
+    world.lastProcessedCalendarDay = 0;
+    gameTick(world);
+    expect(worker.scheduleWorkedTicksToday).toBe(1);
+    expect(worker.schedulePresentTicksToday ?? 0).toBe(0);
+    expect(worker.needs!.stamina).toBeCloseTo(100 - (walking ? 5 : 2) / TICKS_PER_HOUR, 6);
+    expect(worker.needs!.nutrition).toBeCloseTo(100 - (1.2 + (walking ? 0.12 : 0)) / TICKS_PER_HOUR, 6);
+    Object.assign(worker, buildingAccessPoint(farm), { vx: 0, vy: 0 });
+    const before = { ...worker.needs! };
+    gameTick(world);
+    expect(worker.schedulePresentTicksToday).toBe(1);
+    expect(worker.needs!.nutrition).toBeCloseTo(before.nutrition - 1.36 / TICKS_PER_HOUR, 6);
+    expect(worker.needs!.stamina).toBeLessThan(before.stamina - 2 / TICKS_PER_HOUR);
+    expect(worker.workerBuildingId).toBe(farm.id);
+  });
+
+  it('charges a witnessed construction shift without a regular employment pointer', () => {
+    const world = initGame({ skipTerrain: true, seed: 629 });
+    world.worldMap = null;
+    const site = building(10, BuildingType.House, {
+      x: 300, y: 300, completed: false, constructionProgress: 10, occupants: [1],
+    });
+    const worker = human(1, {
+      ...buildingAccessPoint(site), needs: { nutrition: 100, rest: 100, stamina: 100 },
+    });
+    world.entities = [worker];
+    world.buildings = [site];
+    world.entityByType = undefined;
+    world.entityById = undefined;
+    world.paused = false;
+    world.tick = 10 * TICKS_PER_HOUR + 1;
+    world.lastProcessedCalendarDay = 0;
+    gameTick(world);
+    expect(worker.workerBuildingId).toBeUndefined();
+    expect(worker.schedulePresentTicksToday).toBe(1);
+    expect(worker.needs!.nutrition).toBeCloseTo(100 - 1.36 / TICKS_PER_HOUR, 6);
+    expect(worker.needs!.stamina).toBeLessThan(100 - 2 / TICKS_PER_HOUR);
+  });
+
+  it('starts the long existing home commute before the assignment limit would allow bedtime', () => {
+    const world = initGame({ skipTerrain: true, seed: 629 });
+    world.worldMap = null;
+    const home = building(9, BuildingType.House, { x: 200, y: 300, occupants: [1] });
+    const farm = building(10, BuildingType.Farm, { x: 1400, y: 300, occupants: [1] });
+    const worker = human(1, {
+      ...buildingAccessPoint(farm), job: JobType.Farmer, workerBuildingId: farm.id,
+      residenceBuildingId: home.id, needs: { nutrition: 100, rest: 70, stamina: 100 },
+    });
+    world.entities = [worker];
+    world.buildings = [home, farm];
+    world.entityByType = undefined;
+    world.entityById = undefined;
+    world.paused = false;
+    world.tick = 19 * TICKS_PER_HOUR;
+    world.lastProcessedCalendarDay = 0;
+    gameTick(world);
+    expect(isCommutingToBuilding(worker, home)).toBe(true);
+    expect(worker.workerBuildingId).toBe(farm.id);
+    expect(worker.needs!.rest).toBeLessThan(70);
+  });
+
+  it('keeps the existing day-job commute as the worker approaches before the one-hour departure band', () => {
+    const world = initGame({ skipTerrain: true, seed: 629 });
+    world.worldMap = null;
+    const home = building(9, BuildingType.House, { x: 200, y: 300, occupants: [1] });
+    const farm = building(10, BuildingType.Farm, { x: 1400, y: 300, occupants: [1] });
+    const worker = human(1, {
+      ...buildingAccessPoint(home), job: JobType.Farmer, workerBuildingId: farm.id,
+      residenceBuildingId: home.id, needs: { nutrition: 100, rest: 90, stamina: 100 },
+    });
+    world.entities = [worker];
+    world.buildings = [home, farm];
+    world.entityByType = undefined;
+    world.entityById = undefined;
+    world.paused = false;
+    world.tick = 5 * TICKS_PER_HOUR;
+    world.lastProcessedCalendarDay = 0;
+    gameTick(world);
+    expect(isCommutingToBuilding(worker, farm)).toBe(true);
+
+    // A faster paved stretch has brought the worker closer: the remaining direct ETA is
+    // below the time until duty, but the committed commute must not reverse to sleep/leisure.
+    worker.x = 1300;
+    worker.y = 300;
+    gameTick(world);
+    expect(isCommutingToBuilding(worker, farm)).toBe(true);
+    expect(worker.schedulePresentTicksToday ?? 0).toBe(0);
   });
 
   it('lets an on-duty farmer hunt emergency food instead of freezing the pursuit indoors', () => {

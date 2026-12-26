@@ -76,6 +76,7 @@ describe('N-29 — housing-relocation counters are session-scoped', () => {
       setHasPlacedHouse: (() => {}) as never,
       setSelectedBuildingType: (() => {}) as never,
       setWorkHoursOpen: (() => {}) as never,
+      setDistrictsOpen: (() => {}) as never,
     });
 
     expect(getHousingRelocationSnapshot().totalMoves).toBe(0);

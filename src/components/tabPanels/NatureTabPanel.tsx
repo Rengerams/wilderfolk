@@ -14,6 +14,7 @@ import {
   type ValleyStage,
 } from '../../game/ecologyStage';
 import Emoji from '../Emoji';
+import SeasonalPreparednessCard from '../SeasonalPreparednessCard';
 
 interface WildlifeBarProps {
   label: string;
@@ -127,7 +128,8 @@ export default function NatureTabPanel({ state }: NatureTabPanelProps) {
 
   return (
     <div className="space-y-3">
-      {/* Counts first — easy to miss when buried under eco essays */}
+      <SeasonalPreparednessCard state={state} />
+      {/* Counts before the detailed ecology report */}
       <div className="rounded-xl border border-emerald-700/35 bg-stone-700/50 p-3">
         <div className="mb-2 flex items-end justify-between gap-2">
           <div>

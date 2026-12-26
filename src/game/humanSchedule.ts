@@ -55,12 +55,12 @@ export function preShiftSleepPlan(
     || nextShiftStartTick - tick > 24 * TICKS_PER_HOUR) {
     return { headHome: false, sleep: false, overrideNight: false };
   }
-  // Full recovery is priced by the physiology owner; reserve an hour to get home
-  // before bed and wake before the actual departure, not at the shift start.
-  const wakeTick = nextShiftStartTick - Math.max(0, commuteLeadHours) * TICKS_PER_HOUR;
+  // Use the known planned commute in both directions; reserve at least one hour for homeward travel.
+  const travelTicks = Math.max(0, commuteLeadHours) * TICKS_PER_HOUR;
+  const wakeTick = nextShiftStartTick - travelTicks;
   const bedtimeTick = wakeTick - (100 / HUMAN_NEEDS.SLEEP_RECOVERY_PER_SIM_HOUR) * TICKS_PER_HOUR;
   return {
-    headHome: tick >= bedtimeTick - TICKS_PER_HOUR && tick < wakeTick,
+    headHome: tick >= bedtimeTick - Math.max(TICKS_PER_HOUR, travelTicks) && tick < wakeTick,
     sleep: tick >= bedtimeTick && tick < wakeTick,
     overrideNight: true,
   };

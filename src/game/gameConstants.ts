@@ -217,10 +217,13 @@ export const VirtualPlayer = {
   /** Ignore daily food swings under 5% until a three-day history confirms them. */
   FOOD_DEFICIT_TOLERANCE_RATIO: 0.05,
   /**
-   * 12 = settlers one wood, stone or iron producer serves. Bot policy, not a yield: building spend
-   * scales with the village, so one producer per dozen adults keeps the shelves level with growth.
+   * 12 = adults per potential wood, stone or iron producer; a stock-gated planning ceiling, not a yield.
    */
   SETTLERS_PER_INDUSTRY_PRODUCER: 12,
+  /** 85% = material storage pressure; suppress speculative producers and permit storage expansion. */
+  INDUSTRY_STORAGE_PRESSURE_RATIO: 0.85,
+  /** Keep at most three low-stock floors per planned producer before deferring speculative expansion. */
+  INDUSTRY_AHEAD_STOCK_MULTIPLIER: 3,
 } as const;
 
 /** The one playback-speed ladder a save may carry and the UI offers; both sides import this list. */

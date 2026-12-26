@@ -24,7 +24,7 @@ import { requestDialogue } from './dialogueTrees';
 import { isDialogueBusy } from './humanChat';
 import type { TickContext } from './simulation/simulationTypes';
 import { findClosestAdaptiveInRadius, forEachAdaptiveInRadius, socialAdaptiveOptions, SOCIAL_FRIENDSHIP_RADIUS } from './adaptiveSpatialQuery';
-import { seededRandomForRun, personDayRoll, getSimRng, PERSON_DAY_ROLL_SALTS } from './simRng';
+import { seededRandomForRun, personDayRoll, getSimRng, getSimSeed, PERSON_DAY_ROLL_SALTS } from './simRng';
 import { beautyAt, pickBeautySpot } from './beautyGrid';
 import { addFloatingText } from './simEffects';
 import { getCurrentPathGrid, getNavigationQuote, hasUnreachableWalkTarget, isGroundWalkableAt, lineCrossesBlocked, nearestWalkableWorldPoint } from './pathfinding';
@@ -32,6 +32,8 @@ import { fract } from './simulation/humanNeeds';
 import { findClosestEntityInRadius } from './simQueries';
 import { hasAffairPartner, canPursueSecretAffair, isAtMaritalHome } from './simulation/humanRelationships';
 import { isMutualMarriage, relationshipScore } from './relationships';
+import { evaluateAptitudeInfluence } from './personality/traitEvaluation';
+import type { GenomeV2 } from './settlerTraits';
 
 /** One daily play roll, not a new companion every clock hour. */
 const KID_PLAY_CHANCE = 0.72;
@@ -49,14 +51,32 @@ function leisureSlotFor(tick: number, entityId: number): number {
   return Math.floor(tick / LEISURE_SLOT_TICKS + entityId * 3);
 }
 
+/** Cache the decision, not a second aptitude value; immutable genomes key the disposable result. */
+const leisureKindMemo = new WeakMap<GenomeV2, { entityId: number; seed: number; slot: number; day: number; weekend: boolean; kind: number }>();
+
 /**
  * The 12-way free-time activity for one settler in one leisure slot. Every branch is a run-seeded
  * stateless draw, so `setSimSeed` changes free time and a rollback cannot inherit a cached choice.
  */
-export function leisureKindFor(entityId: number, tick: number, weekend: boolean): number {
+export function leisureKindFor(entityId: number, tick: number, weekend: boolean, genomeV2?: GenomeV2): number {
   const leisureSlot = leisureSlotFor(tick, entityId);
-  // The kind itself is the seeded draw; id/day arithmetic would only shift one fixed layout.
-  let leisureKind = Math.floor(seededRandomForRun(`leisure-kind:${entityId}:${leisureSlot}`) * 12);
+  const day = getAbsoluteCalendarDay(tick);
+  const seed = getSimSeed();
+  const cached = genomeV2 && leisureKindMemo.get(genomeV2);
+  if (cached && cached.entityId === entityId && cached.seed === seed
+    && cached.slot === leisureSlot && cached.day === day && cached.weekend === weekend) return cached.kind;
+  const draw = seededRandomForRun(`leisure-kind:${entityId}:${leisureSlot}`);
+  let leisureKind = Math.floor(draw * 12);
+  if (genomeV2) {
+    const subject = { genomeV2 };
+    const social = evaluateAptitudeInfluence(subject, 'socialLeisure').factor;
+    const outdoor = evaluateAptitudeInfluence(subject, 'outdoorLeisure').factor;
+    const quiet = evaluateAptitudeInfluence(subject, 'quietLeisure').factor;
+    const price = draw * (8 * social + 2 * outdoor + 2 * quiet);
+    leisureKind = price < 8 * social ? Math.floor(price / social)
+      : price < 8 * social + 2 * outdoor ? 8 + Math.floor((price - 8 * social) / outdoor)
+        : Math.min(11, 10 + Math.floor((price - 8 * social - 2 * outdoor) / quiet));
+  }
   const quietBias = personDayRoll(entityId, tick, 202) < 0.35;
   if (quietBias && personDayRoll(entityId, tick, 403 + leisureSlot) < 0.45) {
     leisureKind = leisureKind < 6 ? 10 + (leisureKind % 2) : leisureKind;
@@ -68,6 +88,7 @@ export function leisureKindFor(entityId: number, tick: number, weekend: boolean)
   ) {
     leisureKind = Math.floor(seededRandomForRun(`leisure-weekend:${entityId}:${leisureSlot}`) * 7);
   }
+  if (genomeV2) leisureKindMemo.set(genomeV2, { entityId, seed, slot: leisureSlot, day, weekend, kind: leisureKind });
   return leisureKind;
 }
 
@@ -121,6 +142,9 @@ function chooseChildPlaySite(
   previous: Entity['childPlaySite'],
 ): { x: number; y: number } | null {
   const grid = getCurrentPathGrid();
+  // Every candidate would fail on the first member before any route quote.
+  const first = group[0];
+  if (grid && first && !isGroundWalkableAt(first.x, first.y, grid)) return null;
   const ids = group.map((child) => child.id).sort((a, b) => a - b);
   const midX = group.reduce((sum, child) => sum + child.x, 0) / group.length;
   const midY = group.reduce((sum, child) => sum + child.y, 0) / group.length;
@@ -293,9 +317,11 @@ export function tickHumanChildLeisure(args: {
     entity.childPlayGroupIds = undefined;
     entity.childPlaySite = undefined;
     entity.childPlaySiteAttempt = undefined;
-    if (personDayRoll(entity.id, state.tick, 718) < KID_PLAY_CHANCE) {
+    const grid = getCurrentPathGrid();
+    // No line from a blocked origin can pass the shared traversal.
+    if (personDayRoll(entity.id, state.tick, 718) < KID_PLAY_CHANCE
+      && (!grid || isGroundWalkableAt(entity.x, entity.y, grid))) {
       const nearby: Entity[] = [];
-      const grid = getCurrentPathGrid();
       forEachAdaptiveInRadius(
         humanSocialGrid,
         allHumans,
@@ -436,10 +462,14 @@ export function tickHumanChildLeisure(args: {
   // on off-screen ticks, including the household custodian fallback.
   const custodian = getChildCustodian(entity, allHumans, args.entityById);
   let follow: Entity | undefined;
-  for (const caregiver of [mother, father, custodian]) {
+  let followWeight = -Infinity;
+  for (const caregiver of new Set([mother, father, custodian])) {
     if (!canFollowCaregiverDuringLeisure(state, caregiver, buildingById, hourOfDay, args.entityById, args.constructionByWorkerId)) continue;
-    follow = caregiver;
-    break;
+    const weight = evaluateAptitudeInfluence(caregiver, 'parentalCompany').factor;
+    if (weight > followWeight) {
+      follow = caregiver;
+      followWeight = weight;
+    }
   }
   if (follow?.alive && personDayRoll(entity.id, state.tick, 601) > 0.22) {
     const distance = Math.hypot(follow.x - entity.x, follow.y - entity.y) || 1;
@@ -558,6 +588,26 @@ export function socialImpulseNearbyAdults(args: {
   return nearbyAdults;
 }
 
+/** Existing durable family history supplies real memories even after a living partner link is cleared. */
+export function selectRememberedGrave(
+  state: WorldState, entity: Entity, buildingById: ReadonlyMap<number, Building>,
+): NonNullable<WorldState['graveRecords']>[number] | undefined {
+  const recorded = state.genealogyRegistry?.people[String(entity.id)];
+  const loved = new Set([
+    entity.motherId, entity.fatherId, entity.adoptiveMotherId, entity.adoptiveFatherId, entity.partnerId,
+    recorded?.motherId, recorded?.fatherId, recorded?.adoptiveMotherId, recorded?.adoptiveFatherId,
+    ...(entity.childrenIds ?? []), ...(recorded?.childrenIds ?? []), ...(recorded?.partners ?? []),
+  ]);
+  let latest: NonNullable<WorldState['graveRecords']>[number] | undefined;
+  for (const grave of state.graveRecords ?? []) {
+    if (grave.faction !== 'player' || grave.deceasedId == null || !loved.has(grave.deceasedId)) continue;
+    const yard = buildingById.get(grave.graveyardId ?? -1);
+    if (!yard?.completed || yard.type !== BuildingType.Graveyard) continue;
+    if (!latest || grave.tick > latest.tick || (grave.tick === latest.tick && grave.deceasedId < latest.deceasedId!)) latest = grave;
+  }
+  return latest;
+}
+
 function tickAdultLeisureMotive(args: {
   state: WorldState;
   entity: Entity;
@@ -580,12 +630,9 @@ function tickAdultLeisureMotive(args: {
   // Deterministically offer rare visits to a grave of a parent, spouse or child.
   if (!isOnWorkScheduleShift(state, getHourOfDay(state.tick)) && state.graveRecords?.length) {
     const day = getAbsoluteCalendarDay(state.tick);
-    if (day % 17 === entity.id % 17 && personDayRoll(entity.id, state.tick, 1621) < 0.22) {
-      const relative = state.graveRecords.find((grave) =>
-        grave.faction === 'player' && grave.deceasedId != null &&
-        (grave.deceasedId === entity.motherId || grave.deceasedId === entity.fatherId ||
-         grave.deceasedId === entity.partnerId || (entity.childrenIds ?? []).includes(grave.deceasedId))
-      );
+    if (day % 17 === entity.id % 17
+      && personDayRoll(entity.id, state.tick, 1621) < 0.22 * evaluateAptitudeInfluence(entity, 'remembrance').factor) {
+      const relative = selectRememberedGrave(state, entity, buildingById);
       const yard = relative ? buildingById.get(relative.graveyardId ?? -1) : undefined;
       if (yard?.completed && yard.type === BuildingType.Graveyard) {
         const spot = venueGatherPosition(yard, entity.id);
@@ -739,7 +786,7 @@ export function tickHumanLeisure(args: {
       const tick = state.tick;
       const absDay = getAbsoluteCalendarDay(tick);
       const leisureSlot = leisureSlotFor(tick, entity.id);
-      const leisureKind = leisureKindFor(entity.id, tick, weekend);
+      const leisureKind = leisureKindFor(entity.id, tick, weekend, entity.genomeV2);
       const phase = entity.id * 0x9e3779b9 + leisureSlot * 0x85ebca6b + absDay;
       let idleVx = 0;
       let idleVy = 0;
@@ -865,7 +912,7 @@ export function tickHumanLeisure(args: {
           if (spouse?.alive && bondRoll < 0.4) {
             company = spouse;
             companyKind = 'partner';
-          } else if (kids.length > 0 && bondRoll < 0.62) {
+          } else if (kids.length > 0 && bondRoll < 0.4 + 0.22 * evaluateAptitudeInfluence(entity, 'parentalCompany').factor) {
             company = kids[(entity.id + leisureSlot) % kids.length]!;
             companyKind = 'kid';
           } else if (coworker && bondRoll < 0.82) {

@@ -1,4 +1,5 @@
 import { needsMedicalCare } from './hospitalCare';
+import { getLocalEmergency } from './worldEvents';
 
 import type { Building, HuntingSpotPrey, Resources, WorldState } from './gameTypes';
 import { canBuildLeaderHouse } from './leaderHouseExpansion';
@@ -7,6 +8,7 @@ import type { ForgeOrderId } from './gameTypes';
 import { WORKER_CMD_PROTO, type WorkerCommand } from './simWorker/commands';
 import { buildStripPreview } from './buildingPlacementActions';
 import { canPlaceBuilding } from './placementUtils';
+import { districtAt, preferredDistrictsForBuilding } from './districts';
 import { getBuildingCenter } from './buildingGeometry';
 import {
   getBuildingFootprintForType,
@@ -241,10 +243,9 @@ function hasCommutableOrigin(origins: readonly ({ x: number; y: number } | Build
   });
 }
 
-/**
- * The spot the placement owner accepts, with an optional extra condition the caller owns (a
- * hunting spot's prey reach). The placement owner decides legality; the caller adds nothing else.
- */
+const MAX_DISTRICT_PRIORITY_CHECKS = 64;
+
+/** Placement owner decides legality; callers may add a prey or route condition. */
 function findPlacementSpot(
   state: WorldState,
   type: BuildingType,
@@ -265,14 +266,26 @@ function findPlacementSpot(
     if (!currentGrid || !state.worldMap) return true;
     const candidate = createBuilding(type, spot.x, spot.y, -1, rotation);
     if (!hasCommutableOrigin(origins, candidate, currentGrid)) return false;
-    // Confirm against the finished footprint, not a path through the future walls.
+    // Confirm against the finished footprint.
     candidate.completed = true;
     return hasCommutableOrigin(origins, candidate, getReadOnlyPathGrid(state.worldMap, [...state.buildings, candidate]));
   };
 
-  // Use established roads as the first village frontage, rather than placing a new
-  // building on an unrelated camp-centered ring. The real placement owner still
-  // checks collision, terrain, resources and any caller-specific acceptance.
+  const preferred = preferredDistrictsForBuilding(state, type);
+  let fallback: { x: number; y: number } | null = null;
+  let priorityChecks = 0;
+  // Preserve the first legal fallback.
+  const considerSpot = (spot: { x: number; y: number }): boolean => {
+    const wanted = preferred.length === 0 || districtAt(preferred, spot.x, spot.y) != null;
+    if (fallback && (!wanted || priorityChecks >= MAX_DISTRICT_PRIORITY_CHECKS)) return false;
+    if (wanted && preferred.length > 0) priorityChecks++;
+    if (!canPlaceBuilding(state, type, spot.x, spot.y, rotation) || !accepts(spot)) return false;
+    if (wanted) return true;
+    fallback = spot;
+    return false;
+  };
+
+  // Road frontage precedes camp rings.
   if (type !== BuildingType.Road) {
     const roads = state.buildings.filter((b) => b.type === BuildingType.Road && b.completed)
       .sort((a, b) => {
@@ -285,34 +298,44 @@ function findPlacementSpot(
     for (const road of roads) {
       const { x: roadX, y: roadY } = getBuildingCenter(road);
       const horizontal = road.width >= road.height;
-      // Try just beyond both road edges, then nearby points along that road.
       for (const along of [0, -1, 1, -2, 2]) {
         for (const side of [-1, 1]) {
           const x = horizontal ? roadX + along * GRID_SIZE : roadX + side * (road.width / 2 + width / 2 + GRID_SIZE);
           const y = horizontal ? roadY + side * (road.height / 2 + height / 2 + GRID_SIZE) : roadY + along * GRID_SIZE;
           const spot = snapBuildingCenter(type, x, y, rotation);
-          if (!canPlaceBuilding(state, type, spot.x, spot.y, rotation)) continue;
-          if (!accepts(spot)) continue;
-          return spot;
+          if (considerSpot(spot)) return spot;
         }
       }
     }
   }
 
-  // No usable road frontage (or no roads yet): retain the existing deterministic
-  // camp-centered search so sparse or inaccessible settlements can still grow.
+  // Probe nearby marked district centres within the extra budget.
+  const targetDistricts = [...preferred].sort((a, b) => {
+    return Math.hypot((a.left + a.right) / 2 - camp.x, (a.top + a.bottom) / 2 - camp.y)
+      - Math.hypot((b.left + b.right) / 2 - camp.x, (b.top + b.bottom) / 2 - camp.y) || a.id - b.id;
+  }).slice(0, Math.floor(MAX_DISTRICT_PRIORITY_CHECKS / 9));
+  for (const district of targetDistricts) {
+    for (const dx of [0, -1, 1]) {
+      for (const dy of [0, -1, 1]) {
+        const spot = snapBuildingCenter(type, (district.left + district.right) / 2 + dx * stepX,
+          (district.top + district.bottom) / 2 + dy * stepY, rotation);
+        if (!districtAt(preferred, spot.x, spot.y) || priorityChecks >= MAX_DISTRICT_PRIORITY_CHECKS) continue;
+        if (considerSpot(spot)) return spot;
+      }
+    }
+  }
+
+  // Ordinary camp-centred fallback.
   for (let ring = 0; ring <= rings; ring++) {
     for (let dx = -ring; dx <= ring; dx++) {
       for (let dy = -ring; dy <= ring; dy++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
         const spot = snapBuildingCenter(type, camp.x + dx * stepX, camp.y + dy * stepY, rotation);
-        if (!canPlaceBuilding(state, type, spot.x, spot.y, rotation)) continue;
-        if (!accepts(spot)) continue;
-        return spot;
+        if (considerSpot(spot)) return spot;
       }
     }
   }
-  return null;
+  return fallback;
 }
 
 /**
@@ -569,9 +592,13 @@ function decideFood(state: WorldState): VirtualPlayerDecision | null {
     }
   }
 
-  // Expand silo capacity when food is nearly at storage limit, not when production is short.
+  // Near-full reserves do not outweigh ongoing or forecast production losses.
+  // At the actual hard cap, additional storage also protects the next harvest.
   // Keep one construction site at a time and leave repair materials available.
-  if (!shortOnFood && storageNearlyFull(state, 'food', FOOD_SILO_PRESSURE_RATIO)
+  const storageLimits = computeStorageMax(state.buildings);
+  if (!shortOnFood
+    && ((!measuredDeficit && !forecastRisk) || storageNearlyFull(state, 'food', 1, storageLimits))
+    && storageNearlyFull(state, 'food', FOOD_SILO_PRESSURE_RATIO, storageLimits)
     && !isUnderConstruction(state, BuildingType.Silo)
     && canAffordKeepingRepair(state, BUILDING_CONFIGS[BuildingType.Silo].cost)) {
     const spot = findPlacementSpot(state, BuildingType.Silo, 0);
@@ -659,8 +686,8 @@ const RESEARCH_NEED_ORDER: readonly BuildingType[] = [
   BuildingType.Barracks,
 ];
 
-function neededResearch(state: WorldState): { nodeId: string; forType: BuildingType } | null {
-  for (const type of RESEARCH_NEED_ORDER) {
+function neededResearch(state: WorldState, medicalOnly = false): { nodeId: string; forType: BuildingType } | null {
+  for (const type of medicalOnly ? [BuildingType.Hospital] : RESEARCH_NEED_ORDER) {
     if (state.buildings.some((building) => building.type === type)) {
       continue;
     }
@@ -673,18 +700,19 @@ function neededResearch(state: WorldState): { nodeId: string; forType: BuildingT
 }
 
 
-function decideResearch(state: WorldState): VirtualPlayerDecision | null {
-  if (state.activeResearch) return null;
+function decideResearch(state: WorldState, medicalOnly = false): VirtualPlayerDecision | null {
+  if (state.activeResearch || (medicalOnly && getLocalEmergency(state)?.kind !== 'illness')) return null;
 
-  const need = neededResearch(state);
+  const need = neededResearch(state, medicalOnly);
   if (need && canStartResearch(state, need.nodeId)) {
     const node = state.researchNodes.find((candidate) => candidate.id === need.nodeId)!;
     return {
       command: { proto: WORKER_CMD_PROTO, op: 'startResearch', researchId: need.nodeId },
-      reason: `research ${node.name} — it unlocks the ${BUILDING_CONFIGS[need.forType].label}`,
+      reason: `research ${node.name} — it unlocks the ${BUILDING_CONFIGS[need.forType].label}${medicalOnly ? ' during local medical pressure' : ''}`,
     };
   }
 
+  if (medicalOnly) return null;
   for (const node of state.researchNodes) {
     if (!canStartResearch(state, node.id)) continue;
     return {
@@ -716,18 +744,21 @@ const CIVIC_BUILD_ORDER: readonly BuildingType[] = [
   BuildingType.Hospital,
 ];
 
-function decideCivic(state: WorldState): VirtualPlayerDecision | null {
-  if (CIVIC_BUILD_ORDER.some((type) => isUnderConstruction(state, type))) return null;
+function decideCivic(state: WorldState, medicalOnly = false): VirtualPlayerDecision | null {
+  if (medicalOnly && getLocalEmergency(state)?.kind !== 'illness') return null;
+  if (!medicalOnly && CIVIC_BUILD_ORDER.some((type) => isUnderConstruction(state, type))) return null;
 
-  for (const type of CIVIC_BUILD_ORDER) {
+  for (const type of medicalOnly ? [BuildingType.Hospital] : CIVIC_BUILD_ORDER) {
     if (state.buildings.some((building) => building.type === type)) continue;
+    const requirement = BUILDING_CONFIGS[type].unlockRequirement;
+    if (requirement && !isBuildingTechUnlocked(requirement, state.unlockedTechs, state.researchNodes)) continue;
     if (!canAfford(state, BUILDING_CONFIGS[type].cost)) continue;
     const spot = findPlacementSpot(state, type, 0);
     if (!spot) continue;
 
     return {
       command: { proto: WORKER_CMD_PROTO, op: 'startBuilding', type, x: spot.x, y: spot.y, rotation: 0 },
-      reason: `build a ${BUILDING_CONFIGS[type].label} — the colony can afford it`,
+      reason: medicalOnly ? 'build a Hospital — local medical pressure and no hospital yet' : `build a ${BUILDING_CONFIGS[type].label} — the colony can afford it`,
     };
   }
 
@@ -751,41 +782,48 @@ const INDUSTRY_BUILD_ORDER: readonly {
 /** Stores expand wood/stone/iron capacity, never gold. Derive capacities from completed buildings:
  * the once-daily storageMax snapshot can be stale after placing or importing one.
  */
-export function needsAdditionalStore(state: WorldState): boolean {
-  const limits = computeStorageMax(state.buildings);
+export function needsAdditionalStore(
+  state: WorldState, limits = computeStorageMax(state.buildings),
+): boolean {
   return (['wood', 'stone', 'iron'] as const).some((resource) =>
-    limits[resource] > 0 && (state.resources[resource] ?? 0) >= limits[resource] * 0.85,
+    storageNearlyFull(state, resource, VirtualPlayer.INDUSTRY_STORAGE_PRESSURE_RATIO, limits),
   );
+}
+
+/** One demand projection for both the industry ladder and its HUD. Shortages precede speculative growth. */
+function industryDemands(state: WorldState) {
+  const limits = computeStorageMax(state.buildings);
+  const wanted = wantedProducerCount(state, VirtualPlayer.SETTLERS_PER_INDUSTRY_PRODUCER);
+  return INDUSTRY_BUILD_ORDER.map((entry) => {
+    const stock = state.resources[entry.stock] ?? 0;
+    const store = entry.type === BuildingType.Store;
+    const owned = state.buildings.filter(building => building.type === entry.type);
+    const built = owned.filter(building => building.completed).length;
+    const short = store ? needsAdditionalStore(state, limits) : stock < entry.minimumStock;
+    const saturated = storageNearlyFull(state, entry.stock, VirtualPlayer.INDUSTRY_STORAGE_PRESSURE_RATIO, limits);
+    const stocked = stock >= wanted * entry.minimumStock * VirtualPlayer.INDUSTRY_AHEAD_STOCK_MULTIPLIER;
+    const scaling = !store && built >= 1 && built < wanted && (short || (!saturated && !stocked));
+    return { entry, stock, store, owned, built, short, scaling };
+  }).filter(demand => demand.short || demand.scaling)
+    .sort((a, b) => Number(a.store) - Number(b.store) || Number(b.short) - Number(a.short));
 }
 
 /** One industry owner, evaluated separately for actual producers and late storage expansion. */
 function decideIndustry(state: WorldState, storeOnly = false): VirtualPlayerDecision | null {
   const underConstruction = INDUSTRY_BUILD_ORDER.some((entry) => isUnderConstruction(state, entry.type));
-  const wanted = wantedProducerCount(state, VirtualPlayer.SETTLERS_PER_INDUSTRY_PRODUCER);
-
-  for (const entry of INDUSTRY_BUILD_ORDER) {
-    const stock = state.resources[entry.stock] ?? 0;
-    const store = entry.type === BuildingType.Store;
-    if (store !== storeOnly) continue;
-    const short = store ? needsAdditionalStore(state) : stock < entry.minimumStock;
-    const built = completedProducerCount(state, entry.type);
-    const scaling = !store && built >= 1 && built < wanted;
-    if (!short && !scaling) continue;
-
-    const owned = state.buildings.filter(
-      (building) => building.type === entry.type,
-    );
+  for (const { entry, stock, store, owned, short, scaling } of industryDemands(state)) {
+    if (store !== storeOnly || owned.some(building => !building.completed)) continue;
+    if (underConstruction && (store || !short)) continue;
     if (owned.length > 0) {
       // A depleted shelf may recover with a reachable replacement, but not duplicate a working or reachable site.
       if (!store && !scaling) {
-        if (!short || !state.worldMap || owned.some(building => !building.completed || building.occupants.length > 0)) continue;
+        if (!short || !state.worldMap || owned.some(building => building.occupants.length > 0)) continue;
         const origins = workplaceOrigins(state);
         const grid = getPathGrid(state.worldMap, state.buildings);
         if (origins.length === 0 || owned.some(building => hasCommutableOrigin(origins, building, grid))) continue;
       }
     }
 
-    if (underConstruction) continue;
     if (!canAfford(state, BUILDING_CONFIGS[entry.type].cost)) continue;
     if ((store || (scaling && !short)) && !canSpendKeepingReserve(state, BUILDING_CONFIGS[entry.type].cost)) continue;
     const spot = findPlacementSpot(state, entry.type, 0);
@@ -805,7 +843,9 @@ function decideIndustry(state: WorldState, storeOnly = false): VirtualPlayerDeci
 }
 
 
-function decideRepairs(state: WorldState): VirtualPlayerDecision | null {
+function decideRepairs(state: WorldState, emergencyOnly = false): VirtualPlayerDecision | null {
+  const emergency = emergencyOnly ? getLocalEmergency(state) : null;
+  if (emergencyOnly && emergency?.phase !== 'recovery' && !emergency?.preventiveRepair) return null;
   // A long road consists of individual buildings, so repairing one per in-game hour starves both the
   // road and the rest of the ladder. The worker accepts one batch command and clones the world once.
   const affordable = Math.min(
@@ -814,11 +854,11 @@ function decideRepairs(state: WorldState): VirtualPlayerDecision | null {
   );
   if (affordable < 1) return null;
 
-  const damaged = state.buildings
+  const damaged = (emergency ? [emergency.building] : state.buildings)
     .filter((building) =>
       building.completed
       && building.maxHealth > 0
-      && building.health / building.maxHealth < VirtualPlayer.REPAIR_HEALTH_RATIO
+      && (emergencyOnly || building.health / building.maxHealth < VirtualPlayer.REPAIR_HEALTH_RATIO)
       && getRepairBuildingEligibilityFor(state, building).ok,
     )
     .sort((a, b) =>
@@ -834,7 +874,8 @@ function decideRepairs(state: WorldState): VirtualPlayerDecision | null {
     const damagePercent = Math.round((1 - building.health / building.maxHealth) * 100);
     return {
       command: { proto: WORKER_CMD_PROTO, op: 'repairBuilding', buildingId: building.id },
-      reason: `repair the ${BUILDING_CONFIGS[building.type].label} — ${damagePercent}% damaged`,
+      reason: emergency ? `${emergency.preventiveRepair ? 'prevent fire at' : 'restore'} the ${BUILDING_CONFIGS[building.type].label}${emergency.preventiveRepair ? ' before midnight' : ' after the local ' + emergency.kind}`
+        : `repair the ${BUILDING_CONFIGS[building.type].label} — ${damagePercent}% damaged`,
     };
   }
   const roads = targets.filter((building) => building.type === BuildingType.Road).length;
@@ -1296,8 +1337,10 @@ const STORAGE_PRESSURE_RATIO = 2 / 3;
 /** Expand Silo storage at 90% capacity without requiring a production deficit. */
 const FOOD_SILO_PRESSURE_RATIO = 0.9;
 
-function storageNearlyFull(state: WorldState, key: StorageResourceKey, ratio = STORAGE_PRESSURE_RATIO): boolean {
-  const cap = state.storageMax?.[key];
+function storageNearlyFull(
+  state: WorldState, key: StorageResourceKey, ratio = STORAGE_PRESSURE_RATIO, limits = computeStorageMax(state.buildings),
+): boolean {
+  const cap = limits[key];
   if (!cap || cap <= 0) return false;
   return (state.resources[key] ?? 0) >= cap * ratio;
 }
@@ -1582,6 +1625,9 @@ export function decideVirtualPlayerAction(state: WorldState): VirtualPlayerDecis
     ?? decideLeaderHouse(state)
     ?? decideHousing(state)
     ?? decideFood(state)
+    ?? decideRepairs(state, true)
+    ?? decideCivic(state, true)
+    ?? decideResearch(state, true)
     ?? decideIndustry(state)
     ?? decideCivic(state)
     ?? decideResearch(state)
@@ -1663,58 +1709,35 @@ export function virtualPlayerWaitingReason(state: WorldState): string | null {
   const buildingNow = INDUSTRY_BUILD_ORDER
     .map((entry) => entry.type)
     .find((type) => isUnderConstruction(state, type));
-  const wanted = wantedProducerCount(state, VirtualPlayer.SETTLERS_PER_INDUSTRY_PRODUCER);
+  const demands = industryDemands(state);
 
-  // An unmanned producer outranks a low shelf: it is the concrete thing to fix, and the ladder above
-  // cannot crew it without a rebalance, so the wait must name the building rather than a neighbour.
-  for (const entry of INDUSTRY_BUILD_ORDER) {
-    const stock = Math.floor(state.resources[entry.stock] ?? 0);
-    if (entry.type === BuildingType.Store) continue;
-    const built = completedProducerCount(state, entry.type);
-    const scaling = built >= 1 && built < wanted;
-    if (stock >= entry.minimumStock && !scaling) continue;
-
-    const unmanned = state.buildings.find(
-      (building) =>
-        building.type === entry.type &&
-        building.completed &&
-        building.occupants.length === 0,
-    );
-    if (unmanned) {
-      return `${BUILDING_CONFIGS[entry.type].label} stands unmanned — ${stock} ${entry.stock} left and no workers assigned`;
+  // An unmanned producer is a concrete blocker; the ladder cannot crew it itself.
+  for (const { entry, stock, store, short, owned } of demands) {
+    if (store || !short) continue;
+    if (owned.some(building => building.completed && building.occupants.length === 0)) {
+      return `${BUILDING_CONFIGS[entry.type].label} stands unmanned — ${Math.floor(stock)} ${entry.stock} left and no workers assigned`;
     }
   }
 
-  for (const entry of INDUSTRY_BUILD_ORDER) {
-    const stock = Math.floor(state.resources[entry.stock] ?? 0);
-    const store = entry.type === BuildingType.Store;
-    const short = store ? needsAdditionalStore(state) : stock < entry.minimumStock;
-    const built = completedProducerCount(state, entry.type);
-    const scaling = !store && built >= 1 && built < wanted;
-    if (!short && !scaling) continue;
-
+  for (const { entry, stock, store, short, built, owned } of demands) {
+    const displayedStock = Math.floor(stock);
     const label = BUILDING_CONFIGS[entry.type].label;
-    const owned = state.buildings.filter(
-      (building) => building.type === entry.type,
-    );
     if (owned.some((building) => !building.completed)) {
       return store
         ? `${label} is still going up — material storage is nearing capacity`
-        : `${label} is still going up — ${stock} ${entry.stock} left`;
+        : `${label} is still going up — ${displayedStock} ${entry.stock} left`;
     }
-    const standing = owned.find((building) => building.completed);
-    if (standing) {
-      // No standing producer cannot "keep up": the ones that are missing are named by price below.
+    if (owned.some((building) => building.completed)) {
       if (store) return `Storage is nearing capacity — ${buildingBlockReason(state, entry.type, true)}`;
-      if (!scaling) return `${stock} ${entry.stock} left — the ${label} cannot keep up`;
+      if (short) return `${displayedStock} ${entry.stock} left — the ${label} cannot keep up`;
       return `${built} producer${built === 1 ? '' : 's'} for ${adultSettlerCount(state)} adults — ${buildingBlockReason(state, entry.type, true)}`;
     }
-    if (buildingNow) {
+    if (buildingNow && (store || !short)) {
       return `${BUILDING_CONFIGS[buildingNow].label} is still going up — a ${label} waits its turn`;
     }
     return store
       ? `Material storage is nearing capacity — ${buildingBlockReason(state, entry.type, true)}`
-      : `${short ? `${stock} ${entry.stock} left` : `${built} for ${adultSettlerCount(state)} adults`} — ${buildingBlockReason(state, entry.type, scaling)}`;
+      : `${displayedStock} ${entry.stock} left — ${buildingBlockReason(state, entry.type)}`;
   }
 
   return null;

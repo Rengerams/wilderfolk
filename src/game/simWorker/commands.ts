@@ -1,4 +1,4 @@
-import { demolishBuildingInPlace, demolishStripBuildingsInPlace, toggleWallGate } from '../buildingMaintenanceActions';
+import { demolishBuildingInPlace, demolishStripBuildingsInPlace, demolishCouncilSelection, MAX_COUNCIL_DEMOLITIONS, toggleWallGate } from '../buildingMaintenanceActions';
 
 import type { WorldState, ForgeOrderId } from '../gameTypes';
 import type { BuildingType } from '../gameTypes';
@@ -10,6 +10,7 @@ import { MINE_ORES, type MineMode } from '../buildings';
 import { MAX_STRIP_SEGMENTS, type StripSegment } from '../stripBuild';
 import { sendRivalGift, establishRivalTradePact, showStrengthToRival, signPeaceTreaty, respondToDiplomacyEvent } from '../rivalDiplomacy';
 import { setWorkSchedule, validateWorkSchedule } from '../workSchedule';
+import { isDistrictDraft, saveDistrict, removeDistrict, type DistrictDraft } from '../districts';
 import { setVenueSchedule, validateVenueSchedule, type VenueScheduleKind } from '../venueSchedule';
 import {
   isWorkforcePreset,
@@ -55,6 +56,7 @@ export type WorkerCommand =
   | { proto: 1; op: 'repairBuildings'; buildingIds: number[] }
   | { proto: 1; op: 'upgradeBuilding'; buildingId: number }
   | { proto: 1; op: 'demolishBuilding'; buildingId: number }
+  | { proto: 1; op: 'demolishCouncilSelection'; buildingIds: number[] }
   | { proto: 1; op: 'toggleWallGate'; buildingId: number }
   | { proto: 1; op: 'demolishStripBuildings'; buildingIds: number[] }
   | { proto: 1; op: 'setWorkshopRecipe'; buildingId: number; recipeId: string }
@@ -87,7 +89,9 @@ export type WorkerCommand =
   | { proto: 1; op: 'setWorkSchedule'; startHour: number; endHour: number }
   | { proto: 1; op: 'setVenueSchedule'; venue: VenueScheduleKind; startHour: number; endHour: number }
   | { proto: 1; op: 'setWorkforcePolicy'; preset: WorkforcePreset }
-  | { proto: 1; op: 'setWorkforceFocus'; sector: WorkforceFocusSector; enabled: boolean };
+  | { proto: 1; op: 'setWorkforceFocus'; sector: WorkforceFocusSector; enabled: boolean }
+  | { proto: 1; op: 'saveDistrict'; district: DistrictDraft; districtId?: number }
+  | { proto: 1; op: 'removeDistrict'; districtId: number };
 
 const WORKER_COMMAND_OPS = [
   'startBuilding',
@@ -99,6 +103,7 @@ const WORKER_COMMAND_OPS = [
   'repairBuildings',
   'upgradeBuilding',
   'demolishBuilding',
+  'demolishCouncilSelection',
   'toggleWallGate',
   'demolishStripBuildings',
   'setWorkshopRecipe',
@@ -132,6 +137,8 @@ const WORKER_COMMAND_OPS = [
   'setVenueSchedule',
   'setWorkforcePolicy',
   'setWorkforceFocus',
+  'saveDistrict',
+  'removeDistrict',
 ] as const satisfies readonly WorkerCommand['op'][];
 type MissingOps = Exclude<WorkerCommand['op'], (typeof WORKER_COMMAND_OPS)[number]>;
 const WORKER_COMMAND_OP_SET: [MissingOps] extends [never] ? Set<WorkerCommand['op']> : never =
@@ -185,10 +192,11 @@ function validateWorkerCommandShape(cmd: { op: WorkerCommand['op'] } & Record<st
         && cmd.buildingIds.length > 0
         && cmd.buildingIds.every((id: unknown) => Number.isSafeInteger(id) && (id as number) > 0)
         && new Set(cmd.buildingIds).size === cmd.buildingIds.length;
+    case 'demolishCouncilSelection':
     case 'demolishStripBuildings':
       return Array.isArray(cmd.buildingIds)
         && cmd.buildingIds.length > 0
-        && cmd.buildingIds.length <= MAX_STRIP_SEGMENTS
+        && cmd.buildingIds.length <= (cmd.op === 'demolishStripBuildings' ? MAX_STRIP_SEGMENTS : MAX_COUNCIL_DEMOLITIONS)
         && cmd.buildingIds.every((id: unknown) => Number.isSafeInteger(id) && (id as number) > 0)
         && new Set(cmd.buildingIds).size === cmd.buildingIds.length;
     case 'repairBuilding':
@@ -222,6 +230,11 @@ function validateWorkerCommandShape(cmd: { op: WorkerCommand['op'] } & Record<st
       return validateWorkSchedule(cmd.startHour, cmd.endHour).ok;
     case 'setVenueSchedule':
       return (cmd.venue === 'tavern' || cmd.venue === 'hotel') && validateVenueSchedule(cmd.startHour, cmd.endHour).ok;
+    case 'saveDistrict':
+      return isDistrictDraft(cmd.district) && (cmd.districtId === undefined
+        || (typeof cmd.districtId === 'number' && Number.isSafeInteger(cmd.districtId) && cmd.districtId > 0));
+    case 'removeDistrict':
+      return typeof cmd.districtId === 'number' && Number.isSafeInteger(cmd.districtId) && cmd.districtId > 0;
     case 'setWorkforcePolicy':
       return isWorkforcePreset(cmd.preset);
     case 'setWorkforceFocus':
@@ -296,6 +309,8 @@ export function applyWorkerCommand(world: WorldState, cmd: WorkerCommand, owners
       return repairBuildings(world, cmd.buildingIds, ownership);
     case 'upgradeBuilding':
       return upgradeBuilding(world, cmd.buildingId, ownership);
+    case 'demolishCouncilSelection':
+      return demolishCouncilSelection(world, cmd.buildingIds);
     case 'demolishBuilding':
       return demolishBuildingInPlace(world, cmd.buildingId);
     case 'toggleWallGate':
@@ -365,6 +380,10 @@ export function applyWorkerCommand(world: WorldState, cmd: WorkerCommand, owners
       return setWorkSchedule(world, cmd.startHour, cmd.endHour);
     case 'setVenueSchedule':
       return setVenueSchedule(world, cmd.venue, cmd.startHour, cmd.endHour);
+    case 'saveDistrict':
+      return saveDistrict(world, cmd.district, cmd.districtId);
+    case 'removeDistrict':
+      return removeDistrict(world, cmd.districtId);
     case 'setWorkforcePolicy':
       return setWorkforcePolicy(world, cmd.preset);
     case 'setWorkforceFocus': {

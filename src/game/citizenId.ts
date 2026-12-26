@@ -39,7 +39,7 @@ function parseCitizenIdQuery(query: string): number | null {
   return Number.isFinite(id) ? id : null;
 }
 
-export function matchesCitizenSearch(entity: Entity, query: string): boolean {
+export function matchesCitizenSearch(entity: Pick<Entity, 'id' | 'name' | 'surname' | 'title'>, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
 

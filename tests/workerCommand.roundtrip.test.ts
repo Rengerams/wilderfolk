@@ -374,6 +374,34 @@ describe('bounded command copies', () => {
     expect(world.resources.gold).toBe(480);
   });
 
+  it('seats only the newcomer without rerunning the town-wide evening housing and staffing sweep', () => {
+    const existing = human(1, { residenceBuildingId: 2 });
+    const home = building(2, BuildingType.House, { occupants: [1] });
+    const villa = building(3, BuildingType.Villa);
+    const workplace = building(4, BuildingType.Farm);
+    const world = makeWorld([existing], [home, villa, workplace]);
+    world.maxHumanPopulation = 10;
+    world.tick = 21 * 12;
+    applyWorkerCommand(world, cmd({ op: 'recruitSettler' }), 'owned');
+    const recruit = world.entities[1];
+    expect(recruit.residenceBuildingId).toBe(3);
+    expect(existing.residenceBuildingId).toBe(2);
+    expect(existing.workerBuildingId).toBeUndefined();
+    expect(recruit.workerBuildingId).toBeUndefined();
+    expect(home.occupants).toEqual([1]);
+    expect(villa.occupants).toEqual([recruit.id]);
+    expect(workplace.occupants).toEqual([]);
+  });
+
+  it('does not jump the existing homeless queue with a newly purchased settler', () => {
+    const existing = human(1);
+    const world = makeWorld([existing], [building(2, BuildingType.House)]);
+    world.maxHumanPopulation = 10;
+    applyWorkerCommand(world, cmd({ op: 'recruitSettler' }), 'owned');
+    expect(existing.residenceBuildingId).toBeUndefined();
+    expect(world.entities[1].residenceBuildingId).toBeUndefined();
+  });
+
   it('isolated recruitment keeps the source colony unchanged', () => {
     const world = makeWorld([], [building(2, BuildingType.House)]);
     world.maxHumanPopulation = 10;

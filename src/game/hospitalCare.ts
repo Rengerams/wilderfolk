@@ -11,6 +11,8 @@ import { addReputation } from './simHelpers';
 import { isDialogueBusy } from './humanChat';
 import { requestDialogue, dialogueHoursFromNominalTicks } from './dialogueTrees';
 import { gainSkill } from './skills';
+import { careerServiceFactor } from './careers/careerProgression';
+import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
 import { isPlayerHuman } from './playerHuman';
 import { spendFood } from './economyLedger';
 import { HUMAN_NEEDS, adjustHumanStamina, getHumanStaminaRatio } from './simulation/humanPhysiology';
@@ -18,6 +20,7 @@ import { getPregnancyProgressFraction } from './pregnancy';
 import { isPregnancyHospitalDue } from './simulation/humanLifecycle';
 import { getBuildingCenter } from './buildingGeometry';
 import { isAtBuildingReach } from './buildingAccess';
+import { isAssignableHome } from './housingModel';
 
 /** Flat reputation a staffed hospital grants on each production interval. */
 export const HOSPITAL_REPUTATION_PER_INTERVAL = 2;
@@ -48,6 +51,28 @@ export function getPreventiveCareMortalityMultiplier(
     }
   }
   return 1 - 0.5 * Math.min(1, doctors.size * 50 / Math.max(1, state.humanPopulation));
+}
+
+/** Local observed care demand while ecological illness risk already exists: no new diagnosis or death roll. */
+export function getLocalMedicalPressureHome(state: WorldState, homeId?: number): Building | null {
+  const entityById = new Map(state.entities.map(entity => [entity.id, entity]));
+  if (getPreventiveCareMortalityMultiplier(state, state.buildings, entityById) <= 0.5) return null;
+  let best: Building | null = null;
+  let bestCount = 1;
+  for (const home of state.buildings) {
+    if (!isAssignableHome(home) || (homeId != null && home.id !== homeId)) continue;
+    let count = 0;
+    for (const id of home.occupants) {
+      const person = entityById.get(id);
+      if (person && isPlayerHuman(person) && person.residenceBuildingId === home.id
+        && person.prisonBuildingId == null && needsMedicalCare(person, state.tick)) count++;
+    }
+    if (count > bestCount || (count === bestCount && best && home.id < best.id)) {
+      best = home;
+      bestCount = count;
+    }
+  }
+  return best;
 }
 
 /** How near the ward a settler must stand for the ward round to reach them, in world px. */
@@ -213,16 +238,24 @@ export function treatPatientAtHospital(
   if (!patient.alive || !isPlayerHuman(patient)) return false;
   if (hospital.occupants.length === 0) return false;
 
-  const onSiteDoctorIds = hospital.occupants.filter((id) => {
+  const onSiteDoctors = [...new Set(hospital.occupants)].flatMap((id) => {
     const d = state.entities.find((e) => e.id === id && e.alive);
-    return !!d && isAtBuildingReach(d, hospital);
+    return d && isAtBuildingReach(d, hospital) ? [d] : [];
   });
-  const doctorOnSite = opts?.doctorPresent ?? onSiteDoctorIds.length > 0;
+  const doctorOnSite = opts?.doctorPresent ?? onSiteDoctors.length > 0;
+  const treatingDoctors = doctorOnSite && hospital.completed && hospital.type === BuildingType.Hospital
+    ? onSiteDoctors.filter(d => d.id !== patient.id && isPlayerHuman(d) && d.age >= HUMAN_ADULT_MIN_AGE
+      && d.job === JobType.Doctor && d.workerBuildingId === hospital.id && d.prisonBuildingId == null
+      && d.raidDeploymentId == null && (opts?.doctorId == null || d.id === opts.doctorId))
+    : [];
+  const serviceFactor = treatingDoctors.length
+    ? treatingDoctors.reduce((sum, d) => sum + careerServiceFactor(d, JobType.Doctor), 0) / treatingDoctors.length
+    : 1;
 
   const strength = 0.55 + hospital.occupants.length * 0.2 + (doctorOnSite ? 0.35 : 0);
   const heal = Math.min(
     100 * (1 - getHumanStaminaRatio(patient)),
-    (1.6 + strength * 2.8) * (patient.pregnant ? 0.7 : 1),
+    (1.6 + strength * 2.8) * (patient.pregnant ? 0.7 : 1) * serviceFactor,
   );
   if (heal < 0.1) return false;
 
@@ -237,9 +270,8 @@ export function treatPatientAtHospital(
   // Pregnancy progress is owned only by humanLifecycle.tickPregnancyAndBirth.
 
   // Only a doctor who actually treated the patient learns medicine; the roster alone is not work.
-  const creditedDoctorIds = opts?.doctorId != null ? [opts.doctorId] : onSiteDoctorIds;
-  for (const id of creditedDoctorIds) {
-    gainSkill(state, id, JobType.Doctor, 0.08);
+  for (const doctor of treatingDoctors) {
+    gainSkill(state, doctor.id, JobType.Doctor, 0.08);
   }
 
   if (personDayRoll(patient.id, state.tick, 903) < 0.35) {

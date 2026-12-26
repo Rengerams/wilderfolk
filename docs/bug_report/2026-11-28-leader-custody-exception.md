@@ -37,3 +37,15 @@ No schema changes; existing leader occupation and family links are reused. Exist
 
 ## Verification result
 Static save and source trace confirmed; automated tests, TypeScript, lint and live replay not run locally. CI pending.
+
+
+## Follow-up — 2026-12-26
+
+A distinct entitlement mismatch was reproduced in the same weekly audit flow: a leader lives in the manor with a new spouse; her child from a prior divorced relationship has the other parent as canonical custodian and a free bed in that parent's home. The existing manor membership selector treated the spouse's child as protected based only on the reverse child list. The manor writer correctly refused to move a child without their custodian, but ordinary assignment excluded the same child as protected, leaving the child alone in the former home. The baseline regression expected the father's residence #3 and received #2, with a separation warning.
+
+The fix applies the canonical custody resolver to dependent members in collectLeaderDescendants using the existing person index. Leader and partner membership are unchanged, and the original elected biological-parent priority remains intact. A child whose actual custodian is outside the manor household participates in normal housing reconciliation, rather than being trapped between the two decisions. No new persisted fields or schedule changes.
+
+The new weekly assignment case in tests/housingPipeline.invariants.test.ts proves the child rejoins their non-manor custodian and the weekly Chronicle does not emit a false unresolved separation. This is a deterministic fixture, not a reconstruction of the exact prior long-run audit families.
+
+
+A further regression starts the same stepchild in the manor itself (rather than the former ordinary home). Removing entitlement alone is insufficient: the writer correctly refuses to evict a dependent alone into homelessness. The leader phase now tries the canonical full custodian household at the existing guardian home and, if its beds are full, another fitting ordinary home through the normal ranking and writer. The full-home fixture keeps unrelated occupants housed, moves parent and child together, and clears the audit. The successful direct seating is not passed to the later homeless repair as a displaced unit. If no suitable joint placement exists, retain the unresolved shortage rather than illegally separating a child from their guardian.

@@ -377,6 +377,7 @@ export function isWithinAssignableCommute(
   walkSpeed: number,
   buildingById?: ReadonlyMap<number, Building>,
   worldMap?: WorldMap | null,
+  onQuote?: (quote: CommuteVerdict) => void,
 ): boolean {
   // The residence, not a worker's present position or previous workplace, owns
   // the commute origin. For an unhoused settler, use their current position.
@@ -392,6 +393,7 @@ export function isWithinAssignableCommute(
   const previewGrid = worldMap ? getReadOnlyPathGrid(worldMap, previewBuildings) : undefined;
   const grid = previewGrid ?? getCurrentPathGrid();
   const routed = quoteBuildingCommute(from, building, walkSpeed, previewGrid);
+  onQuote?.(routed);
   if (routed.status === 'priced') return routed.leadHours <= MAX_ASSIGNABLE_COMMUTE_HOURS;
   if (routed.status === 'unreachable' || grid) return false;
 

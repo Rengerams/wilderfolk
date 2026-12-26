@@ -110,6 +110,12 @@ No recurring genome roll exists. RNG draws happen only at founder creation, birt
 | `defense` | 15% | — | `militiaBalance.computeMilitiaBreakdown` | Each mustered soldier's contribution |
 | `courtship` | 15% | — | `humanTick.tickHumans` | Courtship progress rate (pair average) |
 | `company` | 12% | — | `socialLife.tryWorkplaceBanter` | Coworker banter chance |
+| `socialLeisure` | 20% | — | `humanLeisureBehavior.leisureKindFor` | Relative weight of existing social activities |
+| `outdoorLeisure` | 20% | — | same | Relative weight of existing outdoor activities |
+| `quietLeisure` | 20% | — | same | Relative weight of existing quiet activities |
+| `parentalCompany` | 20% | — | `humanLeisureBehavior.tickHumanChildLeisure` / `tickHumanLeisure` | Choose among eligible caregivers; bias off-duty adult company toward children |
+| `romanticTemptation` | 15% | yes | `humanRelationships.tryHourlyAffairEncounter` | Symmetric factor on eligible adult encounter chance, not guaranteed progression |
+| `remembrance` | 20% | — | `humanLeisureBehavior.tickAdultLeisureMotive` | Rare visit to a real relative's or historically recorded partner's grave |
 | `bereavement` | 15% | — | `humanLifecycleCleanup.finalizeHumanDeath` | Grief recovery speed (day divisor) |
 | `communityReaction` | 15% | — | `raidAftermath.applyWarCommunityReaction` | Civic restraint / severity voice band |
 | `conception` | 10% | — | `humanRelationships.tryDailyConception` | Married/youth/affair conception chance — no aptitude weights; the activity`s mark factor applies on all three routes |
@@ -150,7 +156,7 @@ Every dimension has at least one positive and one negative weight in the registr
 | Reasoning | research, construction | hunting, pursuit, escape |
 | Creativity | research, construction | routine work |
 
-Where PR #124 suggested an owner that does not exist as a live mechanic (solitude recovery, dedicated parenting care), the dimension's downside was attached to an existing live activity instead of inventing a new decision.
+Where PR #124 suggested an owner that did not exist, the dimension's downside was attached to an existing activity. The later leisure extension uses the existing free-time and family encounter owners; it does not invent a separate care or recovery scheduler.
 
 ---
 

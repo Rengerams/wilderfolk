@@ -61,6 +61,7 @@ export interface CitizenOverviewScreenProps {
   onHintAction: (action: FocusHintAction) => void;
   /** Opens the work & venue hours window; the hours editors live in their own window. */
   onOpenWorkHours: () => void;
+  onOpenDistricts: () => void;
   onLaunchRaid: (rivalId: string) => void;
   onProvokeRival: (rivalId: string) => void;
   onRecallRaid: (eventId: string) => void;
@@ -151,6 +152,7 @@ export default function CitizenOverviewScreen({
   onToggleFavoriteCitizen,
   onHintAction,
   onOpenWorkHours,
+  onOpenDistricts,
   onLaunchRaid,
   onProvokeRival,
   onRecallRaid,
@@ -293,6 +295,16 @@ export default function CitizenOverviewScreen({
                     Ordinary weekday work, Tavern and Hotel service windows, and the workforce preset open in
                     their own window.
                   </p>
+                </section>
+                <section className="rounded-xl border border-stone-600/40 bg-stone-900/40 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold text-stone-200">🏘️ Districts</h3>
+                    <button type="button" onClick={onOpenDistricts}
+                      className="rounded bg-stone-700/70 px-2.5 py-1.5 text-xs font-semibold text-stone-100 hover:bg-stone-600/80">
+                      District map ↗
+                    </button>
+                  </div>
+                  <p className="mt-1 text-xs text-stone-400">Name neighbourhoods and observe local residents, work and services.</p>
                 </section>
               </div>
             )}

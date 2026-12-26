@@ -7,9 +7,10 @@ import { APTITUDE_DEFS, APTITUDE_IDS, expressAptitudes, type GeneticAptitude } f
 import { PERSONAL_MARK_DEFS, marksOf } from '../game/personalMarks';
 import { evaluateAllAptitudeActivities } from '../game/personality/traitEvaluation';
 import { APTITUDE_ACTIVITIES } from '../game/personality/activityAptitudes';
-import { CAREER_TIER_DAYS, CAREER_TIER_LABELS } from '../game/careers/careerProgression';
+import { CAREER_TIER_DAYS, CAREER_TIER_LABELS, CAREER_SPECIALIZATION, getCareerSpecialization } from '../game/careers/careerProgression';
 import { evaluateWorkerFit } from '../game/careers/workerFit';
 import { isPlayerHuman } from '../game/playerHuman';
+import { readSkill } from '../game/skillRead';
 
 /** Canonical job order; only actual professions are in the enum. */
 const CAREER_JOB_ORDER: readonly JobType[] = Object.values(JobType);
@@ -168,10 +169,12 @@ export default function PersonalityCareerDetails({ entity }: { entity: Entity })
               const history = entity.careerHistory?.[job];
               const milestone = entity.careerMilestones?.[job];
               const days = history?.days ?? 0;
+              const skill = readSkill(entity, job);
+              const specialization = getCareerSpecialization(job, days, skill);
               return (
                 <li key={job} className="rounded bg-stone-900/40 px-1.5 py-1">
                   <p className="font-semibold text-amber-100">
-                    {JOB_LABELS[job]} · skill {Math.round(entity.skills?.[job] ?? 0)}/100
+                    {JOB_LABELS[job]} · skill {Math.round(skill)}/100
                   </p>
                   {days > 0 && history ? (
                     <p className="text-stone-300">
@@ -183,6 +186,15 @@ export default function PersonalityCareerDetails({ entity }: { entity: Entity })
                   {milestone?.tier !== undefined && milestone.tierAtDay !== undefined && (
                     <p className="text-sky-300">
                       {CAREER_TIER_LABELS[milestone.tier]} — {CAREER_TIER_DAYS[milestone.tier]}+ credited days · reached colony day {milestone.tierAtDay.toLocaleString()}
+                    </p>
+                  )}
+                  {specialization && (
+                    <p className={specialization.active ? 'text-emerald-300' : 'text-stone-400'}>
+                      {specialization.title} — {specialization.active
+                        ? specialization.service
+                          ? `×${specialization.service.factor.toFixed(2)} ${specialization.service.label} during attended service`
+                          : `×${specialization.outputFactor.toFixed(2)} output factor while working this trade`
+                        : `requires ${CAREER_SPECIALIZATION.days} credited days and maintained skill ${CAREER_SPECIALIZATION.skill}`}
                     </p>
                   )}
                   {milestone?.trainedAtDay !== undefined && (

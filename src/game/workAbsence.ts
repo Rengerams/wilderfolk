@@ -1,3 +1,4 @@
+import type { MissedDutyReason } from './workAttendanceHistory';
 /**
  * Read-only "why is this settler not at their post" reason, for the inspector, a building's worker
  * list and the dashboard. Every rule below is another owner's predicate, composed only.
@@ -18,7 +19,7 @@ import { isCeremonyAttendee } from './villageLeadership';
 import { isRestingHospitalPatient, medicalCareReason } from './hospitalCare';
 import { isPregnancyHospitalPriority, isStaffedHospital } from './humanHospitalBehavior';
 import { isSettlerLodgingAtHotel } from './hotelStay';
-import { commuteDistanceToBuilding, isCommutingToBuilding } from './simulation/humanMovement';
+import { commuteDistanceToBuilding, isCommutingToBuilding, observedBuildingCommute } from './simulation/humanMovement';
 import { buildingAccessPoint, isAtBuildingReach } from './buildingAccess';
 import { getRouteObstruction } from './pathfinding';
 import { commuteLeadHoursFor } from './commuteReach';
@@ -117,6 +118,20 @@ export function resolveWorkPresence(
   if ((observed?.atPost ?? isAtBuildingReach(entity, workplace))
     || (observed ? observed.indoorBuildingId : entity.indoorBuildingId) === workplace.id) return 'post';
   return entity.job === JobType.Hunter && entity.huntTargetId != null ? 'field' : undefined;
+}
+
+/** Classify a witnessed duty miss using facts already available at the simulation tick. A nearby
+ * threat or a clinical condition is reported as an observation, not an asserted counterfactual cause. */
+export function observeMissedDutyReason(entity: Entity, workplace: Building, tick: number, observed: {
+  indoorBuilding: Building | undefined; goingToHospital: boolean; threatened: boolean;
+}): MissedDutyReason {
+  if (observed.goingToHospital) return 'hospital-travel';
+  if (isRestingHospitalPatient(entity, observed.indoorBuilding, tick, observed.indoorBuilding?.id)) return 'hospital-patient';
+  const care = medicalCareReason(entity, tick);
+  if (care === 'exhausted' || care === 'grieving') return care;
+  if (observed.threatened) return 'threat-nearby';
+  if (entity.needs?.lastMealTick === tick) return 'eating';
+  return observedBuildingCommute(entity, workplace) ?? 'unknown';
 }
 
 /**

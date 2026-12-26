@@ -3,7 +3,7 @@
 **Target version:** 0.6.5.2  
 **Updated:** 26 December 2026
 
-**Audited code:** [main at 08dcd9f1](https://github.com/Rengerams/wilderfolk/commit/08dcd9f15ecdbd791b08e56551add0abfd319018), including merged PR #307. The application version is 0.6.5.2; unchecked items remain future scope. This is not a claim that new desktop installers have been published.
+**Audited code:** [main at 08dcd9f1](https://github.com/Rengerams/wilderfolk/commit/08dcd9f15ecdbd791b08e56551add0abfd319018), including PR #307, plus the 0.6.5.2 carry-over implementation ([#310](https://github.com/Rengerams/wilderfolk/pull/310)). The #310 entries below are proposed acceptance in its PR and become accepted when that code is merged. This work belongs to the next unreleased version; the application version remains 0.6.5.2. No new desktop installers are claimed.
 
 **Purpose:** record which gameplay features have been implemented and which feature scope remains open. This is **not** an implementation plan, test checklist or release-verification log.
 
@@ -132,7 +132,7 @@ The raid overhaul is an implemented **aggregate simulation**, not a tactical bat
 - [x] **One bounded evaluator** drives production/construction crews, apprenticeship training, school credits and research, on-shift labour, hunting/pursuit/flight, individual militia defence, friendship/reconciliation/feud friction, courtship, workplace company, grief recovery and civic voices. Conception is deliberately non-genetic: the old inherited Lucky ×1.15 rule is retired, but the acquired lucky mark still provides a bounded nudge via the canonical conception activity.
 - [x] **The inspector** shows all fourteen aptitudes, three derived highlight descriptors and the same per-activity effects the simulation uses; the retired labels are not a second genetics source.
 - [x] **Personal marks** — lucky, pretty, scarred and sickly are born once or earned from a survived raid or a rare windfall, never inherited, and feed the same activity evaluator; the inspector lists them beside the aptitudes.
-- [ ] Additional off-duty/leisure choices, fidelity and parenting behaviours, life-event reactions and personal-memory features beyond the current activity portfolio need their own future implementation and tests.
+- [x] **Whole-life DNA extension:** contextual social, quiet and outdoor leisure; eligible parental company; adult romantic temptation and remembrance of deceased family using durable genealogy. Existing grief, life-cycle and relationship owners remain authoritative ([#310](https://github.com/Rengerams/wilderfolk/pull/310)).
 - [x] **Vocational aptitude and career experience:** job-specific inherited factors are shared by reachable hiring, apprenticeship choice, earned skill growth and crew output; actual experience provides a descriptive history and tie-break, not permanent career locking ([#259](https://github.com/Rengerams/wilderfolk/pull/259), `careers/workerFit.ts`, `careers/careerHistory.ts`).
 
 ## 12. Raid prisoners — removed
@@ -154,19 +154,19 @@ The raid overhaul is an implemented **aggregate simulation**, not a tactical bat
 - [x] **13.5 Combat boundary:** walls/gates/towers contribute to simulated defense, not active attacks.
 - [x] **13.6 Persistence:** infrastructure remains compatible with existing save data.
 
-## 14. Districts and neighbourhood identity — not yet implemented
+## 14. Districts and neighbourhood identity — implemented
 
-- [ ] Editable residential, farming, industrial, civic or defensive districts and a district map/inspector.
-- [ ] District-level population, work, access, safety and happiness summaries, with meaningful neighbourhood identity and optional local priorities.
+- [x] Editable residential, farming, industrial, civic, defensive and mixed districts; draw, name, inspect, locate and preview boundary changes; retain boundaries in saves ([#310](https://github.com/Rengerams/wilderfolk/pull/310)).
+- [x] District-level population, workplace, school, local amenities, actual route and access verdicts, present predators and assigned defense, happiness and neighborhood building mix; compatible opt-in auto-play expansion priority retains lawful fallback ([#310](https://github.com/Rengerams/wilderfolk/pull/310)).
 
 ## 15. Seasons, ecology, resilience and village emergencies — partially implemented
 
 - [x] Seasons and seasonal simulation effects remain implemented. Weather is selected once per colony day and presentation reuses cached weather/daylight state ([#276](https://github.com/Rengerams/wilderfolk/pull/276)).
 - [x] **Live valley ecology** is enabled (`ValleyEcology.ENABLED = true`): stable, strained, damaged and collapse stages reflect grazing, predators, overhunting and footprint pressures, with warning/recovery hysteresis, yield and illness effects and save migration. Wildlife metabolism, grazing and ecology updates share authoritative inputs ([#240](https://github.com/Rengerams/wilderfolk/pull/240), `ecologyStage.ts`, `dailyEcology.ts`, `gameConstants.ts`). This is not the disabled disaster system.
 
-**Current live-game boundary:** disaster handlers and damage helpers exist, but `HOSTILE_WEATHER_ENABLED` is `false` in `worldEvents.ts`. Fire, flood, plague, tornado, earthquake and storm-damage gameplay are therefore **disabled**, not an implemented emergency system.
-- [ ] Seasonal preparedness view for food, fuel, shelter and critical reserves.
-- [ ] Rare, understandable simulated emergencies (fires, storm/road damage, illness pressure) with practical recovery and emergency work priorities.
+**Current live-game boundary:** the legacy global disaster handlers remain disabled (`HOSTILE_WEATHER_ENABLED = false`). The separate bounded local emergency owner provides advance warnings, real one-site storm/road damage and preventable fires with ordinary paid repair and shared cooldown. It does not activate the old global flood, plague, tornado or earthquake system ([#310](https://github.com/Rengerams/wilderfolk/pull/310)).
+- [x] Seasonal preparedness view for recorded food flow/reserves, actual heating and storage costs, assignable shelter and critical stock reserves ([#310](https://github.com/Rengerams/wilderfolk/pull/310)).
+- [x] Rare local storm and road damage, preventable drought fires and paid recovery priority through existing repair mechanisms ([#310](https://github.com/Rengerams/wilderfolk/pull/310)). The bounded medical-pressure advisory uses real ecological risk, observed household care demand and inadequate existing coverage to temporarily prioritize lawful healthcare staffing and hospital access; measured or projected food shortages take precedence. No diagnosis or fabricated infection is inferred.
 
 ## 16. More meaningful professions, education and career paths — implemented core
 
@@ -178,7 +178,7 @@ The raid overhaul is an implemented **aggregate simulation**, not a tactical bat
 - [x] **Vocational fit** derives from the existing genome; the canonical projection combines skill, aptitude, credited days and optional reasons. Reachable hiring ranks quarter-hour commute bands before fit and tie-breaks, while apprenticeship and work output consume the same factor. Existing employment is retained in normal automatic assignment; apprenticeships are selective, not mandatory ([#126](https://github.com/Rengerams/wilderfolk/pull/126), [#259](https://github.com/Rengerams/wilderfolk/pull/259), [#299](https://github.com/Rengerams/wilderfolk/pull/299)).
 - [x] **School access and education totals:** ages 6–17, weekdays 09:00–15:00, teacher present, with a baseline half-day of witnessed attendance for credit adjusted by the learning aptitude. Education tiers at 120/135/150 credited days; staffed school capacity and reachable vacancies determine enrollment under the shared two-hour limit. Invalid/impossible assignments are repaired and the dashboard exposes education totals ([#242](https://github.com/Rengerams/wilderfolk/pull/242), [#254](https://github.com/Rengerams/wilderfolk/pull/254), [#302](https://github.com/Rengerams/wilderfolk/pull/302), `education.ts`).
 - [x] The Personality & Career inspector exposes actual skill, aptitude reasons, work history and tiers, and the staff/school panels explain availability and blockers. The inspector is not a full historical hiring-decision trace (`PersonalityCareerDetails.tsx`, `education.ts`).
-- [ ] **Further progression and explainability:** specialization beyond descriptive tiers, genuine construction-career receipts, and a complete per-vacancy **Why this worker?** explanation including alternatives, availability and actual route results. Do not reopen the implemented career-history or vocational-fit core.
+- [x] **Further progression and explainability:** witnessed construction-career receipts; eight productive trade specializations, plus actual doctor treatment, official civic service and specialist-taught education bonuses. Recorded automatic hires display actual rank factors, route verdicts and bounded observed alternatives; a current vacancy preview shows eligible/rejected/pending candidates. Old or unobserved decisions are not reconstructed ([#310](https://github.com/Rengerams/wilderfolk/pull/310)).
 
 ## 17. Simulation performance and large-colony scalability — implemented core; further scaling open
 
@@ -189,18 +189,19 @@ The raid overhaul is an implemented **aggregate simulation**, not a tactical bat
 - [x] **Bounded route processing:** one resumable, shared per-tick route ledger (24,000 node allowance), reuse identical requests and shared destination fields, deferred pending jobs resume fairly, and indexed spatial-grid membership supports inexpensive updates. Portal hierarchy exists but is gated to maps larger than current presets or test forcing; it is not a generally deployed speed-up ([#281](https://github.com/Rengerams/wilderfolk/pull/281), [#286](https://github.com/Rengerams/wilderfolk/pull/286), `pathfinding.ts`, `navigation/destinationField.ts`, `spatialGrid.ts`).
 - [x] **Reduced repeated work:** event/roster-triggered occupancy and relationship repair, indexed kin and workforce candidate searches, reusable household/relocation contexts, protected existing commute improvements, cached terrain/weather/minimap, and write-through grass/tree membership ([#264](https://github.com/Rengerams/wilderfolk/pull/264), [#276](https://github.com/Rengerams/wilderfolk/pull/276), [#281](https://github.com/Rengerams/wilderfolk/pull/281), [#287](https://github.com/Rengerams/wilderfolk/pull/287), [#304](https://github.com/Rengerams/wilderfolk/pull/304)).
 - [x] **Worker/save scalability:** changed-only history/profile/entity deltas, stable render buffers, authoritative in-place worker commands, confirmed-state watchdog recovery without repeating unconfirmed commands, and versioned save-format compatibility ([#187](https://github.com/Rengerams/wilderfolk/pull/187), [#265](https://github.com/Rengerams/wilderfolk/pull/265), [#285](https://github.com/Rengerams/wilderfolk/pull/285), `simWorker/GameWorkerHost.ts`, `saveSchema.ts`, `simBuffers/simDelta.ts`).
-- [ ] Additional scaling beyond the existing shared ledger and incremental indexes, especially extremely large colonies, remaining assignment churn, render/transfer pressure and portal activation on supported presets only if it yields a justified benefit. No claim that all performance bottlenecks are solved.
+- [x] Additional scaling: stable counting-based render overflow, impossible blocked-origin child-search preflight, prepared grid reuse and newcomer-only recruitment instead of whole-colony optimization ([#310](https://github.com/Rengerams/wilderfolk/pull/310)). Corrected portal ledger accounting; supported-preset activation remains off because real route-work benchmarks show large regressions. See [measurements](docs/plans/recruit-and-portal-scaling-2026-12-26.md).
+- [ ] Further high-population realtime/route/transfer performance beyond these measured fixes; no universal frame-rate or bottleneck-elimination claim.
 
-## 18. Player tools and explainability — partially implemented
+## 18. Player tools and explainability — implemented
 
 - [x] The settler inspector already shows current activity, schedule, destination and work/blocked reasons (`SelectedEntityPanel.tsx`, `humanStatus.ts`).
-- [x] A severity-ranked priority strip already provides clickable action links for urgent colony needs (`priorityAlerts.ts`, `AlertBar.tsx`); it is **not configurable**.
+- [x] A severity-ranked priority strip provides clickable action links for urgent colony needs (`priorityAlerts.ts`, `AlertBar.tsx`); council filters can hide noncritical categories but never critical alerts ([#310](https://github.com/Rengerams/wilderfolk/pull/310)).
 - [x] **Concrete explanations already available:** staffing shows eligible idle adults and potentially reachable candidates rather than a list of unavailable IDs; school summaries explain enrollment, teacher and two-hour access blockers; movement identifies routes, detours and obstacles; job and residence IDs can be highlighted; food and housing alerts read canonical ledgers ([#217](https://github.com/Rengerams/wilderfolk/pull/217), [#298](https://github.com/Rengerams/wilderfolk/pull/298), [#302](https://github.com/Rengerams/wilderfolk/pull/302), `movementExplanation.ts`, `education.ts`, `priorityAlerts.ts`).
 - [x] **Policy and schedule tools:** player-selectable workforce presets and sector priorities; editable ordinary work, tavern and hotel hours with read-only assigned-workplace/worker impact previews (not forecasts of attendance or output) ([#169](https://github.com/Rengerams/wilderfolk/pull/169), [#189](https://github.com/Rengerams/wilderfolk/pull/189), `workforcePolicy.ts`, `scheduleFeedback.ts`).
 - [x] **People and colony inspection:** searchable citizen/family list, generation-linked family tree including retained deceased relatives, live home/work highlighting, friendship/feud and career details, authoritative dashboard education/work/needs/resource totals and village portrait (`PopulationPanel.tsx`, `FamilyTreeWindow.tsx`, `SelectedEntityPanel.tsx`, `PersonalityCareerDetails.tsx`, `villagePortrait.ts`).
-- [ ] A consolidated cross-system **Why is this happening?** decision view, richer historical explanations and configurable actionable alerts/repair priorities.
-- [ ] Predictive infrastructure/policy impact beyond current staffing and schedule previews.
-- [ ] Bulk selection and further large-settlement filtering responsiveness beyond the existing searchable lists.
+- [x] A consolidated cross-system **Why is this happening?** view combines actual hiring receipts, seven observed duty days, resource ledger and Chronicle; current/legacy unknown causes stay unknown. Configurable noncritical alerts and budget-ordered mass repairs ([#310](https://github.com/Rengerams/wilderfolk/pull/310)).
+- [x] Predictive infrastructure/policy impact: paged before/after route quotes for actual assigned journeys affected by selected removals; projected storage/refunds/direct links; a fixed-stock sequential trade policy round-trip scenario using canonical eligibility and reward gates ([#310](https://github.com/Rengerams/wilderfolk/pull/310)). These are current-state what-if scenarios, not simulated future population/production forecasts.
+- [x] Bulk filtered selection for repair and confirmed building removal, bounded to 50 removals with no partial stale-ID action; paged searchable rosters and deferred filtering of large settlements ([#310](https://github.com/Rengerams/wilderfolk/pull/310)).
 
 ## 19. Implementation status policy
 
@@ -215,7 +216,8 @@ This roadmap records **feature availability only**. Specifications and implement
 - [x] **Witnessed work and duty scheduling:** one authoritative workday close at the last tick of the day (288 ticks/day), with actual workplace/job hours credited to production, skill and careers. Nutrition, rest and stamina replace separate fatigue penalties; hospital shifts, prison guards and venue schedules read their own commitment owners. Hospitals and prison posts protect an eight-hour rest interval ([#129](https://github.com/Rengerams/wilderfolk/pull/129), [#266](https://github.com/Rengerams/wilderfolk/pull/266), `workAttendance.ts`, `dailyWorkAttendance.ts`, `hospitalShifts.ts`, `prisonShifts.ts`).
 - [x] **Food/material recovery and auto-play:** measured food demand and output, protected essential staffing, capacity-driven storage, adult-vs-total population labels, route-aware placement of food/material producers and shortage recovery from inaccessible empty producers. The reachability fix is merged, not merely an open proposal ([#303](https://github.com/Rengerams/wilderfolk/pull/303), [#305](https://github.com/Rengerams/wilderfolk/pull/305), `virtualPlayer.ts`).
 - [x] **Tamed animal care:** food ledger-backed daily rations restore animal energy; early payment and the daily pass cannot double charge, and shortages remain visible ([#296](https://github.com/Rengerams/wilderfolk/pull/296), `animalCare.ts`).
-- [ ] Further balancing: meal/sleep/stamina pacing, late food/housing pressure and suppressing unnecessary population-driven industry expansion when material stores are nearly full. The latter remains separate from reachable-producer placement.
+- [x] Further balancing: witnessed labor charges, preserved interrupted sleep and realistic retained-work departure lead; defer speculative material industry when stocks suffice, prioritize actual shortages, use actual storage caps, and exclude one-off windfalls/refunds from recurring meal supply ([#310](https://github.com/Rengerams/wilderfolk/pull/310)).
+- [ ] Continued late-game food/housing balancing where full-year and pressured-colony results reveal real unresolved deficits or custody constraints; no artificial population/food boost or relaxed travel rule.
 
 ## 21. Merged feature implementation register — 26 December 2026
 
@@ -258,15 +260,15 @@ This roadmap records **feature availability only**. Specifications and implement
 
 ### 21.1 Feature backlog beyond merged scope
 
-These describe **unimplemented or incomplete features**, not test activities or implementation plans. Previously merged implementations remain accepted.
+The original carry-over feature families are mapped to their concrete #310 implementations below. The unbounded balancing and performance extensions remain explicitly open in §§17 and 20; this is not a test checklist.
 
-- [ ] **Whole-life DNA personalities (remaining phases):** expand contextual leisure, fidelity, parental priorities and persistent experiences beyond the existing canonical DNA activity portfolio (§11).
-- [ ] **District identity:** neighborhoods, local amenities and meaningful residential identity (§14).
-- [ ] **Seasons and emergencies:** deeper seasonal resilience, disasters and village responses (§15).
-- [ ] **Professions and education extensions:** advanced specialization beyond existing career tiers and full per-vacancy explanation; existing education, career history and vocational fit are accepted (§16).
-- [ ] **Additional scalability:** remaining high-population assignment churn, route/render/transfer overhead and evidence-backed future portal activation; bounded route scheduling and incremental indexing are already implemented (§17).
-- [ ] **Player explainability extensions:** configurable alerts, unified decision history, predictive previews and bulk actions beyond the existing views (§18).
-- [ ] **Further economy balancing:** avoid excessive industry expansion at full stock, handle late food/housing pressure and reduce unnecessary household churn without relaxing custody or commute rules (§20).
+- [x] **Whole-life DNA personalities:** contextual leisure, fidelity, parental priorities and remembrance (§11, #310).
+- [x] **District identity:** neighborhoods, local amenities and actual residential character (§14, #310).
+- [x] **Seasons and emergencies:** seasonal resilience, bounded local damage/fire prevention, medical-pressure care priority and recovery (§15, #310).
+- [x] **Professions and education extensions:** productive/service specialization, construction credits and actual recorded hiring evidence (§16, #310).
+- [x] **Additional scalability:** measured render, child-search and recruitment improvements, portal work accounting and activation benchmark (§17, #310). Broader high-population throughput remains an open improvement.
+- [x] **Player explainability extensions:** configurable noncritical alerts, recorded decision history, bounded route/trade what-if previews and bulk repair/removal actions (§18, #310).
+- [x] **Further economy balancing:** measured stock-aware industry and food priorities, work/sleep pacing, recurring food accounting and bounded household churn repairs (§20, #310); remaining late pressure is explicitly open above.
 
 ### 21.2 Canonical document and implementation boundary
 
@@ -280,7 +282,7 @@ The root `roadmap_V.0.6.5.2.md` is canonical. The redundant `docs/` roadmap copy
 - [x] Orphan adoption selects a seeded eligible household, prioritizes relatives and siblings, checks dependent-minor capacity, restores biological custody when applicable, and does not invent parentage ([#234](https://github.com/Rengerams/wilderfolk/pull/234), [#261](https://github.com/Rengerams/wilderfolk/pull/261), [#274](https://github.com/Rengerams/wilderfolk/pull/274)).
 - [x] Children play in stable daily circles, use walkable dry play sites and may follow a caregiver only under actual duty/schedule conditions. Preschool children head home at 18:00 and sleep 20:00–06:00 after arriving ([#188](https://github.com/Rengerams/wilderfolk/pull/188), [#245](https://github.com/Rengerams/wilderfolk/pull/245), [#252](https://github.com/Rengerams/wilderfolk/pull/252), [#300](https://github.com/Rengerams/wilderfolk/pull/300)).
 - [x] Hotel lodging uses staffed, limited reservations. A minor can hold a reservation only with an adult parent or canonical custodian physically inside the same hotel with a valid reservation; invalid child reservations release their beds ([#301](https://github.com/Rengerams/wilderfolk/pull/301)).
-- [ ] Eliminate remaining transient child/custodian housing discrepancies and unnecessary repeated household moves; a completed housing pipeline does not imply perfect convergence under every possible settlement condition.
+- [x] Repair observed transient custody and unnecessary relocation defects: youngest-first atomic split, actual remarriage and release custody, no single-vacancy couple churn, bounded atomic supporting moves in a full colony, and protected ordinary/education/apprenticeship commutes ([#310](https://github.com/Rengerams/wilderfolk/pull/310)). Residual infeasible/fragmented placements remain possible; further pressure is not declared solved under every possible settlement condition.
 
 ### 22.2 Civic life, social relationships and stories
 - [x] Election merit incorporates genuinely earned service, professional skills, social/family standing and battle/campaign history rather than a flat Town Hall assignment reward. Regular elections recur every two years, with day-before buildup and saved candidate names and results ([#201](https://github.com/Rengerams/wilderfolk/pull/201), [#230](https://github.com/Rengerams/wilderfolk/pull/230), `villageLeadership.ts`).

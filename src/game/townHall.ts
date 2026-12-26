@@ -8,6 +8,7 @@ import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
 import { isWorkScheduleHour } from './workSchedule';
 import { getWorkSchedule } from './workSchedule';
 import { rewardProductionSkills, gainSkill } from './skills';
+import { careerServiceFactor } from './careers/careerProgression';
 import { addReputation } from './simHelpers';
 import { spendFood } from './economyLedger';
 import { addFloatingText, addNotification } from './simEffects';
@@ -211,12 +212,21 @@ export function resolveCivicPetition(
 
   if (!openHours && !leaderHere) return { kind: 'none' };
 
-  for (const id of hall.occupants) {
+  let serviceFactors = 0;
+  let servingOfficials = 0;
+  for (const id of new Set(hall.occupants)) {
     const official = state.entities.find((entity) => entity.id === id);
     // Only an official standing at the hall did the civic work; the roster alone is not attendance.
     if (!official || !isAtHall(official, hall)) continue;
-    gainSkill(state, id, JobType.Official, 0.06);
+    if (official.alive && isPlayerHuman(official) && official.age >= HUMAN_ADULT_MIN_AGE
+      && official.job === JobType.Official && official.workerBuildingId === hall.id
+      && official.prisonBuildingId == null && official.raidDeploymentId == null) {
+      serviceFactors += careerServiceFactor(official, JobType.Official);
+      servingOfficials++;
+      gainSkill(state, id, JobType.Official, 0.06);
+    }
   }
+  const serviceFactor = servingOfficials ? serviceFactors / servingOfficials : 1;
 
   // Food hardship → small food relief
   if (
@@ -241,7 +251,7 @@ export function resolveCivicPetition(
       || (petitioner.scandalCooldownUntilTick ?? 0) > state.tick)
     && personDayRoll(petitioner.id, state.tick, 823) < 0.55
   ) {
-    adjustHumanStamina(petitioner, 1.2);
+    adjustHumanStamina(petitioner, 1.2 * serviceFactor);
     requestDialogue({ eventKey: 'townHall.heard', speaker: petitioner, tick: state.tick, selectionRoll: personDayRoll(petitioner.id, state.tick, 832), durationHours: dialogueHoursFromNominalTicks(52), priority: 'scripted' });
     const hallCentre = getBuildingCenter(hall);
     addFloatingText(state, hallCentre.x, hallCentre.y - 10, '📜 Petition heard', '#93c5fd', 'brief');
@@ -270,7 +280,7 @@ export function resolveCivicPetition(
   ) {
     const amount = 1;
     state.resources.gold -= amount;
-    adjustHumanStamina(petitioner, 1);
+    adjustHumanStamina(petitioner, 1 * serviceFactor);
     addFloatingText(state, petitioner.x, petitioner.y - 12, '🪙 Stipend', '#fde047', 'brief');
     requestDialogue({ eventKey: 'townHall.goldAid', speaker: petitioner, tick: state.tick, durationHours: dialogueHoursFromNominalTicks(40), priority: 'scripted' });
     return complete({ kind: 'aid_gold', amount });

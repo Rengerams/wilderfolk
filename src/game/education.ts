@@ -1,6 +1,6 @@
 import { findStaffedBuildings } from './buildings';
 import type { WorldState, Entity, Building } from './gameTypes';
-import { BuildingType, EntityType, PATH_CELL } from './gameTypes';
+import { BuildingType, EntityType, JobType, PATH_CELL } from './gameTypes';
 import { TICKS_PER_HOUR } from './dayCycle';
 import { isWorkDay } from './dayCycleClock';
 import { SCHOOL_MIN_AGE, SCHOOL_CHILDREN_PER_TEACHER } from './gameConstants';
@@ -10,6 +10,7 @@ import { citizenFullName } from './citizenId';
 import { logEvent } from './eventLog';
 import { isPlayerHuman } from './playerHuman';
 import { adjustHumanStamina } from './simulation/humanPhysiology';
+import { CAREER_SPECIALIZATION, careerServiceFactor } from './careers/careerProgression';
 import { evaluateAptitudeInfluence } from './personality/traitEvaluation';
 import { isAtBuildingReach } from './buildingAccess';
 import { commuteDistanceFromResidence } from './simulation/humanMovement';
@@ -288,16 +289,22 @@ export function isChildAtSchool(child: Entity, school: Building): boolean {
   return isAtBuildingReach(child, school);
 }
 
-/** Whether a teacher on this school's staff is standing at the school right now. */
-export function hasTeacherPresent(
+/** One classroom staffing observation: physically present, and whether an eligible specialist teaches. */
+export function schoolInstructionStatus(
   school: Building,
   entityById: ReadonlyMap<number, Entity>,
-): boolean {
+): 'absent' | 'present' | 'specialist' {
+  let present = false;
   for (const id of school.occupants) {
     const teacher = entityById.get(id);
-    if (teacher?.alive && isAtBuildingReach(teacher, school)) return true;
+    if (!teacher?.alive || !isAtBuildingReach(teacher, school)) continue;
+    present = true;
+    if (teacher.age >= HUMAN_ADULT_MIN_AGE && isPlayerHuman(teacher)
+      && teacher.job === JobType.Teacher && teacher.workerBuildingId === school.id
+      && teacher.prisonBuildingId == null && teacher.raidDeploymentId == null
+      && careerServiceFactor(teacher, JobType.Teacher) > 1) return 'specialist';
   }
-  return false;
+  return present ? 'present' : 'absent';
 }
 
 /**
@@ -353,7 +360,7 @@ export function buildSchoolRosters(
   // syncSchoolAssignments; a hypothetical match must not appear as an enrolled pupil.
   const byId = new Map(humans.map((human) => [human.id, human]));
   const teacherPresent = new Map<number, boolean>();
-  for (const [id, school] of schools) teacherPresent.set(id, hasTeacherPresent(school, byId));
+  for (const [id, school] of schools) teacherPresent.set(id, schoolInstructionStatus(school, byId) !== 'absent');
   for (const child of children) {
     const school = assigned.get(child.id);
     if (!school) continue;
@@ -501,10 +508,14 @@ export function creditChildSchoolDay(child: Entity): void {
   const ticks = child.schoolTicksToday ?? 0;
   // The catalog's learning activity sets how much class time this pupil needs for one school day.
   const requiredTicks = SCHOOL_DAY_MIN_TICKS / evaluateAptitudeInfluence(child, 'learning').factor;
-  if (ticks >= requiredTicks) {
+  // Only actual specialist-taught ticks contribute extra learning; raw attendance stays unchanged.
+  const specialistTicks = Math.min(ticks, Math.max(0, child.schoolSpecialistTicksToday ?? 0));
+  const instructionalTicks = ticks + specialistTicks * (CAREER_SPECIALIZATION.serviceFactor - 1);
+  if (instructionalTicks >= requiredTicks) {
     child.schoolDays = (child.schoolDays ?? 0) + 1;
   }
   child.schoolTicksToday = 0;
+  child.schoolSpecialistTicksToday = undefined;
 }
 
 /** One witnessed classroom attendance rule for credit, schoolyard events and projections. */
@@ -525,9 +536,11 @@ export function recordChildSchoolTick(
   hourOfDay: number,
   teacherPresent: boolean,
   tick: number,
+  specialistPresent = false,
 ): void {
   if (!isAttendingSchool(child, school, hourOfDay, teacherPresent, tick)) return;
   child.schoolTicksToday = (child.schoolTicksToday ?? 0) + 1;
+  if (specialistPresent) child.schoolSpecialistTicksToday = (child.schoolSpecialistTicksToday ?? 0) + 1;
 }
 
 export function getEducationTier(schoolDays: number): 0 | 1 | 2 | 3 {

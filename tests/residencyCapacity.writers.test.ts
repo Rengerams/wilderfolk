@@ -121,6 +121,29 @@ describe('a residence never holds more settlers than it has beds', () => {
     expectWithinCapacity(houses, humans);
   });
 
+  it('moves a remarried parent and only their actual dependents, not a child assigned to the former spouse', () => {
+    const houses = [residence(1), residence(2), residence(3)];
+    const mother = settler(11, { gender: 'female', residenceBuildingId: 1, partnerId: 10,
+      childrenIds: [13, 14], pastPartnerTicks: { 12: 2 } });
+    const newSpouse = settler(10, { residenceBuildingId: 1, partnerId: mother.id });
+    const former = settler(12, { gender: 'male', residenceBuildingId: 2,
+      childrenIds: [13], pastPartnerTicks: { 11: 2 } });
+    const formerChild = settler(13, { age: 6, isJuvenile: true, motherId: mother.id,
+      fatherId: former.id, residenceBuildingId: 2 });
+    const currentChild = child(14, mother.id, 1);
+    const tenant = settler(15, { residenceBuildingId: 1 });
+    const humans = [mother, newSpouse, former, formerChild, currentChild, tenant];
+
+    syncPartnerResidence(mother, newSpouse, houses, humans);
+
+    expect(mother.residenceBuildingId).toBe(3);
+    expect(newSpouse.residenceBuildingId).toBe(3);
+    expect(currentChild.residenceBuildingId).toBe(3);
+    expect(formerChild.residenceBuildingId).toBe(former.residenceBuildingId);
+    expect(former.residenceBuildingId).toBe(2);
+    expectWithinCapacity(houses, humans);
+  });
+
   it('never overfills a home when no home fits the whole family', () => {
     const houses = [residence(1), residence(2)];
     // House 1 holds three strangers plus the mother and one child (5 of 6).

@@ -5,6 +5,11 @@ import { recordFoodConsumed } from './economyLedger';
 
 export { addResource } from './resourceUtils';
 
+/** Heating wood due at each winter day boundary for the living player humans. */
+export function winterHeatingWoodNeeded(humanCount: number): number {
+  return Math.ceil(Math.max(0, humanCount) / 5);
+}
+
 /**
  * Storage one completed building adds, per resource — the numbers the inspector hints quote.
  */

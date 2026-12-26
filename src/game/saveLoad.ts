@@ -1,3 +1,5 @@
+import { normalizeDutyObservationDay, normalizeDutyObservationHistory } from './workAttendanceHistory';
+import { normalizeHiringDecisionReceipt } from './workforceDecisionHistory';
 import { legacyHumanNeeds, normalizeHumanNeeds } from './simulation/humanPhysiology';
 import { isFiniteNumber, isNonEmptyString } from './inputGuards';
 import { villageFileSlug } from './fileNames';
@@ -48,6 +50,7 @@ import { TICKED_SPECIES } from './entityFactory';
 import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
 import { normalizeWorkSchedule } from './workSchedule';
 import { normalizeWorkforcePolicy, normalizeWorkforceFocus } from './workforcePolicy';
+import { normalizeDistrictPlan } from './districts';
 import { normalizeVenueSchedule } from './venueSchedule';
 import { normalizeFestivalState, repairStaleFestivalOnLoad } from './dailyWorldEvents';
 import { normalizeSettledEcology } from './dailyEcology';
@@ -157,6 +160,11 @@ function migrateEntityPersistedFields(entity: Entity, saved: Partial<Entity>, ti
       (entity as unknown as Record<string, unknown>)[key] = value;
     }
   }
+  const specialistTicks = entity.schoolSpecialistTicksToday;
+  if (specialistTicks !== undefined && (!Number.isSafeInteger(specialistTicks) || specialistTicks < 0
+    || !Number.isSafeInteger(entity.schoolTicksToday) || specialistTicks > (entity.schoolTicksToday ?? 0))) {
+    entity.schoolSpecialistTicksToday = undefined;
+  }
   const wander = entity.factionWander;
   if (wander !== undefined && (
     !wander || !isForeignFaction(entity.faction)
@@ -182,6 +190,8 @@ function migrateEntityPersistedFields(entity: Entity, saved: Partial<Entity>, ti
     if (assignment.occupation === 'settler' || assignment.occupation === 'unemployed') assignment.occupation = undefined;
   }
   if (entity.type === EntityType.Human || entity.type === EntityType.Werewolf) {
+    entity.hiringDecisionReceipt = normalizeHiringDecisionReceipt(saved.hiringDecisionReceipt, tickScale);
+    if (entity.hiringDecisionReceipt?.selected.id !== entity.id) entity.hiringDecisionReceipt = undefined;
     entity.careerHistory = normalizeCareerHistory(saved.careerHistory);
     entity.careerMilestones = normalizeCareerMilestones(saved.careerMilestones, entity.careerHistory);
     const validSite = (id: unknown): id is number =>
@@ -197,6 +207,8 @@ function migrateEntityPersistedFields(entity: Entity, saved: Partial<Entity>, ti
     entity.scheduleLastWorkedJob = validJob(saved.scheduleLastWorkedJob)
       ? saved.scheduleLastWorkedJob : undefined;
     entity.scheduleWorkSegmentsToday = normalizeSavedWorkSegments(saved.scheduleWorkSegmentsToday, tickScale);
+    entity.dutyObservationToday = normalizeDutyObservationDay(saved.dutyObservationToday, tickScale);
+    entity.dutyObservationHistory = normalizeDutyObservationHistory(saved.dutyObservationHistory, tickScale);
     if (entity.scheduleWorkSegmentsToday === undefined && !isWorkAttendanceSnapshotValid(entity, TICKS_PER_DAY / tickScale)) {
       entity.scheduleWorkSegmentsToday = [];
       entity.scheduleWorkedTicksToday = 0;
@@ -759,6 +771,7 @@ const ENTITY_TICK_FIELDS = [
   'combatTicks',
   // Today's accumulators are tick counts too, and every reader converts them at TICKS_PER_HOUR.
   'schoolTicksToday',
+  'schoolSpecialistTicksToday',
   'scheduleWorkedTicksToday',
   'schedulePresentTicksToday',
 ] as const satisfies readonly (keyof Entity)[];
@@ -1538,6 +1551,7 @@ export function loadGameFromParsedOutcome(parsed: Record<string, unknown>): Save
       // (`workforcePolicy.DEFAULT_WORKFORCE_POLICY`); no save-version bump, as for `workSchedule`.
       workforcePolicy: normalizeWorkforcePolicy(worldData.workforcePolicy),
       workforceFocus: normalizeWorkforceFocus(worldData.workforceFocus),
+      districtPlan: normalizeDistrictPlan(worldData.districtPlan, worldData.width ?? 0, worldData.height ?? 0),
       // Same in-place-default contract for the venue windows: an unusable pair loads as that
       // venue's documented default instead of a silently substituted one the next save would keep.
       tavernSchedule: normalizeVenueSchedule(worldData.tavernSchedule, 'tavern'),

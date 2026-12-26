@@ -1,9 +1,9 @@
 # Wilderfolk v0.6.5.3 — The Living Town
 
-**Target version:** 0.6.5.3  
-**Current application version:** 0.6.5.2  
-**Created:** 26 December 2026  
-**Baseline:** [main at b87c67f5](https://github.com/Rengerams/wilderfolk/commit/b87c67f59bb9d9d50441567b523a1a1f12c73506) (merged release [#308](https://github.com/Rengerams/wilderfolk/pull/308)).
+**Target version:** 0.6.5.3\
+**Current application version:** 0.6.5.2\
+**Created:** 26 December 2026\
+**Baseline:** [main at f47153ed](https://github.com/Rengerams/wilderfolk/commit/f47153edf559e62d10117aa50b51957950c9ae9e) (merged release [#308](https://github.com/Rengerams/wilderfolk/pull/308) and carry-over [#310](https://github.com/Rengerams/wilderfolk/pull/310)); reconciled 27 December 2026.
 
 > A village has grown into a town. Now make it feel like one.
 >
@@ -15,7 +15,7 @@ The previous release established the foundations: inherited aptitudes, actual at
 
 Version 0.6.5.3 builds on them rather than rebuilding them. At a population of two thousand, the player should be able to understand where people live, whether they can genuinely reach work and services, which neighbourhoods are struggling, and what actions would improve their lives. The settlement should continue to tell stories without requiring the player to manage every individual.
 
-**Status policy:** This is the new feature roadmap. Every unchecked item is proposed, not implemented. Mark an item complete only after its feature is merged into main, with the corresponding PR reference. Tests, implementation work orders and benchmarks belong in their own plans and logs, not in this checklist. Priorities are proposed scope, not delivery dates.
+**Status policy:** This is the new feature roadmap. A checked item records a specifically accepted implementation; unchecked items describe remaining scope, including extensions of accepted features. The two remaining broad 0.6.5.2 goals (late-game food/housing stability and high-population throughput) carry forward without a claim of full-year convergence or universal speed-up. Mark an item complete only after its feature is merged into main, with the corresponding PR reference. Tests, implementation work orders and benchmarks belong in their own plans and logs, not in this checklist. Priorities are proposed scope, not delivery dates.
 
 | Priority | Release pillar | Player-visible outcome |
 | --- | --- | --- |
@@ -34,37 +34,44 @@ Version 0.6.5.3 builds on them rather than rebuilding them. At a population of t
 
 The existing two-hour commute contract, witnessed work ledger and recent shore-access fix remain the foundation. In the pre-fix D330 investigation, 701 non-patrol workers had scheduled work, but only 609 recorded any attendance and approximately 61.6% of scheduled hours were actually worked. The inaccessible fishing sites were a verified contributor, not the entire problem. The merged [shore-access repair](https://github.com/Rengerams/wilderfolk/pull/307) must not be reopened as a new feature.
 
-- [ ] **Reliable shift arrivals:** calculate departure and return intentions from the real route, scheduled start, actual location and current needs. Workers with established jobs are not silently reassigned merely because a route calculation is pending.
+- [x] **Retained-work journey pacing:** reserve actual commute time before sleep and maintain a stable departure window without changing new-assignment reachability limits ([#310](https://github.com/Rengerams/wilderfolk/pull/310)).
+- [ ] **Further reliable shift arrivals:** resolve remaining observed route, actual-location and needs-related arrival failures; retain established jobs while route calculations remain pending.
 - [ ] **Persistent workplace and school access recovery:** detect confirmed broken access after construction, demolition, terrain changes or household relocation; retry pending routes fairly, recover eligible assignments and expose genuine blockers. Preserve committed duty and apprenticeship relationships.
 - [ ] **Commute-aware household matching:** prefer arrangements that improve access to employment and education without breaking family privacy, custody, capacity or existing reasonable journeys. Prevent repeat moves between equivalent or progressively worse locations.
-- [ ] **Daily attendance breakdown:** show who was scheduled, who arrived, who completed a meaningful portion of the shift, and who missed it. Retain the reason at the time of the missed commitment where observable; do not infer yesterday's absence from today's location. Patrol duty, school and apprenticeships retain their distinct meanings.
+- [x] **Observed missed duty history:** retain seven settled days plus current partial day of actual duty misses, keeping unobserved reasons unknown ([#310](https://github.com/Rengerams/wilderfolk/pull/310)).
+- [ ] **Extend attendance breakdown:** unify scheduled, arrived, meaningful-shift and missed counts across work, school and apprenticeship scopes without conflating patrol duty or inferring historic reasons.
 - [ ] **School catchment planning:** project unmet pupil demand and show where additional staffed school capacity or a transport link would solve it. Retain the accepted reachability and vacancy-exchange rules from v0.6.5.2.
 
 ### 2.2 Housing and needs
 
-- [ ] **Stable households:** eliminate remaining transient child/custodian mismatches, protect dependent minors and reserved beds, and converge on stable homes without unnecessary daily relocations.
+- [x] **Bounded household repairs:** canonical remarriage/release custody, youngest-first splitting, no lone-bed couple churn and atomic one-/two-support reunions preserving commutes and reserved beds ([#310](https://github.com/Rengerams/wilderfolk/pull/310)).
+- [ ] **Further household stability:** resolve remaining capacity-feasible transient custody or relocation defects revealed by pressured colonies and long runs.
 - [ ] **Housing suitability view:** distinguish vacant beds from rooms that can legally accept a family or single resident, with addressable housing shortfalls by household size.
-- [ ] **Predictable daily routines:** balance meal, rest and stamina recovery around actual journey and duty windows. A tired worker may need recovery; a child must retain a sensible supervised routine; neither should get stranded in an endless work/needs loop.
+- [ ] **Further predictable daily routines:** build on the retained-commute sleep/departure and actual labor expenditure fixes from #310; resolve remaining observed meal, recovery, supervision and repeated work/needs loops.
 - [ ] **Service access without abandonment:** when a settler cannot reach a necessary bed, meal, treatment or school, explain the missing service and prioritise a reachable alternative where one exists.
 
 ### 2.3 Sustainable growth and production
 
-- [ ] **Stock-aware automatic production planning:** stop adding producers simply because the adult population grows when stores remain nearly full and supply covers consumption. Distinguish low output, lack of staff, lack of storage, inaccessible sites and genuine shortage.
-- [ ] **Demand-led expansion:** use measured output and consumption, construction materials, workforce availability and expected capacity before starting a new project; avoid stalled queues and repeated requests for buildings that cannot be placed.
+- [x] **Stock-aware automatic production planning:** defer surplus discretionary producers, prioritize real shortages, use actual storage caps and exclude one-off windfalls/refunds from recurring food supply ([#310](https://github.com/Rengerams/wilderfolk/pull/310)).
+- [ ] **Further demand-led expansion:** extend accepted measured stock/shortage and storage planning to longer-horizon capacity, workforce and project feasibility; eliminate remaining stalled queues and unplaceable project requests.
 - [ ] **Late-game food and housing resilience:** forecast reserve pressure as the population grows, protect essential production, and improve automatic balancing without granting free resources or arbitrary capacity.
 
 ---
 
 ## 3. Why is my town doing that? — P0
 
-The existing workforce, education, movement and priority-alert projections remain the source of truth. The missing feature is a coordinated explanation that connects them.
+The existing workforce, education, movement and priority-alert projections remain the source of truth. The new council view connects actual duty history, hiring receipts, food and Chronicle. Extend this existing explanation rather than inventing a second dashboard.
 
 - [ ] **Town health overview:** one clickable view of realised work hours, missed shifts, school attendance, home suitability, food/material reserves and staff shortages. Show denominators and age eligibility; never confuse adults with the total population.
-- [ ] **Decision explanations:** select a worker, household, pupil or building and see the actual reason for a decision, the relevant constraints, and meaningful alternatives when available. Separate confirmed facts from pending route calculations and estimates.
-- [ ] **Staffing history:** explain why a vacancy remains open, why a particular worker was preferred and why a job changed; use observed routes and vocational fit rather than a list of every unavailable citizen.
-- [ ] **Actionable alerts:** let the player filter or prioritise categories, link warnings to the affected location or group, distinguish ongoing problems from stale messages and avoid notification spam.
-- [ ] **Impact previews:** show which homes, jobs, school places or services would be affected by a proposed road, bridge, closure, district priority or schedule change. Clearly label forecasts as estimates, not guaranteed simulation results.
-- [ ] **Targeted bulk actions:** select appropriate buildings or district groups for policy, upgrades and repair priorities through the same command boundaries as individual actions. Do not reintroduce manual per-worker hiring.
+- [ ] **Broader decision explanations:** extend accepted hiring receipts and vacancy previews to household, pupil, building and other decision owners. Retain actual constraints and meaningful observed alternatives; distinguish pending routes and estimates.
+- [x] **Hiring receipts and vacancy explanations:** actual rank, route and vocational factors, bounded checked alternatives and eligible/rejected/pending vacancy candidates ([#310](https://github.com/Rengerams/wilderfolk/pull/310)).
+- [ ] **Extend staffing history:** explain other job changes and longer-term vacancy histories using observed evidence.
+- [x] **Configurable alerts:** priority strip with linked actions and filters for noncritical categories; critical warnings remain visible ([#310](https://github.com/Rengerams/wilderfolk/pull/310)).
+- [ ] **Further alert lifecycle:** distinguish active versus stale warnings and consolidate recurring notifications where appropriate.
+- [x] **Bounded current-state impact previews:** district boundary changes; selected removal effects on direct links, storage, refunds and actual assigned journeys; fixed-stock sequential trade policy trial ([#310](https://github.com/Rengerams/wilderfolk/pull/310)).
+- [ ] **Broader impact previews:** extend to new infrastructure, service coverage, district priority and multi-policy scenarios. Forecasts are estimates, not guaranteed evolving-world outcomes.
+- [x] **Bulk repairs and removal:** budget-ordered repairs and atomic confirmed selection of up to 50 buildings for removal ([#310](https://github.com/Rengerams/wilderfolk/pull/310)).
+- [ ] **Further bulk actions:** district-group policies and upgrades through the existing canonical command boundaries. No manual per-worker hiring.
 
 ---
 
@@ -72,10 +79,12 @@ The existing workforce, education, movement and priority-alert projections remai
 
 ### 4.1 District identity
 
-- [ ] **Create and name districts:** draw, edit and remove district boundaries; support residential, farming, industrial, civic and mixed-use identities with readable map colours and labels.
-- [ ] **District inspector:** show actual residents, households, available family-sized accommodation, local jobs, staffing, school and service access, happiness, reserves and safety. District totals reconcile with town-wide totals.
-- [ ] **Local amenities and character:** neighbourhoods develop identities from their residents and surroundings, including gathering places, greenery, access to care and nearby work. District labels alone confer no artificial bonus.
-- [ ] **District development:** display expansion needs and allow local planning priorities. Priorities guide construction and services; they do not override the global path, staffing, housing or resource rules.
+- [x] **Create and name districts:** draw, edit, name, inspect and remove persisted residential, farming, industrial, civic, defensive and mixed districts ([#310](https://github.com/Rengerams/wilderfolk/pull/310)).
+- [x] **District inspector core:** actual resident and workplace counts, school and local amenity coverage, existing guard/predator presence, building mix, happiness and bounded actual commute checks ([#310](https://github.com/Rengerams/wilderfolk/pull/310)).
+- [ ] **Extend district inspector:** family-sized accommodation, reserves and broader service-coverage totals reconciled town-wide.
+- [ ] **Further local amenities and character:** build on the accepted neighbourhood mix, amenity and beauty/access measures to reflect actual gathering places, greenery and changes in civic life. District labels confer no artificial bonus.
+- [x] **District development preference:** optional lawful auto-play expansion priority with normal fallback ([#310](https://github.com/Rengerams/wilderfolk/pull/310)).
+- [ ] **Further district development:** show unmet expansion and service needs; priorities must not override global path, staffing, housing or resource rules.
 - [ ] **District events:** a local fair, neighbourhood petition, shared improvement project or community celebration can involve actual resident participants and appear in the Chronicle.
 
 ### 4.2 Service coverage
@@ -92,29 +101,33 @@ The inherited fourteen-dimensional genome, personal marks, witnessed career hist
 
 ### 5.1 Whole-life personality
 
-- [ ] **Leisure with personality:** settlers choose reachable compatible hobbies and social places based on current needs, schedule, friendships and contextual aptitudes.
-- [ ] **Parenting and household priorities:** meaningful differences in caregiving, play, family support and household choices, bounded by custody and child safety rules.
-- [ ] **Relationship dynamics:** extend contextual personality effects on loyalty, conflict, reconciliation and long-term companionship without deterministic outcomes based on a single trait.
-- [ ] **Personal memory and life events:** important friendship, family, bereavement, achievement and settlement experiences can shape subsequent reactions and appear in a concise personal history. Store meaningful milestones rather than an unbounded daily log.
+- [x] **Contextual leisure personality:** social, quiet and outdoor activity aptitudes use the existing bounded activity and leisure owners ([#310](https://github.com/Rengerams/wilderfolk/pull/310)).
+- [ ] **Extend leisure choices:** broader reachable hobby and social venue variety matched to actual needs, friendships and schedule.
+- [ ] **Further parenting and household priorities:** extend accepted eligible parental company effects to broader family support and caregiving choices, bounded by custody and child safety.
+- [ ] **Further relationship dynamics:** extend the accepted adult romantic-temptation and existing social aptitude effects to long-term companionship and reconciliation without deterministic single-trait outcomes.
+- [ ] **Further personal memory and life events:** extend accepted deceased-family remembrance via durable genealogy to friendship, achievement and settlement milestones with a concise bounded history.
 - [ ] **Individual aspirations:** a small set of realistic ambitions, such as mastering a profession, keeping a family close, helping the community or establishing a home, can influence decisions without creating a second job or housing engine.
 
 ### 5.2 Careers and education
 
-- [ ] **Advanced vocational specialisation:** experienced workers can progress toward role-specific specialisms with defined benefits and trade-offs, grounded in witnessed work and inherited fit.
+- [x] **Advanced vocational specialisation:** eight productive trades and bounded doctor, official and teacher effects on actual service, with witnessed-career and maintained-skill requirements ([#310](https://github.com/Rengerams/wilderfolk/pull/310)).
+- [ ] **Further specialisation:** additional service roles and meaningful choices/trade-offs beyond the accepted effects.
 - [ ] **Mentoring and succession:** qualified masters can effectively train eligible apprentices and transfer knowledge before retirement or death; school outcomes support rather than guarantee a vocational path.
-- [ ] **Construction career receipts:** credit actual construction attendance at the appropriate site and time, rather than inventing experience from assignment.
+- [x] **Construction career receipts:** credit witnessed construction attendance, not mere assignment ([#310](https://github.com/Rengerams/wilderfolk/pull/310)).
 - [ ] **Meaningful graduation and career transitions:** follow a young adult's transition from school to apprenticeship or employment, make reasons for unavailable paths visible, and retain previous experience across job changes.
 
 ---
 
 ## 6. The seasons are not just scenery — P1
 
-The existing independent human needs, active ecology stages, seasonal effects and food ledger remain authoritative. Hostile weather and disasters are presently disabled. Enable individual event types only when their warning, consequence and recovery mechanics are coherent.
+The existing independent human needs, active ecology stages, seasonal effects and food ledger remain authoritative. The legacy global hostile-weather system remains disabled. The separate local emergency owner now supports storm/road damage, preventable drought fires and bounded healthcare-priority advisories (#310). Extend individual event types only when warning, consequence and recovery mechanics are coherent.
 
-- [ ] **Seasonal preparedness:** show expected food, fuel, shelter, staffing and material requirements, with reserve coverage over time and the main causes of projected shortages.
+- [x] **Seasonal preparedness core:** recorded food flow/reserves, actual heating and storage costs, assignable shelter and critical stock reserves ([#310](https://github.com/Rengerams/wilderfolk/pull/310)).
+- [ ] **Further seasonal planning:** broaden actionable time-horizon forecasts for staffing, fuel and materials with explicit uncertainty.
 - [ ] **Material and food reserve policy:** allow the player to set sensible reserve priorities for essential consumption, winter preparation and discretionary expansion; existing economy owners enforce conservation and actual debits.
-- [ ] **Local disruption and recovery:** introduce a small first set of bounded events, such as a damaged road, local fire or severe storm damage, with visible causes or warnings, meaningful damage and practical recovery choices. Avoid arbitrary town-wide punishment.
-- [ ] **Emergency work priorities:** temporarily redirect available workers to critical repairs or assistance without duplicating staffing rules or abandoning mandatory duty.
+- [x] **Local disruption and recovery:** rare shared-cooldown storm/road damage, preventable drought fires, and evidence-based local healthcare pressure with lawful recovery choices ([#310](https://github.com/Rengerams/wilderfolk/pull/310)).
+- [x] **Bounded emergency priorities:** paid repair and lawful temporary healthcare staffing, hospital research/construction priority respect food security and workforce constraints ([#310](https://github.com/Rengerams/wilderfolk/pull/310)).
+- [ ] **Further emergency work priorities:** extend lawful assistance and critical repair staffing without abandoning mandatory duty.
 - [ ] **Ecology management:** present observable habitat pressure and recovery choices; make overgrazing, overhunting, productive land conversion and restoration matter to longer-term resilience.
 
 ---
@@ -133,7 +146,8 @@ Strategic rivals, diplomacy, market carriers, elections and story events already
 
 ## 8. Scale without sacrificing simulation depth — P0/P2
 
-- [ ] **Large-colony assignment stability (P0):** further reduce repeated housing, social and employment searches while preserving their outcomes and fairness; keep route requests, world mutations and worker updates bounded.
+- [x] **Measured scaling fixes:** newcomer-only recruitment instead of whole-colony optimization, stable counting render overflow, impossible blocked-origin child-search preflight, prepared recovery grid reuse and portal ledger accounting ([#310](https://github.com/Rengerams/wilderfolk/pull/310)).
+- [ ] **Large-colony assignment stability (P0):** further reduce repeated housing, social and employment searches while preserving outcomes and fairness; keep routing and updates bounded.
 - [ ] **Responsive town management (P0):** maintain usable selection, filtering, map overlays and inspections as colonies approach and exceed the observed population of roughly 2,000 people.
 - [ ] **Large-map navigation expansion (P2):** activate hierarchical routing on supported presets only if it preserves reachability and real traversal costs and demonstrates a meaningful improvement; the existing shared route ledger stays authoritative.
 - [ ] **Extended automated town planning (P2):** allow the Virtual Player to propose coherent district and service expansion, trade and seasonal preparation through the same commands and eligibility rules available to the player.
@@ -159,6 +173,6 @@ Strategic rivals, diplomacy, market carriers, elections and story events already
 - No tactical battle engine, projectile weapons, additional on-map enemy population system, or enemy captivity revival. Strategic simulated warfare remains the scope.
 - Do not claim that a story, event, district, emergency, specialisation or optimisation is live until its implementation is accepted. If a P2 feature is not ready, defer it without blocking the release's coherent core.
 
-The previous release roadmap remains historical; the [changelog](CHANGELOG.md) records actual changes. This document will evolve as agreed features merge.
+The previous release roadmap records acceptance through #310; the remaining annual balance and broader performance work is still open; the [changelog](CHANGELOG.md) records actual changes. This document will evolve as agreed features merge.
 
 **The goal is not merely a bigger settlement. It is a town whose people have reasons to be where they are, a future they can work toward, and a story worth remembering.**

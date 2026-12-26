@@ -7,7 +7,7 @@ import {
   syncResidenceOccupants,
 } from './housingPipeline';
 import type { HousingLedger, HousingMoveContext } from './housingPipeline';
-import { buildHousingUnits, listPlayerResidences } from './housingPipeline';
+import { buildHousingUnits, listPlayerResidences, pickResidenceForFamily } from './housingPipeline';
 import {
   EntityType,
   JOB_LABELS,
@@ -133,7 +133,7 @@ export function applyLeaderHousePhase(state: WorldState, ledger: HousingLedger):
   // on reversion), so the manor reads them as away without unseating the family who stay home.
   const atHome = household.filter((member) => member.type !== EntityType.Werewolf);
   const entitledIds = new Set(atHome.map((m) => m.id));
-  let evicted = false;
+  let evicted = 0;
   let movedIn = false;
   const displaced: Entity[] = [];
   const context = leaderHousingContext(state, ledger);
@@ -143,10 +143,30 @@ export function applyLeaderHousePhase(state: WorldState, ledger: HousingLedger):
     (e) => e.alive && isPlayerHuman(e) && !isImprisoned(e)
       && e.residenceBuildingId != null && manorIds.has(e.residenceBuildingId) && !entitledIds.has(e.id),
   );
+  let residentUnits: Entity[][] | undefined;
   for (const unit of evictionHouseholds(departing)) {
-    if (!relocateHousehold(unit, undefined, 'leader', 'leader', context)) continue;
-    displaced.push(...unit);
-    evicted = true;
+    if (!unit.some((member) => member.residenceBuildingId != null && manorIds.has(member.residenceBuildingId))) continue;
+    if (relocateHousehold(unit, undefined, 'leader', 'leader', context)) {
+      displaced.push(...unit);
+      evicted += unit.length;
+      continue;
+    }
+    const child = unit.find((member) => member.age < HUMAN_ADULT_MIN_AGE && member.partnerId == null);
+    const custodian = child && getChildCustodian(child, context.alive);
+    if (!custodian || entitledIds.has(custodian.id)) continue;
+    // A non-entitled minor with an outside custodian needs a lawful destination,
+    // not an intermediate eviction the custody writer must refuse.
+    residentUnits ??= buildHousingUnits(context.alive.filter((member) => !isImprisoned(member)));
+    const household = residentUnits.find((candidate) => candidate.includes(custodian) && child && candidate.includes(child));
+    if (!household || household.some((member) => entitledIds.has(member.id))) continue;
+    const count = household.filter((member) => member.residenceBuildingId != null && manorIds.has(member.residenceBuildingId)).length;
+    const home = custodian.residenceBuildingId;
+    if (home != null && !manorIds.has(home) && relocateHousehold(household, home, 'leader', 'leader', context)) {
+      evicted += count;
+      continue;
+    }
+    const picked = pickResidenceForFamily(household, context.alive, context.residences, context.occupancy, context.traits);
+    if (picked != null && relocateHousehold(household, picked, 'leader', 'leader', context)) evicted += count;
   }
 
   // A settled descendant's household keeps its own home: the adult, their co-resident partner and
@@ -191,7 +211,7 @@ export function applyLeaderHousePhase(state: WorldState, ledger: HousingLedger):
 
   //Chronicle events
   if (evicted) {
-    logEvent(state, 'event', `${displaced.length} resident${displaced.length === 1 ? '' : 's'} relocated from the Leader's House`);
+    logEvent(state, 'event', `${evicted} resident${evicted === 1 ? '' : 's'} relocated from the Leader's House`);
   }
 
   if (movedIn) {

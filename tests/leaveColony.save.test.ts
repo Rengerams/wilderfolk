@@ -139,6 +139,7 @@ describe('leaving a colony persists and resets its session', () => {
     const setHasPlacedHouse = vi.fn();
     const setSelectedBuildingType = vi.fn();
     const setWorkHoursOpen = vi.fn();
+    const setDistrictsOpen = vi.fn();
     const cancelStripDemolition = vi.fn();
 
     clearColonySessionState({
@@ -149,6 +150,7 @@ describe('leaving a colony persists and resets its session', () => {
       setHasPlacedHouse,
       setSelectedBuildingType,
       setWorkHoursOpen,
+      setDistrictsOpen,
     });
 
     expect(setSelectedBuildingType).toHaveBeenCalledWith(null);
@@ -156,6 +158,7 @@ describe('leaving a colony persists and resets its session', () => {
     expect(setFamilyTreeFor).toHaveBeenCalledWith(null);
     expect(setBattleReport).toHaveBeenCalledWith(null);
     expect(setWorkHoursOpen).toHaveBeenCalledWith(false);
+    expect(setDistrictsOpen).toHaveBeenCalledWith(false);
     expect(setCampaignActive).toHaveBeenCalledWith(false);
     expect(cancelStripDemolition).toHaveBeenCalledOnce();
     expect(stopAll).toHaveBeenCalledOnce();
@@ -178,6 +181,7 @@ describe('leaving a colony persists and resets its session', () => {
       setHasPlacedHouse: vi.fn(),
       setSelectedBuildingType: vi.fn(),
       setWorkHoursOpen: vi.fn(),
+      setDistrictsOpen: vi.fn(),
     });
 
     // Process-wide churn state must not outlive the colony that produced it.

@@ -88,8 +88,10 @@ export interface HumanNeedsObservation {
   elapsedTicks?: number;
   sleeping: boolean;
   working: boolean;
-  /** Observed scheduled duty at night; drives a later daytime sleep plan. */
+  /** Scheduled duty at night; only witnessed work incurs subsequent recovery. */
   nightDuty?: boolean;
+  /** Keep an owed recovery pending during temporary absence from the same shift. */
+  dutyInProgress?: boolean;
   moving: boolean;
   /** Genuine stationary needs break; ordinary off-duty idling is not a recovery break. */
   resting?: boolean;
@@ -142,7 +144,7 @@ export function advanceHumanNeeds(entity: Entity, obs: HumanNeedsObservation): H
   // Night-shift employees must be able to sleep after a real overnight duty,
   // rather than waiting to collapse from a critically low rest reserve.
   if (obs.working && obs.nightDuty) needs.nightDutyRecoveryPending = true;
-  if (!obs.working && needs.nightDutyRecoveryPending) {
+  if (!obs.working && !obs.dutyInProgress && needs.nightDutyRecoveryPending) {
     needs.nightDutyRecoveryPending = undefined;
     if (!obs.sleeping && needs.rest < HUMAN_NEEDS.REST_RECOVERY_TARGET) {
       needs.sleepRecoveryUntilTick = obs.tick + HUMAN_NEEDS.RECOVERY_SLEEP_HOURS * TICKS_PER_HOUR;
