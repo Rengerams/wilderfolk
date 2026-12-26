@@ -20,11 +20,118 @@ You are not conquering a blank map. You are sharing a valley with grass, rabbits
 **🌿 → 🐰 > 🦌 → 🐺 > 🦊 → 🏹 → 🏘️**
 ```
 
-**Build homes. Assign workers. Watch families grow.** Every settler carries three personality traits from a pool of fourteen — 💪 Hardy, 🛡️ Brave, 🗣️ Gregarious, 🐇 Timid, 🌿 Greenthumb, 🍀 Lucky, 💗 Nurturing, 🔮 Insightful, 🦁 Chivalrous, 🔨 Resourceful, 🏔️ Stoic, ✨ Graceful, 🦉 Intuitive, 🔥 Fierce — inherited from their parents, DNA-style, so the brave father's daughter carries his fire. Meet neighbor tribes on the map, queue iron at the Blacksmith, survive Moon Howlers, and shape your own legacy. The valley feels alive because the sim treats predators, prey, and people as one system.
+**Build homes. Watch settlers find their calling. See families grow.** Every settler inherits fourteen aptitudes, with a unique mix of strengths and weaknesses shaping their work, learning, relationships and survival. Meet rival settlements on the world map, forge iron at the Blacksmith, survive Moon Howlers, and shape your own legacy. The valley feels alive because the sim treats predators, prey, and people as one system.
 
 ---
 
-## v0.6.5.1 (October 19, 2026)
+## v0.6.5.2 (December 26, 2026)
+
+* `GAME_VERSION` **0.6.5.2**
+* **Save compatibility:** Save format 1 remains supported, including migrated unmarked saves from 0.6.5.0–0.6.5.2. Back up your favourite colony before updating.
+* **Windows desktop:** Check [GitHub Releases](https://github.com/Rengerams/wilderfolk/releases) for available installers; the desktop package uses version 0.6.5-2.
+
+**Wild roots. Real lives. A frontier with a memory.**
+
+Congratulations, village chief! Your citizens now have talents, careers, opinions, bedtimes and a rather inconvenient need to actually show up for work. Your rivers look better, the roads lead somewhere, and your neighbours remember what you did last summer.
+
+The valley has grown up. Whether its inhabitants have is another matter.
+
+---
+
+## 🧬 DNA — Nobody Is Good at Everything
+
+* Fourteen inherited aptitudes now shape what settlers are naturally good at (and what they really shouldn't be doing).
+* Talents influence work, learning, friendships, courtship and how people fare in danger. Strengths come with trade-offs.
+* Personal marks such as **Lucky, Pretty, Scarred and Sickly** are acquired rather than inherited.
+
+A family of gifted farmers might produce a spectacularly bad miner. Genetics is not a job application.
+
+---
+
+## 🎓 From School Desk to Master Craftsman
+
+* Pupils earn education through real school attendance; apprentices learn at actual workplaces.
+* Workers build a lasting career history. Practiced, Experienced and Master milestones reflect days actually worked.
+* Automatic employment considers reachable workplaces, vocational fit and skills; your established workers keep their jobs.
+
+Putting on a blacksmith's apron does not make you a master blacksmith. Showing up for years might.
+
+---
+
+## 🏡 Family Life — The Village Has Opinions
+
+* Households pack more intelligently: singles share spacious homes while families keep appropriately sized accommodation.
+* Custody, adoption, adult children moving out and reunions follow actual family ties.
+* Young children play in daily groups, head home at 18:00 and sleep from 20:00 when home. A child can stay at a hotel only with an adult parent or custodian already lodged there.
+* Friendships, feuds and romances rely on real encounters; close ties and discoveries make their way into village history.
+
+The villa has plenty of room. The wedding guest list is another problem.
+
+---
+
+## 🍲 A Full Belly Is Not a Full Night's Sleep
+
+Settlers now have separate **nutrition, rest and stamina**. Meals consume real food, sleep restores rest, and exertion matters.
+
+* Production and career progress depend on witnessed work rather than a job title on a roster.
+* Set workforce priorities and work, tavern and hotel opening hours; doctors and prison guards have protected rest between duties.
+* Hotels have real bed limits, and tamed animals eat actual rations.
+
+Even the village's hardest worker cannot live on enthusiasm and yesterday's dinner.
+
+---
+
+## 🛣️ Roads That Earn Their Keep
+
+* Drag connected roads and walls, build gates and bridges, and snap infrastructure to building entrances.
+* Road surfaces matter: they change actual routes and travel time, not just the scenery.
+* New jobs and school places respect a real two-hour commute limit. Auto-play looks for accessible producer sites, and fishing docks need a walkable shore approach.
+
+The commute to work is no longer an all-day wilderness expedition. At least, not for new assignments.
+
+---
+
+## 🌿 The Valley Fights Back
+
+* Refined terrain, naturally blended habitats, sculpted riverbanks, flowing water glints and a raised ground mesh bring more character to the landscape.
+* A living ecology tracks grazing, hunting, predators and development pressure, with stages of degradation and recovery that affect the village.
+* Auto-play prioritizes food, expands storage when needed and seeks reachable replacements when material production stalls.
+
+Remember that wolf you were thinking of getting rid of? It still has a job, too.
+
+---
+
+## 🗺️ Beyond the Village — Diplomacy Has a Long Memory
+
+* Explore an illustrated world map with strategic rival settlements and visible expedition routes.
+* After a raid, decide between withdrawal, tribute or permanent destruction. Neighbours remember mercy, fear and grievances.
+* Follow six-hour strategic battles, live reports, confirmed casualties, recovery and civic consequences. Watchtowers contribute passive defence.
+
+A victory is not a reset button. And the neighbours have been taking notes.
+
+---
+
+## 🎭 The Town Square Has a Secret
+
+* Election buildup, earned leadership merit, market-centred caravans and the Invention Fair bring more reasons for villagers to gather.
+* Expanded dialogue and rare cinematic Spotlight Lore bring unexpected moments of village life to the screen.
+* Find citizens, follow their family trees, inspect aptitude and career histories, and understand more clearly why a worker or pupil cannot reach their destination.
+
+Some evenings are for politics. Some are for music. Some are for gossip about both.
+
+---
+
+## ⚙️ A Bigger Village, Less Busywork
+
+The simulation has been reworked under the hood: shared route searches, more efficient housing and workforce indexes, cached terrain and weather, and smaller worker-state updates keep more of the valley moving. Save and worker recovery have also received extensive repairs.
+
+**For the full technical record, see the [changelog](CHANGELOG.md) and [implementation roadmap](roadmap_V.0.6.5.2.md).**
+
+---
+
+## Previous release — v0.6.5.1 (October 19, 2026)
+
+The following release notes describe the October build at the time of its release.
 
 * `GAME_VERSION` **0.6.5.1**
 * **Save compatibility:** Includes migration and repair logic for supported older saves. Back up important colonies before updating.

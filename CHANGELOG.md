@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.5.2 — 26 Dec 2026
+
+- **Release (26 Dec 2026):** Synchronize browser, game and desktop versions for 0.6.5.2; refresh the introduction and release notes while retaining supported save formats.
+
 - **Fixed (26 Dec 2026):** Fishing Spots need a walkable shore approach in preview and construction. Existing inaccessible docks retain their structures but release active fishers for reachable vacancies; the staffing panel explains the blocked access.
 
 - **Docs (26 Dec 2026):** Reconcile the 0.6.5.2 roadmap with merged gameplay, career and scheduling, ecology, navigation, housing, worker and interface changes; distinguish live features, disabled systems and remaining scope.
@@ -20,8 +24,6 @@
 - Settlers keep walking toward a potential date or affair partner between searches. Travel stops when the meeting becomes invalid. Only real contact can build interest.
 
 - Phase C: settle verified work at the final daily tick before resetting attendance; retain site/job provenance and use native nutrition, rest and stamina instead of a separate schedule penalty. Save and worker state carry the closing markers and current attendance ledger.
-
-## 0.6.5.2 [Unreleased]
 
 - **Fixed (23 Dec 2026):** Automatic hiring prices nearby applicants before distant pending routes consume the shared allowance. Confirmed commute limits, quarter-hour skill ranking, and established jobs are preserved.
 

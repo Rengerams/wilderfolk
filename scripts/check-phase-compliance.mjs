@@ -171,7 +171,18 @@ const FISHING_SHORE_ACCESS_PR = {
     },
   },
 };
-const EXACT_PATCH_PRS = [FISHING_SHORE_ACCESS_PR, ASSIGNMENT_SEARCH_PR, PRODUCER_PARITY_CI_PR, STAFFING_VACANCY_PR, STAFFING_ROUTE_ORDER_PR, HOTEL_SUPERVISION_PR];
+// PR #308 changes only the protected package version; replay every shipped phase proof.
+const RELEASE_VERSION_PR = {
+  branch: 'release/v0.6.5.2',
+  number: '308',
+  files: {
+    'package.json': {
+      before: '38a5745eea941b31a47575e5308f0852f810916e186375c130975c2ecdc06047',
+      after: '95195fb3316503fcce403b695e96070d4de399eecd7fc4d368d07d47329468db',
+    },
+  },
+};
+const EXACT_PATCH_PRS = [RELEASE_VERSION_PR, FISHING_SHORE_ACCESS_PR, ASSIGNMENT_SEARCH_PR, PRODUCER_PARITY_CI_PR, STAFFING_VACANCY_PR, STAFFING_ROUTE_ORDER_PR, HOTEL_SUPERVISION_PR];
 // PR #297 changes only the housing sweep cache; the duty/attendance code must be byte-identical.
 const HOUSING_PACKING_PR = {
   branch: 'fix/housing-size-packing-20261222',
@@ -719,7 +730,12 @@ function runSelfTest() {
     prNumber: ASSIGNMENT_SEARCH_PR.number, files: ['src/game/workforce.ts'] };
   const fishingScope = { ...integration, branch: FISHING_SHORE_ACCESS_PR.branch,
     prNumber: FISHING_SHORE_ACCESS_PR.number, files: ['src/game/workforce.ts'] };
+  const releaseScope = { ...integration, branch: RELEASE_VERSION_PR.branch,
+    prNumber: RELEASE_VERSION_PR.number, files: ['package.json'] };
   const exactPatchCases = [
+    ['release version bump cannot change arbitrary package content', releaseScope],
+    ['release version bump cannot edit an unrelated attendance owner', { ...releaseScope, files: ['src/game/workAttendance.ts'] }],
+    ['another PR cannot claim release version scope', { ...releaseScope, prNumber: '309' }],
     ['fishing shore access cannot change arbitrary workforce code', fishingScope],
     ['fishing shore access cannot edit an unrelated attendance owner', { ...fishingScope, files: ['src/game/workAttendance.ts'] }],
     ['another PR cannot claim fishing shore access scope', { ...fishingScope, prNumber: '308' }],    ['assignment search cannot change arbitrary workforce code', assignmentSearchScope],
