@@ -451,9 +451,14 @@ async function main() {
     const dialog = page.getByRole('dialog', { name: 'Districts' });
     await dialog.getByRole('textbox', { name: 'District name' }).fill('Pioneer quarter');
     await dialog.getByRole('combobox', { name: 'District kind' }).selectOption('residential');
+    await dialog.getByRole('button', { name: 'Preview boundary' }).click();
+    await dialog.getByRole('region', { name: 'Boundary preview' }).waitFor();
     await dialog.getByRole('button', { name: 'Create district' }).click();
     await dialog.getByRole('region', { name: 'District inspector' }).waitFor({ state: 'visible' });
     await dialog.getByRole('button', { name: 'Pioneer quarter · residential' }).waitFor();
+    await dialog.getByRole('button', { name: 'Check assigned routes' }).click();
+    await dialog.getByRole('region', { name: 'Assigned route audit' }).waitFor();
+    await dialog.getByText('Neighbourhood character · completed buildings').waitFor();
     await dialog.getByRole('textbox', { name: 'District name' }).fill('Garden quarter');
     await dialog.getByRole('button', { name: 'Save district' }).click();
     await dialog.getByRole('button', { name: 'Garden quarter · residential' }).waitFor();
@@ -464,7 +469,7 @@ async function main() {
     await dialog.getByRole('button', { name: 'Garden quarter · residential' }).click();
     await dialog.getByRole('button', { name: 'Delete boundary' }).click();
     await dialog.getByRole('button', { name: 'Garden quarter · residential' }).waitFor({ state: 'detached' });
-    record('districtUI', report.pageErrors.length === 0, 'Created, renamed, reopened and deleted a named district through the real game command UI.');
+    record('districtUI', report.pageErrors.length === 0, 'Previewed, created, audited assigned routes, renamed, reopened and deleted a district through the real game command UI.');
     return;
   }
 

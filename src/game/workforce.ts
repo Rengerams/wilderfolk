@@ -23,7 +23,7 @@ import { buildConstructionCrewIndex } from './workforceSummary';
 import { getPathGrid } from './pathfinding';
 import { buildingAccessPoints } from './buildingAccess';
 import { humanDisplayName } from './citizenId';
-import { assignMissingResidences, createJobSeekerRelocationSearch, reassignDivorcedResidences, relocateJobSeekerForVacancy, restoreCustodyAfterRelease } from './housingPipeline';
+import { assignMissingResidences, buildHousingUnits, createJobSeekerRelocationSearch, reassignDivorcedResidences, relocateJobSeekerForVacancy, restoreCustodyAfterRelease } from './housingPipeline';
 import { hasWorkAssignment, isImprisoned, isResidenceBuildingType } from './housingModel';
 import { prisonGuardCapacity } from './prisonShifts';
 import { logEvent } from './eventLog';
@@ -32,13 +32,15 @@ import { TICKS_PER_DAY } from './dayCycleClock';
 import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
 import { Human, VirtualPlayer, SCHOOL_MIN_AGE, SCHOOL_CHILDREN_PER_TEACHER } from './gameConstants';
 import { isMeasuredFoodDeficit, isProjectedFoodShortfall } from './economyLedger';
+import { isFoodCritical } from './resourceUtils';
 import { evaluateWorkerFit } from './careers/workerFit';
 import { profileStart, profileEnd } from './performanceProfiler';
 import {
   DEFAULT_WORKFORCE_POLICY,
   getWorkforcePolicy,
   jobBuildingPriorityForPolicy,
-  getWorkforceFocus,
+  getEffectiveWorkforceFocus,
+  localMedicalPriorityDaysLeft,
   workforceSectorForBuilding,
   type WorkforceFocusSector,
   type WorkforcePolicy,
@@ -197,6 +199,13 @@ function hasFoodStaffingPressure(state: WorldState): boolean {
   return mouths > 0 && (isMeasuredFoodDeficit(state, VirtualPlayer.FOOD_DEFICIT_TOLERANCE_RATIO)
     || isProjectedFoodShortfall(state, mouths * Human.DAILY_FOOD_CONSUMPTION,
       VirtualPlayer.FOOD_DEFICIT_TOLERANCE_RATIO));
+}
+
+/** Medical pressure can accelerate care posts only while food staffing is secure. */
+function staffingFocus(world?: WorldState): WorkforceFocusSector[] {
+  return getEffectiveWorkforceFocus(world ?? {},
+    !!world && localMedicalPriorityDaysLeft(world) > 0
+      && ((!!world.resources && isFoodCritical(world)) || hasFoodStaffingPressure(world)));
 }
 
 interface WorkforceAssignmentIndex {
@@ -1105,7 +1114,7 @@ function staffJobsBeforeConstruction(
 ): boolean {
   if (!world) return false;
   const policy = getWorkforcePolicy(world);
-  const focus = getWorkforceFocus(world);
+  const focus = staffingFocus(world);
   // Completed jobs get the idle pool before new construction. Survival first protects food
   // capacity, then seeds other workplaces in the preset's normal priority order.
   if (jobBuildings.length === 0) return false;
@@ -1142,12 +1151,12 @@ function staffJobsBeforeConstruction(
 export function staffJobBuildings(
   alive: Entity[],
   buildings: Building[],
-  worldSlices?: Pick<WorldState, 'tavernSchedule' | 'hotelSchedule'> & Partial<Pick<WorldState, 'tick' | 'workforceFocus'>>,
+  worldSlices?: Pick<WorldState, 'tavernSchedule' | 'hotelSchedule'> & Partial<Pick<WorldState, 'tick' | 'workforceFocus' | 'storyFlags'>>,
   policy: WorkforcePolicy = DEFAULT_WORKFORCE_POLICY,
   buildingIndex?: ReadonlyMap<number, Building>,
   orderedJobs?: Building[],
 ): void {
-  const focus = getWorkforceFocus(worldSlices ?? {});
+  const focus = staffingFocus(worldSlices as WorldState | undefined);
   const jobBuildings = orderedJobs ?? completedJobBuildings(buildings, policy, focus);
   const buildingById = buildingIndex ?? new Map(buildings.map((building) => [building.id, building]));
   // One scan for the whole pass: every vacancy would otherwise rescan all settlers.
@@ -1181,7 +1190,7 @@ const lastWorkforceSignature = new WeakMap<WorldState, string>();
 function workforceSignature(world: WorldState, humans: readonly Entity[], blockedFishingPosts: ReadonlySet<number>): string {
   const week = Math.floor(world.tick / (7 * TICKS_PER_DAY));
   const priority = getWorkforcePolicy(world);
-  const focus = getWorkforceFocus(world).join(',');
+  const focus = staffingFocus(world).join(',');
   const resourceNeeds = `${Number((world.resources?.wood ?? 1) <= 0)}:${Number((world.resources?.stone ?? 1) <= 0)}:${Number(isAcuteFoodStaffingEmergency(world))}:${Number(hasFoodStaffingPressure(world))}`;
   const residenceIds = new Set(world.buildings
     .filter((site) => site.completed && isResidenceBuildingType(site.type))
@@ -1216,7 +1225,7 @@ export function assignMissingWorkers(
   worldSlices?: Pick<
     WorldState,
     'tavernSchedule' | 'hotelSchedule' | 'workforcePolicy' | 'workforceFocus'
-  > & Partial<Pick<WorldState, 'tick' | 'resources'>>,
+  > & Partial<Pick<WorldState, 'tick' | 'resources' | 'storyFlags'>>,
   forceReconcile = false,
   buildingIndex?: ReadonlyMap<number, Building>,
 ): void {
@@ -1247,7 +1256,7 @@ export function assignMissingWorkers(
   const alive = prepareWorkforce(humans, buildings, buildingById, blockedFishingPosts);
   profileEnd('workforce.prepare', prepStart);
   const policy = getWorkforcePolicy(worldSlices ?? {});
-  const focus = getWorkforceFocus(worldSlices ?? {});
+  const focus = staffingFocus(worldSlices as WorldState | undefined);
   const jobBuildings = completedJobBuildings(buildings, policy, focus).filter(site => !blockedFishingPosts.has(site.id));
   // Reserve one idle producer when a core material is exhausted, before builders
   // consume every free hand. Existing jobs remain assigned.
@@ -1320,11 +1329,13 @@ export function releasePrisoners(state: WorldState): void {
   }
 
   if (releasedSettlers.length > 0) {
-    // Only the released settlers, never the whole-village convergence: that pass can move the
-    // elected leader out of the protected manor. A held bed normally needs nothing here.
+    // Repair only affected intact households, never a partial family or a whole-village sweep.
     const homecoming = releasedSettlers.flatMap((parent) =>
       restoreCustodyAfterRelease(parent, state.entities));
-    assignMissingResidences([...releasedSettlers, ...homecoming], state.buildings, state.entities, state.tick);
+    const affectedIds = new Set([...releasedSettlers, ...homecoming].map((member) => member.id));
+    const households = buildHousingUnits(state.entities.filter((person) => person.alive && isPlayerHuman(person) && !isImprisoned(person)));
+    const affected = households.filter((unit) => unit.some((member) => affectedIds.has(member.id))).flat();
+    assignMissingResidences(affected, state.buildings, state.entities, state.tick);
     // A released divorcee must not be seated back with the ex by generic homeless placement.
     const villagers = state.entities.filter(isPlayerHuman);
     for (const released of releasedSettlers) {

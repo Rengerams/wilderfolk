@@ -1,4 +1,5 @@
 import { finishedBuilding } from '../src/test/factories';
+import { TICKS_PER_DAY } from '../src/game/dayCycleClock';
 import * as housingPipeline from '../src/game/housingPipeline';
 import { isPlayerHuman } from '../src/game/playerHuman';
 import { setSimSeed } from '../src/game/simRng';
@@ -160,6 +161,48 @@ describe('generated housing colonies', () => {
     const colony = buildHousingColony(2);
     run(colony);
     expect(run(colony).relocations).toEqual([]);
+  });
+
+  it('converges the full 52-bed pressure colony from seed 53 without moving reserved prisoners', () => {
+    const colony = buildHousingColony(53, { houses: 8, couples: 14, singles: 8 });
+    const reserved = colony.prisoners.map((member) => member.residenceBuildingId);
+    expect(colony.humans).toHaveLength(52);
+    expect(colony.houses.reduce((sum, home) => sum + getResidenceCapacity(home), 0)).toBe(52);
+    run(colony);
+    let report: HousingReport | undefined;
+    for (let day = 1; day <= 10; day++) {
+      for (let pulse = 0; pulse < 4; pulse++) {
+        report = assignMissingResidences(colony.humans, colony.buildings, colony.humans,
+          day * TICKS_PER_DAY + pulse * TICKS_PER_DAY / 4);
+        if (day > 1) expect(report.violations, `day ${day}, pulse ${pulse}`).toEqual([]);
+      }
+    }
+    expect(report?.violations).toEqual([]);
+    expect(unhoused(colony)).toEqual([]);
+    expect(settlementProblems(colony)).toEqual([]);
+    expect(colony.prisoners.map((member) => member.residenceBuildingId)).toEqual(reserved);
+    expect(run(colony).relocations).toEqual([]);
+  });
+
+  it('keeps already housed partners stable through a year of one-bed shortages and reunites them when room opens', () => {
+    const homes = [1, 2, 3].map((id) => building(id, BuildingType.House));
+    const spouses = [human(100, { partnerId: 101, residenceBuildingId: 1 }),
+      human(101, { partnerId: 100, residenceBuildingId: 2 })];
+    const prisoners = homes.flatMap((home) => Array.from({ length: getResidenceCapacity(home) - 1 }, (_, i) =>
+      human(home.id * 10 + i, { residenceBuildingId: home.id, prisonBuildingId: 90, prisonerUntilTick: 1_000_000 })));
+    const people = [...spouses, ...prisoners];
+    const buildings = [...homes, building(90, BuildingType.Prison)];
+    for (let day = 0; day < 360; day++) {
+      const report = assignMissingResidences(people, buildings, people, day * TICKS_PER_DAY + TICKS_PER_DAY - 1);
+      expect(report.relocations, `day ${day}`).toEqual([]);
+      expect(report.violations).toEqual([]);
+    }
+    expect(spouses.map((spouse) => spouse.residenceBuildingId)).toEqual([1, 2]);
+
+    homes[2].level = 2;
+    const resolved = assignMissingResidences(people, buildings, people, 360 * TICKS_PER_DAY + TICKS_PER_DAY - 1);
+    expect(spouses.map((spouse) => spouse.residenceBuildingId)).toEqual([3, 3]);
+    expect(resolved.violations).toEqual([]);
   });
 
   it('never overfills a home when a household cannot fit', () => {

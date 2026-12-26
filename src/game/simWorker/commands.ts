@@ -1,4 +1,4 @@
-import { demolishBuildingInPlace, demolishStripBuildingsInPlace, toggleWallGate } from '../buildingMaintenanceActions';
+import { demolishBuildingInPlace, demolishStripBuildingsInPlace, demolishCouncilSelection, MAX_COUNCIL_DEMOLITIONS, toggleWallGate } from '../buildingMaintenanceActions';
 
 import type { WorldState, ForgeOrderId } from '../gameTypes';
 import type { BuildingType } from '../gameTypes';
@@ -56,6 +56,7 @@ export type WorkerCommand =
   | { proto: 1; op: 'repairBuildings'; buildingIds: number[] }
   | { proto: 1; op: 'upgradeBuilding'; buildingId: number }
   | { proto: 1; op: 'demolishBuilding'; buildingId: number }
+  | { proto: 1; op: 'demolishCouncilSelection'; buildingIds: number[] }
   | { proto: 1; op: 'toggleWallGate'; buildingId: number }
   | { proto: 1; op: 'demolishStripBuildings'; buildingIds: number[] }
   | { proto: 1; op: 'setWorkshopRecipe'; buildingId: number; recipeId: string }
@@ -102,6 +103,7 @@ const WORKER_COMMAND_OPS = [
   'repairBuildings',
   'upgradeBuilding',
   'demolishBuilding',
+  'demolishCouncilSelection',
   'toggleWallGate',
   'demolishStripBuildings',
   'setWorkshopRecipe',
@@ -190,10 +192,11 @@ function validateWorkerCommandShape(cmd: { op: WorkerCommand['op'] } & Record<st
         && cmd.buildingIds.length > 0
         && cmd.buildingIds.every((id: unknown) => Number.isSafeInteger(id) && (id as number) > 0)
         && new Set(cmd.buildingIds).size === cmd.buildingIds.length;
+    case 'demolishCouncilSelection':
     case 'demolishStripBuildings':
       return Array.isArray(cmd.buildingIds)
         && cmd.buildingIds.length > 0
-        && cmd.buildingIds.length <= MAX_STRIP_SEGMENTS
+        && cmd.buildingIds.length <= (cmd.op === 'demolishStripBuildings' ? MAX_STRIP_SEGMENTS : MAX_COUNCIL_DEMOLITIONS)
         && cmd.buildingIds.every((id: unknown) => Number.isSafeInteger(id) && (id as number) > 0)
         && new Set(cmd.buildingIds).size === cmd.buildingIds.length;
     case 'repairBuilding':
@@ -306,6 +309,8 @@ export function applyWorkerCommand(world: WorldState, cmd: WorkerCommand, owners
       return repairBuildings(world, cmd.buildingIds, ownership);
     case 'upgradeBuilding':
       return upgradeBuilding(world, cmd.buildingId, ownership);
+    case 'demolishCouncilSelection':
+      return demolishCouncilSelection(world, cmd.buildingIds);
     case 'demolishBuilding':
       return demolishBuildingInPlace(world, cmd.buildingId);
     case 'toggleWallGate':

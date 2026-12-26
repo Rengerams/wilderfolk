@@ -79,7 +79,7 @@ describe('construction career receipts', () => {
 });
 
 describe('advanced trade specialization', () => {
-  it('requires both observed days and maintained skill, only in productive trades', () => {
+  it('requires both observed days and maintained skill; service effects are distinct from production', () => {
     const { days, skill, outputFactor } = CAREER_SPECIALIZATION;
     expect(getCareerSpecialization(JobType.Farmer, days, skill)).toEqual({
       title: 'Agricultural specialist', active: true, outputFactor,
@@ -87,7 +87,11 @@ describe('advanced trade specialization', () => {
     expect(getCareerSpecialization(JobType.Farmer, days - 1, skill)?.outputFactor).toBe(1);
     expect(getCareerSpecialization(JobType.Farmer, days, skill - 0.01)?.outputFactor).toBe(1);
     expect(getCareerSpecialization(JobType.Farmer, Number.NaN, skill)?.active).toBe(false);
-    expect(getCareerSpecialization(JobType.Doctor, days, skill)).toBeUndefined();
+    expect(getCareerSpecialization(JobType.Doctor, days, skill)).toEqual({
+      title: 'Medical specialist', active: true, outputFactor: 1,
+      service: { label: 'treatment stamina recovery', factor: CAREER_SPECIALIZATION.serviceFactor },
+    });
+    expect(getCareerSpecialization(JobType.Priest, days, skill)).toBeUndefined();
   });
 
   it('raises the actual attended crew multiplier only for specialization in its own trade', () => {

@@ -2,7 +2,7 @@ import { initGame } from '../src/game/worldGen';
 import { describe, expect, it } from 'vitest';
 import type { WorldState } from '../src/game/gameTypes';
 import { TICKS_PER_DAY } from '../src/game/dayCycleClock';
-import { getRecentFoodFlow, getProjectedFoodSupply, isProjectedFoodShortfall, rollEconomyLedgerForDay, recordFoodProduced, ECONOMY_SOURCE_LABELS } from '../src/game/economyLedger';
+import { getRecentFoodFlow, getProjectedFoodSupply, isProjectedFoodShortfall, isMeasuredFoodDeficit, rollEconomyLedgerForDay, recordFoodProduced, ECONOMY_SOURCE_LABELS } from '../src/game/economyLedger';
 
 const sample = (day: number, produced: number, consumed: number) => ({
   day, produced: { farms: produced }, consumed: { meals: consumed },
@@ -48,6 +48,24 @@ describe('measured food flow for colony planning', () => {
     });
     expect(isProjectedFoodShortfall(state, 60, 0.05)).toBe(true);
     expect(isProjectedFoodShortfall(state, 15, 0.05)).toBe(true);
+  });
+
+  it('keeps returned exports and windfall food out of recurring meal supply, but counts delivered trade', () => {
+    const state = {
+      tick: 8 * TICKS_PER_DAY,
+      foodHistory: Array.from({ length: 7 }, (_, index) => ({
+        day: index + 1,
+        produced: { farms: 40, trade: 20,
+          ...(index === 6 ? { trade_refund: 100, raid: 100, tribute: 60, challenges: 30, chronicle: 30 } : {}) },
+        consumed: { meals: 80 },
+      })),
+    } as Pick<WorldState, 'tick' | 'foodHistory'>;
+    expect(getRecentFoodFlow(state)?.netPerDay).toBeGreaterThan(0);
+    expect(getRecentFoodFlow(state, 7, 'meals')).toEqual({
+      days: 7, producedPerDay: 60, consumedPerDay: 80, netPerDay: -20,
+    });
+    expect(isMeasuredFoodDeficit(state, 0.05)).toBe(true);
+    expect(isProjectedFoodShortfall(state, 80, 0.05)).toBe(true);
   });
 
   it('archives an empty day instead of dropping it from the rolling history', () => {

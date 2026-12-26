@@ -2,14 +2,15 @@
  * The daily council: a read-only floating window (via `GameWindow`) over the still-visible map.
  * Surfaces resources, food sources, population/wildlife trends and per-settler work.
  */
-import { useDeferredValue, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import type { WorldState } from '../../game/gameTypes';
 import {
   collectDashboard, explainSettler, explainDashboardBuilding, filterDashboardSettlers, filterDashboardBuildings,
-  previewVacancyCandidates, previewCommuteWithoutBuilding, collectBuildingHiringRoster,
+  previewVacancyCandidates, previewCommuteWithoutBuilding, previewCommutesWithoutBuildings, collectBuildingHiringRoster, collectCouncilHistory,
   type DashboardData, type DashboardSettlerFilter, type DashboardBuildingFilter,
 } from '../../game/dashboardData';
-import { previewRepairBuildings } from '../../game/buildingMaintenanceActions';
+import { previewRepairBuildings, previewCouncilDemolition, MAX_COUNCIL_DEMOLITIONS } from '../../game/buildingMaintenanceActions';
+import { previewTradePolicyRoundTrips } from '../../game/tradeCaravans';
 import { resourceFillPercent } from '../../game/resourceUtils';
 import { displayYear } from '../../game/dayCycleClock';
 import { ECONOMY_SOURCE_LABELS } from '../../game/economyLedger';
@@ -39,9 +40,9 @@ const STATUS_STYLE: Record<string, string> = {
 };
 
 /** Where a concern's "Go" button should take the player. */
-export type ConcernNav = 'farm' | 'house' | 'village' | 'nature' | 'frontier';
+type ConcernNav = 'farm' | 'house' | 'village' | 'nature' | 'frontier';
 
-export interface ConcernLogNav {
+interface ConcernLogNav {
   subTab: LogSubTab;
   filter: GameEventLog['type'];
 }
@@ -71,12 +72,14 @@ const CONCERN_NAV: Record<string, ConcernNav | undefined> = {
 };
 
 /** The dashboard's tabbed panels, in order — labels stay explicit rather than derived from the keys. */
-type DashboardTab = 'settlers' | 'buildings' | 'trend';
+type DashboardTab = 'settlers' | 'buildings' | 'trend' | 'history' | 'policy';
 
 const DASHBOARD_TABS: ReadonlyArray<{ id: DashboardTab; label: string }> = [
   { id: 'settlers', label: 'Settlers & work' },
   { id: 'buildings', label: 'Buildings' },
   { id: 'trend', label: 'Population & wildlife' },
+  { id: 'history', label: 'Decision history' },
+  { id: 'policy', label: 'Trade policy' },
 ];
 
 interface SeriesDef {
@@ -339,11 +342,13 @@ function SettlersTable({
 }
 
 function BuildingsTable({
-  rows, selectedId, repairOrder, onSelect, onToggleRepair, onPrioritize,
+  rows, selectedId, repairOrder, removalIds, onSelect, onToggleRepair, onPrioritize, onToggleRemoval,
 }: {
   rows: DashboardData['buildings'];
   selectedId: number | null;
   repairOrder: ReadonlyMap<number, number>;
+  removalIds: ReadonlySet<number>;
+  onToggleRemoval: (id: number) => void;
   onSelect: (id: number) => void;
   onToggleRepair: (id: number) => void;
   onPrioritize: (id: number) => void;
@@ -355,6 +360,7 @@ function BuildingsTable({
         <thead>
           <tr className="border-b border-stone-700 text-stone-400">
             <th className="py-1 pr-1 font-medium">Repair</th>
+            <th className="py-1 pr-1 font-medium">Plan removal</th>
             <th className="py-1 pr-2 font-medium">Building</th>
             <th className="py-1 pr-2 font-medium">Type #</th>
             <th className="py-1 pr-2 font-medium">ID</th>
@@ -381,6 +387,10 @@ function BuildingsTable({
                       )}
                     </span>
                   )}
+                </td>
+                <td className="py-1 pr-1">
+                  <input type="checkbox" aria-label={`Select ${b.label} #${b.id} for removal`} checked={removalIds.has(b.id)}
+                    disabled={!removalIds.has(b.id) && removalIds.size >= MAX_COUNCIL_DEMOLITIONS} onChange={() => onToggleRemoval(b.id)} />
                 </td>
                 <td className="py-1 pr-2">
                   <button type="button" onClick={() => onSelect(b.id)}
@@ -420,6 +430,78 @@ function DashboardPager({ page, total, onPage }: { page: number; total: number; 
   );
 }
 
+
+function CouncilHistory({ state, data }: { state: WorldState; data: DashboardData }) {
+  const rows = collectCouncilHistory(state, data);
+  if (!rows.length) return <p className="text-xs text-stone-400">No finished-day observations yet. Old saves gain duty explanations only as the colony plays.</p>;
+  return (
+    <div className="space-y-2 text-xs text-stone-300">
+      <p>Historical snapshots from retained settler attendance, food ledger and Chronicle. Coverage can be partial; events are context, not proof of why production changed.</p>
+      {rows.map(row => (
+        <section key={row.day} className="space-y-1 rounded border border-stone-700/60 p-2">
+          <h4 className="font-bold text-sky-200">Calendar day {row.day}</h4>
+          <p>Work ({row.people} retained settlers): {row.duty}</p>
+          <p>Food: {row.food}</p>
+          <p>{row.eventCount} retained Chronicle events; latest five:</p>
+          {row.events.map(event => <div key={event.id} className="text-stone-400">{event.type}: {event.text}</div>)}
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function RemovalImpactPreview({ state, ids, onConfirm }: { state: WorldState; ids: number[]; onConfirm?: () => void }) {
+  const plan = previewCouncilDemolition(state, ids);
+  const [routes, setRoutes] = useState<ReturnType<typeof previewCommutesWithoutBuildings> | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  if (!plan) return <p className="text-xs text-amber-300">Removal plan changed; clear and select again. Nothing is removed.</p>;
+  return (
+    <div className="mb-2 space-y-1 rounded border border-rose-700/50 p-2 text-xs text-stone-300">
+      <h4 className="font-bold text-rose-200">Removal impact — {ids.length} buildings (preview)</h4>
+      <p>Selected: {plan.sites.map(site => `${site.label} #${site.id}`).join(' · ')}</p>
+      <p>Direct links affected: {plan.affected.home} homes · {plan.affected.job} jobs · {plan.affected.school} school seats · {plan.affected.custody} custody links · {plan.displacedCrewSlots} construction crew slots.</p>
+      <p>Accepted refund at current storage: {plan.refund.wood} wood · {plan.refund.stone} stone · {plan.refund.gold} gold. After-removal capacities: {Object.entries(plan.capacity).map(([key, amount]) => `${key} ${amount}`).join(' · ')}.</p>
+      <p>{Object.values(plan.overCapacity).some(amount => amount > 0) ? `Stock above new capacity: ${Object.entries(plan.overCapacity).filter(([, amount]) => amount > 0).map(([key, amount]) => `${key} ${amount}`).join(' · ')}. Existing stock is retained, but future storage acceptance is constrained.` : 'No current stock exceeds the projected capacity.'}</p>
+      <p>Future re-housing, new jobs, storage usage and production are not guaranteed. Compare fixed assigned routes in bounded pages before deciding.</p>
+      <button type="button" onClick={() => setRoutes(previewCommutesWithoutBuildings(state, ids, 0))} className="rounded bg-stone-800 px-2 py-1">Price assigned routes</button>
+      {routes && <>
+        <p>{routes.total} ordinary assigned journeys · snapshot tick {routes.observedAtTick}</p>
+        {routes.rows.map(row => <div key={row.id} className="rounded bg-stone-950/60 p-1">{row.name} → {row.destination}<br />Before: {row.before}<br />After: {row.after}</div>)}
+        <div className="flex justify-between">
+          <button type="button" disabled={!routes.page} onClick={() => setRoutes(previewCommutesWithoutBuildings(state, ids, routes.page - 1))}>Previous</button>
+          <span>Page {routes.page + 1}</span>
+          <button type="button" disabled={!routes.hasNext} onClick={() => setRoutes(previewCommutesWithoutBuildings(state, ids, routes.page + 1))}>Next</button>
+        </div>
+      </>}
+      {onConfirm && (confirm ? <div className="flex gap-2">
+        <button type="button" onClick={onConfirm} className="rounded bg-rose-900 px-2 py-1">Confirm demolish {ids.length} buildings</button>
+        <button type="button" onClick={() => setConfirm(false)} className="rounded bg-stone-800 px-2 py-1">Cancel</button>
+      </div> : <button type="button" onClick={() => setConfirm(true)} className="rounded bg-rose-950 px-2 py-1">Review irreversible demolition</button>)}
+    </div>
+  );
+}
+
+function TradePolicyPreview({ state }: { state: WorldState }) {
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [result, setResult] = useState<ReturnType<typeof previewTradePolicyRoundTrips> | null>(null);
+  return (
+    <div className="space-y-2 text-xs text-stone-300">
+      <h4 className="font-bold text-sky-200">Trade policy scenario</h4>
+      <p>Estimate one future completed round trip for each selected route, in selection order, against today's stock and storage. This never establishes a route, reserves exports, moves caravans, or forecasts future consumption/arrival. Blocked trips are excluded from completed-trip totals.</p>
+      {state.tradeRoutes.map(route => <label key={route.id} className="flex gap-2">
+        <input type="checkbox" checked={chosen.includes(route.id)} onChange={() => { setChosen(previous => previous.includes(route.id) ? previous.filter(id => id !== route.id) : [...previous, route.id]); setResult(null); }} />
+        {route.targetName} · {route.active ? 'established' : 'proposed'}{chosen.includes(route.id) ? ` · order ${chosen.indexOf(route.id) + 1}` : ''}
+      </label>)}
+      <button type="button" disabled={!chosen.length} onClick={() => setResult(previewTradePolicyRoundTrips(state, chosen))} className="rounded bg-stone-800 px-2 py-1 disabled:opacity-40">Preview selected trade policy</button>
+      {result && <div className="space-y-1 rounded border border-stone-700/60 p-2">
+        <p>Observed at tick {result.observedAtTick}</p>
+        {result.rows.map(row => <div key={row.id}>{row.name}: {row.result}</div>)}
+        <p>Projected stock: {Object.entries(result.stock).map(([key, amount]) => `${key} ${amount}`).join(' · ')}</p>
+        <p>Net change: {Object.entries(result.net).map(([key, amount]) => `${key} ${amount > 0 ? '+' : ''}${amount}`).join(' · ')}</p>
+      </div>}
+    </div>
+  );
+}
 
 function DashboardDecisionPreviews({ state, building, settlerId, onInspect }: {
   state: WorldState;
@@ -579,15 +661,7 @@ function FoodTrendChart({ days }: { days: DashboardData['foodDays'] }) {
   );
 }
 
-export default function GameDashboard({
-  state,
-  onClose,
-  onNavigate,
-  onOpenLog,
-  onRepairBatch,
-  onFocusSettler,
-  onFocusBuilding,
-}: {
+interface GameDashboardProps {
   state: WorldState;
   onClose: () => void;
   /** Jump to a relevant action/tab for a concern. */
@@ -595,11 +669,18 @@ export default function GameDashboard({
   /** Open the Log window on the half and category a concern is about. */
   onOpenLog?: (nav: ConcernLogNav) => void;
   onRepairBatch?: (buildingIds: number[]) => void;
+  onDemolishBatch?: (buildingIds: number[]) => void;
   onFocusSettler?: (id: number) => void;
   onFocusBuilding?: (id: number) => void;
-}) {
-  // Derived each render: the WorldState prop is mutated in place, so a `[state]` memo never sees a tick.
-  const data = collectDashboard(state);
+}
+
+/** Parent-world renders refresh mutable state, while local query/selection changes do not rebuild it. */
+export default function GameDashboard(props: GameDashboardProps) {
+  return <DashboardWorkspace {...props} data={collectDashboard(props.state)} />;
+}
+
+function DashboardWorkspace({ state, onClose, onNavigate, onOpenLog, onRepairBatch, onDemolishBatch, onFocusSettler, onFocusBuilding, data }:
+  GameDashboardProps & { data: DashboardData }) {
   const [openTab, setOpenTab] = useState<DashboardTab>('settlers');
   const [selectedSettlerId, setSelectedSettlerId] = useState<number | null>(null);
   const [selectedBuildingId, setSelectedBuildingId] = useState<number | null>(null);
@@ -610,10 +691,13 @@ export default function GameDashboard({
   const [settlerPage, setSettlerPage] = useState(0);
   const [buildingPage, setBuildingPage] = useState(0);
   const [repairIds, setRepairIds] = useState<number[]>([]);
+  const [removalIds, setRemovalIds] = useState<number[]>([]);
   const deferredSettlerQuery = useDeferredValue(settlerQuery);
   const deferredBuildingQuery = useDeferredValue(buildingQuery);
-  const filteredSettlers = openTab === 'settlers' ? filterDashboardSettlers(data.settlers, deferredSettlerQuery, settlerFilter) : [];
-  const filteredBuildings = openTab === 'buildings' ? filterDashboardBuildings(data.buildings, deferredBuildingQuery, buildingFilter) : [];
+  const filteredSettlers = useMemo(() => openTab === 'settlers' ? filterDashboardSettlers(data.settlers, deferredSettlerQuery, settlerFilter) : [],
+    [data.settlers, deferredSettlerQuery, settlerFilter, openTab]);
+  const filteredBuildings = useMemo(() => openTab === 'buildings' ? filterDashboardBuildings(data.buildings, deferredBuildingQuery, buildingFilter) : [],
+    [data.buildings, deferredBuildingQuery, buildingFilter, openTab]);
   const currentSettlerPage = Math.min(settlerPage, Math.max(0, Math.ceil(filteredSettlers.length / DASHBOARD_PAGE_SIZE) - 1));
   const currentBuildingPage = Math.min(buildingPage, Math.max(0, Math.ceil(filteredBuildings.length / DASHBOARD_PAGE_SIZE) - 1));
   const repairOrder = new Map(repairIds.map((id, index) => [id, index + 1]));
@@ -829,7 +913,11 @@ export default function GameDashboard({
             ))}
           </div>
           <section className="-mt-px rounded-b-xl rounded-tr-xl border border-stone-800 bg-stone-900/50 p-3">
-            {openTab === 'trend' ? (
+            {openTab === 'policy' ? (
+              <TradePolicyPreview state={state} />
+            ) : openTab === 'history' ? (
+              <CouncilHistory state={state} data={data} />
+            ) : openTab === 'trend' ? (
               <LineChart data={data.history} />
             ) : openTab === 'buildings' ? (
               <>
@@ -845,8 +933,15 @@ export default function GameDashboard({
                   <button type="button" onClick={() => setRepairIds(previous => [...new Set([...previous, ...filteredBuildings.filter(b => b.repairNeeded).map(b => b.id)])])}
                     className="rounded bg-stone-800 px-2 py-1 text-stone-100">Select filtered repairs</button>
                   <button type="button" disabled={repairIds.length === 0} onClick={() => setRepairIds([])}
-                    className="rounded bg-stone-800 px-2 py-1 text-stone-100 disabled:opacity-40">Clear selection</button>
+                    className="rounded bg-stone-800 px-2 py-1 text-stone-100 disabled:opacity-40">Clear repair selection</button>
+                  <button type="button" disabled={removalIds.length >= MAX_COUNCIL_DEMOLITIONS || deferredBuildingQuery !== buildingQuery}
+                    onClick={() => setRemovalIds(previous => [...new Set([...previous, ...filteredBuildings.map(b => b.id)])].slice(0, MAX_COUNCIL_DEMOLITIONS))}
+                    className="rounded bg-stone-800 px-2 py-1 text-stone-100 disabled:opacity-40">Plan filtered removal (max {MAX_COUNCIL_DEMOLITIONS})</button>
+                  <button type="button" disabled={!removalIds.length} onClick={() => setRemovalIds([])}
+                    className="rounded bg-stone-800 px-2 py-1 text-stone-100 disabled:opacity-40">Clear removal plan</button>
                 </div>
+                {removalIds.length > 0 && <RemovalImpactPreview key={removalIds.join(',')} state={state} ids={removalIds}
+                  onConfirm={onDemolishBatch ? () => { onDemolishBatch(removalIds); setRemovalIds([]); } : undefined} />}
                 {repairPreview && (
                   <div className="mb-2 rounded border border-amber-600/30 bg-amber-950/20 p-2 text-xs text-stone-200">
                     <p className="font-bold">Repair impact — {repairIds.length} selected</p>
@@ -864,7 +959,8 @@ export default function GameDashboard({
                 )}
                 <DashboardPager page={currentBuildingPage} total={filteredBuildings.length} onPage={setBuildingPage} />
                 <BuildingsTable rows={filteredBuildings.slice(currentBuildingPage * DASHBOARD_PAGE_SIZE, (currentBuildingPage + 1) * DASHBOARD_PAGE_SIZE)}
-                  selectedId={selectedBuildingId} repairOrder={repairOrder} onSelect={setSelectedBuildingId}
+                  selectedId={selectedBuildingId} repairOrder={repairOrder} removalIds={new Set(removalIds)} onSelect={setSelectedBuildingId}
+                  onToggleRemoval={id => setRemovalIds(previous => previous.includes(id) ? previous.filter(candidate => candidate !== id) : [...previous, id].slice(0, MAX_COUNCIL_DEMOLITIONS))}
                   onToggleRepair={id => setRepairIds(previous => previous.includes(id) ? previous.filter(candidate => candidate !== id) : [...previous, id])}
                   onPrioritize={id => setRepairIds(previous => [id, ...previous.filter(candidate => candidate !== id)])} />
               </>
@@ -877,7 +973,7 @@ export default function GameDashboard({
                   <select aria-label="Settler filter" value={settlerFilter} className="rounded bg-stone-800 px-2 py-1 text-stone-100"
                     onChange={event => { setSettlerFilter(event.currentTarget.value as DashboardSettlerFilter); setSettlerPage(0); }}>
                     <option value="all">All settlers</option><option value="unemployed">No job</option><option value="homeless">No home</option>
-                    <option value="no-school">No school place</option><option value="working">Working now</option><option value="unreachable">Unreachable post</option>
+                    <option value="no-school">No school place</option><option value="working">Working now</option><option value="recorded-miss">Recorded missed duty</option><option value="unreachable">Unreachable post</option>
                   </select>
                 </div>
                 <DashboardPager page={currentSettlerPage} total={filteredSettlers.length} onPage={setSettlerPage} />

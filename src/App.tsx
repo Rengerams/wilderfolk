@@ -2127,6 +2127,7 @@ export default function App() {
           state={world}
           onClose={() => setShowDashboard(false)}
           onRepairBatch={buildingIds => applyGameAction({ proto: 1, op: 'repairBuildings', buildingIds })}
+          onDemolishBatch={buildingIds => applyGameAction({ proto: 1, op: 'demolishCouncilSelection', buildingIds })}
           onFocusSettler={id => {
             const entity = resolveEntity(world, id);
             if (!entity?.alive) return;

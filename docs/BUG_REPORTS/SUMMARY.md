@@ -1,5 +1,17 @@
 # Bug report summary — one line per report
 
+**2026-12-26 — [Unwitnessed medical and civic practice](../bug_report/2026-12-26-unwitnessed-service-practice.md):** resolved locally; only verified attending assigned professionals gain service skill and activate specialization, without invented career days.
+**2026-12-26 — [Scattered family beds prevent an otherwise feasible reunion](../bug_report/2026-12-26-custody-scattered-vacancy-exchange.md):** resolved locally for one supporting household or two supporting singles within a bounded atomic exchange; exact 52-resident seed 53 and commute refusal regressions pass.
+
+**2026-12-26 — [Already housed couples chase a single vacancy](../bug_report/2026-12-26-split-couple-vacancy-churn.md):** resolved locally; missing-bed fallback no longer relocates already housed partners. Verified 360 assignment days and 100 generated pressure colonies.
+
+**2026-12-26 — [Prison release leaves a divorced child with the wrong parent](../bug_report/2026-12-26-release-canonical-custody.md):** resolved locally; the release uses the canonical custodian and repairs complete affected households.
+
+**2026-12-26 — [Remarriage sends a new family back to a former spouse](../bug_report/2026-12-26-remarriage-custody-placement.md):** resolved locally; marriage chooses its actual dependent household via the canonical custody index.
+**2026-12-26 — [Windfalls hide recurring meal deficits](../bug_report/2026-12-26-food-windfalls-mask-recurring-deficits.md):** resolved locally; the meal-sustainability projection excludes one-off windfalls and returned exports, while retaining actual imports and all ledger accounting.
+
+**2026-12-26 — [Existing long commutes and shrinking departure ETA](../bug_report/2026-12-26-existing-work-commute-sleep-and-departure.md):** resolved locally; the homeward and departure schedules use the existing planned commute, not new-hire limits or the shrinking remaining ETA alone.
+
 **2026-12-26 — [Auto-play prioritises a Silo over food recovery](../bug_report/2026-12-26-autoplay-silo-before-food-recovery.md):** resolved locally; declining production takes priority over optional food storage and proposals derive actual caps from completed buildings.
 
 **2026-12-26 — [Scheduled absence charges phantom labor](../bug_report/2026-12-26-scheduled-absence-phantom-labor-drain.md):** resolved locally; physiological work cost uses witnessed attendance, including builders, and preserves interrupted night-duty recovery. Focused regressions passed.
@@ -43,7 +55,9 @@
 
 **2026-12-16 — [Worker-owned commands deep-copied the whole colony](../bug_report/2026-12-16-worker-commands-cloned-colony.md):** resolved; 23 more command handlers now mutate the authoritative worker world in place, while isolated fallback, preview and test calls keep copies.
 **2026-12-16 — [Housing kin scans make the assignment tick exceed the worker watchdog](../bug_report/2026-12-16-housing-kin-scan-stalls-assignment-tick.md):** resolved locally; follow-up kin-key indexing and one-pass ranking reduced eight D305 housing pulses by 68%; new live trace pending.
-**2026-12-16 — [Slow worker command dropped before its reply deadline](../bug_report/2026-12-16-recruit-command-dropped-before-reply-deadline.md):** resolved; the frame watchdog now waits for the command reply deadline, and worker-owned recruitment avoids a whole-colony copy and unscheduled housing sweep.
+**2026-12-26 — [Portal macro final-slice work is missing from the navigation ledger](../bug_report/2026-12-26-portal-final-slice-undercount.md):** resolved; all completed macro slices are charged and unrestricted fallback waits for a new slice.
+
+**2026-12-16 — [Slow worker command dropped before its reply deadline](../bug_report/2026-12-16-recruit-command-dropped-before-reply-deadline.md):** resolved; the frame watchdog respects the reply deadline; 26 Dec D330 replay revealed an evening full-colony sweep still ran on recruitment. Newcomer-only seating reduced local command time from 5.16 s to 49.5 ms while preserving the scheduled assignment pipeline.
 **2026-12-16 — [Spotlight cannot start at a built-up Village Square](../bug_report/2026-12-16-spotlight-square-stage-cannot-start.md):** resolved; exact stage marks ignore neighbours that only share their grid tile, and crowded rings seat the largest 6–10 chorus that fits.
 **2026-12-16 — [Relationship measurement missed seeded residents and full days](../bug_report/2026-12-16-relationship-measurement.md)** — resolved.
 

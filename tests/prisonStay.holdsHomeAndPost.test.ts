@@ -221,6 +221,32 @@ describe('custody restoration when a prisoner is released', () => {
     expect(restoreCustodyAfterRelease(father, state.entities)).toEqual([]);
   });
 
+  it('returns a divorced child to the released canonical custodian without requiring adoption metadata', () => {
+    const state = initGame({ skipTerrain: true, seed: FIXTURE_SEED });
+    const prison = completed(BuildingType.Prison, 400, 400, PRISON_ID);
+    const motherHome = completed(BuildingType.House, 100, 100, HOUSE_ID);
+    const fatherHome = completed(BuildingType.House, 200, 100, 903);
+    const mother = human(11, { gender: 'female', residenceBuildingId: motherHome.id, pastPartnerTicks: { 12: 2 } });
+    const father = human(12, { gender: 'male', residenceBuildingId: fatherHome.id, pastPartnerTicks: { 11: 2 },
+      prisonBuildingId: prison.id, prisonerUntilTick: state.tick - 1 });
+    const child = human(13, { age: 8, isJuvenile: true, motherId: mother.id, fatherId: father.id,
+      residenceBuildingId: motherHome.id });
+    const newSpouse = human(14, { residenceBuildingId: fatherHome.id, partnerId: father.id });
+    father.partnerId = newSpouse.id;
+    state.entities = [mother, father, child, newSpouse];
+    state.buildings = [prison, motherHome, fatherHome];
+    motherHome.occupants = [mother.id, child.id];
+    fatherHome.occupants = [father.id, newSpouse.id];
+    prison.occupants = [father.id];
+
+    releasePrisoners(state);
+
+    expect(child.residenceBuildingId).toBe(fatherHome.id);
+    expect(father.residenceBuildingId).toBe(newSpouse.residenceBuildingId);
+    expect(mother.residenceBuildingId).toBe(motherHome.id);
+    expect(fatherHome.occupants).toContain(child.id);
+  });
+
   it('restores custody when the other natural parent died during imprisonment', () => {
     const released = human(7301, { gender: 'male', residenceBuildingId: HOUSE_ID });
     const deceased = human(7302, { gender: 'female', alive: false });

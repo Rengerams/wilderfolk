@@ -153,6 +153,8 @@ export function extractSimPrep(state: WorldState): SimPrepPayload {
     entities: profileSection('rollback.entities', () => (state.entities ?? []).map((e) => ({
       ...e,
       scheduleWorkSegmentsToday: e.scheduleWorkSegmentsToday?.map(row => ({ ...row })),
+      dutyObservationToday: e.dutyObservationToday ? structuredClone(e.dutyObservationToday) : undefined,
+      dutyObservationHistory: e.dutyObservationHistory ? structuredClone(e.dutyObservationHistory) : undefined,
       hospitalDutyCommitment: e.hospitalDutyCommitment ? { ...e.hospitalDutyCommitment, previous: e.hospitalDutyCommitment.previous ? { ...e.hospitalDutyCommitment.previous } : undefined } : undefined,
       battleLeadershipAwards: e.battleLeadershipAwards ? { ...e.battleLeadershipAwards } : undefined,
       skills: e.skills ? { ...e.skills } : e.skills,

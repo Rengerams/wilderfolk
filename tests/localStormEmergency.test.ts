@@ -4,7 +4,7 @@ import type { WorldState } from '../src/game/gameTypes';
 import { createBuilding, initGame } from '../src/game/worldGen';
 import { gameTick } from '../src/game/gameTick';
 import { TICKS_PER_DAY } from '../src/game/dayCycleClock';
-import { getLocalStormEmergency, tickLocalStormEmergency, HOSTILE_WEATHER_ENABLED } from '../src/game/worldEvents';
+import { getLocalEmergency, tickLocalEmergency, HOSTILE_WEATHER_ENABLED } from '../src/game/worldEvents';
 import { setSimSeed } from '../src/game/simRng';
 import { applySimPrep, extractSimPrep } from '../src/game/simWorker/simPrep';
 import { applySimTickDelta, simTickDeltaFromWorld } from '../src/game/simBuffers/simDelta';
@@ -12,6 +12,9 @@ import { buildSaveData, loadGameFromParsed, parseSaveJson } from '../src/game/sa
 import { createInitialView } from '../src/game/viewState';
 import { applyWorkerCommand, WORKER_CMD_PROTO } from '../src/game/simWorker/commands';
 import { REPAIR_COST } from '../src/game/buildingMaintenanceActions';
+import { getEffectiveWorkforceFocus } from '../src/game/workforcePolicy';
+import { isPlayerHuman } from '../src/game/playerHuman';
+import { adjustHumanStamina } from '../src/game/simulation/humanPhysiology';
 import { getPriorityAlerts } from '../src/game/priorityAlerts';
 
 const STORM_DAY = 30;
@@ -40,7 +43,7 @@ function stormWorld(): WorldState {
 describe('bounded local storm emergency', () => {
   it('warns at the real midnight entry point, strikes only its target tomorrow and restores through paid repair', () => {
     let state = gameTick(stormWorld());
-    const warning = getLocalStormEmergency(state);
+    const warning = getLocalEmergency(state);
     expect(HOSTILE_WEATHER_ENABLED).toBe(false);
     expect(warning?.phase).toBe('warning');
     expect(warning?.daysLeft).toBe(1);
@@ -51,19 +54,19 @@ describe('bounded local storm emergency', () => {
     const untouchedBefore = untouched.health;
     expect(getPriorityAlerts(state).find(alert => alert.id === 'local-storm-emergency')?.action).toMatchObject({ type: 'focus_building', buildingId: id });
     // Same-day calls cannot duplicate a warning or damage a building.
-    tickLocalStormEmergency(state);
+    tickLocalEmergency(state);
     expect(warning.building.health).toBe(before);
     const warningLogs = state.eventLog.filter(entry => entry.message.includes('Storm warning for'));
     expect(warningLogs).toHaveLength(1);
     state.tick += TICKS_PER_DAY;
     const stockBeforeStrike = { ...state.resources };
-    tickLocalStormEmergency(state);
+    tickLocalEmergency(state);
     expect(state.resources).toEqual(stockBeforeStrike);
     expect(warning.building.health).toBe(before - Math.ceil(warning.building.maxHealth * 0.3));
     expect(untouched.health).toBe(untouchedBefore);
     const damaged = warning.building.health;
-    expect(getLocalStormEmergency(state)?.phase).toBe('recovery');
-    tickLocalStormEmergency(state);
+    expect(getLocalEmergency(state)?.phase).toBe('recovery');
+    tickLocalEmergency(state);
     expect(warning.building.health).toBe(damaged);
     state.resources.wood = REPAIR_COST.wood;
     state.resources.stone = REPAIR_COST.stone;
@@ -71,9 +74,9 @@ describe('bounded local storm emergency', () => {
     expect(state.resources.wood).toBe(0);
     expect(state.resources.stone).toBe(0);
     expect(state.buildings.find(building => building.id === id)?.health).toBe(warning.building.maxHealth);
-    expect(getLocalStormEmergency(state)).toBeNull();
+    expect(getLocalEmergency(state)).toBeNull();
     state.tick += TICKS_PER_DAY;
-    tickLocalStormEmergency(state);
+    tickLocalEmergency(state);
     expect(state.eventLog.some(entry => entry.message.includes('Local storm recovery complete'))).toBe(true);
     expect(getPriorityAlerts(state).find(alert => alert.id === 'local-storm-emergency')).toBeUndefined();
   });
@@ -82,26 +85,26 @@ describe('bounded local storm emergency', () => {
     const state = stormWorld();
     state.tick += 1;
     setSimSeed(2);
-    tickLocalStormEmergency(state);
+    tickLocalEmergency(state);
     expect(state.storyFlags?.local_storm_last_roll_day).toBe(STORM_DAY);
-    expect(getLocalStormEmergency(state)).toBeNull();
+    expect(getLocalEmergency(state)).toBeNull();
     setSimSeed(1);
-    tickLocalStormEmergency(state);
-    expect(getLocalStormEmergency(state)).toBeNull();
+    tickLocalEmergency(state);
+    expect(getLocalEmergency(state)).toBeNull();
     state.tick += TICKS_PER_DAY;
-    tickLocalStormEmergency(state);
-    const warning = getLocalStormEmergency(state)!;
+    tickLocalEmergency(state);
+    const warning = getLocalEmergency(state)!;
     expect(warning.phase).toBe('warning');
     const before = warning.building.health;
     state.tick += 2 * TICKS_PER_DAY;
-    tickLocalStormEmergency(state);
+    tickLocalEmergency(state);
     expect(warning.building.health).toBe(before);
-    expect(getLocalStormEmergency(state)).toBeNull();
+    expect(getLocalEmergency(state)).toBeNull();
   });
 
   it('keeps warning receipts through saved worlds, worker delta and prep rollback; expiry never heals damage', () => {
     const state = gameTick(stormWorld());
-    const warning = getLocalStormEmergency(state)!;
+    const warning = getLocalEmergency(state)!;
     expect(warning.phase).toBe('warning');
     const parsed = parseSaveJson(JSON.stringify(buildSaveData(state, createInitialView(state.width, state.height))));
     expect(parsed.valid).toBe(true);
@@ -109,29 +112,140 @@ describe('bounded local storm emergency', () => {
     const load = loadGameFromParsed(parsed.parsed);
     if (!load) throw new Error('Expected restored world');
     const world = load.world;
-    expect(getLocalStormEmergency(world)?.building.id).toBe(warning.building.id);
+    expect(getLocalEmergency(world)?.building.id).toBe(warning.building.id);
     const replica = structuredClone(world);
     const prep = extractSimPrep(world);
     world.tick += TICKS_PER_DAY;
-    tickLocalStormEmergency(world);
-    const struck = getLocalStormEmergency(world)!;
+    tickLocalEmergency(world);
+    const struck = getLocalEmergency(world)!;
     expect(struck.phase).toBe('recovery');
     applySimTickDelta(replica, simTickDeltaFromWorld(world));
-    expect(getLocalStormEmergency(replica)?.building.health).toBe(struck.building.health);
+    expect(getLocalEmergency(replica)?.building.health).toBe(struck.building.health);
     applySimPrep(world, prep);
-    expect(getLocalStormEmergency(world)?.phase).toBe('warning');
+    expect(getLocalEmergency(world)?.phase).toBe('warning');
     // Recovery priority ends after 14 days; damage stays until ordinary paid repair.
     replica.tick += 14 * TICKS_PER_DAY;
     const hp = replica.buildings.find(building => building.id === struck.building.id)!.health;
-    tickLocalStormEmergency(replica);
-    expect(getLocalStormEmergency(replica)).toBeNull();
+    tickLocalEmergency(replica);
+    expect(getLocalEmergency(replica)).toBeNull();
     expect(replica.buildings.find(building => building.id === struck.building.id)?.health).toBe(hp);
     expect(replica.eventLog.some(entry => entry.message.includes('emergency priority ended'))).toBe(true);
     const warnedDay = replica.storyFlags?.local_storm_warned_day;
     replica.weather = WeatherType.Storm;
     setSimSeed(1);
     replica.tick += TICKS_PER_DAY;
-    tickLocalStormEmergency(replica);
+    tickLocalEmergency(replica);
     expect(replica.storyFlags?.local_storm_warned_day).toBe(warnedDay);
+  });
+});
+
+function fireWorld(): WorldState {
+  const state = stormWorld();
+  const target = state.buildings[0];
+  target.health = 80;
+  state.weather = WeatherType.Drought;
+  setSimSeed(12);
+  return state;
+}
+
+describe('preventable local fire', () => {
+  it('warns during a real midnight drought, lets paid maintenance prevent fire, and shares the cooldown with storms', () => {
+    let state = gameTick(fireWorld());
+    const warning = getLocalEmergency(state);
+    expect(warning).toMatchObject({ kind: 'fire', phase: 'warning', preventiveRepair: true, building: { id: 100 } });
+    expect(getPriorityAlerts(state).find(alert => alert.id === 'local-fire-emergency')?.detail).toContain('repair before midnight');
+    state.resources.wood = REPAIR_COST.wood;
+    state.resources.stone = REPAIR_COST.stone;
+    state = applyWorkerCommand(state, { proto: WORKER_CMD_PROTO, op: 'repairBuilding', buildingId: 100 });
+    expect(state.resources.wood).toBe(0);
+    expect(state.resources.stone).toBe(0);
+    expect(getLocalEmergency(state)).toBeNull();
+    state.tick += TICKS_PER_DAY;
+    tickLocalEmergency(state);
+    expect(state.buildings.find(building => building.id === 100)?.health).toBe(100);
+    expect(state.eventLog.some(entry => entry.message.includes('local fire warning closed without new building damage'))).toBe(true);
+    state.tick += TICKS_PER_DAY;
+    state.weather = WeatherType.Storm;
+    setSimSeed(1);
+    tickLocalEmergency(state);
+    expect(state.storyFlags?.local_storm_warned_day).toBeUndefined();
+  });
+
+  it('persists fire warnings and strikes only the deteriorated target, once, without changing stocks', () => {
+    const state = gameTick(fireWorld());
+    const parsed = parseSaveJson(JSON.stringify(buildSaveData(state, createInitialView(state.width, state.height))));
+    if (!parsed.valid) throw new Error('Expected supported save');
+    const load = loadGameFromParsed(parsed.parsed);
+    if (!load) throw new Error('Expected restored world');
+    const world = load.world;
+    expect(getLocalEmergency(world)).toMatchObject({ kind: 'fire', phase: 'warning', building: { id: 100 } });
+    const replica = structuredClone(world);
+    const stockBefore = { ...world.resources };
+    world.tick += TICKS_PER_DAY;
+    tickLocalEmergency(world);
+    expect(world.resources).toEqual(stockBefore);
+    expect(getLocalEmergency(world)).toMatchObject({ kind: 'fire', phase: 'recovery', building: { id: 100, health: 40 } });
+    expect(world.buildings.find(building => building.id === 101)?.health).toBe(100);
+    tickLocalEmergency(world);
+    applySimTickDelta(replica, simTickDeltaFromWorld(world));
+    expect(getLocalEmergency(replica)).toMatchObject({ kind: 'fire', phase: 'recovery', building: { id: 100, health: 40 } });
+  });
+
+  it('allows a road to receive the same bounded storm damage without demolition', () => {
+    const state = stormWorld();
+    const road = createBuilding(BuildingType.Road, state.buildings[0].x, state.buildings[0].y, 100);
+    road.completed = true;
+    road.constructionProgress = 100;
+    state.buildings = [road];
+    const warned = gameTick(state);
+    expect(getLocalEmergency(warned)).toMatchObject({ kind: 'storm', building: { id: 100, type: BuildingType.Road } });
+    warned.tick += TICKS_PER_DAY;
+    tickLocalEmergency(warned);
+    expect(getLocalEmergency(warned)).toMatchObject({ phase: 'recovery', building: { id: 100, health: 70, completed: true } });
+  });
+});
+
+describe('local medical pressure from actual care demand', () => {
+  it('warns at midnight with elevated ecology illness risk, persists a care priority and closes when needs recover', () => {
+    const state = stormWorld();
+    state.weather = WeatherType.Clear;
+    state.valleyStage = 'damaged';
+    const home = state.buildings[0];
+    const patients = state.entities.filter(person => isPlayerHuman(person) && person.alive).slice(0, 2);
+    expect(patients).toHaveLength(2);
+    for (const person of patients) {
+      person.residenceBuildingId = home.id;
+      person.x = home.x;
+      person.y = home.y;
+      adjustHumanStamina(person, -95);
+    }
+    home.occupants = patients.map(person => person.id);
+    setSimSeed(4);
+    const warned = gameTick(state);
+    expect(getLocalEmergency(warned)).toMatchObject({ kind: 'illness', building: { id: home.id }, daysLeft: 7 });
+    expect(getEffectiveWorkforceFocus(warned)).toContain('healthcare');
+    expect(getPriorityAlerts(warned).find(alert => alert.id === 'local-illness-emergency')?.detail).toContain('existing care needs');
+    expect(warned.workforceFocus ?? []).not.toContain('healthcare');
+    const parsed = parseSaveJson(JSON.stringify(buildSaveData(warned, createInitialView(warned.width, warned.height))));
+    if (!parsed.valid) throw new Error('Expected supported save');
+    const restored = loadGameFromParsed(parsed.parsed)?.world;
+    if (!restored) throw new Error('Expected restored world');
+    expect(getEffectiveWorkforceFocus(restored)).toContain('healthcare');
+    const replica = structuredClone(restored);
+    for (const person of restored.entities.filter(entity => patients.some(patient => patient.id === entity.id))) {
+      adjustHumanStamina(person, 100);
+    }
+    restored.tick += TICKS_PER_DAY;
+    tickLocalEmergency(restored);
+    expect(getLocalEmergency(restored)).toBeNull();
+    expect(getEffectiveWorkforceFocus(restored)).not.toContain('healthcare');
+    applySimTickDelta(replica, simTickDeltaFromWorld(restored));
+    expect(getEffectiveWorkforceFocus(replica)).not.toContain('healthcare');
+    expect(restored.eventLog.some(entry => entry.message.includes('Local medical-pressure priority ended'))).toBe(true);
+    restored.weather = WeatherType.Storm;
+    restored.tick += TICKS_PER_DAY;
+    setSimSeed(1);
+    tickLocalEmergency(restored);
+    expect(restored.storyFlags?.local_storm_warned_day).toBeUndefined();
   });
 });

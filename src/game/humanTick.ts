@@ -8,7 +8,7 @@ import { faceVelocity, ROAD_SPEED_MULT } from './simulation/movementSteering';
 import { OFFSCREEN_HUMAN_THROTTLE, isInFocus } from './simFocus';
 import { getChurchStrength } from './workforce';
 import { getJobForBuilding } from './skills';
-import { resolveWorkPresence } from './workAbsence';
+import { resolveWorkPresence, observeMissedDutyReason } from './workAbsence';
 import { isDutyCommuteDue, resolveShift } from './workDuty';
 import { isPrisonerInCell } from './prisonShifts';
 import { buildConstructionCrewIndex, resolveHumanWorkplace } from './workforceSummary';
@@ -53,7 +53,7 @@ import {
   applyEducationGraduation,
   creditChildSchoolDay,
   findStaffedSchools,
-  hasTeacherPresent,
+  schoolInstructionStatus,
   syncSchoolAssignments,
   recordChildSchoolTick,
   isAttendingSchool,
@@ -157,7 +157,7 @@ import {
 } from './simulation/humanRelationships';
 import { flushRelationshipDiagnostics } from './relationshipDiagnostics';
 import { isMarriedOrExpecting } from './relationships';
-import { recordPresentWorkTick, recordScheduleWorkTick } from './workAttendance';
+import { recordPresentWorkTick, recordScheduleWorkTick, recordObservedDutyTick } from './workAttendance';
 
 import { syncEntityGrids } from './simulation/simulationEntities';
 
@@ -445,9 +445,10 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
   const schoolAssignments = syncSchoolAssignments(allHumans, updatedBuildings, isNewCalendarDay, config.speed);
 
   // A school day needs its teacher in the classroom too: sample that presence once for the tick.
-  const schoolsWithTeacherPresent = new Set<number>();
+  const schoolsWithTeacherPresent = new Map<number, 'present' | 'specialist'>();
   for (const school of findStaffedSchools(updatedBuildings)) {
-    if (hasTeacherPresent(school, entityById)) schoolsWithTeacherPresent.add(school.id);
+    const instruction = schoolInstructionStatus(school, entityById);
+    if (instruction !== 'absent') schoolsWithTeacherPresent.set(school.id, instruction);
   }
 
   // Only the building half of the camp anchor is tick-stable: entities move in this loop, so the
@@ -596,7 +597,6 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
     const commuteLeadHours = workplace
       ? commuteLeadHoursFor(commuteDistanceToBuilding(entity, workplace), config.speed)
       : 0;
-    const hospitalCommuteDue = isHospitalDoctor && isDutyCommuteDue(shift, state.tick, commuteLeadHours);
     const schoolResidence = entity.residenceBuildingId == null
       ? undefined : buildingById.get(entity.residenceBuildingId);
     const { onShift: onSchoolShift, commuteDue: schoolCommuteDue } = resolveSchoolSchedule(
@@ -653,10 +653,15 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
     const distanceFromHome = workplace
       ? commuteDistanceFromResidence(entity, residenceForSleep, workplace) : 0;
     const scheduledCommuteHours = workplace && !shift.patrolAssignment
-      ? Math.min(MAX_ASSIGNABLE_COMMUTE_HOURS,
-        Math.max(commuteLeadHoursFor(distanceFromHome, config.speed),
-          isPrisonGuardAtPost ? estimatedPrisonHours : 0))
-        + (isPrisonGuardAtPost ? 0.5 : 0) : 0;
+      ? isPrisonGuardAtPost
+        ? Math.min(MAX_ASSIGNABLE_COMMUTE_HOURS,
+          Math.max(commuteLeadHoursFor(distanceFromHome, config.speed), estimatedPrisonHours)) + 0.5
+        : commuteLeadHoursFor(distanceFromHome, config.speed)
+      : 0;
+    // A shrinking remaining ETA must not cancel the departure promised by the home sleep plan.
+    const departureLeadHours = Math.max(commuteLeadHours,
+      entity.hotelStayBuildingId != null ? 0 : scheduledCommuteHours);
+    const hospitalCommuteDue = isHospitalDoctor && isDutyCommuteDue(shift, state.tick, departureLeadHours);
     // Children have a mandatory home/sleep window even without a workplace. School commute
     // is still protected by the existing duty gates below.
     const preShiftSleep = childSleepPlan(entity, hourOfDay)
@@ -666,13 +671,13 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
     // is what stops a workplace's output from tracking where the camera happens to be.
     const onJobShift = shift.onShift || onSchoolShift;
     const venueWork = (isInnkeeper || isHotelier) && workplace != null;
-    const venueCommuteDue = venueWork && !shift.onShift && isDutyCommuteDue(shift, state.tick, commuteLeadHours);
+    const venueCommuteDue = venueWork && !shift.onShift && isDutyCommuteDue(shift, state.tick, departureLeadHours);
     const workCommuteDue = shift.patrolAssignment ? false : venueWork ? shift.onShift || venueCommuteDue
       : isHospitalDoctor ? hospitalCommuteDue
       : isPrisonGuardAtPost ? prisonCommuteDue : workplace != null
         && isWorkDay(state.tick)
         && (goWorkTime || onWorkCommuteHours
-          || isWithinWorkCommuteLead(state.tick, workSchedule.startHour, commuteLeadHours));
+          || isWithinWorkCommuteLead(state.tick, workSchedule.startHour, departureLeadHours));
 
     // Work wins over revelry: the festival gathering is the free-time case (see `isFestivalGatherer`).
     const recoveringSleep = (entity.needs?.sleepRecoveryUntilTick ?? 0) > state.tick;
@@ -715,6 +720,11 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
       if (workPresence != null) {
         recordPresentWorkTick(entity, 1, workplace?.id, workPresence);
       }
+      recordObservedDutyTick(entity, state.tick, workPresence === undefined
+        ? observeMissedDutyReason(entity, workplace, state.tick, {
+            indoorBuilding: previousIndoorBuildingId == null ? undefined : buildingById.get(previousIndoorBuildingId),
+            goingToHospital, threatened: !!huntingWere,
+          }) : undefined);
     }
 
 
@@ -1127,6 +1137,7 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
         hourOfDay,
         schoolsWithTeacherPresent.has(schoolTarget.id),
         state.tick,
+        schoolsWithTeacherPresent.get(schoolTarget.id) === 'specialist',
       );
     } else if (
       tickTavernService({
@@ -1742,7 +1753,7 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
       const ty = Math.floor(entity.y / 10);
       if (tx < 0 || ty < 0 || tx >= walkGrid.cols || ty >= walkGrid.rows) continue;
       if (walkGrid.blocked[ty * walkGrid.cols + tx] === 0) continue;
-      const safe = nearestWalkableWorldPoint(state.worldMap, state.buildings, entity.x, entity.y);
+      const safe = nearestWalkableWorldPoint(state.worldMap, state.buildings, entity.x, entity.y, undefined, walkGrid);
       if (!safe) continue;
       entity.x = safe.x;
       entity.y = safe.y;

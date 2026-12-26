@@ -1,6 +1,6 @@
 import type { WorldState } from './gameTypes';
 import { BUILDING_CONFIGS, BuildingType } from './gameTypes';
-import { getLocalStormEmergency } from './worldEvents';
+import { getLocalEmergency } from './worldEvents';
 import { REPAIR_COST, getRepairBuildingEligibilityFor } from './buildingMaintenanceActions';
 import { countHomelessSettlers, isAssignableHome } from './housingModel';
 import { collectFamilyHousingShortages } from './housingPipeline';
@@ -107,16 +107,23 @@ export function getPriorityAlerts(state: WorldState): PriorityAlert[] {
     });
   }
 
-  const storm = getLocalStormEmergency(state);
-  if (storm) {
-    const building = storm.building;
+  const emergency = getLocalEmergency(state);
+  if (emergency?.kind === 'illness') {
+    alerts.push({
+      id: 'local-illness-emergency', severity: 'warning', icon: '⚕️', title: 'Local medical-pressure advisory',
+      detail: `${BUILDING_CONFIGS[emergency.building.type].label} #${emergency.building.id} — ecological illness risk and existing care needs; healthcare staffing prioritised when food is secure for up to ${emergency.daysLeft} more days`,
+      action: { type: 'focus_building', buildingId: emergency.building.id, ...getBuildingCenter(emergency.building) },
+    });
+  } else if (emergency) {
+    const building = emergency.building;
     const label = BUILDING_CONFIGS[building.type].label;
     const repair = getRepairBuildingEligibilityFor(state, building);
     alerts.push({
-      id: 'local-storm-emergency', severity: 'warning', icon: '⛈️',
-      title: storm.phase === 'warning' ? 'Local storm warning' : 'Storm repair needed',
-      detail: storm.phase === 'warning'
-        ? `${label} #${building.id} at risk overnight — reserve ${REPAIR_COST.wood} wood and ${REPAIR_COST.stone} stone`
+      id: `local-${emergency.kind}-emergency`, severity: 'warning', icon: emergency.kind === 'fire' ? '🔥' : '⛈️',
+      title: emergency.phase === 'warning' ? `Local ${emergency.kind} warning` : `${emergency.label} repair needed`,
+      detail: emergency.phase === 'warning'
+        ? emergency.preventiveRepair ? `${label} #${building.id} — ${repair.ok ? 'repair before midnight to prevent fire' : repair.blockReason}`
+          : `${label} #${building.id} at risk overnight — reserve ${REPAIR_COST.wood} wood and ${REPAIR_COST.stone} stone`
         : `${label} #${building.id} — ${repair.ok ? 'select and repair' : repair.blockReason}`,
       action: { type: 'focus_building', buildingId: building.id, ...getBuildingCenter(building) },
     });

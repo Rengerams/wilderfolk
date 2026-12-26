@@ -73,6 +73,7 @@ export const WORLD_STATE_SAVE_KEYS = [
  * (Not top-level WORLD_STATE_SAVE_KEYS — those are world-level only.)
  */
 export const ENTITY_PERSISTED_FIELDS = [
+  'schoolSpecialistTicksToday',
   'genomeV2',
   'marks',
   'skills', 'needs', 'careerHistory', 'careerMilestones', 'hiringDecisionReceipt', 'dialogueRecentScenes', 'dialogueRecentLines',
@@ -81,7 +82,7 @@ export const ENTITY_PERSISTED_FIELDS = [
   'formerSpouseId', 'affairCandidateId', 'affairCandidates', 'factionWander',
   'scheduleWorkedTicksToday', 'schedulePresentTicksToday', 'schedulePresentSiteIdToday', 'scheduleLastWorkedHours',
   'scheduleWorkedSiteIdToday', 'scheduleLastWorkedSiteId',
-  'scheduleWorkedJobToday', 'scheduleLastWorkedJob', 'scheduleWorkSegmentsToday',
+  'scheduleWorkedJobToday', 'scheduleLastWorkedJob', 'scheduleWorkSegmentsToday', 'dutyObservationToday', 'dutyObservationHistory',
   'hospitalDutyCommitment', 'hospitalDutyRestUntilTick', 'prisonDutyCommitment',
   'battleLeadershipMerit',
   'raidDeploymentId', 'departedAlive', 'battleLeadershipAwards',

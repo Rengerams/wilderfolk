@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BuildingType, JobType, MapSize } from '../src/game/gameTypes';
-import { districtAt, normalizeDistrictPlan, summarizeDistricts, type DistrictDraft } from '../src/game/districts';
+import { BuildingType, EntityType, JobType, MapSize, TerrainType } from '../src/game/gameTypes';
+import { auditDistrictRoutes, districtAt, normalizeDistrictPlan, previewDistrictBoundary, summarizeDistricts, type DistrictDraft } from '../src/game/districts';
 import { initGame } from '../src/game/worldGen';
 import { applyWorkerCommand, extractCommandDelta, isWorkerCommand } from '../src/game/simWorker/commands';
 import { applySimTickDelta } from '../src/game/simBuffers/simDelta';
@@ -8,6 +8,7 @@ import { extractSimPrep, applySimPrep } from '../src/game/simWorker/simPrep';
 import { buildSaveData, loadGameFromParsed, parseSaveJson } from '../src/game/saveLoad';
 import { createInitialView } from '../src/game/viewState';
 import { building, human } from '../src/test/factories';
+import { testWorldMap } from '../src/test/worldMapFixtures';
 
 const WEST: DistrictDraft = { name: 'West', kind: 'residential', left: 0, top: 0, right: 100, bottom: 200 };
 const EAST: DistrictDraft = { name: 'East', kind: 'industrial', left: 100, top: 0, right: 200, bottom: 200 };
@@ -76,5 +77,41 @@ describe('district command, map and inspector', () => {
     expect(west).toMatchObject({ residents: 3, adults: 2, workingResidents: 1, idleResidents: 1, jobs: 0, outgoingWorkers: 1, completedBuildings: 1 });
     expect(east).toMatchObject({ residents: 0, jobs: 1, incomingWorkers: 1, defenses: 1, damagedBuildings: 1, completedBuildings: 2 });
     expect(world.entities[0].workerBuildingId).toBe(2);
+  });
+
+  it('projects local amenities, real safety indicators and assigned route evidence without changing the colony', () => {
+    const initial = initGame({ seed: 163, size: MapSize.Medium, width: 320, height: 320, skipTerrain: true });
+    const world = applyWorkerCommand(applyWorkerCommand(initial, command(WEST)), command(EAST));
+    world.worldMap = testWorldMap({ tilesX: 32, tilesY: 32, tileType: x => x === 10 ? TerrainType.River : undefined });
+    world.buildings = [
+      building(1, BuildingType.House, { x: 20, y: 30 }),
+      building(2, BuildingType.School, { x: 20, y: 100, occupants: [6] }),
+      building(3, BuildingType.Mine, { x: 140, y: 80, occupants: [1] }),
+      building(4, BuildingType.Hospital, { x: 150, y: 120 }),
+      building(5, BuildingType.Hotel, { x: 150, y: 160, occupants: [8] }),
+      building(6, BuildingType.Barracks, { x: 70, y: 140, occupants: [7] }),
+      building(7, BuildingType.Garden, { x: 10, y: 160, completed: false }),
+    ];
+    world.entities = [
+      human(1, { residenceBuildingId: 1, workerBuildingId: 3, job: JobType.Miner }),
+      human(2, { residenceBuildingId: 1, age: 7, schoolBuildingId: 2 }),
+      human(3, { residenceBuildingId: 1, age: 8 }),
+      human(6, { workerBuildingId: 2, job: JobType.Teacher }),
+      human(7, { workerBuildingId: 6, job: JobType.Soldier }),
+      human(8, { workerBuildingId: 5, job: JobType.Hotelier }),
+      human(9, { type: EntityType.Wolf, x: 50, y: 60 }),
+      human(10, { type: EntityType.Wolf, x: 50, y: 60, tamedBy: 7 }),
+    ];
+    const before = structuredClone(world.districtPlan);
+    const [west, east] = summarizeDistricts(world);
+    expect(west).toMatchObject({ schoolAgeResidents: 2, pupils: 1, schoolSeats: 10, barracksGuards: 1,
+      untamedPredators: 1, underConstruction: 1, buildingMix: { housing: 1, community: 1, defense: 1 } });
+    expect(east).toMatchObject({ hospitals: 1, staffedHospitals: 0, hotels: 1, staffedHotels: 1, untamedPredators: 0 });
+    expect(auditDistrictRoutes(world, 1)).toMatchObject({
+      work: { withinLimit: 0, overLimit: 0, unreachable: 1, unresolved: 0 },
+      school: { withinLimit: 1, overLimit: 0, unreachable: 0, unresolved: 0 },
+    });
+    expect(previewDistrictBoundary(world, { ...WEST, right: 15 }, 1)).toMatchObject({ residents: 0 });
+    expect(world.districtPlan).toEqual(before);
   });
 });

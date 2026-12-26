@@ -1,9 +1,10 @@
+import { getAvailableStorageHeadroom } from './resourceUtils';
 import { moveResident } from './housingPipeline';
 import { isStripBuildType, MAX_STRIP_SEGMENTS } from './stripBuild';
 import type { Building, WorldState } from './gameTypes';
 import { BuildingType, LEVEL_BENEFIT_BUILDING_TYPES } from './gameTypes';
 import { getBuildingConfig } from './buildingConfig';
-import { addResource, updateStorageCaps } from './economy';
+import { addResource, computeStorageMax, updateStorageCaps } from './economy';
 import { getBuildingCenter } from './buildingGeometry';
 import { addFloatingText, addNotification, createDeathParticles, impulseScreenShake } from './simEffects';
 import { assignMissingWorkers, removeWorkerTransition, restoreWorkerRosterAfterCustody } from './workforce';
@@ -18,6 +19,7 @@ import { invalidatePopulationSnapshotCache } from './populationGrowth';
 export const REPAIR_COST = { wood: 10, stone: 5 } as const;
 const BUILDING_REFUND_RATIO = 0.5;
 const MAX_DEMOLITION_EFFECTS = 8;
+export const MAX_COUNCIL_DEMOLITIONS = 50;
 /** Upgrade ceiling: a completed building may reach this level, no further. */
 const MAX_BUILDING_LEVEL = 3;
 
@@ -310,19 +312,59 @@ function removeBuildingsFromState(state: WorldState, buildings: readonly Buildin
  * Half a removed building's build cost, credited through `addResource` (storage-cap owner) so the
  * refund clamps. One owner for the refund rule; returns what was actually accepted.
  */
-export function refundBuildingCost(
-  state: WorldState,
-  type: BuildingType,
-): { wood: number; stone: number; gold: number } {
-  const config = getBuildingConfig(type);
-  const refundWood = Math.floor(config.cost.wood * BUILDING_REFUND_RATIO);
-  const refundStone = Math.floor(config.cost.stone * BUILDING_REFUND_RATIO);
-  const refundGold = Math.floor(config.cost.gold * BUILDING_REFUND_RATIO);
-  return {
-    wood: addResource(state, 'wood', refundWood),
-    stone: addResource(state, 'stone', refundStone),
-    gold: addResource(state, 'gold', refundGold),
-  };
+function buildingRefundOffer(type: BuildingType): { wood: number; stone: number; gold: number } {
+  const { cost } = getBuildingConfig(type);
+  return { wood: Math.floor(cost.wood * BUILDING_REFUND_RATIO), stone: Math.floor(cost.stone * BUILDING_REFUND_RATIO), gold: Math.floor(cost.gold * BUILDING_REFUND_RATIO) };
+}
+
+export function refundBuildingCost(state: WorldState, type: BuildingType): { wood: number; stone: number; gold: number } {
+  const offer = buildingRefundOffer(type);
+  return { wood: addResource(state, 'wood', offer.wood), stone: addResource(state, 'stone', offer.stone), gold: addResource(state, 'gold', offer.gold) };
+}
+
+/** A confirmed council selection cannot silently become a partial removal. */
+function councilDemolitionSites(state: WorldState, ids: readonly number[]) {
+  if (!ids.length || ids.length > MAX_COUNCIL_DEMOLITIONS || new Set(ids).size !== ids.length) return null;
+  const selected = new Set(ids);
+  const sites = state.buildings.filter(building => selected.has(building.id));
+  return sites.length === ids.length ? sites : null;
+}
+
+/** Direct impact only; existing housing/workforce owners reconcile affected assignments after removal. */
+export function previewCouncilDemolition(state: WorldState, ids: readonly number[]) {
+  const sites = councilDemolitionSites(state, ids);
+  if (!sites) return null;
+  const selected = new Set(sites.map(site => site.id));
+  const remaining = state.buildings.filter(site => !selected.has(site.id));
+  const offered = { wood: 0, stone: 0, gold: 0 };
+  for (const site of sites) {
+    const offer = buildingRefundOffer(site.type);
+    for (const key of ['wood', 'stone', 'gold'] as const) offered[key] += offer[key];
+  }
+  // The actual owner credits refund before updating capacity; over-cap stores are not destroyed.
+  const refund = { wood: 0, stone: 0, gold: 0 };
+  for (const key of ['wood', 'stone', 'gold'] as const) refund[key] = Math.min(offered[key], getAvailableStorageHeadroom(state, key));
+  const capacity = computeStorageMax(remaining);
+  const overCapacity = { wood: 0, stone: 0, gold: 0, food: 0, iron: 0 };
+  for (const key of ['wood', 'stone', 'gold', 'food', 'iron'] as const) {
+    const returned = key === 'food' || key === 'iron' ? 0 : refund[key];
+    overCapacity[key] = Math.max(0, state.resources[key] + returned - capacity[key]);
+  }
+  const affected = { home: 0, job: 0, school: 0, custody: 0 };
+  for (const person of state.entities) {
+    if (!person.alive) continue;
+    if (selected.has(person.residenceBuildingId ?? -1)) affected.home++;
+    if (selected.has(person.workerBuildingId ?? -1)) affected.job++;
+    if (selected.has(person.schoolBuildingId ?? -1)) affected.school++;
+    if (selected.has(person.prisonBuildingId ?? -1)) affected.custody++;
+  }
+  return { ids: sites.map(site => site.id), sites: sites.map(site => ({ id: site.id, label: getBuildingConfig(site.type).label })), offered, refund, capacity, overCapacity, affected,
+    displacedCrewSlots: sites.reduce((count, site) => count + (!site.completed ? site.occupants.length : 0), 0) };
+}
+
+export function demolishCouncilSelection(state: WorldState, ids: readonly number[]): WorldState {
+  const sites = councilDemolitionSites(state, ids);
+  return sites ? demolishBuildingsInPlace(state, sites.map(site => site.id)) : state;
 }
 
 /** A completed player gate toggles between an open passage and a solid obstacle. */

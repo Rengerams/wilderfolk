@@ -1,3 +1,4 @@
+import type { DutyObservationDay } from './workAttendanceHistory';
 // Entity types as const object
 import type { Resources } from './resourceTypes';
 import type { ValleyStage, EcosystemMetrics } from './ecologyTypes';
@@ -335,6 +336,8 @@ export interface Entity {
   isJuvenile: boolean;
   schoolDays?: number;
   schoolTicksToday?: number;
+  /** Subset of actual classroom ticks witnessed with a teaching specialist present. */
+  schoolSpecialistTicksToday?: number;
   schoolBuildingId?: number;
   /** One playmate choice per colony day, persisted across save/load and worker replay. */
   /** Cached adult leisure companion search, including a failed search, for a bounded interval. */
@@ -369,6 +372,9 @@ export interface Entity {
   scheduleLastWorkedJob?: JobType | null;
   /** Current-day site/job provenance, with legacy aggregate counters retained for inspection. */
   scheduleWorkSegmentsToday?: WorkAttendanceSegment[];
+  /** Actual on-duty observations only; older saves have no explanation history. */
+  dutyObservationToday?: DutyObservationDay;
+  dutyObservationHistory?: DutyObservationDay[];
   educated?: boolean;
   /** The one inherited genotype; absent only in a pre-migration/dead/foreign subject. */
   genomeV2?: GenomeV2;

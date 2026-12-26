@@ -1,3 +1,4 @@
+import { normalizeDutyObservationDay, normalizeDutyObservationHistory } from './workAttendanceHistory';
 import { normalizeHiringDecisionReceipt } from './workforceDecisionHistory';
 import { legacyHumanNeeds, normalizeHumanNeeds } from './simulation/humanPhysiology';
 import { isFiniteNumber, isNonEmptyString } from './inputGuards';
@@ -159,6 +160,11 @@ function migrateEntityPersistedFields(entity: Entity, saved: Partial<Entity>, ti
       (entity as unknown as Record<string, unknown>)[key] = value;
     }
   }
+  const specialistTicks = entity.schoolSpecialistTicksToday;
+  if (specialistTicks !== undefined && (!Number.isSafeInteger(specialistTicks) || specialistTicks < 0
+    || !Number.isSafeInteger(entity.schoolTicksToday) || specialistTicks > (entity.schoolTicksToday ?? 0))) {
+    entity.schoolSpecialistTicksToday = undefined;
+  }
   const wander = entity.factionWander;
   if (wander !== undefined && (
     !wander || !isForeignFaction(entity.faction)
@@ -201,6 +207,8 @@ function migrateEntityPersistedFields(entity: Entity, saved: Partial<Entity>, ti
     entity.scheduleLastWorkedJob = validJob(saved.scheduleLastWorkedJob)
       ? saved.scheduleLastWorkedJob : undefined;
     entity.scheduleWorkSegmentsToday = normalizeSavedWorkSegments(saved.scheduleWorkSegmentsToday, tickScale);
+    entity.dutyObservationToday = normalizeDutyObservationDay(saved.dutyObservationToday, tickScale);
+    entity.dutyObservationHistory = normalizeDutyObservationHistory(saved.dutyObservationHistory, tickScale);
     if (entity.scheduleWorkSegmentsToday === undefined && !isWorkAttendanceSnapshotValid(entity, TICKS_PER_DAY / tickScale)) {
       entity.scheduleWorkSegmentsToday = [];
       entity.scheduleWorkedTicksToday = 0;
@@ -763,6 +771,7 @@ const ENTITY_TICK_FIELDS = [
   'combatTicks',
   // Today's accumulators are tick counts too, and every reader converts them at TICKS_PER_HOUR.
   'schoolTicksToday',
+  'schoolSpecialistTicksToday',
   'scheduleWorkedTicksToday',
   'schedulePresentTicksToday',
 ] as const satisfies readonly (keyof Entity)[];

@@ -2,6 +2,26 @@
 
 ## 0.6.5.3 [Unreleased]
 
+- **Fixed (26 Dec 2026):** Recruiting a settler no longer runs the whole town's housing and workforce optimisation. A newcomer gets a lawful bed when available; the regular assignment pulse handles the rest.
+
+- **Performance (26 Dec 2026):** Reuse the prepared navigation grid while repairing blocked human positions, and charge the portal ledger for its last partial slice.
+- **Added (26 Dec 2026):** District inspectors show local amenities, school capacity, guard rosters, predator presence and building mix. Check assigned work and school routes against real paths, and preview boundary changes before saving.
+- **Added (26 Dec 2026):** Rare local medical advisories combine ecological illness risk and existing care demand. For up to seven days, healthcare vacancies and Hospital construction or research receive practical priority without overriding food safety or inventing disease.
+
+- **Added (26 Dec 2026):** Drought can trigger a local fire warning at a deteriorated building. Timely paid maintenance prevents the strike; neglected warnings cause bounded damage. Storms can damage a road; emergency priority shares one cooldown.
+- **Fixed (26 Dec 2026):** The most fragmented full-colony custody reunion can now combine two lone vacancies by moving two singles from one full home, preserving their commutes and kin obligations in a single bounded exchange.
+
+- **Fixed (26 Dec 2026):** A separated family can reunite across three full homes when a single additional intact household move consolidates its old beds. The entire exchange is atomic and added moves cannot worsen work or school travel.
+
+- **Fixed (26 Dec 2026):** Housed partners stop chasing the same lone vacant bed when no home fits them together. They keep their existing beds until a feasible reunion becomes available.
+
+- **Fixed (26 Dec 2026):** A released prisoner regains their canonical child custody immediately even when no temporary adoption was needed; the release repair includes intact affected households, not isolated parents.
+
+- **Fixed (26 Dec 2026):** Remarried parents move with their actual dependent children, not children whose custody belongs to a former spouse. The marriage move no longer creates unnecessary reunions with former partners.
+- **Fixed (26 Dec 2026):** Returned caravan food, raids and one-off rewards no longer disguise a recurring meal shortage in growth decisions. Actual trade deliveries still count; every accepted unit remains in the food ledger.
+
+- **Fixed (26 Dec 2026):** Long-standing jobs reserve the actual planned home commute before sleep, and workers no longer cancel morning departures as the remaining travel time shrinks. Hiring limits, duty rosters and witnessed attendance are unchanged.
+
 - **Fixed (26 Dec 2026):** The district editor closes on colony transitions, preventing a pending boundary or selection from leaking into another save.
 
 - **Added (26 Dec 2026):** Optional district expansion preferences guide auto-play placement of compatible buildings. Legal road frontage and commute checks remain binding, with a normal fallback when the preferred area cannot serve the need.
@@ -39,6 +59,11 @@
 - **Added (26 Dec 2026):** Seasonal preparedness in Nature tracks food reserve days, recent stock flow, future winter heating costs and storage gaps, vacant assignable beds, homelessness and material reserves.
 
 ## 0.6.5.2 — 26 Dec 2026
+
+- **Careers (26 Dec 2026):** Experienced doctors, officials and teachers unlock bounded bonuses to actual hospital recovery, civic comfort and witnessed classroom learning. No extra career days, attendance or resources are invented.
+- Plan multi-building removals with actual refund, storage and route-impact previews; confirm once to execute the real batch. Compare trade policies against current resource and import-storage limits.
+
+- Daily council records actual witnessed and missed duty, with bounded observed causes, and compares retained attendance, food and Chronicle history without inventing legacy reasons.
 
 - **Release (26 Dec 2026):** Synchronize browser, game and desktop versions for 0.6.5.2; refresh the introduction and release notes while retaining supported save formats.
 

@@ -75,6 +75,84 @@ describe('an oversized custodian group splits across homes', () => {
     expect(unit.map((member) => member.residenceBuildingId)).toEqual(before);
   });
 
+  it.each([false, true])('consolidates split family beds only with a safe supporting move (blocked commute: %s)', (blocked) => {
+    const family = familyUnit([5]);
+    const homes = [100, 101, 102].map((id) => building(id, BuildingType.House));
+    family.forEach((member, index) => { member.residenceBuildingId = homes[index].id; });
+    const single = human(110, { residenceBuildingId: homes[1].id });
+    const couple = [human(111, { partnerId: 112, residenceBuildingId: homes[2].id }),
+      human(112, { partnerId: 111, residenceBuildingId: homes[2].id })];
+    const otherOccupants = [1, 2, 3];
+    const prisoners = homes.flatMap((home, index) => Array.from({ length: getResidenceCapacity(home) - otherOccupants[index] }, (_, i) =>
+      human(200 + index * 10 + i, { residenceBuildingId: home.id, prisonBuildingId: 90, prisonerUntilTick: 10_000 })));
+    const humans = [...family, single, ...couple, ...prisoners];
+    const buildings = [...homes, building(90, BuildingType.Prison)];
+    if (blocked) {
+      homes[0].x = 3_000;
+      const job = building(91, BuildingType.Farm, { x: homes[1].x, y: homes[1].y });
+      single.workerBuildingId = job.id;
+      buildings.push(job);
+    }
+
+    const shortages = collectFamilyHousingShortages(humans, buildings);
+    expect(shortages.length).toBe(blocked ? 1 : 0);
+    const report = assignMissingResidences(humans, buildings, humans);
+
+    if (blocked) {
+      expect(family.map((member) => member.residenceBuildingId)).toEqual([100, 101, 102]);
+      expect(single.residenceBuildingId).toBe(101);
+      expect(report.relocations).toEqual([]);
+      expect(report.violations).not.toEqual([]);
+      return;
+    }
+    expect(family.map((member) => member.residenceBuildingId)).toEqual([102, 102, 102]);
+    expect(couple.map((member) => member.residenceBuildingId)).toEqual([101, 101]);
+    expect(single.residenceBuildingId).toBe(100);
+    expectWithinCapacity(humans, homes);
+    expect(report.violations).toEqual([]);
+    expect(collectFamilyHousingShortages(humans, buildings)).toEqual([]);
+    expect(assignMissingResidences(humans, buildings, humans).relocations).toEqual([]);
+  });
+
+  it.each([false, true])('supports the full seed-53 exchange with two single moves (blocked commute: %s)', (blocked) => {
+    const family = familyUnit([5]);
+    const homes = [100, 101, 107, 104].map((id) => building(id, BuildingType.House));
+    family[0].residenceBuildingId = homes[1].id;
+    family[1].residenceBuildingId = homes[2].id;
+    family[2].residenceBuildingId = homes[0].id;
+    const couple = [human(5, { partnerId: 6, residenceBuildingId: homes[2].id }),
+      human(6, { partnerId: 5, residenceBuildingId: homes[2].id })];
+    const singles = [human(35, { residenceBuildingId: homes[3].id }),
+      human(36, { residenceBuildingId: homes[3].id })];
+    const fixed = [1, 1, 3, 2];
+    const prisoners = homes.flatMap((home, index) => Array.from({ length: getResidenceCapacity(home) - fixed[index] }, (_, i) =>
+      human(200 + index * 10 + i, { residenceBuildingId: home.id, prisonBuildingId: 90, prisonerUntilTick: 10_000 })));
+    const humans = [...family, ...couple, ...singles, ...prisoners];
+    const buildings = [...homes, building(90, BuildingType.Prison)];
+    if (blocked) {
+      homes[0].x = homes[1].x = 3_000;
+      const job = building(91, BuildingType.Farm, { x: homes[3].x, y: homes[3].y });
+      singles[1].workerBuildingId = job.id;
+      buildings.push(job);
+    }
+    const before = humans.map((member) => member.residenceBuildingId);
+    const report = assignMissingResidences(humans, buildings, humans);
+
+    if (blocked) {
+      expect(humans.map((member) => member.residenceBuildingId)).toEqual(before);
+      expect(report.relocations).toEqual([]);
+      expect(report.violations).not.toEqual([]);
+    } else {
+      expect(family.map((member) => member.residenceBuildingId)).toEqual([107, 107, 107]);
+      expect(couple.map((member) => member.residenceBuildingId)).toEqual([104, 104]);
+      expect(singles.map((member) => member.residenceBuildingId).sort((a, b) => a! - b!)).toEqual([100, 101]);
+      expect(report.violations).toEqual([]);
+      expect(assignMissingResidences(humans, buildings, humans).relocations).toEqual([]);
+    }
+    expectWithinCapacity(humans, homes);
+    expect(prisoners.map((member) => member.residenceBuildingId)).toEqual(before.slice(-prisoners.length));
+  });
+
   it('repairs a reversed sibling split atomically even when both homes are full', () => {
     const unit = guardianUnit([2, 4, 6, 8, 10, 12]);
     const first = building(100, BuildingType.House);

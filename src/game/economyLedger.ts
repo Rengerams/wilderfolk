@@ -21,6 +21,7 @@ export const ECONOMY_SOURCE_LABELS: Record<string, string> = {
   spoilage: 'Spoilage',
   // Deliberate spends, each with a named sink so the ledger and the larder cannot disagree.
   trade: 'Trade routes',
+  trade_refund: 'Returned trade cargo',
   tribute: 'Tribute',
   gift: 'Gifts',
   treaty: 'Treaties',
@@ -38,6 +39,9 @@ export const ECONOMY_SOURCE_LABELS: Record<string, string> = {
 
 /** How many finished days of food history the insight UI keeps. */
 const FOOD_HISTORY_MAX_DAYS = 30;
+
+/** Windfalls and refunded cargo enter the larder but do not sustain recurring meal demand. */
+const NON_RECURRING_FOOD_INCOME = new Set(['trade_refund', 'raid', 'tribute', 'gift', 'challenges', 'chronicle']);
 
 /** Food a colony of `settlers` needs per day at the standard ration. */
 export function dailyFoodNeedForSettlers(settlers: number): number {
@@ -115,7 +119,8 @@ export function getRecentFoodFlow(
   for (let i = samples.length - 1; i >= 0 && days < maxDays; i--) {
     const sample = samples[i];
     if (sample.day !== expectedDay) break;
-    const dailyProduced = Object.values(sample.produced).reduce((sum, amount) => sum + amount, 0);
+    const dailyProduced = Object.entries(sample.produced).reduce((sum, [source, amount]) =>
+      sum + (consumption === 'meals' && NON_RECURRING_FOOD_INCOME.has(source) ? 0 : amount), 0);
     const dailyConsumed = consumption === 'meals'
       ? (sample.consumed.meals ?? 0)
       : Object.values(sample.consumed).reduce((sum, amount) => sum + amount, 0);
@@ -135,7 +140,7 @@ export function getRecentFoodFlow(
   };
 }
 
-/** Verified recurring meal deficit, with monthly persistence. One-time recruitment/trade costs affect stores, not meal demand. */
+/** Verified recurring meal deficit, with monthly persistence. One-off expenses and windfalls affect stores, not sustainable meal supply. */
 export function isMeasuredFoodDeficit(state: Pick<WorldState, 'foodHistory' | 'tick'>, toleranceRatio: number): boolean {
   const recent = getRecentFoodFlow(state, 7, 'meals');
   if (!recent) return false;

@@ -1,13 +1,13 @@
 import type { WorldState } from '../game/gameTypes';
 import { BUILDING_CONFIGS } from '../game/gameTypes';
-import { getLocalStormEmergency } from '../game/worldEvents';
+import { getLocalEmergency } from '../game/worldEvents';
 import { REPAIR_COST } from '../game/buildingMaintenanceActions';
 import { collectSeasonalPreparedness } from '../game/seasonalPreparedness';
 
 /** Seasonal outlook derived entirely by the preparedness owner. */
 export default function SeasonalPreparednessCard({ state }: { state: WorldState }) {
   const { inWinter, daysUntilWinter, heatingDays, people, food, heating, shelter, materials } = collectSeasonalPreparedness(state);
-  const storm = getLocalStormEmergency(state);
+  const emergency = getLocalEmergency(state);
   return (
     <section className="space-y-2 rounded-xl border border-sky-700/40 bg-stone-700/50 p-3" aria-label="Seasonal preparedness">
       <h3 className="text-sm font-bold text-sky-200">Seasonal preparedness</h3>
@@ -15,13 +15,19 @@ export default function SeasonalPreparednessCard({ state }: { state: WorldState 
         {inWinter ? `${heatingDays} future winter heating days` : `Winter starts in ${daysUntilWinter} days`}
         {' · '}{people} living settlers
       </p>
-      {storm && (
+      {emergency?.kind === 'illness' ? (
         <div className="space-y-1 rounded border border-amber-700/40 bg-amber-950/30 p-2 text-[12px]" role="status">
-          <p className="font-bold text-amber-200">{storm.phase === 'warning' ? 'Local storm warning' : 'Local storm recovery'}</p>
-          <p className="text-stone-200">{BUILDING_CONFIGS[storm.building.type].label} #{storm.building.id}</p>
+          <p className="font-bold text-amber-200">Local medical-pressure advisory</p>
+          <p className="text-stone-200">{BUILDING_CONFIGS[emergency.building.type].label} #{emergency.building.id}</p>
+          <p className="text-stone-300">Ecological illness risk and existing care demand. Healthcare staffing has priority when food staffing is secure, for up to {emergency.daysLeft} more days. No infection has been diagnosed.</p>
+        </div>
+      ) : emergency && (
+        <div className="space-y-1 rounded border border-amber-700/40 bg-amber-950/30 p-2 text-[12px]" role="status">
+          <p className="font-bold text-amber-200">{emergency.phase === 'warning' ? `Local ${emergency.kind} warning` : `Local ${emergency.kind} recovery`}</p>
+          <p className="text-stone-200">{BUILDING_CONFIGS[emergency.building.type].label} #{emergency.building.id}</p>
           <p className="text-stone-300">
-            {storm.phase === 'warning' ? 'At risk overnight. Keep repair materials in reserve.'
-              : `${storm.daysLeft} priority repair days remaining. Select the damaged building or use the storm alert.`}
+            {emergency.phase === 'warning' ? emergency.preventiveRepair ? 'Repair before midnight to prevent fire.' : 'At risk overnight. Keep repair materials in reserve.'
+              : `${emergency.daysLeft} priority repair days remaining. Select the damaged building or use the emergency alert.`}
             {' '}Repair costs {REPAIR_COST.wood} wood and {REPAIR_COST.stone} stone.
           </p>
         </div>

@@ -1,5 +1,5 @@
 import { needsMedicalCare } from './hospitalCare';
-import { getLocalStormEmergency } from './worldEvents';
+import { getLocalEmergency } from './worldEvents';
 
 import type { Building, HuntingSpotPrey, Resources, WorldState } from './gameTypes';
 import { canBuildLeaderHouse } from './leaderHouseExpansion';
@@ -686,8 +686,8 @@ const RESEARCH_NEED_ORDER: readonly BuildingType[] = [
   BuildingType.Barracks,
 ];
 
-function neededResearch(state: WorldState): { nodeId: string; forType: BuildingType } | null {
-  for (const type of RESEARCH_NEED_ORDER) {
+function neededResearch(state: WorldState, medicalOnly = false): { nodeId: string; forType: BuildingType } | null {
+  for (const type of medicalOnly ? [BuildingType.Hospital] : RESEARCH_NEED_ORDER) {
     if (state.buildings.some((building) => building.type === type)) {
       continue;
     }
@@ -700,18 +700,19 @@ function neededResearch(state: WorldState): { nodeId: string; forType: BuildingT
 }
 
 
-function decideResearch(state: WorldState): VirtualPlayerDecision | null {
-  if (state.activeResearch) return null;
+function decideResearch(state: WorldState, medicalOnly = false): VirtualPlayerDecision | null {
+  if (state.activeResearch || (medicalOnly && getLocalEmergency(state)?.kind !== 'illness')) return null;
 
-  const need = neededResearch(state);
+  const need = neededResearch(state, medicalOnly);
   if (need && canStartResearch(state, need.nodeId)) {
     const node = state.researchNodes.find((candidate) => candidate.id === need.nodeId)!;
     return {
       command: { proto: WORKER_CMD_PROTO, op: 'startResearch', researchId: need.nodeId },
-      reason: `research ${node.name} — it unlocks the ${BUILDING_CONFIGS[need.forType].label}`,
+      reason: `research ${node.name} — it unlocks the ${BUILDING_CONFIGS[need.forType].label}${medicalOnly ? ' during local medical pressure' : ''}`,
     };
   }
 
+  if (medicalOnly) return null;
   for (const node of state.researchNodes) {
     if (!canStartResearch(state, node.id)) continue;
     return {
@@ -743,18 +744,21 @@ const CIVIC_BUILD_ORDER: readonly BuildingType[] = [
   BuildingType.Hospital,
 ];
 
-function decideCivic(state: WorldState): VirtualPlayerDecision | null {
-  if (CIVIC_BUILD_ORDER.some((type) => isUnderConstruction(state, type))) return null;
+function decideCivic(state: WorldState, medicalOnly = false): VirtualPlayerDecision | null {
+  if (medicalOnly && getLocalEmergency(state)?.kind !== 'illness') return null;
+  if (!medicalOnly && CIVIC_BUILD_ORDER.some((type) => isUnderConstruction(state, type))) return null;
 
-  for (const type of CIVIC_BUILD_ORDER) {
+  for (const type of medicalOnly ? [BuildingType.Hospital] : CIVIC_BUILD_ORDER) {
     if (state.buildings.some((building) => building.type === type)) continue;
+    const requirement = BUILDING_CONFIGS[type].unlockRequirement;
+    if (requirement && !isBuildingTechUnlocked(requirement, state.unlockedTechs, state.researchNodes)) continue;
     if (!canAfford(state, BUILDING_CONFIGS[type].cost)) continue;
     const spot = findPlacementSpot(state, type, 0);
     if (!spot) continue;
 
     return {
       command: { proto: WORKER_CMD_PROTO, op: 'startBuilding', type, x: spot.x, y: spot.y, rotation: 0 },
-      reason: `build a ${BUILDING_CONFIGS[type].label} — the colony can afford it`,
+      reason: medicalOnly ? 'build a Hospital — local medical pressure and no hospital yet' : `build a ${BUILDING_CONFIGS[type].label} — the colony can afford it`,
     };
   }
 
@@ -840,8 +844,8 @@ function decideIndustry(state: WorldState, storeOnly = false): VirtualPlayerDeci
 
 
 function decideRepairs(state: WorldState, emergencyOnly = false): VirtualPlayerDecision | null {
-  const storm = emergencyOnly ? getLocalStormEmergency(state) : null;
-  if (emergencyOnly && storm?.phase !== 'recovery') return null;
+  const emergency = emergencyOnly ? getLocalEmergency(state) : null;
+  if (emergencyOnly && emergency?.phase !== 'recovery' && !emergency?.preventiveRepair) return null;
   // A long road consists of individual buildings, so repairing one per in-game hour starves both the
   // road and the rest of the ladder. The worker accepts one batch command and clones the world once.
   const affordable = Math.min(
@@ -850,7 +854,7 @@ function decideRepairs(state: WorldState, emergencyOnly = false): VirtualPlayerD
   );
   if (affordable < 1) return null;
 
-  const damaged = (storm ? [storm.building] : state.buildings)
+  const damaged = (emergency ? [emergency.building] : state.buildings)
     .filter((building) =>
       building.completed
       && building.maxHealth > 0
@@ -870,7 +874,7 @@ function decideRepairs(state: WorldState, emergencyOnly = false): VirtualPlayerD
     const damagePercent = Math.round((1 - building.health / building.maxHealth) * 100);
     return {
       command: { proto: WORKER_CMD_PROTO, op: 'repairBuilding', buildingId: building.id },
-      reason: emergencyOnly ? `restore the ${BUILDING_CONFIGS[building.type].label} after the local storm`
+      reason: emergency ? `${emergency.preventiveRepair ? 'prevent fire at' : 'restore'} the ${BUILDING_CONFIGS[building.type].label}${emergency.preventiveRepair ? ' before midnight' : ' after the local ' + emergency.kind}`
         : `repair the ${BUILDING_CONFIGS[building.type].label} — ${damagePercent}% damaged`,
     };
   }
@@ -1622,6 +1626,8 @@ export function decideVirtualPlayerAction(state: WorldState): VirtualPlayerDecis
     ?? decideHousing(state)
     ?? decideFood(state)
     ?? decideRepairs(state, true)
+    ?? decideCivic(state, true)
+    ?? decideResearch(state, true)
     ?? decideIndustry(state)
     ?? decideCivic(state)
     ?? decideResearch(state)

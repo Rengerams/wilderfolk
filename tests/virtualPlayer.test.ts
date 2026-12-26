@@ -1018,6 +1018,48 @@ describe('virtual player remaining action surface', () => {
     expect(decideVirtualPlayerAction(applied)?.command.op).not.toBe('repairBuilding');
   });
 
+  it('prioritises preventive paid fire repair before optional research', () => {
+    const world = makeWorld(
+      [human(1, { residenceBuildingId: 1, workerBuildingId: 2 })],
+      [building(1, BuildingType.House, { occupants: [1], health: 85 }),
+        building(2, BuildingType.Farm, { occupants: [1] }), building(3, BuildingType.Mansion, { level: 3 })],
+      { tick: 30 * TICKS_PER_DAY, researchNodes: [researchNode()], storyFlags: {
+        local_fire_warned_day: 30, local_fire_building_id: 1, local_fire_struck_day: -1,
+        local_fire_repair_health: 0, local_fire_closed_day: -1,
+      } },
+    );
+    const decision = decideVirtualPlayerAction(world)!;
+    expect(decision.command).toMatchObject({ op: 'repairBuilding', buildingId: 1 });
+    expect(decision.reason).toContain('prevent fire');
+    const applied = applyWorkerCommand(world, decision.command);
+    expect(applied.buildings.find(building => building.id === 1)?.health).toBe(100);
+    expect(applied.resources.wood).toBe(world.resources.wood - 10);
+    expect(applied.resources.stone).toBe(world.resources.stone - 5);
+    expect(decideVirtualPlayerAction(applied)?.command.op).not.toBe('repairBuilding');
+  });
+
+  it('uses the existing medicine research then Hospital build path during local medical pressure', () => {
+    const medicine = researchNode({ id: 'medicine_1', type: ResearchType.Medicine, name: 'Herbal Medicine' });
+    const world = makeWorld(
+      [human(1, { residenceBuildingId: 1, workerBuildingId: 2 })],
+      [building(1, BuildingType.House, { occupants: [1] }), building(2, BuildingType.Farm, { occupants: [1] }),
+        building(3, BuildingType.Mansion, { level: 3 })],
+      { tick: 30 * TICKS_PER_DAY, researchNodes: [researchNode(), medicine], storyFlags: {
+        local_illness_warned_day: 30, local_illness_building_id: 1, local_illness_closed_day: -1,
+      } },
+    );
+    // The clinic remains locked until the normal research is completed.
+    world.unlockedTechs = [];
+    const research = decideVirtualPlayerAction(world)!;
+    expect(research.command).toMatchObject({ op: 'startResearch', researchId: 'medicine_1' });
+    expect(research.reason).toContain('local medical pressure');
+    medicine.researched = true;
+    world.unlockedTechs = ['medicine_1'];
+    const build = decideVirtualPlayerAction(world)!;
+    expect(build.command).toMatchObject({ op: 'startBuilding', type: BuildingType.Hospital });
+    expect(applyWorkerCommand(world, build.command).buildings.some(site => site.type === BuildingType.Hospital)).toBe(true);
+  });
+
   it('repairs multiple eligible buildings with one command and pays for each', () => {
     const world = makeWorld(
       [human(1, { residenceBuildingId: 1, workerBuildingId: 2 })],

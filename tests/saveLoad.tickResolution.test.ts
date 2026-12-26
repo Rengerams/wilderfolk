@@ -39,6 +39,7 @@ describe('save tick-resolution migration', () => {
     human.chatTicks = 5;
     human.combatTicks = 6;
     human.schoolTicksToday = 12;
+    human.schoolSpecialistTicksToday = 6;
     human.scheduleWorkedTicksToday = 18;
     human.schedulePresentTicksToday = 15;
     human.needs = {
@@ -72,6 +73,7 @@ describe('save tick-resolution migration', () => {
     expect(loadedHuman.chatTicks).toBe(5 * scale);
     expect(loadedHuman.combatTicks).toBe(6 * scale);
     expect(loadedHuman.schoolTicksToday).toBe(12 * scale);
+    expect(loadedHuman.schoolSpecialistTicksToday).toBe(6 * scale);
     expect(loadedHuman.scheduleWorkedTicksToday).toBe(18 * scale);
     expect(loadedHuman.schedulePresentTicksToday).toBe(15 * scale);
     expect(loadedHuman.needs?.severeHungerTicks).toBe(20 * scale);

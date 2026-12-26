@@ -191,7 +191,9 @@ export default function PersonalityCareerDetails({ entity }: { entity: Entity })
                   {specialization && (
                     <p className={specialization.active ? 'text-emerald-300' : 'text-stone-400'}>
                       {specialization.title} — {specialization.active
-                        ? `×${specialization.outputFactor.toFixed(2)} output factor while working this trade`
+                        ? specialization.service
+                          ? `×${specialization.service.factor.toFixed(2)} ${specialization.service.label} during attended service`
+                          : `×${specialization.outputFactor.toFixed(2)} output factor while working this trade`
                         : `requires ${CAREER_SPECIALIZATION.days} credited days and maintained skill ${CAREER_SPECIALIZATION.skill}`}
                     </p>
                   )}
