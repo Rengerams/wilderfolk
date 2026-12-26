@@ -3,7 +3,7 @@
 **Target version:** 0.6.5.2  
 **Updated:** 26 December 2026
 
-**Audited code:** [main at a5583c989](https://github.com/Rengerams/wilderfolk/commit/a5583c98939b38559b3de12283399f272d432045), including merged PR #305. The package still declares 0.6.5.1; 0.6.5.2 remains the target, not a released build.
+**Audited code:** [main at 08dcd9f1](https://github.com/Rengerams/wilderfolk/commit/08dcd9f15ecdbd791b08e56551add0abfd319018), including merged PR #307. The application version is 0.6.5.2; unchecked items remain future scope. This is not a claim that new desktop installers have been published.
 
 **Purpose:** record which gameplay features have been implemented and which feature scope remains open. This is **not** an implementation plan, test checklist or release-verification log.
 
@@ -51,6 +51,7 @@
 - [x] **Market-centered trade, civic life and expanded story events:** trade carrier identity, rewards and market hub, election buildup and merit, Invention Fair demonstration, relationship reporting (§22).
 - [x] **Navigation, save/worker and large-colony performance:** shared resumable routes, spatial membership, indexed assignments, confirmed worker recovery and compatibility independent of release version (§17).
 - [x] **Auto-play reachable producers:** material shortage repair and actual travel constraint, with adult-based industrial scaling labels (§20).
+- [x] **Fishing Spot shore access:** new placements require a walkable approach, existing blocked posts release active fishers without demolishing docks, and staffing explains inaccessible sites ([#307](https://github.com/Rengerams/wilderfolk/pull/307)).
 - [x] **Player-facing inspection:** family/education/workforce views, route reasons and actual staffing/policy/schedule impact (§18).
 
 ## 1. Warfare design goals — implemented
