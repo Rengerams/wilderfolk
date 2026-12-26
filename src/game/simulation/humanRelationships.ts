@@ -1701,7 +1701,9 @@ export function tryHourlyAffairEncounter(
   const baseChance = churchStrength > 0
     ? R.AFFAIR_HOURLY_TRYST_CHANCE_WITH_CHURCH
     : R.AFFAIR_HOURLY_TRYST_CHANCE_NO_CHURCH;
-  const hourlyChance = baseChance * churchPenalty * socialMult;
+  const temptation = combinePairFactors(evaluateAptitudeInfluence(entity, 'romanticTemptation').factor,
+    evaluateAptitudeInfluence(paramour, 'romanticTemptation').factor);
+  const hourlyChance = baseChance * churchPenalty * socialMult * temptation;
   if (personDayRoll(entity.id, state.tick, 6100 + hourOfDay) >= hourlyChance) return;
 
   const bump = Math.round(

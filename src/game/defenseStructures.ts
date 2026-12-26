@@ -1,5 +1,5 @@
 import { BuildingType, JobType } from './gameTypes';
-import type { Building, WorldState } from './gameTypes';
+import type { Building, Entity, WorldState } from './gameTypes';
 import { isImprisoned } from './housingModel';
 import { ensureEntityByIdMap } from './entityIndex';
 import { FORGE_BONUSES, isForgeOrderComplete } from './forge';
@@ -109,11 +109,11 @@ export function getWatchtowerBonus(
  * Pure counter — returns how many live, non-imprisoned guards are stationed
  * in completed barracks. Does NOT mutate buildings.
  */
-export function getBarracksGuardCount(state: WorldState, buildings: Building[]): number {
+export function getBarracksGuardCount(state: WorldState, buildings: Building[], indexedEntities?: ReadonlyMap<number, Entity>): number {
   if (!state?.entities || !buildings?.length) return 0;
 
   // O(1) lookup instead of O(n) find inside a nested loop
-  const entityById = ensureEntityByIdMap(state);
+  const entityById = indexedEntities ?? ensureEntityByIdMap(state);
   let guards = 0;
 
   for (const b of buildings) {

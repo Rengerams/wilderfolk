@@ -171,7 +171,13 @@ export function collectOwnHousehold(
 
 /** The leader's entitled housing unit: partner and dependent minors, not grown descendants. */
 export function collectLeaderDescendants(leader: Entity, humans: Entity[]): Entity[] {
-  return collectMinorHousehold(leader, humans).filter(isResidenceOccupantEntity);
+  const byId = new Map(humans.map((person) => [person.id, person]));
+  const household = collectMinorHousehold(leader, humans, byId).filter(isResidenceOccupantEntity);
+  return household.filter((member) => {
+    if (member.id === leader.id || member.id === leader.partnerId) return true;
+    const custodian = getChildCustodian(member, humans, byId);
+    return custodian?.id === leader.id || (custodian != null && custodian.id === leader.partnerId);
+  });
 }
 
 /** The same household, dependent children only: an adult child is its own housing unit. */

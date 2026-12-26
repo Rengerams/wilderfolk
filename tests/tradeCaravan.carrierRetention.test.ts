@@ -164,6 +164,8 @@ describe('a caravan carrier leaves through the tick spawn path', () => {
     expect(restoredTrade.pendingRefund).toBeUndefined();
     expect(restored.resources.wood).toBe(restored.storageMax.wood - 1);
     expect(restored.resources.food).toBe(restored.storageMax.food);
+    expect(restored.economyLedger?.produced.trade_refund).toBe(expectedFood);
+    expect(restored.economyLedger?.produced.trade ?? 0).toBe(0);
     expect(restoredTrade.caravanCarrierId).toBeUndefined();
     restored.tick += LAYER_SYSTEMS_INTERVAL;
     tickTradeCaravans(restored, makeCtx(restored), LAYER_SYSTEMS_INTERVAL);

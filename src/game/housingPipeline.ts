@@ -396,6 +396,74 @@ function needsFamilyReunion(unit: Entity[]): boolean {
     && hasDependentMinor(unit);
 }
 
+const REUNION_TWO_SUPPORT_SEARCH_BUDGET = 64;
+
+/** Merge two scattered vacancies with at most two intact supporting moves, without changing travel. */
+function consolidateReunionBeds(
+  unit: Entity[],
+  from: Building,
+  alternatives: Building[],
+  tenants: ReadonlyMap<number, Entity[][]>,
+  projected: HousingMoveContext,
+  moved: ReadonlySet<readonly Entity[]>,
+  budget: { remaining: number },
+): { support: HouseholdMove[]; toId: number } | undefined {
+  const preservesTravel = (members: Entity[], origin: Building, target: Building): boolean => {
+    const commute = projected.commute;
+    return commute ? optionalMoveKeepsCommute(members, origin, target, commute.index, commute.walkSpeed, commute.cache)
+      : members.every((member) => member.workerBuildingId == null && member.schoolBuildingId == null && member.apprenticeOfId == null);
+  };
+  for (const target of alternatives) {
+    const deficit = unit.length - (getResidenceCapacity(target) - (projected.occupancy.get(target.id) ?? 0));
+    if (deficit <= 0 || !preservesTravel(unit, from, target)) continue;
+    for (const support of tenants.get(target.id) ?? []) {
+      if (moved.has(support) || support.length < deficit) continue;
+      const destination = findAcceptedDestination(support, projected.alive, projected,
+        alternatives.filter((other) => other.id !== target.id), 'assignment',
+        (other) => preservesTravel(support, target, other));
+      if (destination === undefined) continue;
+      for (const member of support) occupancyMove(projected.occupancy, member.residenceBuildingId, destination);
+      if (!destinationRefusedByWriter(unit, target.id, projected, 'assignment')) {
+        return { support: [{ unit: support, toId: destination, reason: 'make-room-for-family' }], toId: target.id };
+      }
+      for (const member of support) occupancyMove(projected.occupancy, destination, member.residenceBuildingId);
+    }
+  }
+  // Two single vacancies can take two singles from one full home, releasing a donor couple's two beds.
+  if (unit.length !== 2 || budget.remaining <= 0) return undefined;
+  const vacancies = alternatives.filter((home) => getResidenceCapacity(home) > (projected.occupancy.get(home.id) ?? 0));
+  if (vacancies.length !== 2 || vacancies.some((home) => getResidenceCapacity(home) - (projected.occupancy.get(home.id) ?? 0) !== 1)) return undefined;
+  vacancies.sort((a, b) => a.id - b.id);
+  for (const target of [...projected.residences].sort((a, b) => a.id - b.id)) {
+    if (target.id === from.id || isLeaderHouseResidence(target) || !isAssignableHome(target)
+      || getResidenceCapacity(target) !== (projected.occupancy.get(target.id) ?? 0)) continue;
+    if (budget.remaining-- <= 0) return undefined;
+    const singles = (tenants.get(target.id) ?? []).filter((candidate) => candidate.length === 1
+      && isLoneSettler(candidate, projected.alive) && !moved.has(candidate));
+    if (singles.length < 2 || !preservesTravel(unit, from, target)) continue;
+    singles.sort((a, b) => lowestMemberId(a) - lowestMemberId(b));
+    for (const first of singles) {
+      if (budget.remaining-- <= 0) return undefined;
+      if (destinationRefusedByWriter(first, vacancies[0].id, projected, 'assignment')
+        || !preservesTravel(first, target, vacancies[0])) continue;
+      for (const second of singles) {
+        if (first === second) continue;
+        if (budget.remaining-- <= 0) return undefined;
+        if (destinationRefusedByWriter(second, vacancies[1].id, projected, 'assignment')
+          || !preservesTravel(second, target, vacancies[1])) continue;
+        const moves: HouseholdMove[] = [
+          { unit: first, toId: vacancies[0].id, reason: 'make-room-for-family' },
+          { unit: second, toId: vacancies[1].id, reason: 'make-room-for-family' },
+        ];
+        for (const move of moves) occupancyMove(projected.occupancy, target.id, move.toId);
+        if (!destinationRefusedByWriter(unit, target.id, projected, 'assignment')) return { support: moves, toId: target.id };
+        for (const move of moves) occupancyMove(projected.occupancy, move.toId, target.id);
+      }
+    }
+  }
+  return undefined;
+}
+
 /** Try to free one suitable residence. Only intact households with a confirmed destination can give up beds. */
 function planFamilyReunion(
   family: Entity[],
@@ -417,7 +485,7 @@ function planFamilyReunion(
   const tenants = new Map<number, Entity[][]>();
   for (const unit of units) {
     const id = unit[0]?.residenceBuildingId;
-    if (id == null || unit === family || unit.length > largest || !slots.has(id)) continue;
+    if (id == null || unit === family || unit.length > total || !slots.has(id)) continue;
     if (unit.some((member) => member.residenceBuildingId !== id || ledger.settled.has(member.id))) continue;
     const occupants = tenants.get(id) ?? [];
     occupants.push(unit);
@@ -428,6 +496,7 @@ function planFamilyReunion(
     .map((home) => ({ home, needed: family.length - (slots.get(home.id) ?? 0) }))
     .filter(({ needed }) => needed > 0)
     .sort((a, b) => a.needed - b.needed || a.home.id - b.home.id);
+  const supportBudget = { remaining: REUNION_TWO_SUPPORT_SEARCH_BUDGET };
   for (const { home, needed } of targets) {
     const movers = tenants.get(home.id);
     if (!movers) continue;
@@ -440,10 +509,22 @@ function planFamilyReunion(
       if (member.residenceBuildingId !== home.id) occupancyMove(projected.occupancy, member.residenceBuildingId, undefined);
     }
     const moves: HouseholdMove[] = [];
+    const moved = new Set<readonly Entity[]>();
+    let consolidated = false;
     for (const unit of movers) {
-      const toId = findAcceptedDestination(unit, alive, projected, alternatives, 'assignment');
+      let toId = findAcceptedDestination(unit, alive, projected, alternatives, 'assignment');
+      if (toId === undefined && !consolidated) {
+        const extra = consolidateReunionBeds(unit, home, alternatives, tenants, projected, moved, supportBudget);
+        if (extra) {
+          consolidated = true;
+          moves.push(...extra.support);
+          for (const move of extra.support) moved.add(move.unit);
+          toId = extra.toId;
+        }
+      }
       if (toId === undefined) continue;
       moves.push({ unit, toId, reason: 'make-room-for-family' });
+      moved.add(unit);
       for (const member of unit) occupancyMove(projected.occupancy, member.residenceBuildingId, toId);
       if (!familyFitsInResidence(family, home, alive, projected.occupancy)) continue;
       if (destinationRefusedByWriter(family, home.id, projected, 'assignment')) break;
@@ -507,16 +588,16 @@ function planPlacement(
   }
 
   const auditReason = reason === 'assignment' ? trigger : undefined;
-  // An intact and housed couple's preference for kin is optional, not a custody repair.
   const commute = context.commute;
-  const optionalReunion = trigger === 'family-reunion' && commute !== undefined;
+  const optionalPreference = (trigger === 'family-reunion' || trigger === 'private-home-available'
+    || trigger === 'singles-separation') && commute !== undefined;
   const homeId = unitResidenceId(members);
   const home = homeId == null ? undefined : commute?.index.residencesById.get(homeId);
   const picked = findAcceptedDestination(members, context.alive, context, residences, reason,
-    optionalReunion && home ? (target) => target.id === home.id
+    optionalPreference && home ? (target) => target.id === home.id
       || optionalMoveKeepsCommute(members, home, target, commute.index, commute.walkSpeed, commute.cache) : undefined);
-  return picked === undefined || (optionalReunion && picked === homeId)
-    ? { move: false, settled: optionalReunion, reason, why: 'no accepted destination', auditReason }
+  return picked === undefined || (optionalPreference && picked === homeId)
+    ? { move: false, settled: optionalPreference, reason, why: 'no accepted destination', auditReason }
     : { move: true, to: picked, reason, why: auditReason ?? why, auditReason };
 }
 
@@ -555,7 +636,14 @@ function planLeaveHome(unit: readonly Entity[], context: HousingMoveContext): Re
   if (members.length === 0) return { move: false, settled: true, reason: 'family', why: 'empty household' };
   const empty = context.residences.filter((home) => !isLeaderHouseResidence(home)
     && countResidentsInBuilding(context.alive, home.id, context.occupancy) === 0);
-  const picked = findAcceptedDestination(members, context.alive, context, empty, 'family');
+  const commute = context.commute;
+  const homeId = unitResidenceId(members);
+  const home = homeId == null ? undefined : commute?.index.residencesById.get(homeId);
+  if (commute && (!home || members.some((member) => member.residenceBuildingId !== homeId))) {
+    return { move: false, reason: 'family', why: 'household not settled' };
+  }
+  const picked = findAcceptedDestination(members, context.alive, context, empty, 'family',
+    commute && home ? (target) => optionalMoveKeepsCommute(members, home, target, commute.index, commute.walkSpeed, commute.cache) : undefined);
   return picked === undefined
     ? { move: false, reason: 'family', why: 'no empty home' }
     : { move: true, to: picked, reason: 'family', why: 'leave-home placement' };
@@ -819,7 +907,7 @@ function custodianSplitKeepsYoungest(group: Entity[], custodian: Entity): boolea
     .sort((a, b) => a.age - b.age || a.id - b.id);
   if (children.some((child) => child.residenceBuildingId == null)) return true;
   const kept = children.filter((child) => child.residenceBuildingId === homeId).length;
-  return children.every((child, index) => (child.residenceBuildingId === homeId) === (index < kept));
+  return kept > 0 && children.every((child, index) => (child.residenceBuildingId === homeId) === (index < kept));
 }
 
 /** Bed slots each home offers the group, counting the group's own current beds as freed. */
@@ -882,7 +970,7 @@ function planCustodianGroupPlacement(
 ): CustodianGroupPlacement[] | undefined {
   const members = [...group];
   if (members.length === 0) return undefined;
-  const currentId = unitResidenceId(members);
+  const currentId = members[0].residenceBuildingId;
   const current = currentId == null ? undefined : residences.find((home) => home.id === currentId);
   if (current && isAssignableHome(current) && !isLeaderHouseResidence(current)
     && familyFitsInResidence(members, current, humans, occupancy)) {
@@ -934,8 +1022,10 @@ function isCustodianGroupPlaced(
   if (!group.every(hasResidenceAssignment)) return false;
   const members = [...group];
   const together = unitResidenceId(members);
-  if (together === undefined
-    && pickResidenceForFamily(members, humans, residences, occupancy, traits) !== undefined) return false;
+  if (together === undefined) {
+    if (pickResidenceForFamily(members, humans, residences, occupancy, traits) !== undefined) return false;
+    if (!custodianSplitKeepsYoungest(members, members[0])) return false;
+  }
   for (const member of members) {
     const home = residences.find((residence) => residence.id === member.residenceBuildingId);
     if (!home || (occupancy.get(home.id) ?? 0) > getResidenceCapacity(home)) return false;
@@ -973,24 +1063,24 @@ function placeCustodianGroup(
   const placementPlan = planCustodianGroupPlacement(members, humans, residences, context.occupancy, context.traits);
   if (!placementPlan) return false;
   const custodianId = members[0].id;
-  // Free the beds the older children leave before the custodian group takes its home, so a
-  // temporarily overfull residence cannot refuse the legal placement.
-  const ordered = [
-    ...placementPlan.filter((placement) => !placement.members.some((member) => member.id === custodianId)),
-    ...placementPlan.filter((placement) => placement.members.some((member) => member.id === custodianId)),
-  ];
-  let moved = false;
-  for (const placement of ordered) {
-    if (placement.members.length === 0) continue;
-    const homes = placement.members.map((member) => member.residenceBuildingId);
-    // Only the older children's second residence leaves the custodian behind, and only here.
-    const allowCustodianSplit = !placement.members.some((member) => member.id === custodianId);
-    if (!relocateHousehold(placement.members, placement.homeId, phase, 'family', context, { allowCustodianSplit, auditReason })) {
-      continue;
+  const projected = { ...context, occupancy: new Map(context.occupancy) };
+  // Each plan owns distinct destinations. Check against occupancy after every departure,
+  // then commit all placements together; a full-home sibling exchange cannot strand anyone.
+  for (const placement of placementPlan) {
+    for (const member of placement.members) {
+      if (member.residenceBuildingId !== placement.homeId) occupancyMove(projected.occupancy, member.residenceBuildingId, undefined);
     }
-    if (placement.members.some((member, index) => member.residenceBuildingId !== homes[index])) moved = true;
   }
-  return moved;
+  const moves: HouseholdMove[] = [];
+  for (const { homeId, members: seated } of placementPlan) {
+    const allowCustodianSplit = !seated.some((member) => member.id === custodianId);
+    if (isHousingUnitProtected(context.ledger, seated, phase)
+      || !householdMayMove(seated, homeId, 'family', projected, { allowCustodianSplit })
+      || seated.some((member) => residenceMoveRefused(member, homeId, 'family', context.buildings))) return false;
+    moves.push({ unit: seated, toId: homeId, reason: auditReason ?? 'family' });
+  }
+  return moves.some(({ unit, toId }) => unit.some((member) => member.residenceBuildingId !== toId))
+    && commitHouseholdMoves(moves, phase, context);
 }
 
 /** Repair a shortage in order: unrelated residents, whole household, a legal split, then the excess. */
@@ -1162,6 +1252,8 @@ function assignFamilyToResidence(
     return;
   }
   for (const member of family) {
+    // The fallback fills missing beds; moving housed partners between single vacancies cannot reunite them.
+    if (hasResidenceAssignment(member)) continue;
     const homeId = pickResidenceForHuman(member, alive, residences, occupancy, traits);
     if (homeId !== undefined) relocateHousehold([member], homeId, phase, 'family', context, { auditReason });
   }
@@ -1199,6 +1291,22 @@ export const RESIDENCE_SWEEP_BUCKETS = 4;
 function activeSweepBucket(tick: number): number {
   const tickOfDay = ((tick % TICKS_PER_DAY) + TICKS_PER_DAY) % TICKS_PER_DAY;
   return Math.floor((tickOfDay * RESIDENCE_SWEEP_BUCKETS) / TICKS_PER_DAY);
+}
+
+/** Seat a newly recruited, unattached adult without running a colony-wide reconciliation. */
+export function seatRecruitedSettler(settler: Entity, entities: Entity[], buildings: Building[]): void {
+  if (!settler.alive || !isPlayerHuman(settler) || settler.age < HUMAN_ADULT_MIN_AGE
+    || isImprisoned(settler) || hasResidenceAssignment(settler)) return;
+  const residents = entities.filter(isResidenceOccupantEntity);
+  const alive = residents.filter(person => isPlayerHuman(person) && !isImprisoned(person));
+  // Existing homeless families retain the scheduled pipeline's placement priority.
+  if (alive.some(person => person !== settler && !hasResidenceAssignment(person))) return;
+  const residences = listPlayerResidences(buildings);
+  const context = standaloneMoveContext(alive, residences, buildResidenceOccupancy(residents),
+    buildResidenceTraits(residents, true));
+  const unit = [settler];
+  const plan = planRelocation(unit, 'homeless', context);
+  if (applyRelocation(unit, plan, 'homeless', context)) syncResidenceOccupants(residents, buildings);
 }
 
 /**
@@ -1368,7 +1476,7 @@ export function assignMissingResidences(
   runHousingPhase(ledger, 'adult-child', alive, () => {
     // Reserved beds count here too: a home a prisoner still holds is not a vacant target.
     rebalanceAdultChildrenFromFamilyHomeWhenEmptyAvailable(
-      alive, residences, buildResidenceOccupancy(residents), ledger,
+      alive, residences, buildResidenceOccupancy(residents), ledger, placementCommute,
     );
   });
 
@@ -1452,7 +1560,7 @@ function collectHousingInvariantViolations(
     if (!allowed) {
       violations.push(`child #${child.id} lives apart from custodian #${custodian.id}`);
     } else if (!custodianSplitKeepsYoungest(groupFor(custodian), custodian)) {
-      violations.push(`child #${child.id} lives apart from custodian #${custodian.id} while a younger sibling stays`);
+      violations.push(`child #${child.id} lives apart from custodian #${custodian.id} without the required youngest-child placement`);
     }
   }
   return violations;
@@ -1511,13 +1619,9 @@ export function syncPartnerResidence(
 ): void {
   if (residences.length === 0) return;
 
-  // Couple + housing-minor kids only — adult children who moved out stay put.
-  const household: Entity[] = [human, partner];
-  for (const member of collectOwnHousehold(human, humans)) {
-    if (member.id === human.id || member.id === partner.id) continue;
-    if (member.age >= HUMAN_ADULT_MIN_AGE || member.partnerId != null) continue;
-    household.push(member);
-  }
+  // Custody, not the reverse genealogy projection, determines which minors travel with the couple.
+  const dependents = indexMinorCustody(humans.filter((member) => member.alive && isPlayerHuman(member)), humans);
+  const household = [human, partner, ...(dependents.get(human.id) ?? []), ...(dependents.get(partner.id) ?? [])];
 
   const context = standaloneMoveContext(humans, residences);
   const familyPlan = planRelocation(household, 'couple', context);
@@ -1551,15 +1655,11 @@ export function restoreCustodyAfterRelease(parent: Entity, humans: Entity[]): En
   for (const child of humans) {
     if (!child.alive || child.age >= HUMAN_ADULT_MIN_AGE || child.partnerId != null) continue;
     if (child.motherId !== parent.id && child.fatherId !== parent.id) continue;
-    // Only reverse a temporary guardian assignment; never sweep children already
-    // living with their natural custodian into the released parent's housing bucket.
-    if (child.adoptiveMotherId == null && child.adoptiveFatherId == null) continue;
     child.adoptiveMotherId = undefined;
     child.adoptiveFatherId = undefined;
-    // An available natural custodian keeps the child in their existing home.
-    const otherParentId = child.motherId === parent.id ? child.fatherId : child.motherId;
-    const otherParent = freeParent(humans, otherParentId);
-    if (otherParent && otherParent.residenceBuildingId === child.residenceBuildingId) continue;
+    // The released parent can regain custody even without a temporary adoption record.
+    if (getChildCustodian(child, humans)?.id !== parent.id) continue;
+    if (parent.residenceBuildingId != null && parent.residenceBuildingId === child.residenceBuildingId) continue;
     returned.push(child);
   }
   return returned;
@@ -1774,11 +1874,13 @@ export function tryMoveOutOfFamilyHome(
   residences: Building[],
   occupancy?: ResidenceOccupancy,
   ledger?: HousingLedger,
+  commute?: HousingMoveContext['commute'],
 ): boolean {
   if (!isAdultChildAtHome(human, humans)) return false;
 
   const household = collectMinorHousehold(human, humans);
   const context = standaloneMoveContext(humans, residences, occupancy, undefined, ledger);
+  context.commute = commute;
   const plan = planRelocation(household, 'leave-home', context);
   if (!plan.move) return false;
   return applyRelocation(household, plan, 'adult-child', context) !== undefined;
@@ -1789,6 +1891,7 @@ function rebalanceAdultChildrenFromFamilyHomeWhenEmptyAvailable(
   residences: Building[],
   occupancy?: ResidenceOccupancy,
   ledger?: HousingLedger,
+  commute?: HousingMoveContext['commute'],
 ): void {
   const listEmptyHomeIds = (): number[] => residences
     .filter((r) => !isLeaderHouseResidence(r) && isAssignableHome(r)
@@ -1818,7 +1921,7 @@ function rebalanceAdultChildrenFromFamilyHomeWhenEmptyAvailable(
     const household = collectMinorHousehold(adult, humans);
     if (household.some((m) => moved.has(m.id))) continue;
     if (ledger && isHousingUnitProtected(ledger, household, 'adult-child')) continue;
-    if (!tryMoveOutOfFamilyHome(adult, humans, residences, occupancy, ledger)) continue;
+    if (!tryMoveOutOfFamilyHome(adult, humans, residences, occupancy, ledger, commute)) continue;
 
     emptyHomeIds = listEmptyHomeIds();
     for (const member of household) moved.add(member.id);
@@ -2163,7 +2266,7 @@ function unitMoveReason(
     // A single home can still reunite the whole unit.
     if (pickResidenceForFamily(unit, alive, residences, occupancy, traits) !== undefined) return repairReason;
     const groups = custodianGroupsInUnit(unit, alive);
-    if (groups.length === 0) return repairReason;
+    if (groups.length === 0) return housed < unit.length ? repairReason : undefined;
     const currentOccupancy = occupancy ?? buildResidenceOccupancy(alive);
     // A shortage with no beds stays named instead of being retried as if a destination existed.
     return groups.some((group) => !isCustodianGroupPlaced(group, alive, residences, currentOccupancy, traits)
@@ -2489,6 +2592,7 @@ export function pickCommuteRelocation(
   walkSpeed: number,
   index?: CommuteRelocationIndex,
 ): number | undefined {
+  if (unit.some((member) => member.apprenticeOfId != null)) return undefined;
   const homeId = unitResidenceId(unit);
   if (homeId == null) return undefined;
   const candidates = index?.vacant ?? residences;
@@ -2709,7 +2813,8 @@ function relocateCommuteSwaps(
 ): number {
   const candidates: Array<{ unit: Entity[]; home: Building }> = [];
   for (const unit of units) {
-    if (isHousingUnitProtected(context.ledger, unit, 'commute')) continue;
+    if (isHousingUnitProtected(context.ledger, unit, 'commute')
+      || unit.some((member) => member.apprenticeOfId != null)) continue;
     const homeId = unitResidenceId(unit);
     const home = homeId == null ? undefined : index.residencesById.get(homeId);
     if (!home || !isAssignableHome(home) || isLeaderHouseResidence(home)) continue;

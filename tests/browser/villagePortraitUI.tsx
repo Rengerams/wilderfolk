@@ -111,6 +111,7 @@ export async function runVillagePortraitUI(): Promise<{
     onFocusCitizen: noop,
     onHintAction: noop,
     onOpenWorkHours: noop,
+    onOpenDistricts: noop,
     onLaunchRaid: noop,
     onProvokeRival: noop,
     onRecallRaid: noop,

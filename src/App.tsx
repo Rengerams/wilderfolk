@@ -19,6 +19,7 @@ import {
 } from './game/gameEngine';
 import { canAssignWorkerToBuilding } from './game/buildingStaffingActions';
 import { getPlaceBuildingFailureReason } from './game/buildingPlacementActions';
+import { getBuildingCenter } from './game/buildingGeometry';
 import {
   NIGHT_START, TICKS_PER_DAY, TICKS_PER_HOUR, getHourOfDay, isNightHour,
 } from './game/dayCycle';
@@ -74,6 +75,7 @@ import GameDashboard from './components/dashboard/GameDashboard';
 import SelectedEntityPanel from './components/SelectedEntityPanel';
 import FamilyTreeWindow from './components/FamilyTreeWindow';
 import WorkHoursWindow from './components/WorkHoursWindow';
+import DistrictsWindow from './components/DistrictsWindow';
 const SimulationDiagnosticsPanel = import.meta.env.DEV
   ? lazyWithRetry(() => import('./components/SimulationDiagnosticsPanel'))
   : null;
@@ -273,6 +275,7 @@ export default function App() {
   const [familyTreeFor, setFamilyTreeFor] = useState<number | null>(null);
   /** Work & venue hours as its own window (owner: one window per subject). */
   const [workHoursOpen, setWorkHoursOpen] = useState(false);
+  const [districtsOpen, setDistrictsOpen] = useState(false);
   // Reading the save slot touches localStorage and JSON-parses the save, so it never runs in the
   // render body. `saveSlotPresent` is raw slot presence; `hasSavedGame` is "this build can load it".
   const [saveSlotPresent, setSaveSlotPresent] = useState(hasSaveSlot);
@@ -1089,6 +1092,7 @@ export default function App() {
       setHasPlacedHouse,
       setSelectedBuildingType,
       setWorkHoursOpen,
+      setDistrictsOpen,
     });
     setShowIntro(true);
   }, [
@@ -1100,6 +1104,7 @@ export default function App() {
     setSelectedBuildingType,
     setShowIntro,
     setWorkHoursOpen,
+    setDistrictsOpen,
   ]);
 
   /**
@@ -1115,6 +1120,7 @@ export default function App() {
       setHasPlacedHouse,
       setSelectedBuildingType,
       setWorkHoursOpen,
+      setDistrictsOpen,
     });
     setHasPlacedHouse(nextWorld.buildings.some(
       (building) => building.type === BuildingType.House
@@ -1128,6 +1134,7 @@ export default function App() {
     setHasPlacedHouse,
     setSelectedBuildingType,
     setWorkHoursOpen,
+    setDistrictsOpen,
   ]);
   const beginNewGameSession = useCallback((villageName: string) => {
     const start = async () => {
@@ -2119,6 +2126,21 @@ export default function App() {
         <GameDashboard
           state={world}
           onClose={() => setShowDashboard(false)}
+          onRepairBatch={buildingIds => applyGameAction({ proto: 1, op: 'repairBuildings', buildingIds })}
+          onDemolishBatch={buildingIds => applyGameAction({ proto: 1, op: 'demolishCouncilSelection', buildingIds })}
+          onFocusSettler={id => {
+            const entity = resolveEntity(world, id);
+            if (!entity?.alive) return;
+            setShowDashboard(false);
+            focusCitizenOnMap(entity);
+          }}
+          onFocusBuilding={id => {
+            const building = world.buildings.find(candidate => candidate.id === id);
+            if (!building) return;
+            setShowDashboard(false);
+            const center = getBuildingCenter(building);
+            focusBuildingOnMap(id, center.x, center.y);
+          }}
           onNavigate={(where) => {
             setShowDashboard(false);
             switch (where) {
@@ -2185,6 +2207,10 @@ export default function App() {
             handleHintAction(action);
           }}
           suppressHintIds={campaignStep?.id === 'build_house' ? ['build_house'] : []}
+          onOpenDistricts={() => {
+            closeCitizenOverview();
+            setDistrictsOpen(true);
+          }}
           onOpenWorkHours={() => {
             playClickSound();
             setWorkHoursOpen(true);
@@ -2212,6 +2238,13 @@ export default function App() {
         />
       )}
       {/* Its own window, independent of any selection (owner: one window per subject). */}
+      {districtsOpen && (
+        <DistrictsWindow state={world} onClose={() => setDistrictsOpen(false)}
+          onSave={(district, districtId) => applyGameAction({ proto: 1, op: 'saveDistrict', district, districtId })}
+          onRemove={(districtId) => applyGameAction({ proto: 1, op: 'removeDistrict', districtId })}
+          onFocus={(x, y) => { focusWorldCamera(x, y); setDistrictsOpen(false); }}
+        />
+      )}
       {workHoursOpen && (
         <WorkHoursWindow
           state={world}

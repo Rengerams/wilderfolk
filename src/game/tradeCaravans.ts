@@ -85,6 +85,36 @@ export function projectTradeRoutes(state: WorldState) {
   }));
 }
 
+/** A fixed-stock economic policy scenario: one complete future round trip per selected route,
+ * sequentially in the selected order. No carrier movement, time passage, research, jobs or food
+ * consumption is simulated; the real export and cargo-admission owners decide the scenario gates. */
+export function previewTradePolicyRoundTrips(state: WorldState, routeIds: readonly string[]) {
+  const stock = { ...state.resources };
+  // tradeMultiplier may prime a runtime entity index; use a separate wrapper, not the live world.
+  const multiplier = tradeMultiplier({ ...state });
+  const keys = Object.keys(RESOURCE_METAS) as (keyof Resources)[];
+  const rows = [];
+  for (const id of new Set(routeIds)) {
+    const route = state.tradeRoutes.find(candidate => candidate.id === id);
+    if (!route) continue;
+    const reward = getTradeRouteReward(route, multiplier);
+    const eligibility = route.active ? { ok: true } : canEstablishTradeRoute(state, id);
+    if (!eligibility.ok) { rows.push({ id, name: route.targetName, result: eligibility.blockReason ?? 'Route not available' }); continue; }
+    if (!canAffordExports({ resources: stock }, route)) { rows.push({ id, name: route.targetName, result: 'Missing export goods' }); continue; }
+    const afterExport = { ...stock };
+    for (const key of keys) afterExport[key] -= route.resourcesGiven[key] ?? 0;
+    if (!canStoreImports({ resources: afterExport, storageMax: state.storageMax }, reward)) {
+      rows.push({ id, name: route.targetName, result: 'Insufficient import storage (cannot complete this round trip)' });
+      continue;
+    }
+    for (const key of keys) stock[key] = afterExport[key] + reward[key];
+    rows.push({ id, name: route.targetName, result: 'Round trip fits current resources and storage' });
+  }
+  const net = { ...stock };
+  for (const key of keys) net[key] -= state.resources[key];
+  return { observedAtTick: state.tick, stock, rows, net };
+}
+
 function getDefaultPartnerPosition(state: WorldState, index: number): { x: number; y: number } {
   const margin = 90;
   const anchors = [
@@ -120,7 +150,7 @@ export function enrichTradeRoute(route: TradeRoute, state: WorldState, index: nu
   route.caravansCompleted ??= 0;
 }
 
-function canAffordExports(state: WorldState, route: TradeRoute): boolean {
+function canAffordExports(state: Pick<WorldState, 'resources'>, route: TradeRoute): boolean {
   return state.resources.wood >= route.resourcesGiven.wood
     && state.resources.stone >= route.resourcesGiven.stone
     && state.resources.food >= route.resourcesGiven.food
@@ -128,7 +158,7 @@ function canAffordExports(state: WorldState, route: TradeRoute): boolean {
     && state.resources.iron >= (route.resourcesGiven.iron ?? 0);
 }
 
-function canStoreImports(state: WorldState, reward: Resources): boolean {
+function canStoreImports(state: Pick<WorldState, 'resources' | 'storageMax'>, reward: Resources): boolean {
   for (const key of Object.keys(RESOURCE_METAS) as (keyof Resources)[]) {
     const amount = reward[key];
     if (amount > 0 && state.resources[key] + amount > state.storageMax[key]) return false;
@@ -155,7 +185,7 @@ function settlePendingReturns(state: WorldState, route: TradeRoute): void {
     const amount = pending[key] ?? 0;
     if (amount <= 0) continue;
     const accepted = addResource(state, key, amount);
-    if (key === 'food' && accepted > 0) recordFoodProduced(state, 'trade', accepted);
+    if (key === 'food' && accepted > 0) recordFoodProduced(state, 'trade_refund', accepted);
     const remainder = amount - accepted;
     if (remainder > 0) {
       pending[key] = remainder;

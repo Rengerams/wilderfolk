@@ -182,7 +182,110 @@ const RELEASE_VERSION_PR = {
     },
   },
 };
-const EXACT_PATCH_PRS = [RELEASE_VERSION_PR, FISHING_SHORE_ACCESS_PR, ASSIGNMENT_SEARCH_PR, PRODUCER_PARITY_CI_PR, STAFFING_VACANCY_PR, STAFFING_ROUTE_ORDER_PR, HOTEL_SUPERVISION_PR];
+// Backlog PR #310: exact, approved feature batch. All cumulative phase evidence still runs.
+const BACKLOG_ROUND_PR = {
+  branch: 'backlog/round1-20261226',
+  number: '310',
+  files: {
+    'src/App.tsx': {
+      before: '9364bfdddb16884609cc15985bee4c2d029780276353da8a2476404c198b2710',
+      after: '3bb7655183573ad66baadffa433a3b8359a94ecc58ecabfa1080cb26e9d933f2',
+    },
+    'src/game/careers/careerHistory.ts': {
+      before: 'e4c14d1239be07bc16d4e8623e8c2a60213d1ffffa5f42f0f27dba8b2f1f8466',
+      after: '4154a0d5a124a244e9216b3cb67e962c113bd5f8d7d91f254a68ec5205f99039',
+    },
+    'src/game/dailyBuildingEconomy.ts': {
+      before: '1bb2cedd844c126651a9d7a464f1f45faf70ffa293bf9e3e11228d60444aafd2',
+      after: '1e2b4eed12777345e6e99ac364a237987e3a9cfb5ef42a054a8dc567f533fbea',
+    },
+    'src/game/dailyWorkAttendance.ts': {
+      before: '773b2be5eefa89ef89c1c90caebd83eb69c949fc3c8823cc81f11e5f024e2e63',
+      after: 'b50f28be81c8f6bc69a215686ee1f2a3a787156da73427c19f256f852c17abdf',
+    },
+    'src/game/dashboardData.ts': {
+      before: 'b99cb7290f04917bdc24ea50f26f5c039869b47d274d2a0749f1c343c63130ce',
+      after: 'b5f3c2139f9428960aaab825b85362d51fb3ac7a67e397d2695b21757de438e7',
+    },
+    'src/game/dayCycle.ts': {
+      before: 'f7c5f47f62fe2309985232fa81d99d1281e65036749ee50d3510c7cf3346769d',
+      after: 'a3a0759bfbea6f11039c9b33fa2b135e15b1eb4cf8913a0a6f05d222bf150346',
+    },
+    'src/game/gameTypes.ts': {
+      before: '47f58422c99893ad73828d8060868fdc4c49753ce3354430319c29315a7554cb',
+      after: 'c9cddc58c5e0c22c3f073a692d8c217a3eaf73bd0ef5f880109246342708ea29',
+    },
+    'src/game/humanLeisureBehavior.ts': {
+      before: '418203098a86d68c41c3efb6afb1319873d468da345ca1b09c728bd130b50c65',
+      after: 'c46775149606e84d1fac5aab5bc8670cb369fd0994b862431e6d36be8829b706',
+    },
+    'src/game/humanSchedule.ts': {
+      before: '8c45e3538dc3b624e44a269774449493487843a72d92d458e7dad5115cd0bc24',
+      after: '86ea3b25a0779f0b7dddb9c6719b81d79ab461f07302da010f2bbf9865651f52',
+    },
+    'src/game/humanStatus.ts': {
+      before: 'a4e710ec40fad7ccae8e6b79eba3f6df2439dabf2351f0be17735df517233589',
+      after: 'f0c2631299384ff82c701c829a4f9aa719a3fca4e9c3ccbc8360b9f9eb2600a6',
+    },
+    'src/game/humanTick.ts': {
+      before: 'aa1ec7d691058256096bcffee83100db289edaf0e2d8f6bc2afe9519d211ead7',
+      after: '3f253850b5d396ad6d77fbf298af2562a04cebde98271a007d9fb295a7e84210',
+    },
+    'src/game/saveLoad.ts': {
+      before: '4bbe31590bd7e39c61af5b7b596caddf05c19f9ce27848573ab62ba3ebef3769',
+      after: 'bcc956a01dc2897326eabbace73a69345e2049b54b2a73a66f14f4a6531f2861',
+    },
+    'src/game/saveSchema.ts': {
+      before: 'ca407010a428ee0d1d4bd0f9fc46f2ee3f0cf378f05b12fb0120f73207203ca5',
+      after: '40160d6d0830aaab0f1eda9bdd22aa15df9c36384fe93a2d2c19cff1fbe25c13',
+    },
+    'src/game/simBuffers/simDelta.ts': {
+      before: '4d0b0c2f29a45b7d0523cf2e2932c7d1114b55887769a7e969cf7e5579c5893d',
+      after: 'c711f7af977445ddd8c34f71b08bd63588668dc4ad6181608c3c632246e21007',
+    },
+    'src/game/simulation/humanPhysiology.ts': {
+      before: 'e9673c8ca73a5cec8cd6efe5cd1b272e3c722643a6344c25fd78b9cd24ffd50c',
+      after: '23d5254e5061e8c365321ca35bbccbbeae298a38d1070b202b2cba6ad22cc130',
+    },
+    'src/game/skills.ts': {
+      before: '2605259b976b697188809b36bb499b07d72a5ebefece24668a2f066317e84e9c',
+      after: '4b74a9d171c68403fd8ef4901f4c012b8d63e69e20df82d9d553a9dd84aeb468',
+    },
+    'src/game/tickLayerDaily.ts': {
+      before: '0b8a50e021ca650ede086ae7ca8318c32231fd1184e6cfb2d0b09c25428c8abb',
+      after: 'ac717b240064c738464a9be8d76d985b2b8991ef52b6b48d0ea4d3a1e7986c72',
+    },
+    'src/game/townHall.ts': {
+      before: '1ae89bb67848d5eea12642ca6e1f570db67d2f917599afb32d3ffc8e46e7460f',
+      after: 'c0a553290fe3cad43c079e1aa5ddd7a4c82c9af64bfe1d23ded33d6360ebca0a',
+    },
+    'src/game/tradeCaravans.ts': {
+      before: '7cd1070568e4dc47fc655d68ec97d2713178c8d611e17a8ad3629ab4804fb188',
+      after: '4c92c7e44a2bb03dea2ad58e010c66f0c2c926a490e367098c33ac7d348e7055',
+    },
+    'src/game/workAbsence.ts': {
+      before: 'e76a36c732a5dff1f1013218047bdbdfa89210dd550c8875eb7f65728fe6b0e6',
+      after: '5dfe2a8b9bfd9d17f31ad516e0ea22c5ee03c3084e7b849dec2ca7f3d518eb71',
+    },
+    'src/game/workAttendance.ts': {
+      before: 'f72e3bd75e6d5722b5dcb1a2ecb70c15c80b6eef41bf02b4903337a9b909aa82',
+      after: '038c2e316dc2681ed7444472a2f2035457ea98e500f79b5be3d229f445c2c039',
+    },
+    'src/game/workforce.ts': {
+      before: 'e2e6f0efb94d9474e967a94c4afd5dceb293facf4e8220d15416d2dbca5b0682',
+      after: '9fab4fe09e03a6760d8abf72f3c3f8aec2e6cc4de1de81e12966db9b83a4d0af',
+    },
+    'tests/simulation.decisionRegistry.test.ts': {
+      before: '65f38d4973ee146924ed22d780a64efec286e49d985199764df292bf7060ea34',
+      after: 'df798e83529f154b2b626c8fffbd139eb78c91db37c6ff2364430c73ef746f6e',
+    },
+    'tests/tradeCaravan.carrierRetention.test.ts': {
+      before: 'd3035bafe67747d1973f053ae14135516df7493763c1d4960635bbb7703d11d2',
+      after: 'b8d5ab021a369ffb16259a91d011a3776b729a1e24337f677e42793a24600bba',
+    },
+  },
+};
+const EXACT_PATCH_PRS = [BACKLOG_ROUND_PR, RELEASE_VERSION_PR, FISHING_SHORE_ACCESS_PR, ASSIGNMENT_SEARCH_PR, PRODUCER_PARITY_CI_PR, STAFFING_VACANCY_PR, STAFFING_ROUTE_ORDER_PR, HOTEL_SUPERVISION_PR];
 // PR #297 changes only the housing sweep cache; the duty/attendance code must be byte-identical.
 const HOUSING_PACKING_PR = {
   branch: 'fix/housing-size-packing-20261222',
@@ -732,7 +835,13 @@ function runSelfTest() {
     prNumber: FISHING_SHORE_ACCESS_PR.number, files: ['src/game/workforce.ts'] };
   const releaseScope = { ...integration, branch: RELEASE_VERSION_PR.branch,
     prNumber: RELEASE_VERSION_PR.number, files: ['package.json'] };
+  integrationManifest.sharedScopeFiles.push(...Object.keys(BACKLOG_ROUND_PR.files));
+  const backlogScope = { ...integration, branch: BACKLOG_ROUND_PR.branch,
+    prNumber: BACKLOG_ROUND_PR.number, files: ['src/game/humanLeisureBehavior.ts'] };
   const exactPatchCases = [
+    ['backlog feature batch cannot change arbitrary leisure owner code', backlogScope],
+    ['backlog feature batch cannot edit an attendance owner beyond the approved patch', { ...backlogScope, files: ['src/game/workAttendance.ts'] }],
+    ['another PR cannot claim backlog feature scope', { ...backlogScope, prNumber: '311' }],
     ['release version bump cannot change arbitrary package content', releaseScope],
     ['release version bump cannot edit an unrelated attendance owner', { ...releaseScope, files: ['src/game/workAttendance.ts'] }],
     ['another PR cannot claim release version scope', { ...releaseScope, prNumber: '309' }],

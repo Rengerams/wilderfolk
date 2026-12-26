@@ -932,13 +932,16 @@ function* portalRouteSteps(
     firstSlice,
   });
   // The macro search reports its work through yields, so it is charged on the same counter.
-  let step = corridor.next(firstSlice);
+  let budget = firstSlice;
+  let step = corridor.next(budget);
   while (!step.done) {
     work.consumed += step.value;
-    step = corridor.next(yield step.value);
+    budget = yield step.value;
+    step = corridor.next(budget);
   }
   const outcome = step.value;
-  let nextSlice = Math.max(1, outcome.remainingSlice);
+  work.consumed += budget - outcome.remainingSlice;
+  let nextSlice = outcome.remainingSlice;
   if (outcome.status === 'found') {
     const region = corridorRegion(request.grid, outcome.corridor.chunks);
     const refined = yield* searchRouteSteps(request.grid, request.sx, request.sy, request.tx, request.ty,
@@ -948,8 +951,8 @@ function* portalRouteSteps(
       recordPortalRoute();
       return refined;
     }
-    // The refined slice is spent; let the unrestricted search resume on the next ledger pass.
-    nextSlice = 1;
+    // Refine may have used its entire allowance; the fallback starts on a new ledger slice.
+    nextSlice = yield 0;
   }
   return yield* searchRouteSteps(request.grid, request.sx, request.sy, request.tx, request.ty,
     request.maxNodes, request.exact, request.keepFullPath, true, undefined, scratch, nextSlice,

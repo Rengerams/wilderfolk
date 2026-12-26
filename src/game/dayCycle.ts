@@ -190,6 +190,8 @@ export function repairJuvenileAssignmentsOnLoad(world: WorldState): void {
     entity.schedulePresentSiteIdToday = undefined;
     entity.scheduleWorkedJobToday = undefined;
     entity.scheduleWorkSegmentsToday = undefined;
+    entity.dutyObservationToday = undefined;
+    entity.dutyObservationHistory = undefined;
     entity.scheduleLastWorkedHours = 0;
     entity.scheduleLastWorkedSiteId = undefined;
     entity.scheduleLastWorkedJob = undefined;
@@ -199,6 +201,7 @@ export function repairJuvenileAssignmentsOnLoad(world: WorldState): void {
       entity.educated = false;
       entity.schoolDays = 0;
       entity.schoolTicksToday = 0;
+      entity.schoolSpecialistTicksToday = undefined;
     }
     // Older saves may hold apprenticeships assigned to children. Preserve school
     // progress and learned skills while clearing the invalid master relationship.

@@ -2,10 +2,9 @@ import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
 import type { Entity, WorldState } from './gameTypes';
 import { BuildingType, EntityType, WEREWOLF_CURSE_LINES } from './gameTypes';
 import { addBigNews, addFloatingText, createDeathParticles, impulseScreenShake } from './simEffects';
-import { assignMissingWorkers } from './workforce';
-import { assignMissingResidences } from './housingPipeline';
+import { seatRecruitedSettler } from './housingPipeline';
 import { indexLivingEntity } from './entityIndex';
-import { allPlayerHumans, isPlayerHuman, playerHumanCount } from './playerHuman';
+import { isPlayerHuman, playerHumanCount } from './playerHuman';
 import { citizenFullName } from './citizenId';
 import { getAbsoluteCalendarDay, getColonyDay, getHourOfDay, setHumanBirthFromAge } from './dayCycle';
 import { canBeginMoonHowlerCurse, canMoonHowlerCurse, curseMoonHowler, isMoonHowlerTransformTick, transformToWerewolfForm } from './moonHowler';
@@ -29,15 +28,6 @@ const TAME_INTERACTION_TYPES: ReadonlySet<EntityType> = new Set([
   EntityType.Rabbit,
   EntityType.Werewolf,
 ]);
-
-function reconcileNewSettlerAssignments(state: WorldState): void {
-  const settlers = allPlayerHumans(state.entities);
-  // The scheduled assignment layer owns broader housing convergence; this seats the newcomer.
-  assignMissingResidences(settlers, state.buildings, state.entities, state.tick, state.genealogyRegistry);
-  // `state` supplies `worldSlices`, so the pass uses the player's workforce preset and venue
-  // window rather than the defaults.
-  assignMissingWorkers(settlers, state.buildings, state);
-}
 
 function recruitSpawnPosition(state: WorldState): { x: number; y: number } {
   // Buildings only stand on valid land; favor a house without changing the existing fallback.
@@ -101,7 +91,8 @@ export function recruitSettler(
   settler.courtshipProgress = 0;
   state.entities.push(settler);
   indexLivingEntity(state, settler);
-  reconcileNewSettlerAssignments(state);
+  // The next scheduled assignment pulse handles colony-wide housing and staffing.
+  seatRecruitedSettler(settler, state.entities, state.buildings);
 
   createDeathParticles(state, settler.x, settler.y, '#fcd34d', 12, 'star');
   addFloatingText(state, settler.x, settler.y - 15, '+1 Settler!', '#22c55e');

@@ -1,4 +1,5 @@
-import { JobType, isJobType } from '../gameTypes';
+import { JobType, isJobType, type Entity } from '../gameTypes';
+import { readSkill } from '../skillRead';
 import { MAX_CAREER_DAY, type CareerHistory } from './careerHistory';
 
 export type CareerTier = 'practiced' | 'experienced' | 'master';
@@ -24,6 +25,54 @@ export const CAREER_TIER_LABELS: Readonly<Record<CareerTier, string>> = {
   experienced: 'Experienced',
   master: 'Master',
 };
+
+// Specialisation uses actual trade history plus maintained skill; never a new saved counter.
+export const CAREER_SPECIALIZATION = { days: 240, skill: 75, outputFactor: 1.10, serviceFactor: 1.10 } as const;
+
+const SPECIALIST_TITLES: Readonly<Partial<Record<JobType, string>>> = {
+  [JobType.Farmer]: 'Agricultural specialist',
+  [JobType.Lumberjack]: 'Forestry specialist',
+  [JobType.Miner]: 'Extraction specialist',
+  [JobType.Fisher]: 'Fisheries specialist',
+  [JobType.Hunter]: 'Hunting specialist',
+  [JobType.Merchant]: 'Commerce specialist',
+  [JobType.Blacksmith]: 'Metalworking specialist',
+  [JobType.Builder]: 'Construction specialist',
+};
+
+const SERVICE_SPECIALISTS: Readonly<Partial<Record<JobType, { title: string; label: string }>>> = {
+  [JobType.Doctor]: { title: 'Medical specialist', label: 'treatment stamina recovery' },
+  [JobType.Official]: { title: 'Civic specialist', label: 'petitioner comfort' },
+  [JobType.Teacher]: { title: 'Teaching specialist', label: 'classroom learning' },
+};
+
+interface CareerSpecialization {
+  readonly title: string;
+  readonly active: boolean;
+  readonly outputFactor: number;
+  readonly service?: { readonly label: string; readonly factor: number };
+}
+
+/** A qualifying trade has one real benefit; service jobs never receive an industrial output multiplier. */
+export function getCareerSpecialization(
+  job: JobType, creditedDays: number, currentSkill: number,
+): CareerSpecialization | undefined {
+  const title = SPECIALIST_TITLES[job];
+  const service = SERVICE_SPECIALISTS[job];
+  if (!title && !service) return undefined;
+  const active = Number.isSafeInteger(creditedDays) && creditedDays >= CAREER_SPECIALIZATION.days
+    && Number.isFinite(currentSkill) && currentSkill >= CAREER_SPECIALIZATION.skill;
+  if (title) return { title, active, outputFactor: active ? CAREER_SPECIALIZATION.outputFactor : 1 };
+  if (!service) return undefined;
+  return { title: service.title, active, outputFactor: 1, service: { label: service.label, factor: active ? CAREER_SPECIALIZATION.serviceFactor : 1 } };
+}
+
+/** The service owner must establish actual attendance before consuming this read-only factor. */
+export function careerServiceFactor(
+  person: Pick<Entity, 'careerHistory' | 'skills'>, job: JobType,
+): number {
+  return getCareerSpecialization(job, person.careerHistory?.[job]?.days ?? 0, readSkill(person, job))?.service?.factor ?? 1;
+}
 
 export function normalizeCareerMilestones(raw: unknown, history?: CareerHistory): CareerMilestones | undefined {
   if (raw === undefined || raw === null) return undefined;

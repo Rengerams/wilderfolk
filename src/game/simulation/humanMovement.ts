@@ -5,7 +5,7 @@ import type { Building, Entity } from '../gameTypes';
 import { buildingAccessPoint, buildingAccessPoints, isAtBuildingReach } from '../buildingAccess';
 import { PRISON_GUARDS_MAX } from '../prisonShifts';
 import { isActiveMoonHowler } from '../moonHowler';
-import { getCurrentPathGrid, getNavigationQuote, invalidateCommutePathsForWalker, isGroundWalkableAt, isNavigationTickActive, isWalkStepAllowed, lineCrossesBlocked, steerWithPath } from '../pathfinding';
+import { getCurrentPathGrid, getNavigationQuote, hasUnreachableWalkTarget, invalidateCommutePathsForWalker, isGroundWalkableAt, isNavigationTickActive, isWalkStepAllowed, lineCrossesBlocked, steerWithPath } from '../pathfinding';
 import { faceVelocity, steerEntityToward } from './movementSteering';
 import { HUMAN_WALK_FRAMES, HUMAN_WALK_SPEED_THRESHOLD } from '../humanSprites';
 import { deterministicCos, deterministicSin } from '../simTrig';
@@ -398,6 +398,18 @@ export function getCommandedCommuteBuildingId(entity: Entity): number | undefine
       ? frontage.buildingId : undefined;
   }
   return projectedCommuteBuildingIds.get(entity);
+}
+
+/** Attendance history reads existing route evidence; never price a second route for a missing worker. */
+export function observedBuildingCommute(entity: Entity, building: Building): 'commuting' | 'route-pending' | 'route-blocked' | undefined {
+  const grid = getCurrentPathGrid();
+  const walk = humanWalkTargets.get(entity);
+  const frontage = walkerBuildingAccess.get(entity);
+  if (walk && frontage?.buildingId === building.id && frontage.grid === grid && frontage.x === walk.x && frontage.y === walk.y) {
+    if (walk.pending) return 'route-pending';
+    if (hasUnreachableWalkTarget(entity, walk.x, walk.y, walk.cacheKey, grid)) return 'route-blocked';
+  }
+  return isCommutingToBuilding(entity, building) ? 'commuting' : undefined;
 }
 
 /** Attach only read-only worker evidence to the current host entity, never to save state. */

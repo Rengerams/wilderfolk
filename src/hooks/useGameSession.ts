@@ -38,6 +38,7 @@ export interface ColonySessionStateResetters {
   setHasPlacedHouse: Dispatch<SetStateAction<boolean>>;
   setSelectedBuildingType: Dispatch<SetStateAction<BuildingType | null>>;
   setWorkHoursOpen: Dispatch<SetStateAction<boolean>>;
+  setDistrictsOpen: Dispatch<SetStateAction<boolean>>;
 }
 
 type UseGameSessionParams = {
@@ -77,6 +78,7 @@ export function clearColonySessionState(resetters: ColonySessionStateResetters):
   resetters.setHasPlacedHouse(false);
   resetters.setSelectedBuildingType(null);
   resetters.setWorkHoursOpen(false);
+  resetters.setDistrictsOpen(false);
   // Process-wide churn counters outlive a world object, so the colony boundary must clear them.
   resetHousingRelocationMonitor();
   stopAllAudio();

@@ -1,3 +1,5 @@
+import { MISSED_DUTY_LABELS, type DutyObservationDay, type MissedDutyReason } from './workAttendanceHistory';
+import type { HiringCandidateEvidence } from './workforceDecisionHistory';
 import { getHumanStaminaRatio } from './simulation/humanPhysiology';
 /**
  * Dashboard data snapshot — a pure read-only projection of authoritative state for the
@@ -5,11 +7,14 @@ import { getHumanStaminaRatio } from './simulation/humanPhysiology';
  */
 import type { Building, Entity, Season, WorldState } from './gameTypes';
 import type { ExplanationLine } from './explanationLines';
-import { BUILDING_JOB_TYPES, BuildingType, EntityType } from './gameTypes';
+import { BUILDING_JOB_TYPES, BuildingType, EntityType, JOB_LABELS } from './gameTypes';
 import { isPlayerHuman } from './playerHuman';
 import { countActiveMoonHowlerCurses, isActiveMoonHowler } from './moonHowler';
 import { getHourOfDay, TICKS_PER_DAY, TICKS_PER_HOUR } from './dayCycleClock';
-import { getWorkSchedule, getWorkScheduleLabel } from './workSchedule';
+import { getHumanActivityProjection } from './humanStatus';
+import { resolveShift } from './workDuty';
+import { explainHumanMovement } from './movementExplanation';
+import { getRepairBuildingEligibilityFor, getRepairStructureEligibility } from './buildingMaintenanceActions';
 import { getWorkdayAttendance } from './workAttendance';
 import { dailyFoodNeedForSettlers, foodSharePct, summarizeFoodLedger } from './economyLedger';
 import { isFoodCritical } from './resourceUtils';
@@ -22,19 +27,22 @@ import {
   getResidenceCapacity,
   isHomelessSettler,
   isResidenceBuildingType,
+  isResidenceOccupantEntity,
 } from './housingModel';
 import { isIdleWorkforceCandidate, staffingCapFor } from './workforce';
-import { MAX_ASSIGNABLE_COMMUTE_HOURS, straightLineCommuteLowerBoundHours } from './commuteReach';
+import { evaluateWorkerFit } from './careers/workerFit';
+import { prisonGuardIds } from './prisonGuardDuty';
+import { MAX_ASSIGNABLE_COMMUTE_HOURS, straightLineCommuteLowerBoundHours, quoteBuildingCommute, commuteQuarterHourBand, type CommuteVerdict } from './commuteReach';
 import { SPECIES_CONFIG } from './speciesConfig';
 import { buildingAccessPoints } from './buildingAccess';
 import { getReadOnlyPathGrid } from './pathfinding';
 import { buildConstructionCrewIndex, buildWorkplaceIndexes, resolveHumanWorkplace } from './workforceSummary';
 import { BUILDING_TYPE_CODES } from './buildings';
 import { getBuildingConfig } from './buildingConfig';
-import { formatCitizenName } from './citizenId';
+import { formatCitizenName, matchesCitizenSearch } from './citizenId';
 import type { SettlerWorkReason } from './workAbsence';
 import { getSettlerWorkReason } from './workAbsence';
-import { buildSchoolRosters, isSchoolTime } from './education';
+import { buildSchoolRosters, getAssignedSchool, getSchoolRoster, isSchoolTime, schoolCapacity, describeSchoolRoster } from './education';
 import { SCHOOL_MIN_AGE } from './gameConstants';
 import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
 import type { WorkerAssignmentRefusal } from './buildingStaffingActions';
@@ -56,6 +64,8 @@ interface DashboardSettler {
   name: string;
   role: string;
   juvenile: boolean;
+  /** Historical observations are separate from current work status. */
+  recordedMiss: boolean;
   /** Colony work-hours logged so far today (0..24). */
   hoursToday: number;
   staminaPct: number;
@@ -78,6 +88,9 @@ interface DashboardBuilding {
   completed: boolean;
   /** Construction progress 0–100, as the building's own field holds it. */
   progressPct: number;
+  healthPct: number | null;
+  repairNeeded: boolean;
+  hasWorkplace: boolean;
   /** Workers against their slots, or residents against beds; null when a building takes neither. */
   slots: { used: number; cap: number } | null;
 }
@@ -453,6 +466,10 @@ function deriveDashboardBuildings(state: WorldState): DashboardBuilding[] {
       level: building.level,
       completed: building.completed,
       progressPct: Math.round(building.constructionProgress),
+      healthPct: building.completed && building.maxHealth > 0
+        ? Math.round((100 * building.health) / building.maxHealth) : null,
+      repairNeeded: getRepairStructureEligibility(building).ok,
+      hasWorkplace: building.completed && BUILDING_JOB_TYPES[building.type] !== undefined,
       slots: residence
         ? { used: countResidentsInBuilding(state.entities, building.id, occupancy), cap: getResidenceCapacity(building) }
         : staffing
@@ -519,6 +536,7 @@ export function collectDashboard(state: WorldState): DashboardData {
       name: [e.name, e.surname].filter(Boolean).join(' '),
       role,
       juvenile: e.isJuvenile,
+      recordedMiss: (e.dutyObservationHistory ?? []).some(row => row.witnessedTicks < row.scheduledTicks),
       hoursToday: hoursToday(e, indexes.buildingById),
       staminaPct: staminaPct(e),
       // The same indexed roster and age rule as the workforce-summary owner.
@@ -595,6 +613,81 @@ export function collectDashboard(state: WorldState): DashboardData {
   };
 }
 
+function formatHiringEvidence(evidence: HiringCandidateEvidence): string {
+  return [
+    `#${evidence.id}: ${evidence.route === 'bootstrap' ? 'bootstrap estimate (no confirmed route)' : evidence.route}`,
+    evidence.routeDetail && evidence.route !== 'bootstrap' ? evidence.routeDetail : '',
+    evidence.leadHours != null ? `${evidence.leadHours.toFixed(2)}h lead` : '',
+    evidence.band != null ? `band ${evidence.band}` : '',
+    evidence.fit != null ? `fit ${evidence.fit.toFixed(2)}` : '',
+    evidence.skill != null ? `skill ${evidence.skill.toFixed(1)}` : '',
+    evidence.aptitudeFactor != null ? `aptitude ×${evidence.aptitudeFactor.toFixed(2)}` : '',
+    evidence.rankHours != null ? `${evidence.rankHours.toFixed(2)}h rank distance` : '',
+    evidence.order != null ? `candidate order ${evidence.order + 1}` : '',
+    evidence.creditedDays != null ? `${evidence.creditedDays} career days` : '',
+  ].filter(Boolean).join(' · ');
+}
+
+/** Only evidence observed in the actual automatic staffing pass. Transfers and old saves are not reconstructed. */
+function explainHiringReceipt(state: WorldState, settler: Entity): ExplanationLine[] {
+  const receipt = settler.hiringDecisionReceipt;
+  if (!receipt) return [{ label: 'Recorded idle hiring decision', value: 'No receipt recorded. Existing or transferred jobs do not establish why a past hire occurred.', tone: 'neutral' }];
+  const site = state.buildings.find(candidate => candidate.id === receipt.buildingId);
+  return [
+    { label: 'Recorded idle hiring decision', value: `Tick ${receipt.tick} · ${site ? getBuildingConfig(site.type).label : 'Former site'} #${receipt.buildingId} · ${settler.workerBuildingId === receipt.buildingId ? 'same post' : 'previous post'}`, tone: 'neutral' },
+    { label: 'Actual selected candidate', value: formatHiringEvidence(receipt.selected), tone: 'good' },
+    { label: 'Actual candidate pool', value: `${receipt.eligible} idle eligible · ${receipt.checked} checked · ${receipt.rejected} did not pass route admission (${receipt.pending} unresolved) · ${receipt.beyondLowerBound} beyond safe lower bound · ${receipt.prunedByBand} pruned by commute band`, tone: 'neutral' },
+    { label: 'Selection rule', value: 'Shortest quarter-hour commute band first; within that band, highest fit, credited days, shortest rank distance, then original candidate order. Existing posts retained.', tone: 'neutral' },
+    ...receipt.alternatives.map(candidate => ({ label: 'Observed alternative', value: formatHiringEvidence(candidate), tone: 'neutral' as const })),
+    { label: 'Evidence scope', value: 'Up to five inspected alternatives retained. Unpriced/pruned applicants were not ranked; this is the latest recorded idle appointment, not later transfers or current availability.', tone: 'neutral' },
+  ];
+}
+
+function formatObservedDuty(row: DutyObservationDay): string {
+  const hours = (ticks: number) => `${Number((ticks / TICKS_PER_HOUR).toFixed(2))}h`;
+  const causes = Object.entries(row.missed).sort((a, b) => b[1] - a[1])
+    .map(([code, ticks]) => `${MISSED_DUTY_LABELS[code as MissedDutyReason]} ${hours(ticks)}`);
+  return `${hours(row.witnessedTicks)} witnessed / ${hours(row.scheduledTicks)} observed duty${causes.length ? ` · ${causes.join(' · ')}` : ' · no observed miss'}`;
+}
+
+/** Cross-system historical view is opt-in. Combine canonical ledgers, not causal guesses. */
+export function collectCouncilHistory(state: WorldState, data: Pick<DashboardData, 'foodDays'>) {
+  const work = new Map<number, DutyObservationDay & { people: number }>();
+  for (const person of state.entities) {
+    for (const row of person.dutyObservationHistory ?? []) {
+      let summary = work.get(row.day);
+      if (!summary) {
+        summary = { day: row.day, scheduledTicks: 0, witnessedTicks: 0, missed: {}, people: 0 };
+        work.set(row.day, summary);
+      }
+      summary.people++;
+      summary.scheduledTicks += row.scheduledTicks;
+      summary.witnessedTicks += row.witnessedTicks;
+      for (const [code, ticks] of Object.entries(row.missed)) {
+        const reason = code as MissedDutyReason;
+        summary.missed[reason] = (summary.missed[reason] ?? 0) + ticks;
+      }
+    }
+  }
+  const food = new Map(data.foodDays.map(row => [row.day, row]));
+  const eventsByDay = new Map<number, typeof state.eventLog>();
+  for (const event of state.eventLog ?? []) {
+    const day = Math.floor(event.tick / TICKS_PER_DAY);
+    const events = eventsByDay.get(day) ?? [];
+    if (events.length === 0) eventsByDay.set(day, events);
+    events.push(event);
+  }
+  const days = [...new Set([...work.keys(), ...food.keys(), ...eventsByDay.keys()])].sort((a, b) => b - a).slice(0, 7);
+  return days.map(day => {
+    const observation = work.get(day);
+    const balance = food.get(day);
+    const events = eventsByDay.get(day) ?? [];
+    return { day, duty: observation ? formatObservedDuty(observation) : 'No duty observations recorded', people: observation?.people ?? 0,
+      food: balance ? `${balance.total} produced · ${balance.consumed} consumed · net ${balance.net >= 0 ? '+' : ''}${balance.net}` : 'No finished-day food ledger',
+      eventCount: events.length, events: events.slice(0, 5).map(event => ({ id: event.id, text: event.message, type: event.type })) };
+  });
+}
+
 /**
  * Read-only "why is this settler where/what they are" explanation. Uses only
  * authoritative WorldState — no writes, no commands.
@@ -606,11 +699,8 @@ export function explainSettler(state: WorldState, id: number): ExplanationLine[]
     return [{ label: 'Settler', value: 'Not found or no longer alive.', tone: 'warn' }];
   }
 
-  lines.push({
-    label: 'Schedule',
-    value: getWorkScheduleLabel(getWorkSchedule(state)),
-    tone: 'neutral',
-  });
+  const current = getHumanActivityProjection(state, settler);
+  lines.push({ label: 'Schedule', value: current.schedule.label, tone: 'neutral' });
 
   const indexes = buildWorkplaceIndexes(state.entities, state.buildings);
   const { workplace, trainingSite } = resolveHumanWorkplace(settler, state.buildings, state.entities, indexes);
@@ -628,9 +718,15 @@ export function explainSettler(state: WorldState, id: number): ExplanationLine[]
   } else if (settler.isJuvenile) {
     lines.push({
       label: 'Stage',
-      value: `Child${settler.motherId != null || settler.fatherId != null ? ' — lives with family' : ' — no parents at home'}.`,
+      value: 'Child.',
       tone: 'neutral',
     });
+    const school = getAssignedSchool(settler, state.buildings);
+    if (settler.age >= SCHOOL_MIN_AGE) {
+      lines.push({ label: 'School seat', value: school
+        ? `${getBuildingConfig(school.type).label} #${school.id}`
+        : 'No staffed school seat recorded. See Schooling in the village overview.', tone: school ? 'good' : 'warn' });
+    }
   } else if (workplace) {
     lines.push({
       label: 'Workplace',
@@ -649,7 +745,7 @@ export function explainSettler(state: WorldState, id: number): ExplanationLine[]
 
   lines.push({
     label: 'Home',
-    value: residence ? `Lives at ${residence.type}.` : 'No home assigned.',
+    value: residence ? `Lives at ${getBuildingConfig(residence.type).label} #${residence.id}.` : 'No home assigned.',
     tone: residence ? 'good' : 'warn',
   });
 
@@ -666,13 +762,31 @@ export function explainSettler(state: WorldState, id: number): ExplanationLine[]
     tone: staminaPct(settler) < 30 ? 'warn' : 'neutral',
   });
 
+  lines.push({ label: 'Current activity', value: settler.isJuvenile ? current.activity : current.workReason.label, tone: 'neutral' });
+  if (current.blockedReason) lines.push({ label: 'Activity blocked', value: current.blockedReason, tone: 'warn' });
+  for (const line of explainHumanMovement(state, id).lines) {
+    if (line.label !== 'Activity') lines.push(line);
+  }
+
   if (!settler.isJuvenile) {
-    const workReason = getSettlerWorkReason(state, settler, { workplace, trainingSite });
-    lines.push({
-      label: 'Current activity',
-      value: workReason.label,
-      tone: 'neutral',
+    const previous = settler.scheduleLastWorkedHours;
+    const job = settler.scheduleLastWorkedJob;
+    const site = settler.scheduleLastWorkedSiteId;
+    const building = site != null && site !== -1 ? indexes.buildingById.get(site) : undefined;
+    const record = typeof previous === 'number' && Number.isFinite(previous) && previous >= 0
+      ? `${Math.round(previous * 10) / 10}h${previous > 0 && job ? ` · ${JOB_LABELS[job]}` : ''}${
+        previous > 0 && building ? ` · ${getBuildingConfig(building.type).label} #${building.id}`
+          : previous > 0 && site === -1 ? ' · multiple/unknown sites' : previous > 0 && site != null ? ` · former site #${site}` : ''}`
+      : 'No recorded work history';
+    lines.push({ label: 'Latest settled work record', value: record, tone: 'neutral' });
+    const observations = settler.dutyObservationHistory ?? [];
+    if (observations.length === 0) lines.push({ label: 'Historical reason', value: 'Not recorded. Current activity is not evidence of why a past shift was missed.', tone: 'neutral' });
+    if (settler.dutyObservationToday) lines.push({ label: 'Observed duty today', value: formatObservedDuty(settler.dutyObservationToday), tone: 'neutral' });
+    for (const row of observations.slice().reverse()) lines.push({
+      label: `Recorded duty day ${row.day}`, value: formatObservedDuty(row), tone: row.witnessedTicks < row.scheduledTicks ? 'warn' : 'good',
     });
+    if (observations.length || settler.dutyObservationToday) lines.push({ label: 'Evidence scope', value: 'Actual sampled on-duty ticks, not predicted attendance or proven counterfactual causes. Legacy and unobserved ticks are not inferred.', tone: 'neutral' });
+    lines.push(...explainHiringReceipt(state, settler));
   }
 
   if (!workplace && !settler.isJuvenile && settler.prisonBuildingId == null) {
@@ -680,7 +794,7 @@ export function explainSettler(state: WorldState, id: number): ExplanationLine[]
       // A distinct label from the housing suggestion: a jobless and homeless settler can
       // receive both rows, and duplicate keys would drop one.
       label: 'Suggested workplace',
-      value: 'Assign them to a staffed building (Farm, Hunting Spot, Mill, …).',
+      value: 'Employment is automatic — provide a reachable vacant workplace or review workforce priorities.',
       tone: 'warn',
     });
   }
@@ -746,15 +860,26 @@ export interface BuildingStaffingExplanation {
 function buildingWorkerIds(state: WorldState, building: Building): number[] {
   if (building.completed && isResidenceBuildingType(building.type)) {
     return state.entities
-      .filter((entity) => entity.alive && isPlayerHuman(entity) && entity.residenceBuildingId === building.id)
+      .filter((entity) => isResidenceOccupantEntity(entity) && entity.residenceBuildingId === building.id)
       .map((entity) => entity.id);
   }
-  return building.occupants;
+  return building.completed && building.type === BuildingType.Prison ? prisonGuardIds(state, building) : building.occupants;
 }
 
 function settlerName(state: WorldState, id: number): string {
   const entity = state.entities.find((candidate) => candidate.id === id);
   return entity ? formatCitizenName(entity) : `#${id}`;
+}
+
+/** One idle roster and home-origin projection for the vacancy summary and detailed route quotes. */
+function collectVacancyCandidates(state: WorldState, building: Building) {
+  const crews = new Set(buildConstructionCrewIndex(state.buildings).keys());
+  const byId = new Map(state.buildings.map(site => [site.id, site]));
+  const speed = SPECIES_CONFIG[EntityType.Human].speed;
+  return state.entities.filter(entity => isIdleWorkforceCandidate(entity, crews)).map(person => {
+    const origin = byId.get(person.residenceBuildingId ?? -1) ?? person;
+    return { person, origin, lowerBound: straightLineCommuteLowerBoundHours(origin, building, speed) };
+  });
 }
 
 /**
@@ -819,8 +944,8 @@ export function explainBuildingStaffing(
     tone: workerCount >= capacity && capacity > 0 ? 'warn' : 'neutral',
   });
   lines.push({
-    label: 'Assigned',
-    value: workerCount > 0
+    label: isResidence ? 'Assigned' : 'Roster (including reserved posts)',
+    value: workerIds.length > 0
       ? workerIds.map((id) => settlerName(state, id)).join(' · ')
       : 'Nobody assigned yet.',
     tone: workerCount > 0 ? 'good' : 'neutral',
@@ -844,18 +969,12 @@ export function explainBuildingStaffing(
     && buildingAccessPoints(building, getReadOnlyPathGrid(state.worldMap, state.buildings)).length === 0) {
     vacancyLines.push({ label: 'No shore access', value: 'No walkable approach to this Fishing Spot. Restore access or rebuild on the shore; automatic staffing releases unusable posts.', tone: 'warn' });
   } else if (takesStaff && !isResidence && workerCount < capacity) {
-    const crewIds = new Set(buildConstructionCrewIndex(state.buildings).keys());
-    const idle = state.entities.filter((entity) => isIdleWorkforceCandidate(entity, crewIds));
+    const idle = collectVacancyCandidates(state, building);
     vacancyLines.push({ label: 'Idle eligible adults', value: String(idle.length), tone: idle.length ? 'neutral' : 'warn' });
     if (idle.length === 0) {
       vacancyLines.push({ label: 'Vacancy', value: 'No unassigned eligible adults. Recruit settlers; automatic transfers may also free a worker.', tone: 'warn' });
     } else if (building.completed) {
-      const byId = new Map(state.buildings.map((site) => [site.id, site]));
-      const speed = SPECIES_CONFIG[EntityType.Human].speed;
-      const nearby = idle.filter((entity) => {
-        const origin = byId.get(entity.residenceBuildingId ?? -1) ?? entity;
-        return straightLineCommuteLowerBoundHours(origin, building, speed) <= MAX_ASSIGNABLE_COMMUTE_HOURS;
-      }).length;
+      const nearby = idle.filter(candidate => candidate.lowerBound <= MAX_ASSIGNABLE_COMMUTE_HOURS).length;
       vacancyLines.push({ label: 'Potentially within commute range', value: String(nearby), tone: nearby ? 'neutral' : 'warn' });
       vacancyLines.push({
         label: 'Vacancy',
@@ -872,3 +991,163 @@ export function explainBuildingStaffing(
   return { mode: 'auto', capacity, workerCount, acceptsWorker, refusals, lines, vacancyLines };
 }
 
+
+/** Active and reserved workers on a completed post; their saved idle receipts may predate a transfer. */
+export function collectBuildingHiringRoster(state: WorldState, buildingId: number) {
+  return state.entities.filter(person => person.alive && isPlayerHuman(person) && person.workerBuildingId === buildingId)
+    .map(person => ({ id: person.id, name: [person.name, person.surname].filter(Boolean).join(' '),
+      receipt: person.hiringDecisionReceipt?.buildingId === buildingId ? person.hiringDecisionReceipt : undefined }));
+}
+
+/** One read-only building explanation using the staffing, schooling and repair owners. */
+export function explainDashboardBuilding(state: WorldState, buildingId: number): ExplanationLine[] {
+  const building = state.buildings.find(candidate => candidate.id === buildingId);
+  if (!building) return [{ label: 'Building', value: 'No longer exists.', tone: 'warn' }];
+  const lines: ExplanationLine[] = [
+    { label: 'Building', value: `${getBuildingConfig(building.type).label} #${building.id}`, tone: 'neutral' },
+    { label: 'Status', value: building.completed ? 'Completed' : `${Math.round(building.constructionProgress)}% built`, tone: building.completed ? 'good' : 'warn' },
+  ];
+  if (!building.completed || isResidenceBuildingType(building.type) || BUILDING_JOB_TYPES[building.type] !== undefined) {
+    const staffing = explainBuildingStaffing(state, buildingId);
+    lines.push(...staffing.lines, ...staffing.vacancyLines);
+  }
+  if (building.completed && BUILDING_JOB_TYPES[building.type] !== undefined) {
+    const roster = collectBuildingHiringRoster(state, building.id);
+    const withReceipt = roster.filter(person => person.receipt !== undefined);
+    lines.push({ label: 'Recorded hiring receipts', value: `${withReceipt.length}/${roster.length} current roster members have an idle-selection receipt for this post. Inspect their settler history for the actual candidate factors and alternatives. Other appointments or transfers have no recorded idle decision.`, tone: 'neutral' });
+    for (const person of withReceipt) {
+      lines.push({ label: `Hire ${settlerName(state, person.id)}`, value: formatHiringEvidence(person.receipt!.selected), tone: 'neutral' });
+    }
+  }
+  if (building.type === BuildingType.School) {
+    const roster = getSchoolRoster(building, state.buildings, state.entities, state.tick, getHourOfDay(state.tick));
+    const school = describeSchoolRoster(roster, schoolCapacity(building) > 0, schoolCapacity(building));
+    lines.push({ label: 'Classroom', value: school.headline, tone: 'neutral' });
+    if (school.emptyHint) lines.push({ label: 'School access', value: school.emptyHint, tone: 'warn' });
+    lines.push({ label: 'In class now', value: String(roster.inClassNow.length), tone: 'neutral' });
+  }
+  if (building.completed) {
+    const repair = getRepairBuildingEligibilityFor(state, building);
+    if (building.maxHealth > 0) lines.push({ label: 'Condition', value: `${Math.round(building.health * 100 / building.maxHealth)}%`, tone: repair.ok ? 'warn' : 'neutral' });
+    lines.push({ label: 'Repair', value: repair.ok ? 'Ready to repair' : repair.blockReason ?? 'Unavailable', tone: repair.ok ? 'good' : 'neutral' });
+  }
+  return lines;
+}
+
+export type DashboardSettlerFilter = 'all' | 'unemployed' | 'homeless' | 'no-school' | 'working' | 'unreachable' | 'recorded-miss';
+export type DashboardBuildingFilter = 'all' | 'damaged' | 'construction' | 'vacant';
+
+export function filterDashboardSettlers(rows: readonly DashboardSettler[], query: string, filter: DashboardSettlerFilter) {
+  return rows.filter(row => matchesCitizenSearch(row, query)
+    && (filter === 'all' || (filter === 'unemployed' && row.noWork)
+      || (filter === 'homeless' && row.noHome) || (filter === 'no-school' && row.status === 'no school place')
+      || (filter === 'recorded-miss' && row.recordedMiss)
+      || (filter === 'working' && !row.juvenile && row.status === 'working') || (filter === 'unreachable' && row.status === 'unreachable')));
+}
+
+export function filterDashboardBuildings(rows: readonly DashboardBuilding[], query: string, filter: DashboardBuildingFilter) {
+  const term = query.trim().toLowerCase();
+  return rows.filter(row => (!term || `#${row.id}` === term || String(row.id) === term || row.label.toLowerCase().includes(term))
+    && (filter === 'all' || (filter === 'damaged' && row.repairNeeded)
+      || (filter === 'construction' && !row.completed) || (filter === 'vacant' && row.slots != null && row.slots.used < row.slots.cap)));
+}
+
+const VACANCY_QUOTE_PAGE = 8;
+
+/** On-demand bounded quotes, in lower-bound order rather than a speculative hiring decision. */
+export function previewVacancyCandidates(state: WorldState, buildingId: number, requestedPage: number) {
+  const building = state.buildings.find(site => site.id === buildingId);
+  const job = building?.completed ? BUILDING_JOB_TYPES[building.type] : undefined;
+  if (!building || !job) return null;
+  const candidates = collectVacancyCandidates(state, building).sort((a, b) => a.lowerBound - b.lowerBound);
+  const page = Math.max(0, Math.min(Math.floor(requestedPage), Math.ceil(candidates.length / VACANCY_QUOTE_PAGE) - 1));
+  const grid = state.worldMap ? getReadOnlyPathGrid(state.worldMap, state.buildings) : null;
+  const rows = candidates.slice(page * VACANCY_QUOTE_PAGE, (page + 1) * VACANCY_QUOTE_PAGE).map(({ person, origin, lowerBound }) => {
+    const quote = lowerBound <= MAX_ASSIGNABLE_COMMUTE_HOURS && grid
+      ? quoteBuildingCommute(origin, building, SPECIES_CONFIG[EntityType.Human].speed, grid) : null;
+    return {
+      id: person.id,
+      name: formatCitizenName(person),
+      route: lowerBound > MAX_ASSIGNABLE_COMMUTE_HOURS
+        ? `Over limit (at least ${lowerBound.toFixed(2)}h)` : formatDashboardCommute(quote),
+      band: quote?.status === 'priced' ? commuteQuarterHourBand(quote.travelHours) : null,
+      fit: evaluateWorkerFit(person, job),
+    };
+  });
+  return { buildingId, job: JOB_LABELS[job], observedAtTick: state.tick, total: candidates.length, page,
+    hasNext: (page + 1) * VACANCY_QUOTE_PAGE < candidates.length, rows };
+}
+
+/** Present actual quote status without making pending search a definitive rejection. */
+function formatDashboardCommute(quote: CommuteVerdict | null): string {
+  if (!quote || quote.status === 'pending') return 'Route not priced / pending';
+  if (quote.status === 'unreachable') return 'No walkable route';
+  return `${quote.travelHours.toFixed(2)}h travel · ${quote.leadHours.toFixed(2)}h lead${quote.leadHours > MAX_ASSIGNABLE_COMMUTE_HOURS ? ' · over assignment limit' : ' · within assignment limit'}`;
+}
+
+const INFRASTRUCTURE_QUOTE_PAGE = 8;
+
+/** Every currently assigned ordinary route is eligible for a page of actual before/after quotes.
+ * Geography is fixed for the scenario; care, re-housing and staffing consequences are not simulated. */
+export function previewCommutesWithoutBuildings(state: WorldState, buildingIds: readonly number[], requestedPage: number) {
+  const removed = new Set(buildingIds);
+  const indexes = buildWorkplaceIndexes(state.entities, state.buildings);
+  const journeys = state.entities.flatMap(person => {
+    if (!person.alive || !isPlayerHuman(person) || person.prisonBuildingId != null || person.raidDeploymentId != null) return [];
+    const home = indexes.buildingById.get(person.residenceBuildingId ?? -1);
+    const school = indexes.buildingById.get(person.schoolBuildingId ?? -1);
+    const destination = person.isJuvenile ? (school ? getAssignedSchool(person, [school]) : undefined)
+      : resolveHumanWorkplace(person, state.buildings, state.entities, indexes).workplace;
+    if (!destination || (!person.isJuvenile && resolveShift(state, person, destination).patrolAssignment)) return [];
+    return [{ person, home, destination }];
+  });
+  const page = Math.max(0, Math.min(Math.floor(requestedPage), Math.ceil(journeys.length / INFRASTRUCTURE_QUOTE_PAGE) - 1));
+  const beforeGrid = state.worldMap ? getReadOnlyPathGrid(state.worldMap, state.buildings) : null;
+  const afterGrid = state.worldMap ? getReadOnlyPathGrid(state.worldMap, state.buildings.filter(site => !removed.has(site.id))) : null;
+  const speed = SPECIES_CONFIG[EntityType.Human].speed;
+  const rows = journeys.slice(page * INFRASTRUCTURE_QUOTE_PAGE, (page + 1) * INFRASTRUCTURE_QUOTE_PAGE).map(({ person, home, destination }) => {
+    const lostEndpoint = removed.has(home?.id ?? -1) || removed.has(destination.id);
+    const before = beforeGrid ? quoteBuildingCommute(home ?? person, destination, speed, beforeGrid) : null;
+    const after = afterGrid && !lostEndpoint ? quoteBuildingCommute(home ?? person, destination, speed, afterGrid) : null;
+    return { id: person.id, name: formatCitizenName(person), destination: `${getBuildingConfig(destination.type).label} #${destination.id}`,
+      before: formatDashboardCommute(before), after: lostEndpoint ? 'Endpoint removed — assignment needs reconciliation' : formatDashboardCommute(after) };
+  });
+  return { rows, page, total: journeys.length, observedAtTick: state.tick, hasNext: (page + 1) * INFRASTRUCTURE_QUOTE_PAGE < journeys.length };
+}
+
+/** Compare one fixed home-to-school/job journey against a hypothetical structure removal. */
+export function previewCommuteWithoutBuilding(state: WorldState, settlerId: number, buildingId: number): ExplanationLine[] {
+  const building = state.buildings.find(site => site.id === buildingId);
+  const settler = state.entities.find(person => person.id === settlerId && person.alive && isPlayerHuman(person));
+  if (!building || !settler) return [{ label: 'Preview', value: 'Select an existing building and living settler.', tone: 'warn' }];
+  const indexes = buildWorkplaceIndexes(state.entities, state.buildings);
+  const home = indexes.buildingById.get(settler.residenceBuildingId ?? -1);
+  const destination = settler.isJuvenile ? getAssignedSchool(settler, state.buildings)
+    : resolveHumanWorkplace(settler, state.buildings, state.entities, indexes).workplace;
+  if (!destination || (!settler.isJuvenile && resolveShift(state, settler, destination).patrolAssignment)
+    || settler.prisonBuildingId != null || settler.raidDeploymentId != null) {
+    return [{ label: 'Preview', value: 'No ordinary assigned home-to-post or school route to compare.', tone: 'neutral' }];
+  }
+  const lines: ExplanationLine[] = [
+    { label: 'Settler', value: formatCitizenName(settler), tone: 'neutral' },
+    { label: 'Journey', value: `${home ? getBuildingConfig(home.type).label + ' #' + home.id : 'Current location'} → ${getBuildingConfig(destination.type).label} #${destination.id}`, tone: 'neutral' },
+    { label: 'Proposed removal', value: `${getBuildingConfig(building.type).label} #${building.id}`, tone: 'neutral' },
+  ];
+  if (state.worldMap) {
+    const speed = SPECIES_CONFIG[EntityType.Human].speed;
+    const before = quoteBuildingCommute(home ?? settler, destination, speed, getReadOnlyPathGrid(state.worldMap, state.buildings));
+    lines.push({ label: 'Current route', value: formatDashboardCommute(before), tone: 'neutral' });
+    if (home?.id === buildingId || destination.id === buildingId) {
+      lines.push({ label: 'After removal', value: 'This journey loses an endpoint; the simulation must reconcile assignments.', tone: 'warn' });
+    } else {
+      const after = quoteBuildingCommute(home ?? settler, destination, speed,
+        getReadOnlyPathGrid(state.worldMap, state.buildings.filter(site => site.id !== buildingId)));
+      lines.push({ label: 'After removal', value: formatDashboardCommute(after),
+        tone: after.status === 'unreachable' || (after.status === 'priced' && after.leadHours > MAX_ASSIGNABLE_COMMUTE_HOURS) ? 'warn' : 'neutral' });
+    }
+  } else {
+    lines.push({ label: 'Preview', value: 'No map available to quote a confirmed route.', tone: 'warn' });
+  }
+  lines.push({ label: 'Scope', value: 'One fixed journey only. Does not forecast future housing, jobs or the entire town.', tone: 'neutral' });
+  return lines;
+}

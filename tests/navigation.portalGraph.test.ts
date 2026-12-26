@@ -69,7 +69,7 @@ function runQuote(grid: PathGrid, start: { x: number; y: number }, goal: { x: nu
   try {
     let status = getNavigationQuote(grid, start, goal, { maxNodes: MAX_NODES }).status;
     let ticks = 0;
-    const work: number[] = [];
+    const work: number[] = [getNavigationTickWorkUsed()];
     while (status === 'pending' && ticks < 200) {
       beginNavigationTick(ticks + 2);
       advanceNavigationTick();
@@ -121,6 +121,40 @@ describe('hierarchical portal graph', () => {
       // The corridor was proven optimal and answered the request, not the unrestricted fallback.
       expect(getCurrentPathfinderTickCounters().portalRoutes).toBeGreaterThan(0);
       expect(result.work.every((used) => used <= TICK_ALLOWANCE)).toBe(true);
+    } finally {
+      setPortalRouteForced(false);
+      setPathfindingMetricsEnabled(false);
+      resetPathGridCaches();
+    }
+  });
+
+  it('charges the final partial macro slice as well as fine expansions to the ledger', () => {
+    const grid = gridOf(64, 64, () => false);
+    const graph = new PortalGraph(grid, flatEdgeCost(grid));
+    const budget = 4096;
+    const steps = graph.findCorridorSteps(4, 60, 60, 8, {
+      maxWork: MAX_NODES, maxExpansions: 4096, minStepCost: 1, firstSlice: budget,
+    });
+    let step = steps.next(budget);
+    let macroWork = 0;
+    while (!step.done) {
+      macroWork += step.value;
+      step = steps.next(budget);
+    }
+    macroWork += budget - step.value.remainingSlice;
+    expect(step.value.status).toBe('found');
+    setPathfindingMetricsEnabled(true);
+    resetPathfinderTickMetrics();
+    setPortalRouteForced(true);
+    resetPathGridCaches();
+    try {
+      const result = runQuote(grid, { x: 4, y: 60 }, { x: 60, y: 8 });
+      expect(result.status).toBe('priced');
+      expect(getCurrentPathfinderTickCounters().portalRoutes).toBe(1);
+      expect(result.work.reduce((sum, value) => sum + value, 0)).toBe(
+        macroWork + getCurrentPathfinderTickCounters().nodesExpanded,
+      );
+      expect(result.work.every(used => used <= TICK_ALLOWANCE)).toBe(true);
     } finally {
       setPortalRouteForced(false);
       setPathfindingMetricsEnabled(false);

@@ -1,3 +1,4 @@
+import { recordDutyObservation, settleDutyObservations, type MissedDutyReason } from './workAttendanceHistory';
 import type { Building, Entity, WorkAttendanceSegment } from './gameTypes';
 import { BUILDING_JOB_TYPES, JobType, isJobType } from './gameTypes';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from './dayCycleClock';
@@ -111,6 +112,11 @@ export function recordScheduleWorkTick(
   else rows.push({ siteId, job, scheduledTicks: step, witnessedTicks: 0, fixedPostTicks: 0 });
 }
 
+/** Same eligibility gate as both attendance recorders. No viewport-dependent observations. */
+export function recordObservedDutyTick(entity: Entity, tick: number, reason: MissedDutyReason | undefined): void {
+  if (attendanceRecorderEligible(entity, 1)) recordDutyObservation(entity, tick, reason);
+}
+
 /** Credit witnessed work; only literal post presence is eligible for fixed-post training. */
 export function recordPresentWorkTick(
   entity: Entity,
@@ -191,6 +197,7 @@ export function settleDailyWorkAttendance(
   entity: Entity,
   buildingById: ReadonlyMap<number, Building>,
   preserveIdleHistory = false,
+  observedDay?: number,
 ): { workedHours: number; attendedTicks: number; attendedSiteId: number | undefined; practicedJob: JobType | undefined } {
   const attendance = getWorkdayAttendance(entity, buildingById);
   const workedHours = attendance.ticks / TICKS_PER_HOUR;
@@ -205,6 +212,7 @@ export function settleDailyWorkAttendance(
   entity.schedulePresentSiteIdToday = undefined;
   entity.schedulePresentTicksToday = 0;
   entity.scheduleWorkSegmentsToday = undefined;
+  if (observedDay !== undefined) settleDutyObservations(entity, observedDay);
   return { workedHours, attendedTicks: attendance.ticks,
     attendedSiteId: attendance.siteId, practicedJob: attendance.practicedJob };
 }

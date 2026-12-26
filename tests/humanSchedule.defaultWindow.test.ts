@@ -39,6 +39,16 @@ describe('sleep follows the next duty rather than a fixed 23:00 bedtime', () => 
     expect(preShiftSleepPlan(7 * TICKS_PER_DAY + 5 * TICKS_PER_HOUR, mondaySeven, 2).sleep).toBe(false);
   });
 
+  it('reserves the longer return commute before bedtime without delaying departure for the next duty', () => {
+    const start = 7 * TICKS_PER_DAY + 7 * TICKS_PER_HOUR;
+    const homeward = start - 11 * TICKS_PER_HOUR;
+    expect(preShiftSleepPlan(homeward - 1, start, 2).headHome).toBe(false);
+    expect(preShiftSleepPlan(homeward, start, 2)).toMatchObject({ headHome: true, sleep: false });
+    const bedtime = start - 9 * TICKS_PER_HOUR;
+    expect(preShiftSleepPlan(bedtime, start, 2).sleep).toBe(true);
+    expect(preShiftSleepPlan(start - 2 * TICKS_PER_HOUR, start, 2).sleep).toBe(false);
+  });
+
   it('sleeps during the afternoon before a 23:00 night duty', () => {
     const start = 6 * TICKS_PER_DAY + 23 * TICKS_PER_HOUR;
     expect(preShiftSleepPlan(start - 9 * TICKS_PER_HOUR, start, 1).headHome).toBe(true);

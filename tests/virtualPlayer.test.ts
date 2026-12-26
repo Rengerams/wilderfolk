@@ -410,6 +410,27 @@ describe('virtual player decision engine', () => {
     expect(decision!.reason).toContain('House');
   });
 
+  it('honours an optional matching district when locating a necessary House, with normal fallback', () => {
+    const world = makeWorld([human(1), human(2), human(3)], []);
+    world.districtPlan = { nextId: 2, districts: [{ id: 1, name: 'Eastern homes', kind: 'residential',
+      preferExpansion: true, left: 800, top: 300, right: 1000, bottom: 600 }] };
+    const decision = decideVirtualPlayerAction(world);
+    expect(decision?.command).toMatchObject({ op: 'startBuilding', type: BuildingType.House });
+    if (decision?.command.op !== 'startBuilding') throw new Error('expected House proposal');
+    expect(decision.command.x).toBeGreaterThanOrEqual(800);
+    expect(decision.command.x).toBeLessThan(1000);
+    expect(canPlaceBuilding(world, BuildingType.House, decision.command.x, decision.command.y)).toBe(true);
+
+    // Nonmatching districts cannot misdirect housing. Invalid preferred terrain or no candidates also
+    // must not suppress a confirmed ordinary spot.
+    world.districtPlan = { nextId: 2, districts: [{ id: 1, name: 'Quarry', kind: 'industrial',
+      preferExpansion: true, left: 800, top: 300, right: 1000, bottom: 600 }] };
+    expect(decideVirtualPlayerAction(world)?.command).toMatchObject({ op: 'startBuilding', type: BuildingType.House, x: 600, y: 460 });
+    world.districtPlan = { nextId: 2, districts: [{ id: 1, name: 'Narrow strip', kind: 'residential',
+      preferExpansion: true, left: 803, top: 303, right: 804, bottom: 304 }] };
+    expect(decideVirtualPlayerAction(world)?.command).toMatchObject({ op: 'startBuilding', type: BuildingType.House, x: 600, y: 460 });
+  });
+
   it('places a needed house beside an existing player-built road rather than randomly around camp', () => {
     const road = building(60, BuildingType.Road, {
       x: 840, y: 500, width: 20, height: 100, completed: true,
@@ -970,6 +991,75 @@ describe('virtual player decision engine', () => {
 });
 
 describe('virtual player remaining action surface', () => {
+  it('prioritises a bounded local storm repair over optional research and uses the existing paid command', () => {
+    const world = makeWorld(
+      [human(1, { residenceBuildingId: 1, workerBuildingId: 2 })],
+      [
+        building(1, BuildingType.House, { occupants: [1], health: 85 }),
+        building(2, BuildingType.Farm, { occupants: [1] }),
+        building(3, BuildingType.Mansion, { level: 3 }),
+      ],
+      {
+        tick: 31 * TICKS_PER_DAY,
+        researchNodes: [researchNode()],
+        storyFlags: {
+          local_storm_warned_day: 30, local_storm_building_id: 1, local_storm_struck_day: 31,
+          local_storm_repair_health: 100, local_storm_closed_day: -1,
+        },
+      },
+    );
+    const decision = decideVirtualPlayerAction(world)!;
+    expect(decision.command).toMatchObject({ op: 'repairBuilding', buildingId: 1 });
+    expect(decision.reason).toContain('local storm');
+    const applied = applyWorkerCommand(world, decision.command);
+    expect(applied.buildings.find(building => building.id === 1)?.health).toBe(100);
+    expect(applied.resources.wood).toBe(world.resources.wood - 10);
+    expect(applied.resources.stone).toBe(world.resources.stone - 5);
+    expect(decideVirtualPlayerAction(applied)?.command.op).not.toBe('repairBuilding');
+  });
+
+  it('prioritises preventive paid fire repair before optional research', () => {
+    const world = makeWorld(
+      [human(1, { residenceBuildingId: 1, workerBuildingId: 2 })],
+      [building(1, BuildingType.House, { occupants: [1], health: 85 }),
+        building(2, BuildingType.Farm, { occupants: [1] }), building(3, BuildingType.Mansion, { level: 3 })],
+      { tick: 30 * TICKS_PER_DAY, researchNodes: [researchNode()], storyFlags: {
+        local_fire_warned_day: 30, local_fire_building_id: 1, local_fire_struck_day: -1,
+        local_fire_repair_health: 0, local_fire_closed_day: -1,
+      } },
+    );
+    const decision = decideVirtualPlayerAction(world)!;
+    expect(decision.command).toMatchObject({ op: 'repairBuilding', buildingId: 1 });
+    expect(decision.reason).toContain('prevent fire');
+    const applied = applyWorkerCommand(world, decision.command);
+    expect(applied.buildings.find(building => building.id === 1)?.health).toBe(100);
+    expect(applied.resources.wood).toBe(world.resources.wood - 10);
+    expect(applied.resources.stone).toBe(world.resources.stone - 5);
+    expect(decideVirtualPlayerAction(applied)?.command.op).not.toBe('repairBuilding');
+  });
+
+  it('uses the existing medicine research then Hospital build path during local medical pressure', () => {
+    const medicine = researchNode({ id: 'medicine_1', type: ResearchType.Medicine, name: 'Herbal Medicine' });
+    const world = makeWorld(
+      [human(1, { residenceBuildingId: 1, workerBuildingId: 2 })],
+      [building(1, BuildingType.House, { occupants: [1] }), building(2, BuildingType.Farm, { occupants: [1] }),
+        building(3, BuildingType.Mansion, { level: 3 })],
+      { tick: 30 * TICKS_PER_DAY, researchNodes: [researchNode(), medicine], storyFlags: {
+        local_illness_warned_day: 30, local_illness_building_id: 1, local_illness_closed_day: -1,
+      } },
+    );
+    // The clinic remains locked until the normal research is completed.
+    world.unlockedTechs = [];
+    const research = decideVirtualPlayerAction(world)!;
+    expect(research.command).toMatchObject({ op: 'startResearch', researchId: 'medicine_1' });
+    expect(research.reason).toContain('local medical pressure');
+    medicine.researched = true;
+    world.unlockedTechs = ['medicine_1'];
+    const build = decideVirtualPlayerAction(world)!;
+    expect(build.command).toMatchObject({ op: 'startBuilding', type: BuildingType.Hospital });
+    expect(applyWorkerCommand(world, build.command).buildings.some(site => site.type === BuildingType.Hospital)).toBe(true);
+  });
+
   it('repairs multiple eligible buildings with one command and pays for each', () => {
     const world = makeWorld(
       [human(1, { residenceBuildingId: 1, workerBuildingId: 2 })],

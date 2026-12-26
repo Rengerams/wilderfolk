@@ -17,6 +17,8 @@ import {
 
 /** The decision keys the ownership contract requires, including housing. */
 const REQUIRED_DECISIONS = [
+  'districtPlanning',
+  'districtInspection',
   'navigation',
   'workerMotionPresentation',
   'virtualPlayer',
@@ -88,6 +90,7 @@ const REQUIRED_DECISIONS = [
 
 /** Pure projections only; dialogueContent persists speaker scene history and is not read-only. */
 const READ_ONLY_DECISIONS = new Set<string>([
+  'districtInspection',
   'predatorCombat',
   'navigation',
   'terrainRiverSurface',
@@ -263,6 +266,9 @@ describe('simulation decision registry', () => {
   });
 
   it('keeps qualified property writes distinct across simulation owners', () => {
+    expect(isPropertyWritePermitted('districtPlanning', 'districtPlan')).toBe(true);
+    expect(isPropertyWritePermitted('districtPlanning', 'human.workerBuildingId')).toBe(false);
+    expect(isPropertyWritePermitted('districtInspection', 'districtPlan')).toBe(false);
     expect(isPropertyWritePermitted('traitInfluence', 'human.skills')).toBe(false);
     expect(isPropertyWritePermitted('traitInfluence', 'human.traits')).toBe(false);
     expect(isPropertyWritePermitted('workforce', 'building.occupants')).toBe(true);

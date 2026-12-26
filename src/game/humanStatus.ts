@@ -11,7 +11,7 @@ import { childSleepPlan, isAsleepAtHome, isFestivalGatherer, prefersHomeTonightF
 import { isNearResidence } from './housingModel';
 import { holdsSettlerHotelBed, hotelLodgingPeople, isSettlerLodgingAtHotel } from './hotelStay';
 import { getWorkSchedule, getWorkScheduleLabel } from './workSchedule';
-import { getAssignedSchool, isSchoolAge, isAttendingSchool, hasTeacherPresent,
+import { getAssignedSchool, isSchoolAge, isAttendingSchool, schoolInstructionStatus,
   isSchoolTime, isChildAtSchool, resolveSchoolSchedule, SCHOOL_START_HOUR, SCHOOL_END_HOUR } from './education';
 import { buildingAccessPoint, isAtBuildingReach } from './buildingAccess';
 import { isCommutingToBuilding } from './simulation/humanMovement';
@@ -141,7 +141,7 @@ export function getHumanActivityStatus(
   if (isAsleepAtHome(entity, state.buildings, hourOfDay, onWorkSchedule)) return 'Sleeping';
 
   if (school && (schoolSchedule.onShift || schoolSchedule.commuteDue)) {
-    const teacherPresent = hasTeacherPresent(school, new Map(state.entities.map((person) => [person.id, person])));
+    const teacherPresent = schoolInstructionStatus(school, new Map(state.entities.map((person) => [person.id, person]))) !== 'absent';
     if (isAttendingSchool(entity, school, hourOfDay, teacherPresent, state.tick)) return 'Attending school';
     if (isChildAtSchool(entity, school)) return schoolSchedule.onShift ? 'Waiting for teacher' : 'Waiting for class';
     return isCommutingToBuilding(entity, school) ? 'Walking to school' : 'Away from school';

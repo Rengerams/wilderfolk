@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import Emoji from './Emoji';
-import type { PriorityAlert, PriorityAlertSeverity } from '../game/priorityAlerts';
+import { filterPriorityAlerts, type PriorityAlert, type PriorityAlertSeverity, type PriorityAlertVisibility } from '../game/priorityAlerts';
+import { loadPriorityAlertVisibility, savePriorityAlertVisibility } from '../game/preferences';
 
 const SEVERITY_STYLE: Record<PriorityAlertSeverity, string> = {
   critical: 'border-rose-500/50 bg-rose-950/90 text-rose-100 hover:bg-rose-900/80',
@@ -41,16 +42,38 @@ interface Props {
   onAlert: (alert: PriorityAlert) => void;
 }
 
-export default function AlertBar({ alerts, onAlert }: Props) {
+export default function AlertBar({ alerts: allAlerts, onAlert }: Props) {
   const [expanded, setExpanded] = useState(false);
+  const [visibility, setVisibility] = useState(loadPriorityAlertVisibility);
+  const alerts = filterPriorityAlerts(allAlerts, visibility);
 
-  if (alerts.length === 0) return null;
+  if (allAlerts.length === 0 && visibility === 'all') return null;
 
   const visible = visibleAlertChips(alerts, expanded);
   const hiddenCount = collapsedAlertCount(alerts);
 
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-stone-700/80 bg-stone-900/60 px-3 py-1">
+      <label className="flex items-center gap-1 text-[10px] text-stone-300">
+        Alerts
+        <select
+          aria-label="Priority alert visibility"
+          value={visibility}
+          onChange={event => {
+            const value = event.currentTarget.value as PriorityAlertVisibility;
+            setVisibility(value);
+            savePriorityAlertVisibility(value);
+          }}
+          className="rounded border border-stone-600 bg-stone-800 px-1 py-0.5"
+        >
+          <option value="all">All</option>
+          <option value="warnings">Warnings + critical</option>
+          <option value="critical">Critical only</option>
+        </select>
+      </label>
+      {allAlerts.length > alerts.length && (
+        <span className="text-[10px] text-stone-400">{allAlerts.length - alerts.length} filtered</span>
+      )}
       {/* `display: contents` lets the disclosure target carry an id without adding a flex item.
           Both toggles pair `aria-expanded` with `aria-controls` naming this element. */}
       <div id={ALERT_LIST_ID} className="contents">

@@ -1,4 +1,5 @@
 import type { BuildingType } from './gameTypes';
+import { getAbsoluteCalendarDay } from './dayCycleClock';
 
 
 export const WORKFORCE_PRESETS = ['survival', 'growth', 'defense', 'comfort'] as const;
@@ -46,6 +47,25 @@ export function setWorkforceFocus<T extends { workforceFocus?: WorkforceFocusSec
   if (previous.includes(sector) === enabled) return world;
   return { ...world, workforceFocus: WORKFORCE_FOCUS_SECTORS.filter((candidate) =>
     candidate === sector ? enabled : previous.includes(candidate)) };
+}
+
+const LOCAL_MEDICAL_PRIORITY_DAYS = 7;
+
+/** Appointed care workers receive a bounded staffing preference, not a saved player toggle. */
+export function localMedicalPriorityDaysLeft(world: { tick?: number; storyFlags?: Record<string, number> }): number {
+  if (world.tick == null) return 0;
+  const day = getAbsoluteCalendarDay(world.tick);
+  const started = world.storyFlags?.local_illness_warned_day;
+  const homeId = world.storyFlags?.local_illness_building_id;
+  if (homeId == null || !Number.isSafeInteger(homeId) || homeId < 0 || started == null || !Number.isSafeInteger(started) || started < 0 || started > day
+    || (world.storyFlags?.local_illness_closed_day ?? -1) >= started) return 0;
+  return Math.max(0, started + LOCAL_MEDICAL_PRIORITY_DAYS - day);
+}
+
+/** Effective simulation priorities leave the player's chosen focus settings untouched. */
+export function getEffectiveWorkforceFocus(world: { workforceFocus?: unknown; tick?: number; storyFlags?: Record<string, number> }, foodPressure = false): WorkforceFocusSector[] {
+  const focus = getWorkforceFocus(world);
+  return !foodPressure && localMedicalPriorityDaysLeft(world) > 0 && !focus.includes('healthcare') ? [...focus, 'healthcare'] : focus;
 }
 
 /** A type belongs to at most one boosted sector. */

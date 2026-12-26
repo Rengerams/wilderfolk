@@ -58,20 +58,24 @@ function entityFlags(entity: Entity): number {
   return flags;
 }
 
+// Priority is measured in hundreds of the legacy score units; all tiers and
+// their focus bonus are exact multiples. The bounded integer rank enables stable counting.
+const MAX_RENDER_PRIORITY = 120;
+
 function entityPriority(entity: Entity, focus?: SimulationFocus): number {
   let score = 0;
-  if (entity.type === EntityType.Human && isPlayerHuman(entity)) score += 10_000;
-  else if (entity.type === EntityType.Werewolf) score += 8_000;
-  else if (entity.faction === 'rival' || entity.faction === 'visitor') score += 7_000;
-  else if (entity.type === EntityType.Wolf || entity.type === EntityType.Fox) score += 5_000;
-  else if (entity.type === EntityType.Deer || entity.type === EntityType.Rabbit) score += 3_000;
-  else if (entity.type === EntityType.Tree) score += 500;
-  else if (entity.type === EntityType.Grass) score += 100;
+  if (entity.type === EntityType.Human && isPlayerHuman(entity)) score += 100;
+  else if (entity.type === EntityType.Werewolf) score += 80;
+  else if (entity.faction === 'rival' || entity.faction === 'visitor') score += 70;
+  else if (entity.type === EntityType.Wolf || entity.type === EntityType.Fox) score += 50;
+  else if (entity.type === EntityType.Deer || entity.type === EntityType.Rabbit) score += 30;
+  else if (entity.type === EntityType.Tree) score += 5;
+  else if (entity.type === EntityType.Grass) score += 1;
 
   if (focus) {
     const inFocus = entity.x >= focus.minX && entity.x <= focus.maxX
       && entity.y >= focus.minY && entity.y <= focus.maxY;
-    if (inFocus) score += 2_000;
+    if (inFocus) score += 20;
   }
   return score;
 }
@@ -84,52 +88,9 @@ function clearRenderSlot(u32: Uint32Array, slot: number): void {
 }
 
 const renderSlotByEntityId = new Map<number, number>();
-let scratchScores: Float64Array | null = null;
-let scratchIndices: Uint32Array | null = null;
-
-function ensureSelectionScratch(capacity: number): { scores: Float64Array; indices: Uint32Array } {
-  if (!scratchScores || scratchScores.length < capacity) {
-    scratchScores = new Float64Array(capacity);
-    scratchIndices = new Uint32Array(capacity);
-  }
-  return { scores: scratchScores, indices: scratchIndices! };
-}
-
-/** Descending score, ascending index tie-break — matches legacy full-sort ordering. */
-function compareIndexOrder(scores: Float64Array, ai: number, bi: number): number {
-  const diff = scores[bi] - scores[ai];
-  return diff !== 0 ? diff : ai - bi;
-}
-
-/** Partition so indices[0..k) are the k highest-priority entity indices. */
-function partitionTopKIndices(
-  indices: Uint32Array,
-  scores: Float64Array,
-  n: number,
-  k: number,
-): void {
-  let lo = 0;
-  let hi = n - 1;
-  while (lo < hi) {
-    const pivot = indices[(lo + hi) >> 1];
-    let i = lo;
-    let j = hi;
-    while (i <= j) {
-      while (compareIndexOrder(scores, indices[i], pivot) < 0) i++;
-      while (compareIndexOrder(scores, pivot, indices[j]) < 0) j--;
-      if (i <= j) {
-        const tmp = indices[i];
-        indices[i] = indices[j];
-        indices[j] = tmp;
-        i++;
-        j--;
-      }
-    }
-    if (k <= j + 1) hi = j;
-    else if (k >= i) lo = i;
-    else break;
-  }
-}
+let scratchScores = new Uint8Array(0);
+const priorityStarts = new Uint32Array(MAX_RENDER_PRIORITY + 1);
+const priorityEnds = new Uint32Array(MAX_RENDER_PRIORITY + 1);
 
 /** Select entities for render SoA — prioritizes settlers and viewport when over slot cap. */
 function selectRenderEntities(
@@ -142,19 +103,32 @@ function selectRenderEntities(
     return { packed: alive, totalAlive, overflow: false };
   }
 
-  const { scores, indices } = ensureSelectionScratch(totalAlive);
+  if (scratchScores.length < totalAlive) scratchScores = new Uint8Array(totalAlive);
+  priorityStarts.fill(0);
   for (let i = 0; i < totalAlive; i++) {
-    indices[i] = i;
-    scores[i] = entityPriority(alive[i], focus);
+    const score = entityPriority(alive[i], focus);
+    scratchScores[i] = score;
+    priorityStarts[score]++;
   }
 
-  partitionTopKIndices(indices, scores, totalAlive, maxSlots);
-  const top = indices.subarray(0, maxSlots);
-  top.sort((a, b) => compareIndexOrder(scores, a, b));
+  // Convert counts to capped ranges in descending score order, then fill each
+  // range in roster order. Equal-priority ties and truncated groups stay stable.
+  let offset = 0;
+  for (let score = MAX_RENDER_PRIORITY; score >= 0; score--) {
+    const end = Math.min(maxSlots, offset + priorityStarts[score]);
+    priorityStarts[score] = offset;
+    priorityEnds[score] = end;
+    offset = end;
+  }
 
   const packed = new Array<Entity>(maxSlots);
-  for (let i = 0; i < maxSlots; i++) {
-    packed[i] = alive[top[i]];
+  for (let i = 0; i < totalAlive; i++) {
+    const score = scratchScores[i];
+    const slot = priorityStarts[score];
+    if (slot < priorityEnds[score]) {
+      packed[slot] = alive[i];
+      priorityStarts[score] = slot + 1;
+    }
   }
   return { packed, totalAlive, overflow: true };
 }

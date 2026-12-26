@@ -127,6 +127,7 @@ type SimPrepKeys =
   | 'hotelSchedule'
   | 'workforcePolicy'
   | 'workforceFocus'
+  | 'districtPlan'
   | 'bigNews'
   | 'notifications'
   | 'huntVisuals'
@@ -152,12 +153,15 @@ export function extractSimPrep(state: WorldState): SimPrepPayload {
     entities: profileSection('rollback.entities', () => (state.entities ?? []).map((e) => ({
       ...e,
       scheduleWorkSegmentsToday: e.scheduleWorkSegmentsToday?.map(row => ({ ...row })),
+      dutyObservationToday: e.dutyObservationToday ? structuredClone(e.dutyObservationToday) : undefined,
+      dutyObservationHistory: e.dutyObservationHistory ? structuredClone(e.dutyObservationHistory) : undefined,
       hospitalDutyCommitment: e.hospitalDutyCommitment ? { ...e.hospitalDutyCommitment, previous: e.hospitalDutyCommitment.previous ? { ...e.hospitalDutyCommitment.previous } : undefined } : undefined,
       battleLeadershipAwards: e.battleLeadershipAwards ? { ...e.battleLeadershipAwards } : undefined,
       skills: e.skills ? { ...e.skills } : e.skills,
       careerHistory: e.careerHistory
         ? Object.fromEntries(Object.entries(e.careerHistory).map(([job, row]) => [job, { ...row }]))
         : undefined,
+      hiringDecisionReceipt: e.hiringDecisionReceipt ? structuredClone(e.hiringDecisionReceipt) : undefined,
       careerMilestones: e.careerMilestones
         ? Object.fromEntries(Object.entries(e.careerMilestones).map(([job, row]) => [job, { ...row }]))
         : undefined,
@@ -313,6 +317,7 @@ export function extractSimPrep(state: WorldState): SimPrepPayload {
     hotelSchedule: getVenueSchedule(state, 'hotel'),
     workforcePolicy: getWorkforcePolicy(state),
     workforceFocus: getWorkforceFocus(state),
+    districtPlan: state.districtPlan,
     bigNews: [...(state.bigNews ?? [])],
     notifications: [...(state.notifications ?? [])],
     huntVisuals: [...(state.huntVisuals ?? [])],
@@ -449,6 +454,7 @@ export function applySimPrep(world: WorldState, prep: SimPrepPayload): void {
   world.hotelSchedule = prep.hotelSchedule;
   world.workforcePolicy = prep.workforcePolicy;
   world.workforceFocus = [...(prep.workforceFocus ?? [])];
+  world.districtPlan = prep.districtPlan;
   world.bigNews = prep.bigNews;
   world.notifications = prep.notifications;
   world.huntVisuals = prep.huntVisuals;

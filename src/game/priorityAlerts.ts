@@ -1,5 +1,7 @@
 import type { WorldState } from './gameTypes';
-import { BuildingType } from './gameTypes';
+import { BUILDING_CONFIGS, BuildingType } from './gameTypes';
+import { getLocalEmergency } from './worldEvents';
+import { REPAIR_COST, getRepairBuildingEligibilityFor } from './buildingMaintenanceActions';
 import { countHomelessSettlers, isAssignableHome } from './housingModel';
 import { collectFamilyHousingShortages } from './housingPipeline';
 import { isFoodCritical } from './resourceUtils';
@@ -19,6 +21,13 @@ import {
 } from './tradeCaravans';
 
 export type PriorityAlertSeverity = 'critical' | 'warning' | 'info';
+export type PriorityAlertVisibility = 'all' | 'warnings' | 'critical';
+
+/** Critical alerts cannot be hidden by a presentation preference. */
+export function filterPriorityAlerts(alerts: readonly PriorityAlert[], visibility: PriorityAlertVisibility): PriorityAlert[] {
+  return alerts.filter(alert => alert.severity === 'critical' || visibility === 'all'
+    || (visibility === 'warnings' && alert.severity === 'warning'));
+}
 
 type PriorityAlertAction =
   | { type: 'tab'; tab: 'village' | 'frontier' | 'nature' | 'progress' | 'log' | 'more'; progressSub?: 'research' | 'trade' | 'goals' }
@@ -47,7 +56,7 @@ const SEVERITY_RANK: Record<PriorityAlertSeverity, number> = {
  */
 const HOMELESS_WARNING_THRESHOLD = 3;
 
-/** RimWorld-style priority strip — top urgent items only, click to jump. */
+/** All active actionable alerts, ordered by severity. The strip owns optional disclosure. */
 export function getPriorityAlerts(state: WorldState): PriorityAlert[] {
   const alerts: PriorityAlert[] = [];
   const humans = state.humanPopulation;
@@ -95,6 +104,28 @@ export function getPriorityAlerts(state: WorldState): PriorityAlert[] {
       action: rival
         ? { type: 'focus_rival', rivalId: rival.id, x: rival.campX, y: rival.campY }
         : { type: 'tab', tab: 'frontier' },
+    });
+  }
+
+  const emergency = getLocalEmergency(state);
+  if (emergency?.kind === 'illness') {
+    alerts.push({
+      id: 'local-illness-emergency', severity: 'warning', icon: '⚕️', title: 'Local medical-pressure advisory',
+      detail: `${BUILDING_CONFIGS[emergency.building.type].label} #${emergency.building.id} — ecological illness risk and existing care needs; healthcare staffing prioritised when food is secure for up to ${emergency.daysLeft} more days`,
+      action: { type: 'focus_building', buildingId: emergency.building.id, ...getBuildingCenter(emergency.building) },
+    });
+  } else if (emergency) {
+    const building = emergency.building;
+    const label = BUILDING_CONFIGS[building.type].label;
+    const repair = getRepairBuildingEligibilityFor(state, building);
+    alerts.push({
+      id: `local-${emergency.kind}-emergency`, severity: 'warning', icon: emergency.kind === 'fire' ? '🔥' : '⛈️',
+      title: emergency.phase === 'warning' ? `Local ${emergency.kind} warning` : `${emergency.label} repair needed`,
+      detail: emergency.phase === 'warning'
+        ? emergency.preventiveRepair ? `${label} #${building.id} — ${repair.ok ? 'repair before midnight to prevent fire' : repair.blockReason}`
+          : `${label} #${building.id} at risk overnight — reserve ${REPAIR_COST.wood} wood and ${REPAIR_COST.stone} stone`
+        : `${label} #${building.id} — ${repair.ok ? 'select and repair' : repair.blockReason}`,
+      action: { type: 'focus_building', buildingId: building.id, ...getBuildingCenter(building) },
     });
   }
 
@@ -162,7 +193,7 @@ export function getPriorityAlerts(state: WorldState): PriorityAlert[] {
   }
 
   const outstandingForge = getOutstandingForgeOrder(state);
-  if (outstandingForge && alerts.length < 4) {
+  if (outstandingForge) {
     const order = getForgeOrder(outstandingForge);
     if (order && blacksmith) {
       alerts.push({
@@ -220,7 +251,7 @@ export function getPriorityAlerts(state: WorldState): PriorityAlert[] {
   }
 
   const activeChallenge = state.challenges.find((c) => !c.completed);
-  if (activeChallenge && alerts.length < 4) {
+  if (activeChallenge) {
     alerts.push({
       id: `challenge-${activeChallenge.id}`,
       severity: 'info',
@@ -232,5 +263,5 @@ export function getPriorityAlerts(state: WorldState): PriorityAlert[] {
   }
 
   alerts.sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]);
-  return alerts.slice(0, 4);
+  return alerts;
 }

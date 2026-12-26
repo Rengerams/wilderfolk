@@ -63,3 +63,13 @@ None. No saved fields change and the owner save needs no migration.
 - Live browser replay of the owner's recruit action — NOT RUN.
 - `npm test -- standard` — PASS: 492 files, 3,844 tests, including type-check, lint, ownership and semantic gates.
 - `npm run build` — PASS.
+
+## 2026-12-26 recurrence — recruitment still runs an evening sweep
+
+The owner reported that hiring a settler nearly crashes the game. The worker watchdog fix remains intact; the remaining root cause was the command supplying the current tick to the *entire* housing pipeline. During the evening bucket this still triggered size exchange and commute optimisation across every other household, then a complete workforce pass.
+
+On the owner's unchanged Y2 D330 save at tick 198979 (2,094 living settlers, 1,267 buildings), the owned typed command took 5,164 ms without the sampling profiler (6,145 ms with it), with at least 1,024 measured synchronous path searches. The same command after the fix took 49.5 ms without the sampling profiler, seated exactly one recruit in the same residence #1653, spent the same resources, and produced no invariant errors before or after the next tick. The local timing is not a guarantee of browser latency.
+
+Recruitment now calls the existing housing owner for one newly recruited adult using the same placement rules, actual occupancy and writer. If existing settlers are unhoused, the established queue owns placement. No other household is moved; the next scheduled pulse handles broader housing and automatic employment. The existing worker deadline is unchanged.
+
+Regression tests cover evening recruitment, existing residents, a prior homeless queue, owned versus isolated state, and exact recruit cost. No new saved fields. A real Chromium browser fixture loaded the same owner save locally, initialized the production GameWorkerHost, and sent the real typed recruit command. It acknowledged in 753 ms including browser transport, added exactly one settler (2,094 → 2,095), debited 30 food/20 gold, seated the recruit in #1653, and reported zero invariant errors. This verifies the worker boundary, not the full canvas/UI frame budget.

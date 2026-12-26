@@ -1,9 +1,11 @@
+import type { DutyObservationDay } from './workAttendanceHistory';
 // Entity types as const object
 import type { Resources } from './resourceTypes';
 import type { ValleyStage, EcosystemMetrics } from './ecologyTypes';
 import type { YearlyStats, LifetimeStats } from './statsRecords';
 import type { ScentGrid } from './scentGrid';
 import type { BeautyGrid } from './beautyGrid';
+import type { DistrictPlan } from './districts';
 import type { EntitySpatialGrid, RoadAvoidanceIndex } from './spatialGrid';
 import type { AdjacencyIndex } from './adjacencyIndex';
 import { BuildingType } from './buildings';
@@ -14,6 +16,7 @@ import type { GenomeV2 } from './settlerTraits';
 import type { PersonalMark } from './personalMarks';
 import type { CareerHistory } from './careers/careerHistory';
 import type { CareerMilestones } from './careers/careerProgression';
+import type { HiringDecisionReceipt } from './workforceDecisionHistory';
 
 export { BuildingType, BUILDING_CONFIGS } from './buildings';
 export type { Building, BuildingConfig, StaffingMode } from './buildings';
@@ -333,6 +336,8 @@ export interface Entity {
   isJuvenile: boolean;
   schoolDays?: number;
   schoolTicksToday?: number;
+  /** Subset of actual classroom ticks witnessed with a teaching specialist present. */
+  schoolSpecialistTicksToday?: number;
   schoolBuildingId?: number;
   /** One playmate choice per colony day, persisted across save/load and worker replay. */
   /** Cached adult leisure companion search, including a failed search, for a bounded interval. */
@@ -367,6 +372,9 @@ export interface Entity {
   scheduleLastWorkedJob?: JobType | null;
   /** Current-day site/job provenance, with legacy aggregate counters retained for inspection. */
   scheduleWorkSegmentsToday?: WorkAttendanceSegment[];
+  /** Actual on-duty observations only; older saves have no explanation history. */
+  dutyObservationToday?: DutyObservationDay;
+  dutyObservationHistory?: DutyObservationDay[];
   educated?: boolean;
   /** The one inherited genotype; absent only in a pre-migration/dead/foreign subject. */
   genomeV2?: GenomeV2;
@@ -389,6 +397,9 @@ export interface Entity {
   skills?: Partial<Record<JobType, number>>;
   careerHistory?: CareerHistory;
   careerMilestones?: CareerMilestones;
+  /** Latest witnessed idle hiring selection; historical only, not current assignment ownership. */
+  hiringDecisionReceipt?: HiringDecisionReceipt;
+
   battleLeadershipMerit?: number;
   raidDeploymentId?: string;
   /** Last committed hospital shift; bounds the doctor's rest and one-shift-per-day. */
@@ -916,6 +927,7 @@ export interface WorldState {
   hotelSchedule?: import('./venueSchedule').VenueSchedule;
   workforcePolicy?: import('./workforcePolicy').WorkforcePolicy;
   workforceFocus?: import('./workforcePolicy').WorkforceFocusSector[];
+  districtPlan?: DistrictPlan;
   villageReputation: number;
   resources: Resources;
   storageMax: Resources;

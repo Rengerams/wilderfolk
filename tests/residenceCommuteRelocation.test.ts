@@ -76,6 +76,29 @@ describe('pickCommuteRelocation', () => {
     expect(target).toBe(nearHome.id);
   });
 
+  it('protects a bonded apprentice when the spouse has a shorter commute elsewhere', () => {
+    const home = house(1, FAR_X);
+    const vacant = house(2, 3000);
+    const spouseJob = workplace(3, 3000);
+    const trainingSite = workplace(4, FAR_X);
+    const spouse = worker(20, home.id, spouseJob.id);
+    const apprentice = worker(21, home.id, trainingSite.id);
+    const master = worker(22, home.id, trainingSite.id);
+    apprentice.workerBuildingId = undefined;
+    apprentice.apprenticeOfId = master.id;
+    spouse.partnerId = apprentice.id;
+    apprentice.partnerId = spouse.id;
+    master.apprenticeId = apprentice.id;
+    master.job = 'farmer';
+    master.skills = { farmer: 50 };
+    trainingSite.occupants = [master.id];
+    const humans = [spouse, apprentice, master];
+    const buildings = [home, vacant, spouseJob, trainingSite];
+
+    expect(pickCommuteRelocation([spouse, apprentice], humans, [home, vacant], buildings,
+      undefined, new Map(), WALK_SPEED)).toBeUndefined();
+  });
+
   it('refuses a home that would leave a pupil beyond the school reach bound', () => {
     const home = house(1, 0);
     const vacant = house(2, 946);
@@ -196,6 +219,33 @@ describe('assignMissingResidences — the daily commute move', () => {
     expect(mother.residenceBuildingId).toBe(nearHome.id);
   });
 
+  it('preserves established routes while offering private homes and singles separation', () => {
+    const nearHome = house(1, NEAR_X);
+    const farHome = house(2, 3000);
+    const job = workplace(3, NEAR_X);
+    const partnerA = worker(20, nearHome.id, job.id);
+    const partnerB = worker(21, nearHome.id, job.id);
+    partnerA.partnerId = partnerB.id;
+    partnerB.partnerId = partnerA.id;
+    const single = worker(22, nearHome.id, job.id);
+    const people = [partnerA, partnerB, single];
+    const buildings = [nearHome, farHome, job];
+
+    for (let day = 0; day < 3; day++) {
+      const report = assignMissingResidences(people, buildings, people,
+        FINAL_DAILY_ASSIGN_PULSE + day * TICKS_PER_DAY);
+      expect(report.violations).toEqual([]);
+      expect(people.every((member) => member.residenceBuildingId === nearHome.id)).toBe(true);
+      expect(report.relocations).toEqual([]);
+    }
+
+    // The preference remains live when the private home becomes practically reachable.
+    farHome.x = NEAR_X;
+    const report = assignMissingResidences(people, buildings, people);
+    expect(report.relocations.some((move) => move.reason === 'private-home-available')).toBe(true);
+    expect(people.some((member) => member.residenceBuildingId === farHome.id)).toBe(true);
+  });
+
   it('does not undo a viable commute just to share with extended family', () => {
     const nearHome = house(1, NEAR_X);
     const kinHome = house(2, FAR_X);
@@ -253,6 +303,35 @@ describe('assignMissingResidences — the daily commute move', () => {
     adultB.workerBuildingId = undefined;
     expect(relocateJobSeekerForVacancy(humans, humans, buildings, nearJob, search)).toBe(true);
     expect(humans.map(member => member.residenceBuildingId)).toEqual([nearHome.id, nearHome.id]);
+  });
+
+  it('does not sacrifice an apprentice’s training commute in an occupied-home swap', () => {
+    const westHome = house(1, FAR_X);
+    const eastHome = house(2, 3000);
+    const mentorHome = house(3, FAR_X);
+    const eastJob = workplace(4, 3000);
+    const westJob = workplace(5, FAR_X);
+    const spouse = worker(20, westHome.id, eastJob.id);
+    const apprentice = worker(21, westHome.id, westJob.id);
+    const mentor = worker(22, mentorHome.id, westJob.id);
+    const eastWorker = worker(23, eastHome.id, westJob.id);
+    spouse.partnerId = apprentice.id;
+    apprentice.partnerId = spouse.id;
+    apprentice.workerBuildingId = undefined;
+    apprentice.apprenticeOfId = mentor.id;
+    mentor.apprenticeId = apprentice.id;
+    mentor.job = 'farmer';
+    mentor.skills = { farmer: 50 };
+    westJob.occupants = [mentor.id, eastWorker.id];
+    const tenants = Array.from({ length: 5 }, (_, i) => worker(30 + i, mentorHome.id, westJob.id));
+    const people = [spouse, apprentice, mentor, eastWorker, ...tenants];
+    const buildings = [westHome, eastHome, mentorHome, eastJob, westJob];
+
+    const report = assignMissingResidences(people, buildings, people, FINAL_DAILY_ASSIGN_PULSE);
+    expect(report.violations).toEqual([]);
+    expect(spouse.residenceBuildingId).toBe(westHome.id);
+    expect(apprentice.residenceBuildingId).toBe(westHome.id);
+    expect(eastWorker.residenceBuildingId).toBe(eastHome.id);
   });
 
   it('swaps two occupied homes when both workers end up closer to their jobs', () => {

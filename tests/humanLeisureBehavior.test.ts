@@ -1,5 +1,5 @@
 import { PERSON_DAY_ROLL_SALTS, personDayRoll, resetSimRng, setSimSeed } from '../src/game/simRng';
-import { describe, expect, it, afterEach } from 'vitest';
+import { describe, expect, it, afterEach, vi } from 'vitest';
 import { BuildingType, JobType, TerrainType, WeatherType, type Building, type Entity, type WorldState } from '../src/game/gameTypes';
 import {
   CHILD_PLAYMATE_CANDIDATE_LIMIT,
@@ -8,7 +8,9 @@ import {
   leisureKindFor,
   tickHumanChildLeisure,
   stopSupersededChildLeisure,
+  selectRememberedGrave,
 } from '../src/game/humanLeisureBehavior';
+import { genomeFrom } from './helpers/genome';
 import { isPlayerHuman } from '../src/game/playerHuman';
 import { TICKS_PER_HOUR, TICKS_PER_DAY } from '../src/game/dayCycle';
 import { isWorkDay } from '../src/game/dayCycleClock';
@@ -16,6 +18,7 @@ import { createBuilding, initGame } from '../src/game/worldGen';
 import { homeStandPosition, rememberHumanWalkTarget, resumeHumanWalk } from '../src/game/simulation/humanMovement';
 import { isWaterTerrainType } from '../src/game/terrain/terrainTraits';
 import { tileTypeAt, tileTypeAtWorld } from '../src/game/terrain/terrainGrid';
+import { EntitySpatialGrid, SOCIAL_CELL_SIZE } from '../src/game/spatialGrid';
 import { testWorldMap } from '../src/test/worldMapFixtures';
 import { getCurrentPathGrid, getNavigationQuote, hasUnreachableWalkTarget, steerWithPath, isGroundWalkableAt, lineCrossesBlocked, setCurrentPathMap } from '../src/game/pathfinding';
 
@@ -65,7 +68,7 @@ function crowdedSteeringTick(state: ReturnType<typeof initGame>, child: Entity, 
   throw new Error('could not find a crowded child play day');
 }
 
-function tickChild(state: ReturnType<typeof initGame>, child: Entity, allHumans: Entity[], tick: number, livingHumanAt: (id: number | null | undefined) => Entity | undefined = () => undefined, buildings: Building[] = [], mandatoryChildActivity = false, scheduledMovement = false): boolean {
+function tickChild(state: ReturnType<typeof initGame>, child: Entity, allHumans: Entity[], tick: number, livingHumanAt: (id: number | null | undefined) => Entity | undefined = () => undefined, buildings: Building[] = [], mandatoryChildActivity = false, scheduledMovement = false, humanSocialGrid?: EntitySpatialGrid<Entity>): boolean {
   state.tick = tick;
   return tickHumanChildLeisure({
     state,
@@ -77,7 +80,7 @@ function tickChild(state: ReturnType<typeof initGame>, child: Entity, allHumans:
     entityById: new Map(allHumans.map((human) => [human.id, human])),
     updatedBuildings: buildings,
     buildingById: new Map(buildings.map((building) => [building.id, building])),
-    humanSocialGrid: undefined,
+    humanSocialGrid,
     width: state.width,
     height: state.height,
     livingHumanAt,
@@ -111,6 +114,30 @@ describe('tickHumanChildLeisure', () => {
     parent.indoorBuildingId = undefined;
     tickChild(state, child, humans, day * TICKS_PER_DAY + 9 * TICKS_PER_HOUR, lookup);
     expect(child.childLeisureActivity).toBe('following');
+  });
+
+  it('prefers the available caregiver with stronger parental-company aptitude without replacing mandatory activities', () => {
+    const { state, child } = childFixture();
+    const mother = playerChild(child, 21, {
+      age: 30, isJuvenile: false, genomeV2: genomeFrom({ sensitivity: 10, cooperation: 10, patience: 10, riskTaking: 90 }),
+    });
+    const father = playerChild(child, 22, {
+      age: 30, isJuvenile: false, genomeV2: genomeFrom({ sensitivity: 90, cooperation: 90, patience: 90, riskTaking: 10 }),
+    });
+    child.motherId = mother.id;
+    child.fatherId = father.id;
+    const humans = [child, mother, father];
+    const lookup = (id: number | null | undefined) => humans.find(h => h.id === id);
+    const day = Array.from({ length: 60 }, (_, i) => i).find(d =>
+      personDayRoll(child.id, d * TICKS_PER_DAY, 601) > 0.22)!;
+    const tick = day * TICKS_PER_DAY + 12 * TICKS_PER_HOUR;
+    tickChild(state, child, humans, tick, lookup);
+    expect(child.childLeisureTargetId).toBe(father.id);
+    father.prisonBuildingId = 99;
+    tickChild(state, child, humans, tick + 1, lookup);
+    expect(child.childLeisureTargetId).toBe(mother.id);
+    tickChild(state, child, humans, tick + 2, lookup, [], true);
+    expect(child.childLeisureTargetId).toBeUndefined();
   });
 
   it('does not follow a caregiver on a real evening venue shift outside the generic work window', () => {
@@ -350,6 +377,45 @@ describe('tickHumanChildLeisure', () => {
       expect(child.childPlaySite).toEqual(site);
       expect(child.vx).toBe(0);
       expect(child.vy).toBe(0);
+    }
+  });
+
+  it('skips an impossible blocked-origin companion scan but retries normally on an eligible clear day', () => {
+    const { state, child } = childFixture();
+    child.x = 105;
+    child.y = 105;
+    state.width = state.height = 1000;
+    state.worldMap = testWorldMap({
+      tilesX: 100, tilesY: 100,
+      tileType: (tx, ty) => tx === 10 && ty === 10 ? TerrainType.River : undefined,
+    });
+    const children = [child, ...Array.from({ length: 80 }, (_, i) =>
+      playerChild(child, 100 + i, { x: 120 + i % 8, y: 110 + Math.floor(i / 8) }))];
+    const grid = new EntitySpatialGrid<Entity>(state.width, state.height, SOCIAL_CELL_SIZE);
+    grid.rebuild(children);
+    const scan = vi.spyOn(grid, 'forEachInRadius');
+    setCurrentPathMap(state.worldMap, []);
+    try {
+      const blockedTick = playTickFor(child);
+      expect(isGroundWalkableAt(child.x, child.y)).toBe(false);
+      expect(lineCrossesBlocked(getCurrentPathGrid()!, child.x, child.y, children[1]!.x, children[1]!.y)).toBe(true);
+      tickChild(state, child, children, blockedTick, undefined, [], false, false, grid);
+      expect(scan).not.toHaveBeenCalled();
+      expect(child.childPlaymateId).toBeUndefined();
+      expect(child.childPlaySite).toBeUndefined();
+      expect(child.childPlaySiteAttempt?.solo).toBe(true);
+      expect(children.slice(1).every((member) => member.childPlaymateDay == null)).toBe(true);
+
+      child.x = 115;
+      expect(isGroundWalkableAt(child.x, child.y)).toBe(true);
+      grid.update(child);
+      const clearTick = playTickFor(child, blockedTick + TICKS_PER_DAY);
+      tickChild(state, child, children, clearTick, undefined, [], false, false, grid);
+      expect(scan).toHaveBeenCalledTimes(1);
+      expect(child.childPlaymateId).toBeDefined();
+    } finally {
+      scan.mockRestore();
+      setCurrentPathMap(null);
     }
   });
 
@@ -720,6 +786,28 @@ describe('seeded free-time selection', () => {
     expect(new Set(kinds).size).toBe(1);
   });
 
+  it('keeps neutral choices unchanged and biases actual twelve-way choices by aptitude, reproducibly across run seeds', () => {
+    setSimSeed(77);
+    const social = genomeFrom({ sociability: 98, cooperation: 95, flexibility: 90, composure: 5 });
+    const quiet = genomeFrom({ sociability: 5, composure: 98, patience: 95, creativity: 90 });
+    const neutral = genomeFrom();
+    let socialChoices = 0;
+    let quietChoices = 0;
+    const slot = 80 * TICKS_PER_HOUR;
+    for (let n = 0; n < 800; n++) {
+      const tick = n * slot;
+      expect(leisureKindFor(7, tick, false, neutral)).toBe(leisureKindFor(7, tick, false));
+      if (leisureKindFor(7, tick, false, social) < 8) socialChoices++;
+      if (leisureKindFor(7, tick, false, quiet) < 8) quietChoices++;
+    }
+    expect(socialChoices).toBeGreaterThan(quietChoices);
+    const atSeed = Array.from({ length: 20 }, (_, n) => leisureKindFor(7, n * slot, false, social));
+    setSimSeed(78);
+    expect(Array.from({ length: 20 }, (_, n) => leisureKindFor(7, n * slot, false, social))).not.toEqual(atSeed);
+    setSimSeed(77);
+    expect(Array.from({ length: 20 }, (_, n) => leisureKindFor(7, n * slot, false, social))).toEqual(atSeed);
+  });
+
   it('never reuses a registered decision salt, so idle choices cannot correlate', () => {
     const salts = Object.values(PERSON_DAY_ROLL_SALTS);
     expect(new Set(salts).size).toBe(salts.length);
@@ -817,5 +905,26 @@ describe('leisure route failure verdict', () => {
     } finally {
       setCurrentPathMap(null);
     }
+  });
+});
+
+describe('remembered family graves', () => {
+  it('uses the actual historical partner record after the living marriage link has cleared', () => {
+    const { state, child: widowed } = childFixture();
+    widowed.age = 65;
+    widowed.partnerId = undefined;
+    const yard = createBuilding(BuildingType.Graveyard, 200, 200, 20);
+    yard.completed = true;
+    const genealogyPerson = { id: widowed.id, name: 'Settler', surname: 'Vale', birthSurname: 'Vale', alive: true,
+      partners: [44], childrenIds: [] };
+    state.genealogyRegistry = { people: { [String(widowed.id)]: genealogyPerson } };
+    state.graveRecords = [
+      { name: 'Remembered partner', faction: 'player', tick: 20, deceasedId: 44, graveyardId: yard.id },
+      { name: 'Unrelated', faction: 'player', tick: 40, deceasedId: 55, graveyardId: yard.id },
+      { name: 'Invalid site', faction: 'player', tick: 60, deceasedId: 44, graveyardId: 404 },
+    ];
+    expect(selectRememberedGrave(state, widowed, new Map([[yard.id, yard]]))?.deceasedId).toBe(44);
+    state.genealogyRegistry = undefined;
+    expect(selectRememberedGrave(state, widowed, new Map([[yard.id, yard]]))).toBeUndefined();
   });
 });

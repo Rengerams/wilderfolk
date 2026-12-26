@@ -22,7 +22,7 @@ export function settleDailyVillageWorkAttendance(
     const human = i < humans.length ? humans[i] : moonHowlers[i - humans.length];
     if (!human.alive || human.age < HUMAN_ADULT_MIN_AGE || !isPlayerHumanShiftOwner(human)
       || (i >= humans.length && human.type !== EntityType.Werewolf)) continue;
-    const result = settleDailyWorkAttendance(human, buildingById, preserveIdleHistory);
+    const result = settleDailyWorkAttendance(human, buildingById, preserveIdleHistory, day);
     if (mode === 'history-only') continue;
     decayIdleSkills(human, result.practicedJob);
     const site = result.attendedSiteId == null ? undefined : buildingById.get(result.attendedSiteId);

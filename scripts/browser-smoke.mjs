@@ -23,6 +23,7 @@ function parseArgs(argv) {
     maxDiff: 0.02,
     timeoutMs: 45000,
     portraitRegression: false,
+    districtRegression: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -30,6 +31,7 @@ function parseArgs(argv) {
     else if (arg === '--out') parsed.out = argv[++i];
     else if (arg === '--headful') parsed.headful = true;
     else if (arg === '--portrait-regression') parsed.portraitRegression = true;
+    else if (arg === '--district-regression') parsed.districtRegression = true;
     else if (arg === '--channel') parsed.channel = argv[++i];
     else if (arg === '--baseline') parsed.baseline = argv[++i];
     else if (arg === '--max-diff') parsed.maxDiff = Number(argv[++i]);
@@ -37,7 +39,7 @@ function parseArgs(argv) {
       const [w, h] = String(argv[++i]).split('x').map(Number);
       if (w > 0 && h > 0) parsed.viewport = { width: w, height: h };
     } else if (arg === '--help' || arg === '-h') {
-      console.log('usage: node scripts/browser-smoke.mjs [--url URL] [--out DIR] [--headful] [--channel NAME] [--baseline PNG] [--max-diff R] [--viewport WxH] [--portrait-regression]');
+      console.log('usage: node scripts/browser-smoke.mjs [--url URL] [--out DIR] [--headful] [--channel NAME] [--baseline PNG] [--max-diff R] [--viewport WxH] [--portrait-regression] [--district-regression]');
       process.exit(0);
     } else {
       console.error(`unknown argument: ${arg}`);
@@ -443,6 +445,34 @@ async function main() {
     if (!tutorial.clicked) await sleep(1000);
   }
   report.tutorial = { present: tutorial.clicked, label: tutorial.label ?? null };
+  if (args.districtRegression) {
+    await page.getByRole('button', { name: 'Open people window', exact: true }).click();
+    await page.getByRole('button', { name: 'District map ↗' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Districts' });
+    await dialog.getByRole('textbox', { name: 'District name' }).fill('Pioneer quarter');
+    await dialog.getByRole('combobox', { name: 'District kind' }).selectOption('residential');
+    await dialog.getByRole('button', { name: 'Preview boundary' }).click();
+    await dialog.getByRole('region', { name: 'Boundary preview' }).waitFor();
+    await dialog.getByRole('button', { name: 'Create district' }).click();
+    await dialog.getByRole('region', { name: 'District inspector' }).waitFor({ state: 'visible' });
+    await dialog.getByRole('button', { name: 'Pioneer quarter · residential' }).waitFor();
+    await dialog.getByRole('button', { name: 'Check assigned routes' }).click();
+    await dialog.getByRole('region', { name: 'Assigned route audit' }).waitFor();
+    await dialog.getByText('Neighbourhood character · completed buildings').waitFor();
+    await dialog.getByRole('textbox', { name: 'District name' }).fill('Garden quarter');
+    await dialog.getByRole('button', { name: 'Save district' }).click();
+    await dialog.getByRole('button', { name: 'Garden quarter · residential' }).waitFor();
+    await screenshot(page, 'district-inspector', outDir);
+    await dialog.getByRole('button', { name: 'Close Districts' }).click();
+    await page.getByRole('button', { name: 'Open people window', exact: true }).click();
+    await page.getByRole('button', { name: 'District map ↗' }).click();
+    await dialog.getByRole('button', { name: 'Garden quarter · residential' }).click();
+    await dialog.getByRole('button', { name: 'Delete boundary' }).click();
+    await dialog.getByRole('button', { name: 'Garden quarter · residential' }).waitFor({ state: 'detached' });
+    record('districtUI', report.pageErrors.length === 0, 'Previewed, created, audited assigned routes, renamed, reopened and deleted a district through the real game command UI.');
+    return;
+  }
+
   await sleep(1000);
   let resumed = await resumeIfPaused(page);
   if (resumed.wasPaused && !resumed.resumed) {
