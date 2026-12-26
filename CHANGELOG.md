@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.5.3 [Unreleased]
+
+- **Docs (26 Dec 2026):** Establish the Living Town roadmap, prioritising reliable attendance, housing and growth, explainable management, district identity, deeper careers, seasonal resilience and civic life. No gameplay or version change.
+
 ## 0.6.5.2 — 26 Dec 2026
 
 - **Release (26 Dec 2026):** Synchronize browser, game and desktop versions for 0.6.5.2; refresh the introduction and release notes while retaining supported save formats.
