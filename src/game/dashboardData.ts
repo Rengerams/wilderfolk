@@ -5,7 +5,7 @@ import { getHumanStaminaRatio } from './simulation/humanPhysiology';
  */
 import type { Building, Entity, Season, WorldState } from './gameTypes';
 import type { ExplanationLine } from './explanationLines';
-import { BUILDING_JOB_TYPES, EntityType } from './gameTypes';
+import { BUILDING_JOB_TYPES, BuildingType, EntityType } from './gameTypes';
 import { isPlayerHuman } from './playerHuman';
 import { countActiveMoonHowlerCurses, isActiveMoonHowler } from './moonHowler';
 import { getHourOfDay, TICKS_PER_DAY, TICKS_PER_HOUR } from './dayCycleClock';
@@ -26,6 +26,8 @@ import {
 import { isIdleWorkforceCandidate, staffingCapFor } from './workforce';
 import { MAX_ASSIGNABLE_COMMUTE_HOURS, straightLineCommuteLowerBoundHours } from './commuteReach';
 import { SPECIES_CONFIG } from './speciesConfig';
+import { buildingAccessPoints } from './buildingAccess';
+import { getReadOnlyPathGrid } from './pathfinding';
 import { buildConstructionCrewIndex, buildWorkplaceIndexes, resolveHumanWorkplace } from './workforceSummary';
 import { BUILDING_TYPE_CODES } from './buildings';
 import { getBuildingConfig } from './buildingConfig';
@@ -838,7 +840,10 @@ export function explainBuildingStaffing(
   }
 
   const vacancyLines: ExplanationLine[] = [];
-  if (takesStaff && !isResidence && workerCount < capacity) {
+  if (building.completed && building.type === BuildingType.FishingSpot && state.worldMap
+    && buildingAccessPoints(building, getReadOnlyPathGrid(state.worldMap, state.buildings)).length === 0) {
+    vacancyLines.push({ label: 'No shore access', value: 'No walkable approach to this Fishing Spot. Restore access or rebuild on the shore; automatic staffing releases unusable posts.', tone: 'warn' });
+  } else if (takesStaff && !isResidence && workerCount < capacity) {
     const crewIds = new Set(buildConstructionCrewIndex(state.buildings).keys());
     const idle = state.entities.filter((entity) => isIdleWorkforceCandidate(entity, crewIds));
     vacancyLines.push({ label: 'Idle eligible adults', value: String(idle.length), tone: idle.length ? 'neutral' : 'warn' });

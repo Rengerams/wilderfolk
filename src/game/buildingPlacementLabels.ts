@@ -19,6 +19,7 @@ export type PlaceBuildingFailureReason = NonNullable<ReturnType<typeof getPlaceB
 export const PLACEMENT_FAILURE_LABELS: Record<PlaceBuildingFailureReason, string> = {
   terrain: 'Cannot build on water/terrain',
   blocked: 'Cannot build here',
+  access: 'Fishing Spot needs walkable shore access',
   research: 'Research required',
   unique: 'Only one per village',
 };

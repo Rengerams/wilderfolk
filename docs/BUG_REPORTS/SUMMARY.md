@@ -1,5 +1,7 @@
 # Bug report summary — one line per report
 
+**2026-12-26 — [Fishing Spots without shore access trap assigned fishers](../bug_report/2026-12-26-fishing-spot-shore-access.md):** resolved locally; new placements require a walkable shore approach, existing blocked posts release active fishers, and the staffing panel explains why. Full CI pending.
+
 **2026-12-25 — [Auto-play places uncommutable producers](../bug_report/2026-12-25-autoplay-uncommutable-producer-placement.md):** investigating; choose confirmed reachable food/material plots and allow depleted-material recovery, with long-run verification in progress.
 
 **2026-12-23 — [Auto-play labels adult counts as all settlers](../bug_report/2026-12-23-autoplay-population-label.md):** distinguish industry adult counts from total food demand in action and waiting messages.

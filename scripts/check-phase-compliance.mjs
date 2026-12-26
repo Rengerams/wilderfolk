@@ -156,7 +156,22 @@ const ASSIGNMENT_SEARCH_PR = {
     },
   },
 };
-const EXACT_PATCH_PRS = [ASSIGNMENT_SEARCH_PR, PRODUCER_PARITY_CI_PR, STAFFING_VACANCY_PR, STAFFING_ROUTE_ORDER_PR, HOTEL_SUPERVISION_PR];
+// PR #307 releases only Fishing Spot posts with zero valid physical approaches and explains that verdict.
+const FISHING_SHORE_ACCESS_PR = {
+  branch: 'fix/fishing-shore-access-20261226',
+  number: '307',
+  files: {
+    'src/game/workforce.ts': {
+      before: '1f9e318ecf678f1798585cbd258adefcd33b8de411ed86c26b49f157400eba0c',
+      after: 'e2e6f0efb94d9474e967a94c4afd5dceb293facf4e8220d15416d2dbca5b0682',
+    },
+    'src/game/dashboardData.ts': {
+      before: '4f641ee9c549637a4f4de4ad56fdc10d3c139c3445e290c46ebed5e14a68d4a3',
+      after: 'b99cb7290f04917bdc24ea50f26f5c039869b47d274d2a0749f1c343c63130ce',
+    },
+  },
+};
+const EXACT_PATCH_PRS = [FISHING_SHORE_ACCESS_PR, ASSIGNMENT_SEARCH_PR, PRODUCER_PARITY_CI_PR, STAFFING_VACANCY_PR, STAFFING_ROUTE_ORDER_PR, HOTEL_SUPERVISION_PR];
 // PR #297 changes only the housing sweep cache; the duty/attendance code must be byte-identical.
 const HOUSING_PACKING_PR = {
   branch: 'fix/housing-size-packing-20261222',
@@ -702,8 +717,12 @@ function runSelfTest() {
     prNumber: HOTEL_SUPERVISION_PR.number, files: ['src/game/humanTick.ts'] };
   const assignmentSearchScope = { ...integration, branch: ASSIGNMENT_SEARCH_PR.branch,
     prNumber: ASSIGNMENT_SEARCH_PR.number, files: ['src/game/workforce.ts'] };
+  const fishingScope = { ...integration, branch: FISHING_SHORE_ACCESS_PR.branch,
+    prNumber: FISHING_SHORE_ACCESS_PR.number, files: ['src/game/workforce.ts'] };
   const exactPatchCases = [
-    ['assignment search cannot change arbitrary workforce code', assignmentSearchScope],
+    ['fishing shore access cannot change arbitrary workforce code', fishingScope],
+    ['fishing shore access cannot edit an unrelated attendance owner', { ...fishingScope, files: ['src/game/workAttendance.ts'] }],
+    ['another PR cannot claim fishing shore access scope', { ...fishingScope, prNumber: '308' }],    ['assignment search cannot change arbitrary workforce code', assignmentSearchScope],
     ['assignment search cannot edit an unrelated attendance owner', { ...assignmentSearchScope, files: ['src/game/workAttendance.ts'] }],
     ['another PR cannot claim assignment search scope', { ...assignmentSearchScope, prNumber: '305' }],
     ['hotel supervision cannot change arbitrary realtime code', hotelScope],
