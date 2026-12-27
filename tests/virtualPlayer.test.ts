@@ -1417,6 +1417,54 @@ describe('virtual player remaining action surface', () => {
     expect(applied.buildings.find((b) => b.id === 1)?.level).toBe(2);
   });
 
+  it('expands a full home before homelessness when no legal new plot exists', () => {
+    const residents = Array.from({ length: 48 }, (_, index) => human(index + 1, { residenceBuildingId: 1 + Math.floor(index / 6) }));
+    const houses = Array.from({ length: 8 }, (_, index) => building(index + 1, BuildingType.House, {
+      occupants: residents.slice(index * 6, index * 6 + 6).map(person => person.id),
+    }));
+    const world = makeWorld(residents, [...houses, building(91, BuildingType.LeaderHouse, { completed: false, constructionProgress: 10 })], { worldMap: unbuildableWorldMap(),
+      resources: { wood: 500, stone: 200, gold: 500, iron: 150, food: 5000 } }, { leaderHouse: false });
+    expect(getOpenPlayerBeds(world)).toBe(0);
+    const decision = decideVirtualPlayerAction(world)!;
+    expect(decision.command).toMatchObject({ op: 'upgradeBuilding', buildingId: 1 });
+    expect(decision.reason).toContain('0 spare beds');
+    const applied = applyWorkerCommand(world, decision.command);
+    expect(applied.buildings.find(b => b.id === 1)?.level).toBe(2);
+    expect(getOpenPlayerBeds(applied)).toBe(2);
+    expect(decideVirtualPlayerAction({ ...world, resources: { ...world.resources, food: 1 } })?.command)
+      .not.toMatchObject({ op: 'upgradeBuilding', buildingId: 1 });
+  });
+
+  it('upgrades a staffed Lumber Mill during a wood shortage when no further plot exists', () => {
+    const world = makeWorld([human(1, { residenceBuildingId: 1, workerBuildingId: 2 })], [
+      building(1, BuildingType.House, { occupants: [1] }),
+      building(2, BuildingType.LumberMill, { occupants: [1] }),
+      building(3, BuildingType.LumberMill), building(4, BuildingType.Quarry),
+    ], { worldMap: unbuildableWorldMap(), resources: { wood: 93, stone: 200, gold: 500, iron: 150, food: 500 } });
+    const decision = decideVirtualPlayerAction(world)!;
+    expect(decision.command).toMatchObject({ op: 'upgradeBuilding', buildingId: 2 });
+    const applied = applyWorkerCommand(world, decision.command);
+    expect(applied.buildings.find(b => b.id === 2)?.level).toBe(2);
+    expect(applied.resources.wood).toBe(43);
+    expect(decideVirtualPlayerAction(applied)?.command).not.toMatchObject({ op: 'upgradeBuilding', buildingId: 2 });
+  });
+
+  it('ordinary paid repair leaves fuel for heating through a winter weekend', () => {
+    const world = makeWorld([human(1, { residenceBuildingId: 1, workerBuildingId: 2 })], [
+      building(1, BuildingType.House, { occupants: [1] }),
+      building(2, BuildingType.Farm, { occupants: [1] }),
+      building(3, BuildingType.LumberMill), building(4, BuildingType.Quarry),
+      building(5, BuildingType.Road, { health: 20 }), building(6, BuildingType.Road, { health: 30 }),
+    ], { tick: 291 * TICKS_PER_DAY, season: Season.Winter,
+      resources: { wood: 12, stone: 100, food: 500, gold: 500, iron: 150 } });
+    expect(decideVirtualPlayerAction(world)?.command.op ?? "").not.toMatch(/^repair/);
+    world.resources.wood = 13;
+    const decision = decideVirtualPlayerAction(world)!;
+    expect(decision.command).toMatchObject({ op: 'repairBuilding', buildingId: 5 });
+    const applied = applyWorkerCommand(world, decision.command);
+    expect(applied.resources.wood).toBe(3);
+  });
+
   it('never proposes an upgrade for a building whose level does nothing', () => {
     // A Church has no level benefit — no production block reads its level — so
     // `buildingTypeHasLevelBenefit` hides the upgrade and the bot must not buy it.

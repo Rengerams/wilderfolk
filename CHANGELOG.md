@@ -2,6 +2,12 @@
 
 ## 0.6.5.3 [Unreleased]
 
+- **Fixed (27 Dec 2026):** Automatic repairs keep the wood needed for heating until the next workday, including weekends. Ordinary auto-play spending that already respects repair reserves also protects this fuel.
+
+- **Fixed (27 Dec 2026):** When an industrial shortage cannot be solved with a new workplace, auto-play can upgrade a staffed existing producer using the normal paid command.
+
+- **Fixed (27 Dec 2026):** A settlement with no legal House plot can expand existing homes before homelessness begins, provided food and material reserves permit it.
+
 - **Fixed (27 Dec 2026):** Auto-play cannot bulldoze storage, infrastructure or needed producers to make room for housing. A redundant producer may be cleared only if its removal opens a legal House plot; otherwise expand an existing residence.
 
 - **Fixed (27 Dec 2026):** Auto-play no longer abandons homeless settlers because one bed is free. It compares actual demand and lawful family placements, builds when housing is genuinely insufficient, and waits for feasible assignments instead of duplicating homes.

@@ -2,12 +2,24 @@ import type { WorldState, Resources, WorkshopRecipe, Building } from './gameType
 import { BuildingType, Season } from './gameTypes';
 import { addFloatingText } from './simEffects';
 import { recordFoodConsumed } from './economyLedger';
+import { getCalendarDay, isWorkDay, TICKS_PER_DAY } from './dayCycleClock';
+import { Time } from './gameConstants';
 
 export { addResource } from './resourceUtils';
 
 /** Heating wood due at each winter day boundary for the living player humans. */
 export function winterHeatingWoodNeeded(humanCount: number): number {
   return Math.ceil(Math.max(0, humanCount) / 5);
+}
+
+/** Fuel for the next dawn through the next normal production day, including weekends. */
+export function winterHeatingReserve(tick: number, humanCount: number): number {
+  let days = 0;
+  for (let next = tick + TICKS_PER_DAY; ; next += TICKS_PER_DAY) {
+    if (getCalendarDay(next) >= Time.DAYS_PER_YEAR - Time.DAYS_PER_SEASON) days++;
+    if (isWorkDay(next)) break;
+  }
+  return winterHeatingWoodNeeded(humanCount) * days;
 }
 
 /**

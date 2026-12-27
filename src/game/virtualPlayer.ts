@@ -34,7 +34,7 @@ import { canStartResearch } from './research';
 import { getDiplomacyChoiceEligibility, getPeaceTreatyEligibility, getRivalGiftEligibility, getRivalTradePactEligibility, getShowStrengthEligibility } from './rivalDiplomacy';
 import { VirtualPlayer } from './gameConstants';
 import { dailyFoodNeedForSettlers, getRecentFoodFlow, isMeasuredFoodDeficit, isProjectedFoodShortfall } from './economyLedger';
-import { computeStorageMax } from './economy';
+import { computeStorageMax, winterHeatingReserve } from './economy';
 import { getStoryChoiceEligibility } from './storyEvents';
 import type { DiplomacyEvent, RaidEvent, StoryEvent } from './gameTypes';
 import {
@@ -209,7 +209,7 @@ function completedProducerCount(state: WorldState, type: BuildingType): number {
 function canAffordKeepingRepair(state: WorldState, cost: Partial<Resources>): boolean {
   return canAfford(state, {
     ...cost,
-    wood: (cost.wood ?? 0) + REPAIR_COST.wood,
+    wood: (cost.wood ?? 0) + REPAIR_COST.wood + winterHeatingReserve(state.tick, playerHumanCount(state.entities)),
     stone: (cost.stone ?? 0) + REPAIR_COST.stone,
   });
 }
@@ -506,15 +506,16 @@ function decideHousing(state: WorldState, homeless: number, openBeds: number, ne
       // At a housing dead end, clear a redundant outbuilding before expanding an existing home.
       const clearance = decideDemolish(state);
       if (clearance) return clearance;
-      for (const building of state.buildings) {
-        if (building.type === BuildingType.LeaderHouse) continue;
-        if (!isResidenceBuilding(building)) continue;
-        if (!getBuildingUpgradeEligibility(state, building.id).ok) continue;
-        return {
-          command: { proto: WORKER_CMD_PROTO, op: 'upgradeBuilding', buildingId: building.id },
-          reason: `expand the ${BUILDING_CONFIGS[building.type].label} — ${homeless} homeless and no room left to build`,
-        };
-      }
+    }
+    for (const building of state.buildings) {
+      if (building.type === BuildingType.LeaderHouse) continue;
+      if (!isResidenceBuilding(building)) continue;
+      if (!getBuildingUpgradeEligibility(state, building.id).ok) continue;
+      if (homeless === 0 && !canSpendKeepingReserve(state, getBuildingUpgradeCost(building))) continue;
+      return {
+        command: { proto: WORKER_CMD_PROTO, op: 'upgradeBuilding', buildingId: building.id },
+        reason: `expand the ${BUILDING_CONFIGS[building.type].label} — ${homeless > 0 ? `${homeless} homeless` : `${openBeds} spare beds`} and no room left to build`,
+      };
     }
     return null;
   }
@@ -529,6 +530,14 @@ function decideHousing(state: WorldState, homeless: number, openBeds: number, ne
 }
 
 
+
+/** Prefer a staffed low-level producer before paying for another inaccessible workplace. */
+function pickStaffedProducerUpgrade(state: WorldState, sites: readonly Building[]): Building | undefined {
+  return sites.filter(building => building.completed && building.occupants.length > 0
+    && getBuildingUpgradeEligibility(state, building.id).ok
+    && canAffordKeepingRepair(state, getBuildingUpgradeCost(building)))
+    .sort((a, b) => a.level - b.level || b.occupants.length - a.occupants.length || a.id - b.id)[0];
+}
 
 function decideFood(state: WorldState): VirtualPlayerDecision | null {
   const settlers = playerHumanCount(state.entities);
@@ -557,17 +566,7 @@ function decideFood(state: WorldState): VirtualPlayerDecision | null {
   // Raise output from the existing workforce as soon as the forecast warns, not only on a measured
   // deficit: the upgrade command keeps ownership of costs, caps and validation.
   if (measuredDeficit || forecastRisk) {
-    const farm = state.buildings
-      .filter((building) => building.type === BuildingType.Farm
-        && building.completed)
-      .map((building) => ({
-        building, workers: building.occupants.length,
-      }))
-      .filter(({ building, workers }) => workers > 0
-        && getBuildingUpgradeEligibility(state, building.id).ok
-        && canAffordKeepingRepair(state, getBuildingUpgradeCost(building)))
-      .sort((a, b) => a.building.level - b.building.level
-        || b.workers - a.workers || a.building.id - b.building.id)[0]?.building;
+    const farm = pickStaffedProducerUpgrade(state, state.buildings.filter(building => building.type === BuildingType.Farm));
     if (farm) {
       return {
         command: { proto: WORKER_CMD_PROTO, op: 'upgradeBuilding', buildingId: farm.id },
@@ -818,20 +817,31 @@ function decideIndustry(state: WorldState, storeOnly = false): VirtualPlayerDeci
   for (const { entry, stock, store, owned, short, scaling } of industryDemands(state)) {
     if (store !== storeOnly || owned.some(building => !building.completed)) continue;
     if (underConstruction && (store || !short)) continue;
-    if (owned.length > 0) {
+    let mayBuild = true;
+    if (owned.length > 0 && !store && !scaling) {
       // A depleted shelf may recover with a reachable replacement, but not duplicate a working or reachable site.
-      if (!store && !scaling) {
-        if (!short || !state.worldMap || owned.some(building => building.occupants.length > 0)) continue;
+      mayBuild = false;
+      if (short && state.worldMap && !owned.some(building => building.occupants.length > 0)) {
         const origins = workplaceOrigins(state);
         const grid = getPathGrid(state.worldMap, state.buildings);
-        if (origins.length === 0 || owned.some(building => hasCommutableOrigin(origins, building, grid))) continue;
+        mayBuild = origins.length > 0 && !owned.some(building => hasCommutableOrigin(origins, building, grid));
       }
     }
 
-    if (!canAfford(state, BUILDING_CONFIGS[entry.type].cost)) continue;
-    if ((store || (scaling && !short)) && !canSpendKeepingReserve(state, BUILDING_CONFIGS[entry.type].cost)) continue;
-    const spot = findPlacementSpot(state, entry.type, 0);
-    if (!spot) continue;
+    const cost = BUILDING_CONFIGS[entry.type].cost;
+    const affordable = canAfford(state, cost)
+      && (!(store || (scaling && !short)) || canSpendKeepingReserve(state, cost));
+    const spot = mayBuild && affordable ? findPlacementSpot(state, entry.type, 0) : null;
+    if (!spot) {
+      if (!store && short) {
+        const upgrade = pickStaffedProducerUpgrade(state, owned);
+        if (upgrade) return {
+          command: { proto: WORKER_CMD_PROTO, op: 'upgradeBuilding', buildingId: upgrade.id },
+          reason: `upgrade a staffed ${BUILDING_CONFIGS[entry.type].label} — only ${Math.floor(stock)} ${entry.stock} left and no new producer available`,
+        };
+      }
+      continue;
+    }
 
     return {
       command: { proto: WORKER_CMD_PROTO, op: 'startBuilding', type: entry.type, x: spot.x, y: spot.y, rotation: 0 },
@@ -853,7 +863,7 @@ function decideRepairs(state: WorldState, emergencyOnly = false): VirtualPlayerD
   // A long road consists of individual buildings, so repairing one per in-game hour starves both the
   // road and the rest of the ladder. The worker accepts one batch command and clones the world once.
   const affordable = Math.min(
-    Math.floor(state.resources.wood / REPAIR_COST.wood),
+    Math.floor((state.resources.wood - (emergencyOnly ? 0 : winterHeatingReserve(state.tick, playerHumanCount(state.entities)))) / REPAIR_COST.wood),
     Math.floor(state.resources.stone / REPAIR_COST.stone),
   );
   if (affordable < 1) return null;
@@ -1463,7 +1473,7 @@ function canAffordUpgradeWithReserve(state: WorldState, building: Building): boo
   const cost = getBuildingUpgradeCost(building);
   const reserve = VirtualPlayer.UPGRADE_COST_RESERVE_MULT;
   return (
-    state.resources.wood >= cost.wood * reserve
+    state.resources.wood >= cost.wood * reserve + winterHeatingReserve(state.tick, playerHumanCount(state.entities))
     && state.resources.stone >= cost.stone * reserve
     && state.resources.gold >= cost.gold * reserve
   );

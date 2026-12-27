@@ -25,6 +25,7 @@ import {
   applyFoodSpoilage,
   updateStorageCaps,
   winterHeatingWoodNeeded,
+  winterHeatingReserve,
 } from './economy';
 import { refreshFoodLedgerTotals, rollEconomyLedgerForDay } from './economyLedger';
 import { getAvailableStorageHeadroom } from './resourceUtils';
@@ -223,6 +224,7 @@ export function tickBuildingProgress(state: WorldState, buildingIndex?: Readonly
   assignMissingWorkers(livingPlayerHumans, state.buildings, state, false, buildingIndex);
 
   const isWinter = state.season === Season.Winter;
+  const heatingReserve = winterHeatingReserve(state.tick, livingPlayerHumans.length);
   const globalMult = getMultiplier(state, 'global_efficiency');
   const ordinaryWorkHours = getWorkScheduleHours(getWorkSchedule(state));
   let completedAny = false;
@@ -346,7 +348,7 @@ export function tickBuildingProgress(state: WorldState, buildingIndex?: Readonly
       const hpNeeded = building.maxHealth - building.health;
       const repairAmount = Math.min(5, hpNeeded);
       const woodCost = hpNeeded <= 1 ? 1 : 2;
-      if (state.resources.wood >= woodCost) {
+      if (state.resources.wood - woodCost >= heatingReserve) {
         state.resources.wood -= woodCost;
         building.health = Math.min(building.maxHealth, building.health + repairAmount);
       }

@@ -348,7 +348,22 @@ const RECRUIT_RECURRENCE_PR = {
     },
   },
 };
-const EXACT_PATCH_PRS = [RECRUIT_RECURRENCE_PR, BACKLOG_ROUND_PR, RELEASE_VERSION_PR, FISHING_SHORE_ACCESS_PR, ASSIGNMENT_SEARCH_PR, PRODUCER_PARITY_CI_PR, STAFFING_VACANCY_PR, STAFFING_ROUTE_ORDER_PR, HOTEL_SUPERVISION_PR];
+// PR #312 retains the daily heating budget during routine repair; the shipped phase tests still run.
+const ANNUAL_HEATING_RESERVE_PR = {
+  branch: 'fix/annual-housing-material-recovery',
+  number: '312',
+  files: {
+    'src/game/dailyBuildingEconomy.ts': {
+      before: '1e2b4eed12777345e6e99ac364a237987e3a9cfb5ef42a054a8dc567f533fbea',
+      after: '06895bdcf4085337fe39ae625bc916102873712e2c6d0ccd9b08c3bc655a582d',
+    },
+    'tests/dailyEconomy.ledgerEcology.test.ts': {
+      before: '617b2041c6b58d4cc45e6cd8c9b767beea70e4112b0abc32ddee29c99cac6524',
+      after: 'e6fcf4d6882d387a8b68de9971f558fe5d1d780660cf5a938bee72545469477d',
+    },
+  },
+};
+const EXACT_PATCH_PRS = [ANNUAL_HEATING_RESERVE_PR, RECRUIT_RECURRENCE_PR, BACKLOG_ROUND_PR, RELEASE_VERSION_PR, FISHING_SHORE_ACCESS_PR, ASSIGNMENT_SEARCH_PR, PRODUCER_PARITY_CI_PR, STAFFING_VACANCY_PR, STAFFING_ROUTE_ORDER_PR, HOTEL_SUPERVISION_PR];
 // PR #297 changes only the housing sweep cache; the duty/attendance code must be byte-identical.
 const HOUSING_PACKING_PR = {
   branch: 'fix/housing-size-packing-20261222',
@@ -904,7 +919,13 @@ function runSelfTest() {
   integrationManifest.sharedScopeFiles.push(...Object.keys(RECRUIT_RECURRENCE_PR.files));
   const recruitRecurrenceScope = { ...integration, branch: RECRUIT_RECURRENCE_PR.branch,
     prNumber: RECRUIT_RECURRENCE_PR.number, files: ['src/game/humanTick.ts'] };
+  integrationManifest.sharedScopeFiles.push(...Object.keys(ANNUAL_HEATING_RESERVE_PR.files));
+  const annualHeatingScope = { ...integration, branch: ANNUAL_HEATING_RESERVE_PR.branch,
+    prNumber: ANNUAL_HEATING_RESERVE_PR.number, files: ['src/game/dailyBuildingEconomy.ts'] };
   const exactPatchCases = [
+    ['annual heating reserve cannot change arbitrary economy code', annualHeatingScope],
+    ['annual heating reserve cannot edit an unrelated attendance owner', { ...annualHeatingScope, files: ['src/game/workAttendance.ts'] }],
+    ['another PR cannot claim annual heating reserve scope', { ...annualHeatingScope, prNumber: '313' }],
     ['recruitment recurrence cannot approve arbitrary duty edits', recruitRecurrenceScope],
     ['another PR cannot claim recruitment recurrence scope', { ...recruitRecurrenceScope, prNumber: '312' }],
     ['backlog feature batch cannot change arbitrary leisure owner code', backlogScope],
