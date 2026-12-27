@@ -23,7 +23,7 @@ import type {
   WorldMap,
   WorldState,
 } from '../src/game/gameTypes';
-import { decideVirtualPlayerAction } from '../src/game/virtualPlayer';
+import { decideVirtualPlayerAction, virtualPlayerWaitingReason } from '../src/game/virtualPlayer';
 import { gameTick, initGame } from '../src/game/gameEngine';
 import { shouldVirtualPlayerAct, virtualPlayerStatusText } from '../src/hooks/useVirtualPlayer';
 import { applyWorkerCommand, WORKER_CMD_PROTO } from '../src/game/simWorker/commands';
@@ -32,6 +32,8 @@ import { getOpenBeds, getOpenPlayerBeds } from '../src/game/populationGrowth';
 import { canPlaceBuilding } from '../src/game/placementUtils';
 import { getBuildingCenter } from '../src/game/buildingGeometry';
 import { canAssignWorkerToBuilding } from '../src/game/buildingStaffingActions';
+import { assignMissingResidences } from '../src/game/housingPipeline';
+import { getChildCustodian } from '../src/game/housingModel';
 import { assignMissingWorkers } from '../src/game/workforce';
 import { getRepairBuildingEligibility, buildingTypeHasLevelBenefit } from '../src/game/buildingMaintenanceActions';
 import { getForgeBlockReason, isForgeOrderComplete } from '../src/game/forge';
@@ -408,6 +410,57 @@ describe('virtual player decision engine', () => {
     // Snapped from the camp anchor at (600, 450) onto the 20-unit build grid.
     expect({ x: command.x, y: command.y }).toEqual({ x: 600, y: 460 });
     expect(decision!.reason).toContain('House');
+  });
+
+  it.each([1, 2])('distinguishes one free bed from %i homeless settlers', (homeless) => {
+    const housed = Array.from({ length: 5 }, (_, i) => human(i + 1, { residenceBuildingId: 1 }));
+    const waiting = Array.from({ length: homeless }, (_, i) => human(i + 10));
+    const state = makeWorld([...housed, ...waiting], [
+      building(1, BuildingType.House, { occupants: housed.map(person => person.id) }),
+    ]);
+    expect(getOpenPlayerBeds(state)).toBe(1);
+    const decision = decideVirtualPlayerAction(state)?.command;
+    if (homeless === 1) {
+      expect(decision).not.toMatchObject({ op: 'startBuilding', type: BuildingType.House });
+      expect(virtualPlayerWaitingReason(state) ?? '').not.toContain('settler homeless');
+    } else {
+      expect(decision).toMatchObject({ op: 'startBuilding', type: BuildingType.House });
+      expect(virtualPlayerWaitingReason(state)).toContain('2 settlers homeless');
+    }
+  });
+
+  it('builds for a homeless child when the last free bed cannot house its family', () => {
+    const residents = [
+      human(1, { gender: 'female', partnerId: 2, residenceBuildingId: 1, childrenIds: [3, 4] }),
+      human(2, { gender: 'male', partnerId: 1, residenceBuildingId: 1, childrenIds: [3, 4] }),
+      human(3, { age: 4, isJuvenile: true, motherId: 1, fatherId: 2, residenceBuildingId: 1 }),
+      human(4, { age: 1, isJuvenile: true, motherId: 1, fatherId: 2 }),
+      human(5, { gender: 'female', partnerId: 6, residenceBuildingId: 1, childrenIds: [7] }),
+      human(6, { gender: 'male', partnerId: 5, residenceBuildingId: 1, childrenIds: [7] }),
+      human(7, { age: 3, isJuvenile: true, motherId: 5, fatherId: 6, residenceBuildingId: 1 }),
+      human(8, { gender: 'female', partnerId: 9, residenceBuildingId: 2, childrenIds: [10, 11, 12] }),
+      human(9, { gender: 'male', partnerId: 8, residenceBuildingId: 2, childrenIds: [10, 11, 12] }),
+      ...[10, 11, 12].map(id => human(id, { age: 5, isJuvenile: true, motherId: 8, fatherId: 9, residenceBuildingId: 2 })),
+    ];
+    const state = makeWorld(residents, [
+      building(1, BuildingType.House, { x: 220, occupants: [1, 2, 3, 5, 6, 7] }),
+      building(2, BuildingType.House, { x: 360, occupants: [8, 9, 10, 11, 12] }),
+    ]);
+    expect(getOpenPlayerBeds(state)).toBe(1);
+    const command = decideVirtualPlayerAction(state)?.command;
+    expect(command).toMatchObject({ op: 'startBuilding', type: BuildingType.House });
+    if (command?.op !== 'startBuilding') throw new Error('expected House proposal');
+    expect(canPlaceBuilding(state, command.type, command.x, command.y, command.rotation)).toBe(true);
+    const applied = applyWorkerCommand(state, command);
+    const newHome = applied.buildings.find(home => home.id === state.nextBuildingId)!;
+    newHome.completed = true;
+    newHome.constructionProgress = 100;
+    expect(decideVirtualPlayerAction(applied)?.command).not.toMatchObject({ op: 'startBuilding', type: BuildingType.House });
+    assignMissingResidences(applied.entities, applied.buildings);
+    const child = applied.entities.find(person => person.id === 4)!;
+    const custodian = getChildCustodian(child, applied.entities);
+    expect(child.residenceBuildingId).toBeDefined();
+    expect(child.residenceBuildingId).toBe(custodian?.residenceBuildingId);
   });
 
   it('honours an optional matching district when locating a necessary House, with normal fallback', () => {

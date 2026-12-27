@@ -19,7 +19,8 @@ import { canAfford, consumeResources } from './resourceUtils';
 import { formatResourceCostNeed } from './resourceCost';
 import { isBuildingTechUnlocked } from './placementUtils';
 import { PLACEMENT_FAILURE_LABELS, getPlaceBuildingFailureLabel } from './buildingPlacementLabels';
-import { countHomelessSettlers, isResidenceBuilding } from './housingModel';
+import { countHomelessSettlers, isHomelessSettler, isResidenceBuilding } from './housingModel';
+import { collectFamilyHousingShortages } from './housingPipeline';
 import { isPlayerHuman, playerHumanCount } from './playerHuman';
 import { HUMAN_ADULT_MIN_AGE } from './daycycleconstants';
 import { getEcosystemHealth } from './dailyEcology';
@@ -464,14 +465,17 @@ function decideLeaderHouse(state: WorldState): VirtualPlayerDecision | null {
   };
 }
 
-function decideHousing(state: WorldState): VirtualPlayerDecision | null {
-  const homeless = countHomelessSettlers(state);
-  const openBeds = getOpenPlayerBeds(state);
+/** Distinguish sufficient lawful housing from isolated free beds the household cannot use. */
+function hasUnmetHomelessHousing(state: WorldState, homeless: number, openBeds: number): boolean {
+  if (homeless === 0) return false;
+  if (homeless > openBeds) return true;
+  return collectFamilyHousingShortages(state.entities, state.buildings)
+    .some(unit => unit.some(isHomelessSettler));
+}
 
+function decideHousing(state: WorldState, homeless: number, openBeds: number, needsBeds: boolean): VirtualPlayerDecision | null {
   if (homeless > 0) {
-    // Spare beds mean an assignment was missed, not that beds are short — but the Leader's House
-    // beds belong to the leader's household, so they are not spare housing (`getOpenPlayerBeds` excludes them).
-    if (openBeds > 0) return null;
+    if (!needsBeds) return null;
   } else {
     if (openBeds >= spareBedReserve(state)) return null;
     if (collectHousingDiagnostics(state).housingPressure === 'comfortable') return null;
@@ -500,7 +504,7 @@ function decideHousing(state: WorldState): VirtualPlayerDecision | null {
   if (!spot) {
     if (homeless > 0) {
       // At a housing dead end, clear a redundant outbuilding before expanding an existing home.
-      const clearance = decideDemolish(state);
+      const clearance = decideDemolish(state, needsBeds);
       if (clearance) return clearance;
       for (const building of state.buildings) {
         if (building.type === BuildingType.LeaderHouse) continue;
@@ -1281,11 +1285,10 @@ function findRedundantOutbuilding(state: WorldState): Building | null {
 
 /**
  * 21 — clear room by demolishing a redundant outbuilding, but only at a genuine housing dead end:
- * settlers homeless, no free bed, no plot left for another home, none already on the way.
+ * unmet homeless housing, no plot left for another home, none already on the way.
  */
-function decideDemolish(state: WorldState): VirtualPlayerDecision | null {
-  if (countHomelessSettlers(state) === 0) return null;
-  if (getOpenPlayerBeds(state) > 0) return null;
+function decideDemolish(state: WorldState, needsBeds: boolean): VirtualPlayerDecision | null {
+  if (!needsBeds) return null;
   if (findPlacementSpot(state, BuildingType.House, 0)) return null;
   if (isUnderConstruction(state, BuildingType.House) || isUnderConstruction(state, BuildingType.Mansion)) {
     return null;
@@ -1619,11 +1622,14 @@ function decidePerimeter(state: WorldState): VirtualPlayerDecision | null {
 export function decideVirtualPlayerAction(state: WorldState): VirtualPlayerDecision | null {
   // Zero (or too few) spare beds is housing pressure even before someone is homeless.
   // Essential production and civic decisions remain available; optional spending must wait.
-  const housingReserveShortage = getOpenPlayerBeds(state) < spareBedReserve(state);
+  const homeless = countHomelessSettlers(state);
+  const openBeds = getOpenPlayerBeds(state);
+  const needsBeds = hasUnmetHomelessHousing(state, homeless, openBeds);
+  const housingReserveShortage = needsBeds || openBeds < spareBedReserve(state);
   return (
     answerOpenCard(state)
     ?? decideLeaderHouse(state)
-    ?? decideHousing(state)
+    ?? decideHousing(state, homeless, openBeds, needsBeds)
     ?? decideFood(state)
     ?? decideRepairs(state, true)
     ?? decideCivic(state, true)
@@ -1639,7 +1645,7 @@ export function decideVirtualPlayerAction(state: WorldState): VirtualPlayerDecis
     ?? decideWorkSchedule(state)
     ?? decideVenueSchedules(state)
     ?? decideRoads(state)
-    ?? decideDemolish(state)
+    ?? decideDemolish(state, needsBeds)
     ?? decideUpkeep(state)
     // Defence of the village outranks one more gift: fortifying waits until gifting has failed.
     ?? (housingReserveShortage ? null : decidePerimeter(state))
@@ -1696,7 +1702,7 @@ export function virtualPlayerWaitingReason(state: WorldState): string | null {
 
   const homeless = countHomelessSettlers(state);
   const openBeds = getOpenPlayerBeds(state);
-  if (homeless > 0 && openBeds === 0) {
+  if (hasUnmetHomelessHousing(state, homeless, openBeds)) {
     return `${homeless} settler${homeless === 1 ? '' : 's'} homeless — ${buildingBlockReason(state, BuildingType.House)}`;
   }
   if (homeless === 0 && openBeds < spareBedReserve(state)) {
