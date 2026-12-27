@@ -1,5 +1,7 @@
 # Bug report summary — one line per report
 
+**2026-12-27 — [Hotel beds reserved for unpriced and invalid journeys](../bug_report/2026-12-27-hotel-unpriced-reservations.md):** resolved locally; confirmed frontage routes gate lodging, invalid non-arrived beds release and nightly summaries distinguish reserved from arrived.
+
 **2026-12-27 — [Recruits begin far from assigned homes](../bug_report/2026-12-27-recruit-distant-home-spawn.md):** resolved locally; newcomers arrive at a validated home frontage instead of an unrelated first house.
 
 **2026-12-27 — [Children pursue distant and indoor caregivers as outdoor targets](../bug_report/2026-12-27-child-caregiver-remote-pursuit.md):** resolved locally; local caregiver eligibility is shared with off-screen cancellation, and children enter their shared home through the normal entrance.

@@ -2,6 +2,8 @@
 
 ## 0.6.5.3 [Unreleased]
 
+- **Fixed (27 Dec 2026):** Hotel beds require a confirmed walkable route of at most two hours. Invalid journeys release unused reservations and reports separate reserved beds from actual arrivals.
+
 - **Fixed (27 Dec 2026):** Newly housed recruits appear at an actual walkable entrance to their assigned residence, avoiding an unnecessary journey from the first house across town. Existing residents and housing priority are unchanged.
 
 - **Fixed (27 Dec 2026):** Children no longer chase caregivers across the whole settlement. Nearby caregivers remain eligible, and a child joining a caregiver inside their shared home uses the proper entrance.
