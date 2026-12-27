@@ -113,8 +113,8 @@ export function startBuilding(
   const state = ownership === 'owned' ? originalState : structuredClone(originalState);
   const config = getBuildingConfig(type);
 
-  const placeFailure = getPlaceBuildingFailureReason(state, type, x, y, rotation);
-  if (placeFailure && !(free && placeFailure === 'research')) {
+  const placeFailure = getPlaceBuildingFailureReason(state, type, x, y, rotation, free);
+  if (placeFailure) {
     if (placeFailure === 'research') return notifyBuildingLocked(state, type);
     addFloatingText(
       state,

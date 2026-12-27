@@ -1,4 +1,5 @@
-import { hiringCandidateEvidence, recordHiringDecisionReceipt, MAX_HIRING_ALTERNATIVES, type HiringCandidateEvidence, type HiringDecisionReceipt } from './workforceDecisionHistory';
+import { hiringCandidateEvidence, recordHiringDecisionReceipt, MAX_HIRING_ALTERNATIVES } from './workforceDecisionHistory';
+import type { HiringCandidateEvidence, HiringDecisionReceipt } from './workObservationTypes';
 import type { Building, Entity, WorldState } from './gameTypes';
 import {
   BuildingType,

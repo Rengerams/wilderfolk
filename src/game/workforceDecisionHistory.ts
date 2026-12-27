@@ -4,33 +4,7 @@ import { PROFILE_REVISION, bumpRevision } from './entityRevision';
 
 /** A bounded receipt of an actual idle-worker selection, never reconstructed on demand. */
 export const MAX_HIRING_ALTERNATIVES = 5;
-type HiringRoute = 'reachable' | 'over-limit' | 'unreachable' | 'pending' | 'bootstrap';
-export interface HiringCandidateEvidence {
-  id: number;
-  route: HiringRoute;
-  travelHours?: number;
-  leadHours?: number;
-  band?: number;
-  rankHours?: number;
-  routeDetail?: 'search-budget' | 'node-budget' | 'complexity-cap' | 'no-grid';
-  fit?: number;
-  skill?: number;
-  aptitudeFactor?: number;
-  order?: number;
-  creditedDays?: number;
-}
-export interface HiringDecisionReceipt {
-  tick: number;
-  buildingId: number;
-  selected: HiringCandidateEvidence;
-  alternatives: HiringCandidateEvidence[];
-  eligible: number;
-  beyondLowerBound: number;
-  prunedByBand: number;
-  checked: number;
-  rejected: number;
-  pending: number;
-}
+import type { HiringCandidateEvidence, HiringDecisionReceipt } from './workObservationTypes';
 
 export function hiringCandidateEvidence(id: number, quote: CommuteVerdict, accepted: boolean): HiringCandidateEvidence {
   if (quote.status === 'priced') return { id, route: accepted ? 'reachable' : 'over-limit', travelHours: quote.travelHours, leadHours: quote.leadHours };

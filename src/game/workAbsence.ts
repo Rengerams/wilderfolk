@@ -1,4 +1,4 @@
-import type { MissedDutyReason } from './workAttendanceHistory';
+import type { MissedDutyReason } from './workObservationTypes';
 /**
  * Read-only "why is this settler not at their post" reason, for the inspector, a building's worker
  * list and the dashboard. Every rule below is another owner's predicate, composed only.

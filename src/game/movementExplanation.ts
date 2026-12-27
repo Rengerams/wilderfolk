@@ -9,6 +9,7 @@ import type { HumanActivityTarget } from './humanStatus';
 import { pickSocialImpulse } from './socialLife';
 import { socialImpulseNearbyAdults } from './humanLeisureBehavior';
 import { getRouteBlockReason, getRouteObstruction } from './pathfinding';
+import { observedBuildingCommute } from './simulation/humanMovement';
 import { findTradeRouteForCarrier, getCaravanMoveTarget } from './tradeCaravans';
 import type { ExplanationLine } from './explanationLines';
 
@@ -222,7 +223,19 @@ export function explainHumanMovement(state: WorldState, settlerId: number): Huma
   });
 
   let status: HumanMovementStatus = 'none';
-  if (legIndex != null && legLabel != null && activity.target) {
+  const destination = activity.target;
+  if (destination && (destination.kind === 'home' || (destination.buildingId != null && destination.buildingId === settler.hotelStayBuildingId))) {
+    lines.push({ label: 'Destination', value: destination.label, tone: 'neutral' });
+    if (!isAtActivityTarget(settler, destination)) {
+      const building = state.buildings.find((candidate) => candidate.id === destination.buildingId);
+      const travel = building ? observedBuildingCommute(settler, building) : undefined;
+      if (travel === 'route-pending') status = 'pending';
+      else if (travel === 'route-blocked') status = 'blocked';
+      else if (travel === 'commuting') status = getRouteObstruction(state.worldMap, state.buildings, settler, destination);
+      if (status !== 'none') lines.push(pathStatusLine(state, settler, destination, status));
+      else lines.push({ label: 'Movement', value: 'No walk to this destination observed yet.', tone: 'neutral' });
+    }
+  } else if (legIndex != null && legLabel != null && activity.target) {
     const obstruction = getRouteObstruction(state.worldMap, state.buildings, settler, activity.target);
     status = obstruction;
     lines.push({ label: 'Current leg', value: legLabel, tone: 'neutral' });

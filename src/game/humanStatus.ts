@@ -8,13 +8,12 @@ import { BuildingType, JobType } from './gameTypes';
 import { getAbsoluteCalendarDay, getHourOfDay } from './dayCycleClock';
 import { EVENING_START } from './dayCycle';
 import { childSleepPlan, isAsleepAtHome, isFestivalGatherer, prefersHomeTonightFor } from './humanSchedule';
-import { isNearResidence } from './housingModel';
 import { holdsSettlerHotelBed, hotelLodgingPeople, isSettlerLodgingAtHotel } from './hotelStay';
 import { getWorkSchedule, getWorkScheduleLabel } from './workSchedule';
 import { getAssignedSchool, isSchoolAge, isAttendingSchool, schoolInstructionStatus,
   isSchoolTime, isChildAtSchool, resolveSchoolSchedule, SCHOOL_START_HOUR, SCHOOL_END_HOUR } from './education';
 import { buildingAccessPoint, isAtBuildingReach } from './buildingAccess';
-import { isCommutingToBuilding } from './simulation/humanMovement';
+import { isCommutingToBuilding, observedBuildingCommute } from './simulation/humanMovement';
 import { BUILDING_CONFIGS } from './gameTypes';
 import { WORK_ARRIVE_DISTANCE, getSettlerWorkReason, type SettlerWorkReason } from './workAbsence';
 import { resolveShift } from './workDuty';
@@ -89,6 +88,7 @@ export type HumanActivityProjection = {
  */
 export function isAtActivityTarget(entity: Entity, target: HumanActivityTarget | null): boolean {
   if (!target) return false;
+  if (target.buildingId != null && entity.indoorBuildingId === target.buildingId) return true;
   return Math.hypot(target.x - entity.x, target.y - entity.y) <= WORK_ARRIVE_DISTANCE;
 }
 
@@ -125,20 +125,28 @@ export function getHumanActivityStatus(
 
   if (entity.needs?.lastMealTick === state.tick) return 'Eating';
   if (workplace && workReason.code === 'walking-to-work') return trainingSite ? workReason.label : `Commuting to ${labelFor(workplace)}`;
-  if (entity.needs && (entity.needs.sleepRecoveryUntilTick ?? 0) > state.tick && !onWorkSchedule) {
-    const home = state.buildings.find((building) =>
-      building.id === entity.residenceBuildingId && building.completed);
-    if (home) {
-      return isNearResidence(entity, state.buildings) ? 'Sleeping (recovering)' : 'Walking home to sleep';
-    }
-  }
   if (entity.hotelStayBuildingId != null) {
     const people = hotelLodgingPeople(state.entities, state.genealogyRegistry);
     if (isSettlerLodgingAtHotel(entity, state.buildings, state.tick, entity.indoorBuildingId, people)) return 'Sleeping at hotel';
     const hotel = state.buildings.find((building) => building.id === entity.hotelStayBuildingId && building.completed && building.type === BuildingType.Hotel);
-    if (hotel && holdsSettlerHotelBed(entity, hotel.id, state.tick, people) && isCommutingToBuilding(entity, hotel)) return 'Walking to hotel';
+    if (hotel && holdsSettlerHotelBed(entity, hotel.id, state.tick, people) && !onWorkSchedule && !schoolSchedule.commuteDue && !schoolSchedule.onShift) {
+      const travel = observedBuildingCommute(entity, hotel);
+      if (travel === 'route-pending') return 'Waiting for hotel route';
+      if (travel === 'route-blocked') return 'Hotel route blocked';
+      if (travel === 'commuting') return 'Walking to hotel';
+      return 'Hotel bed reserved';
+    }
   }
-  if (isAsleepAtHome(entity, state.buildings, hourOfDay, onWorkSchedule)) return 'Sleeping';
+  const home = state.buildings.find((building) => building.id === entity.residenceBuildingId && building.completed);
+  if (home && entity.needs && (entity.needs.sleepRecoveryUntilTick ?? 0) > state.tick && !onWorkSchedule) {
+    if (entity.indoorBuildingId === home.id) return 'Sleeping (recovering)';
+    const travel = observedBuildingCommute(entity, home);
+    if (travel === 'route-pending') return 'Waiting for home route to sleep';
+    if (travel === 'route-blocked') return 'Home route blocked';
+    if (travel === 'commuting') return 'Walking home to sleep';
+    return 'Needs sleep — away from home';
+  }
+  if (home && entity.indoorBuildingId === home.id && isAsleepAtHome(entity, state.buildings, hourOfDay, onWorkSchedule)) return 'Sleeping';
 
   if (school && (schoolSchedule.onShift || schoolSchedule.commuteDue)) {
     const teacherPresent = schoolInstructionStatus(school, new Map(state.entities.map((person) => [person.id, person]))) !== 'absent';
@@ -214,10 +222,13 @@ export function getHumanActivityStatus(
 
   if (entity.isJuvenile) return 'Free time';
 
-  // Not near any building but has a home → likely walking home (or away).
-  if (entity.residenceBuildingId != null) {
-    const home = state.buildings.find((b) => b.id === entity.residenceBuildingId);
-    if (home && !isAtBuildingReach(entity, home)) return 'Walking home';
+  if (home && !isAtBuildingReach(entity, home)) {
+    const travel = observedBuildingCommute(entity, home);
+    if (travel === 'commuting') return 'Walking home';
+    if (travel === 'route-pending') return 'Waiting for home route';
+    if (travel === 'route-blocked') return 'Home route blocked';
+    if (Math.hypot(entity.vx, entity.vy) === 0) return 'Idle away from home';
+    return 'Free time away from home';
   }
 
   return entity.isJuvenile ? 'Free time' : 'Idle';
@@ -246,6 +257,13 @@ export function getHumanActivityProjection(
   const target: HumanActivityTarget | null = (() => {
     // A hospital-bound or admitted settler is not walking a workplace leg, so claim no post target.
     if (workReason.code === 'going-to-hospital' || workReason.code === 'in-hospital' || workReason.code === 'in-prison') return null;
+    if (['Walking to hotel', 'Sleeping at hotel', 'Waiting for hotel route', 'Hotel route blocked', 'Hotel bed reserved'].includes(activity)) {
+      const hotel = state.buildings.find((building) => building.id === entity.hotelStayBuildingId);
+      if (hotel) return { kind: 'nearby-building', label: labelFor(hotel), buildingId: hotel.id, ...buildingAccessPoint(hotel) };
+    }
+    if (homeBuilding && ['Walking home', 'Walking home to sleep', 'Waiting for home route', 'Waiting for home route to sleep', 'Home route blocked', 'Needs sleep — away from home', 'Sleeping (recovering)'].includes(activity)) {
+      return { kind: 'home', label: labelFor(homeBuilding), buildingId: homeBuilding.id, ...buildingAccessPoint(homeBuilding) };
+    }
     if (school && (schoolSchedule.onShift || schoolSchedule.commuteDue)
       && ['Attending school', 'Waiting for teacher', 'Waiting for class', 'Walking to school', 'Away from school'].includes(activity)) {
       return { kind: 'school', label: labelFor(school), buildingId: school.id, ...buildingAccessPoint(school) };
@@ -299,14 +317,6 @@ export function getHumanActivityProjection(
     }
     if (!entity.isJuvenile && entity.combatTicks != null && entity.combatTicks > 0) {
       return { kind: 'combat', label: 'Combat', x: entity.x, y: entity.y };
-    }
-    if (activity === 'Walking to hotel' || activity === 'Sleeping at hotel') {
-      const hotel = state.buildings.find((building) => building.id === entity.hotelStayBuildingId);
-      if (hotel) return { kind: 'nearby-building', label: labelFor(hotel), buildingId: hotel.id, ...buildingAccessPoint(hotel) };
-    }
-    if (activity === 'Walking home' && homeBuilding) {
-      const point = buildingAccessPoint(homeBuilding);
-      return { kind: 'home', label: labelFor(homeBuilding), buildingId: homeBuilding.id, ...point };
     }
     return null;
   })();

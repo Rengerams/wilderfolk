@@ -10,7 +10,8 @@ import { MINE_ORES, type MineMode } from '../buildings';
 import { MAX_STRIP_SEGMENTS, type StripSegment } from '../stripBuild';
 import { sendRivalGift, establishRivalTradePact, showStrengthToRival, signPeaceTreaty, respondToDiplomacyEvent } from '../rivalDiplomacy';
 import { setWorkSchedule, validateWorkSchedule } from '../workSchedule';
-import { isDistrictDraft, saveDistrict, removeDistrict, type DistrictDraft } from '../districts';
+import { isDistrictDraft, saveDistrict, removeDistrict } from '../districts';
+import type { DistrictDraft } from '../districtTypes';
 import { setVenueSchedule, validateVenueSchedule, type VenueScheduleKind } from '../venueSchedule';
 import {
   isWorkforcePreset,

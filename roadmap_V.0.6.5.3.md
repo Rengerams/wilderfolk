@@ -3,7 +3,7 @@
 **Target version:** 0.6.5.3\
 **Current application version:** 0.6.5.2\
 **Created:** 26 December 2026\
-**Baseline:** [main at f47153ed](https://github.com/Rengerams/wilderfolk/commit/f47153edf559e62d10117aa50b51957950c9ae9e) (merged release [#308](https://github.com/Rengerams/wilderfolk/pull/308) and carry-over [#310](https://github.com/Rengerams/wilderfolk/pull/310)); reconciled 27 December 2026.
+**Baseline:** [main at ca88181](https://github.com/Rengerams/wilderfolk/commit/ca881811c547673a8da5437ef2d8138cf13a6572) (merged release [#308](https://github.com/Rengerams/wilderfolk/pull/308), carry-over [#310](https://github.com/Rengerams/wilderfolk/pull/310) and recovery/placement fixes [#311](https://github.com/Rengerams/wilderfolk/pull/311)); reconciled 27 December 2026.
 
 > A village has grown into a town. Now make it feel like one.
 >
@@ -47,6 +47,7 @@ The existing two-hour commute contract, witnessed work ledger and recent shore-a
 - [x] **Bounded household repairs:** canonical remarriage/release custody, youngest-first splitting, no lone-bed couple churn and atomic one-/two-support reunions preserving commutes and reserved beds ([#310](https://github.com/Rengerams/wilderfolk/pull/310)).
 - [ ] **Further household stability:** resolve remaining capacity-feasible transient custody or relocation defects revealed by pressured colonies and long runs.
 - [ ] **Housing suitability view:** distinguish vacant beds from rooms that can legally accept a family or single resident, with addressable housing shortfalls by household size.
+- [x] **Recovery and supervision corrections:** new hotel reservations require a confirmed walkable route within two hours; distinguish reserved beds from actual arrivals; newly housed recruits start at a valid entrance and children select nearby caregivers rather than pursuing distant ones ([#311](https://github.com/Rengerams/wilderfolk/pull/311)).
 - [ ] **Further predictable daily routines:** build on the retained-commute sleep/departure and actual labor expenditure fixes from #310; resolve remaining observed meal, recovery, supervision and repeated work/needs loops.
 - [ ] **Service access without abandonment:** when a settler cannot reach a necessary bed, meal, treatment or school, explain the missing service and prioritise a reachable alternative where one exists.
 
@@ -63,6 +64,7 @@ The existing two-hour commute contract, witnessed work ledger and recent shore-a
 The existing workforce, education, movement and priority-alert projections remain the source of truth. The new council view connects actual duty history, hiring receipts, food and Chronicle. Extend this existing explanation rather than inventing a second dashboard.
 
 - [ ] **Town health overview:** one clickable view of realised work hours, missed shifts, school attendance, home suitability, food/material reserves and staff shortages. Show denominators and age eligibility; never confuse adults with the total population.
+- [x] **Accurate recovery status:** show actual hotel recovery, confirmed homeward movement and known route waits; stationary residents are not reported as walking home ([#311](https://github.com/Rengerams/wilderfolk/pull/311)).
 - [ ] **Broader decision explanations:** extend accepted hiring receipts and vacancy previews to household, pupil, building and other decision owners. Retain actual constraints and meaningful observed alternatives; distinguish pending routes and estimates.
 - [x] **Hiring receipts and vacancy explanations:** actual rank, route and vocational factors, bounded checked alternatives and eligible/rejected/pending vacancy candidates ([#310](https://github.com/Rengerams/wilderfolk/pull/310)).
 - [ ] **Extend staffing history:** explain other job changes and longer-term vacancy histories using observed evidence.

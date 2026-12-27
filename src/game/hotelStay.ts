@@ -16,7 +16,9 @@ import {
   NIGHT_END,
   NIGHT_START,
 } from './dayCycle';
-import { commuteLeadHoursFor, MAX_ASSIGNABLE_COMMUTE_HOURS } from './commuteReach';
+import { beginCommuteRoutePass, commuteLeadHoursFor, MAX_ASSIGNABLE_COMMUTE_HOURS, quoteBuildingCommute, straightLineCommuteLowerBoundHours } from './commuteReach';
+import { getCurrentPathGrid, isGroundWalkableAt, setCurrentPathMap } from './pathfinding';
+import { isAtBuildingReach } from './buildingAccess';
 import { commuteDistanceToBuilding } from './simulation/humanMovement';
 import { isPlayerHuman } from './playerHuman';
 import { getChildCustodian, hasResidenceAssignment } from './housingModel';
@@ -73,11 +75,25 @@ export function needsHotelBed(
   return hoursUntilSleep(hour) < homeHours;
 }
 
-/** A completed player hotel the settler could still reach tonight. */
-function isReachableHotel(entity: Entity, hotel: Building, homeHours: number): boolean {
-  if (!hotel.completed || hotel.type !== BuildingType.Hotel) return false;
-  const hours = commuteLeadHoursFor(commuteDistanceToBuilding(entity, hotel), HUMAN_WALK_SPEED);
-  return hours <= MAX_ASSIGNABLE_COMMUTE_HOURS && hours <= homeHours;
+/** Use frontage-to-frontage pricing when a traveller is already indoors. */
+function hotelTravelOrigin(entity: Entity, buildings: readonly Building[] | ReadonlyMap<number, Building>): Entity | Building {
+  const indoor = entity.indoorBuildingId == null ? undefined : buildingFrom(buildings, entity.indoorBuildingId);
+  return indoor?.completed ? indoor : entity;
+}
+
+/** A confirmed hotel route is required for admission; pending keeps an existing reservation. */
+function hotelRouteVerdict(entity: Entity, hotel: Building, buildings: readonly Building[] | ReadonlyMap<number, Building>, maxHours = MAX_ASSIGNABLE_COMMUTE_HOURS): 'reachable' | 'unreachable' | 'pending' {
+  if (!hotel.completed || hotel.type !== BuildingType.Hotel) return 'unreachable';
+  if (entity.indoorBuildingId === hotel.id) return 'reachable';
+  const grid = getCurrentPathGrid();
+  if (!grid) return 'pending';
+  const origin = hotelTravelOrigin(entity, buildings);
+  if (origin === entity && !isGroundWalkableAt(entity.x, entity.y, grid)) return 'pending';
+  if (origin === entity && isAtBuildingReach(entity, hotel, grid)) return 'reachable';
+  if (straightLineCommuteLowerBoundHours(origin, hotel, HUMAN_WALK_SPEED) > maxHours) return 'unreachable';
+  const route = quoteBuildingCommute(origin, hotel, HUMAN_WALK_SPEED);
+  if (route.status !== 'priced') return route.status;
+  return route.travelHours <= maxHours ? 'reachable' : 'unreachable';
 }
 
 /**
@@ -93,21 +109,13 @@ export function isStaffedHotel(building: Building): boolean {
 /** Staffed player hotels this settler could reach tonight and that are no further than home, nearest first. */
 function lodgingHotelsFor(
   entity: Entity,
-  buildings: readonly Building[],
-  hour: number,
-  options?: { hotels?: readonly Building[]; buildingsById?: ReadonlyMap<number, Building> },
+  origin: Entity | Building,
+  maxHours: number,
+  index: HotelLodgingIndex,
 ): Building[] {
-  const buildingsForHome = options?.buildingsById ?? buildings;
-  if (!needsHotelBed(entity, buildingsForHome, hour)) return [];
-  const home = buildingFrom(buildingsForHome, entity.residenceBuildingId!);
-  const homeHours = home
-    ? commuteLeadHoursFor(commuteDistanceToBuilding(entity, home), HUMAN_WALK_SPEED)
-    : 0;
-  const hotels: Building[] = [];
-  for (const b of options?.hotels ?? buildings) {
-    if (!isReachableHotel(entity, b, homeHours) || !isStaffedHotel(b)) continue;
-    hotels.push(b);
-  }
+  const hotels = index.hotels.filter((hotel) => isStaffedHotel(hotel)
+    && straightLineCommuteLowerBoundHours(origin, hotel, HUMAN_WALK_SPEED) <= maxHours
+    && hotelHasVacancy(index.settlerLodgers(hotel.id)));
   hotels.sort((a, b) => commuteDistanceToBuilding(entity, a) - commuteDistanceToBuilding(entity, b));
   return hotels;
 }
@@ -196,6 +204,7 @@ export function createHotelLodgingIndex(
   buildingsById?: ReadonlyMap<number, Building>,
   people: HotelLodgingPeople = hotelLodgingPeople(entities),
 ): HotelLodgingIndex {
+  beginCommuteRoutePass();
   let hotels: Building[] | null = null;
   const ensureHotels = (): Building[] => {
     if (!hotels) {
@@ -261,7 +270,8 @@ export function lodgingHotelFor(
   people: HotelLodgingPeople = index?.people ?? hotelLodgingPeople(entities),
 ): Building | undefined {
   const hour = getHourOfDay(tick);
-  const buildingsForHome = index?.buildingsById ?? buildings;
+  const lodgingIndex = index ?? createHotelLodgingIndex(buildings, entities, tick, undefined, people);
+  const buildingsForHome = lodgingIndex.buildingsById ?? buildings;
   const previousHotelId = entity.hotelStayBuildingId;
   if (!needsHotelBed(entity, buildingsForHome, hour)) {
     if (previousHotelId != null) {
@@ -274,31 +284,20 @@ export function lodgingHotelFor(
   if (previousHotelId != null && holdsSettlerHotelBed(entity, previousHotelId, tick, people)) {
     const reserved = index?.buildingsById?.get(previousHotelId)
       ?? buildings.find((b) => b.id === previousHotelId);
-    const home = buildingFrom(buildingsForHome, entity.residenceBuildingId!);
-    const homeHours = home
-      ? commuteLeadHoursFor(commuteDistanceToBuilding(entity, home), HUMAN_WALK_SPEED)
-      : 0;
-    if (reserved && isReachableHotel(entity, reserved, homeHours)) {
+    if (reserved && hotelRouteVerdict(entity, reserved, buildingsForHome) !== 'unreachable') {
       return reserved;
     }
   }
 
-  const hotels = lodgingHotelsFor(
-    entity,
-    buildings,
-    hour,
-    index ? { hotels: index.hotels, buildingsById: index.buildingsById } : undefined,
-  );
-  checkoutHotelLodger(entity, index);
-  for (const hotel of hotels) {
+  const home = buildingFrom(buildingsForHome, entity.residenceBuildingId!);
+  const maxHours = Math.min(MAX_ASSIGNABLE_COMMUTE_HOURS, home ? commuteLeadHoursFor(commuteDistanceToBuilding(entity, home), HUMAN_WALK_SPEED) : 0);
+  checkoutHotelLodger(entity, lodgingIndex);
+  for (const hotel of lodgingHotelsFor(entity, hotelTravelOrigin(entity, buildingsForHome), maxHours, lodgingIndex)) {
     if (!hasHotelGuardian(entity, hotel.id, tick, people)) continue;
-    const settlerLodgers = index
-      ? index.settlerLodgers(hotel.id)
-      : countHotelSettlerLodgers(hotel, entities, tick, people.genealogy);
-    if (!hotelHasVacancy(settlerLodgers)) continue;
+    if (hotelRouteVerdict(entity, hotel, buildingsForHome, maxHours) !== 'reachable') continue;
     entity.hotelStayBuildingId = hotel.id;
     entity.hotelStayUntilTick = hotelCheckoutTick(tick);
-    index?.reserve(entity);
+    lodgingIndex.reserve(entity);
     return hotel;
   }
   return undefined;
@@ -339,6 +338,8 @@ export function checkoutHotelLodger(entity: Entity, index?: HotelLodgingIndex): 
 /** Release expired or invalid reservations and report citywide bed occupancy. */
 export function tickHotelLodging(state: WorldState): void {
   const hour = getHourOfDay(state.tick);
+  setCurrentPathMap(state.worldMap, state.buildings);
+  beginCommuteRoutePass();
   const hotels = state.buildings.filter(
     (b) => b.completed && b.type === BuildingType.Hotel,
   );
@@ -349,7 +350,8 @@ export function tickHotelLodging(state: WorldState): void {
   const clearInvalid = (entity: Entity): void => {
     const hotel = byId.get(entity.hotelStayBuildingId!);
     if (!hotel?.completed || hotel.type !== BuildingType.Hotel
-      || !holdsSettlerHotelBed(entity, hotel.id, state.tick, people) || !needsHotelBed(entity, byId, hour)) {
+      || !holdsSettlerHotelBed(entity, hotel.id, state.tick, people) || !needsHotelBed(entity, byId, hour)
+      || hotelRouteVerdict(entity, hotel, byId) === 'unreachable') {
       checkoutHotelLodger(entity);
     }
   };
@@ -370,16 +372,15 @@ export function tickHotelLodging(state: WorldState): void {
   );
   if (fullHotel && (state.storyFlags?.[HOTEL_LODGING_NOTICE_DAY_FLAG] ?? -1) !== colonyDay) {
     state.storyFlags = { ...state.storyFlags, [HOTEL_LODGING_NOTICE_DAY_FLAG]: colonyDay };
-    // Report the entire city's occupied beds, not a single hotel's eight-bed cap.
-    const occupiedBeds = hotels.reduce(
-      (total, hotel) => total + index.settlerLodgers(hotel.id),
-      0,
-    );
-    const totalBeds = hotels.length * HOTEL_GUEST_CAPACITY;
-    const fullHotels = hotels.filter(
-      (hotel) => index.settlerLodgers(hotel.id) >= HOTEL_GUEST_CAPACITY,
-    ).length;
-    const summary = `${occupiedBeds}/${totalBeds} beds occupied across ${hotels.length} hotel${hotels.length === 1 ? '' : 's'} (${fullHotels} full)`;
+    const staffed = hotels.filter(isStaffedHotel);
+    const staffedReserved = staffed.reduce((total, hotel) => total + index.settlerLodgers(hotel.id), 0);
+    const reserved = hotels.reduce((total, hotel) => total + index.settlerLodgers(hotel.id), 0);
+    const arrived = state.entities.filter((entity) => entity.indoorBuildingId != null
+      && holdsSettlerHotelBed(entity, entity.indoorBuildingId, state.tick, people)).length;
+    const fullHotels = staffed.filter((hotel) => index.settlerLodgers(hotel.id) >= HOTEL_GUEST_CAPACITY).length;
+    const unstaffedReserved = reserved - staffedReserved;
+    const summary = `${staffedReserved}/${staffed.length * HOTEL_GUEST_CAPACITY} staffed beds reserved across ${staffed.length} hotel${staffed.length === 1 ? '' : 's'} (${fullHotels} full); ${arrived} arrived`
+      + (unstaffedReserved ? `; ${unstaffedReserved} additional reservations in unstaffed hotels` : '');
     addNotification(
       state,
       'Hotel lodging occupancy',
@@ -433,7 +434,7 @@ export function describeHotelRoster(
 ): { headline: string; emptyHint: string | null; full: boolean } {
   const beds = entry.lodgers.length;
   return {
-    headline: `Beds ${beds}/${HOTEL_GUEST_CAPACITY}`,
+    headline: `Reserved ${beds}/${HOTEL_GUEST_CAPACITY} beds · ${entry.lodgers.filter((entity) => entity.indoorBuildingId === entry.hotelId).length} arrived`,
     emptyHint: beds > 0
       ? null
       : hasHotelier

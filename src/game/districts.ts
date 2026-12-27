@@ -18,20 +18,7 @@ import { MAX_ASSIGNABLE_COMMUTE_HOURS, quoteBuildingCommute } from './commuteRea
 import { isStaffedHospital } from './humanHospitalBehavior';
 import { isStaffedHotel } from './hotelStay';
 
-export const DISTRICT_KINDS = ['residential', 'farming', 'industrial', 'civic', 'defensive', 'mixed'] as const;
-export type DistrictKind = (typeof DISTRICT_KINDS)[number];
-
-export interface DistrictDraft {
-  readonly name: string;
-  readonly kind: DistrictKind;
-  readonly left: number;
-  readonly top: number;
-  readonly right: number;
-  readonly bottom: number;
-  readonly preferExpansion?: boolean;
-}
-export interface District extends DistrictDraft { readonly id: number }
-export interface DistrictPlan { readonly nextId: number; readonly districts: readonly District[] }
+import { DISTRICT_KINDS, type DistrictKind, type DistrictDraft, type District, type DistrictPlan } from './districtTypes';
 const MAX_DISTRICTS = 64;
 const MAX_NAME_LENGTH = 60;
 

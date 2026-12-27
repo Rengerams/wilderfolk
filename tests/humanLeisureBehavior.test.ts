@@ -15,7 +15,7 @@ import { isPlayerHuman } from '../src/game/playerHuman';
 import { TICKS_PER_HOUR, TICKS_PER_DAY } from '../src/game/dayCycle';
 import { isWorkDay } from '../src/game/dayCycleClock';
 import { createBuilding, initGame } from '../src/game/worldGen';
-import { homeStandPosition, rememberHumanWalkTarget, resumeHumanWalk } from '../src/game/simulation/humanMovement';
+import { applyHumanWalkStep, homeStandPosition, rememberHumanWalkTarget, resumeHumanWalk } from '../src/game/simulation/humanMovement';
 import { isWaterTerrainType } from '../src/game/terrain/terrainTraits';
 import { tileTypeAt, tileTypeAtWorld } from '../src/game/terrain/terrainGrid';
 import { EntitySpatialGrid, SOCIAL_CELL_SIZE } from '../src/game/spatialGrid';
@@ -138,6 +138,46 @@ describe('tickHumanChildLeisure', () => {
     expect(child.childLeisureTargetId).toBe(mother.id);
     tickChild(state, child, humans, tick + 2, lookup, [], true);
     expect(child.childLeisureTargetId).toBeUndefined();
+  });
+
+  it('keeps a preschooler with a nearby caregiver rather than chasing the distant parent across the map', () => {
+    const { state, child } = childFixture();
+    const mother = playerChild(child, 10828, { age: 36, isJuvenile: false, x: 2070, y: 1430,
+      genomeV2: genomeFrom({ sensitivity: 90, cooperation: 90, patience: 90, riskTaking: 10 }) });
+    const father = playerChild(child, 10690, { age: 30, isJuvenile: false, x: 150, y: 100,
+      genomeV2: genomeFrom({ sensitivity: 10, cooperation: 10, patience: 10, riskTaking: 90 }) });
+    Object.assign(child, { id: 11575, age: 1, motherId: mother.id, fatherId: father.id, x: 100, y: 100 });
+    const people = [child, mother, father];
+    const lookup = (id: number | null | undefined) => people.find(member => member.id === id);
+    const day = Array.from({ length: 60 }, (_, i) => i).find(d => personDayRoll(child.id, d * TICKS_PER_DAY, 601) > 0.22)!;
+    tickChild(state, child, people, day * TICKS_PER_DAY + 10 * TICKS_PER_HOUR, lookup);
+    expect(child.childLeisureTargetId).toBe(father.id);
+    father.x = 2_000;
+    expect(stopSupersededChildLeisure(state, child, new Map(people.map(member => [member.id, member])), new Map(), 10, false)).toBe(true);
+    expect(child.childLeisureTargetId).toBeUndefined();
+    expect(child.vx).toBe(0);
+  });
+
+  it('joins a co-resident indoor caregiver through the real entrance instead of walking toward an interior sprite position', () => {
+    const { state, child } = childFixture();
+    const home = createBuilding(BuildingType.Mansion, 180, 160, 1394);
+    home.completed = true;
+    const parent = playerChild(child, 21, { age: 30, isJuvenile: false, x: 180, y: 160, residenceBuildingId: home.id, indoorBuildingId: home.id });
+    Object.assign(child, { age: 2, motherId: parent.id, x: 120, y: 160, residenceBuildingId: home.id });
+    state.worldMap = testWorldMap({ tilesX: 40, tilesY: 40 });
+    state.buildings = [home];
+    state.entities = [child, parent];
+    const day = Array.from({ length: 60 }, (_, i) => i).find(d => personDayRoll(child.id, d * TICKS_PER_DAY, 601) > 0.22)!;
+    setCurrentPathMap(state.worldMap, state.buildings);
+    try {
+      for (let step = 0; step < 60 && child.indoorBuildingId !== home.id; step++) {
+        tickChild(state, child, state.entities, day * TICKS_PER_DAY + 10 * TICKS_PER_HOUR, id => id === parent.id ? parent : undefined, [home]);
+        applyHumanWalkStep(child, 1);
+      }
+      expect(child.indoorBuildingId).toBe(home.id);
+      expect(child.childLeisureActivity).toBe('home');
+      expect(child.childLeisureTargetId).toBeUndefined();
+    } finally { setCurrentPathMap(null); }
   });
 
   it('does not follow a caregiver on a real evening venue shift outside the generic work window', () => {

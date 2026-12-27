@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest';
 import {
   BUILDING_CONFIGS,
   BuildingType,
+  MapSize,
+  TerrainType,
   type Building,
   type WorldState,
 } from '../src/game/gameTypes';
@@ -22,6 +24,9 @@ import {
 import { getBuildingFootprintForType } from '../src/game/buildingRotation';
 import type { RenderSnapshot } from '../src/game/renderSnapshot';
 import { finishedBuilding } from '../src/test/factories';
+import { testWorldMap } from '../src/test/worldMapFixtures';
+import { applyWorkerCommand } from '../src/game/simWorker/commands';
+import type { StripSegment } from '../src/game/stripBuild';
 
 /** A deterministic reference for `canPlaceBuilding` with the overlap check done linearly. */
 function canPlaceReference(
@@ -117,5 +122,67 @@ describe('the build-grid overlap index agrees with the linear scan (R-7)', () =>
         }
       }
     }
+  });
+});
+
+describe('authoritative placement on a mutable worker world', () => {
+  it.each(['owned', 'isolated'] as const)('rejects repeated Barracks commands without further debits (%s)', (ownership) => {
+    let world = initGame({ seed: 163, size: MapSize.Medium, width: 400, height: 400, skipTerrain: true });
+    world.worldMap = testWorldMap({ tilesX: 40, tilesY: 40 });
+    world.entities = [];
+    world.buildings = [finishedBuilding(1, BuildingType.House, { x: 40, y: 40 })];
+    world.nextBuildingId = 2;
+    world.resources = { ...world.resources, wood: 20000, stone: 20000, gold: 20000 };
+    world.unlockedTechs.push('defense_2');
+    world.researchNodes.find(node => node.id === 'defense_2')!.researched = true;
+    const cmd = { proto: 1 as const, op: 'startBuilding' as const, type: BuildingType.Barracks, x: 200, y: 200 };
+    expect(canPlaceBuilding(world, cmd.type, cmd.x, cmd.y)).toBe(true);
+    world = applyWorkerCommand(world, cmd, ownership);
+    expect(world.buildings.filter(b => b.type === BuildingType.Barracks)).toHaveLength(1);
+    const paid = { ...world.resources };
+    const nextId = world.nextBuildingId;
+    for (let repeat = 0; repeat < 100; repeat++) {
+      world = applyWorkerCommand(world, cmd, ownership);
+    }
+    expect(world.buildings.filter(b => b.type === BuildingType.Barracks)).toHaveLength(1);
+    expect(world.resources).toEqual(paid);
+    expect(world.nextBuildingId).toBe(nextId);
+    expect(canPlaceBuilding(world, cmd.type, cmd.x, cmd.y)).toBe(false);
+    // A genuinely separate plot remains buildable after the rejected repeats.
+    expect(canPlaceBuilding(world, cmd.type, 300, 300)).toBe(true);
+    world = applyWorkerCommand(world, { ...cmd, x: 300, y: 300 }, ownership);
+    expect(world.buildings.filter(b => b.type === BuildingType.Barracks)).toHaveLength(2);
+  });
+
+  it('rejects repeated strip entries while keeping legal perpendicular junctions', () => {
+    const world = initGame({ seed: 163, size: MapSize.Medium, width: 400, height: 400, skipTerrain: true });
+    world.worldMap = testWorldMap({ tilesX: 40, tilesY: 40 });
+    world.entities = [];
+    world.buildings = [finishedBuilding(1, BuildingType.House, { x: 40, y: 40 })];
+    world.nextBuildingId = 2;
+    world.resources.wood = world.resources.stone = world.resources.gold = 1000;
+    const piece: StripSegment = { placeType: BuildingType.Road, x: 200, y: 200, rotation: 0, valid: true };
+    const placed = applyWorkerCommand(world, { proto: 1, op: 'placeStripChain', type: BuildingType.Road,
+      segments: [piece, { ...piece }, { ...piece, rotation: 90 }, { ...piece, rotation: 90 }] }, 'owned');
+    const roads = placed.buildings.filter(b => b.type === BuildingType.Road);
+    expect(roads).toHaveLength(2);
+    expect(roads.map(b => b.rotation ?? 0)).toEqual([0, 90]);
+    expect(placed.resources.wood).toBe(1000 - 2 * BUILDING_CONFIGS[BuildingType.Road].cost.wood);
+  });
+
+  it('debug research exemption does not permit a blocked or water footprint', () => {
+    const world = initGame({ seed: 163, size: MapSize.Medium, width: 400, height: 400, skipTerrain: true });
+    world.worldMap = testWorldMap({ tilesX: 40, tilesY: 40, tileType: x => x >= 28 ? TerrainType.River : undefined });
+    world.entities = [];
+    world.buildings = [finishedBuilding(1, BuildingType.House, { x: 100, y: 100 })];
+    world.nextBuildingId = 2;
+    expect(world.unlockedTechs).not.toContain('defense_2');
+    const cmd = { proto: 1 as const, op: 'buildDebug' as const, type: BuildingType.Barracks, x: 100, y: 100 };
+    const blocked = applyWorkerCommand(world, cmd, 'owned');
+    expect(blocked.buildings).toHaveLength(1);
+    const water = applyWorkerCommand(blocked, { ...cmd, x: 330, y: 330 }, 'owned');
+    expect(water.buildings).toHaveLength(1);
+    const valid = applyWorkerCommand(water, { ...cmd, x: 200, y: 200 }, 'owned');
+    expect(valid.buildings).toHaveLength(2);
   });
 });

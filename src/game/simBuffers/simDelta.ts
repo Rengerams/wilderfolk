@@ -245,6 +245,19 @@ function buildingGeometryKey(building: Building): string {
     + `|${building.height}|${building.rotation ?? 0}|${building.completed ? 1 : 0}`;
 }
 
+/** Read the exact uploaded building baseline without consuming any terrain patch. */
+export function snapshotReplicaBuildings(buildings: readonly Building[]): {
+  fingerprints: Map<number, BuildingFingerprint>; geometry: Map<number, string>;
+} {
+  const fingerprints = new Map<number, BuildingFingerprint>();
+  const geometry = new Map<number, string>();
+  for (const building of buildings) {
+    fingerprints.set(building.id, buildingFingerprint(building));
+    geometry.set(building.id, buildingGeometryKey(building));
+  }
+  return { fingerprints, geometry };
+}
+
 export function simTickDeltaFromWorld(world: WorldState): SimTickDelta {
   const alive = world.entities.filter((e) => e.alive);
   return extractSimTickDelta(world, alive);
