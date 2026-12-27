@@ -1,4 +1,4 @@
-name: PR 312 — instrumented annual producer verification
+name: PR 312 — heating and capacity annual verification
 on:
   push:
     branches: [verify/main-360day-20261227]
@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 9b3756d1fc3d62abc9b8e440f32056e9d913b675
+          ref: bb8fb002da4c98927cc4a7394bf3aee0ca93fc2f
       - uses: actions/setup-node@v7.2.0
         with:
           node-version: '26.12.1'
@@ -33,7 +33,13 @@ jobs:
           replace_once("import { EntityType, MapSize } from '../src/game/gameTypes';", "import { BuildingType, EntityType, MapSize } from '../src/game/gameTypes';\nimport { buildSaveData } from '../src/game/saveLoad';\nimport { createInitialViewForWorld } from '../src/game/viewState';")
           replace_once("  const operation = applyColonyBotAction(world);", """  const previousBuildings = world.buildings;
             const previousCapacity = { ...world.storageMax };
+            const previousWood = world.resources.wood;
             const operation = applyColonyBotAction(world);
+            if (operation && previousWood !== world.resources.wood) {
+              writeLog({ kind: 'verification-bot-wood-change', tick: world.tick,
+                day: Math.floor(world.tick / TICKS_PER_DAY), operation,
+                before: previousWood, after: world.resources.wood });
+            }
             if (operation === 'demolishBuilding') {
               const currentIds = new Set(world.buildings.map(site => site.id));
               const removed = previousBuildings.filter(site => !currentIds.has(site.id));
@@ -46,11 +52,12 @@ jobs:
                   [BuildingType.LumberMill, BuildingType.Quarry, BuildingType.Mine, BuildingType.Store,
                     BuildingType.WoodStorehouse, BuildingType.Barn, BuildingType.Silo,
                     BuildingType.Farm, BuildingType.Greenhouse, BuildingType.FishingSpot].includes(site.type));
-                const sites: Record<string, { complete: number; pending: number; assigned: number; staffed: number }> = {};
+                const sites: Record<string, { complete: number; pending: number; assigned: number; staffed: number; levels: Record<number, number> }> = {};
                 for (const site of materialSites) {
-                  const tally = sites[site.type] ??= { complete: 0, pending: 0, assigned: 0, staffed: 0 };
+                  const tally = sites[site.type] ??= { complete: 0, pending: 0, assigned: 0, staffed: 0, levels: {} };
                   if (site.completed) {
                     tally.complete++;
+                    tally.levels[site.level] = (tally.levels[site.level] ?? 0) + 1;
                     tally.assigned += site.occupants.length;
                     if (site.occupants.length) tally.staffed++;
                   } else tally.pending++;
@@ -103,7 +110,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: pr312-annual-material-verification
+          name: pr312-annual-heating-verification
           path: |
             producer-growth.log
             docs/log/verification-final-save.json
