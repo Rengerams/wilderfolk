@@ -26,6 +26,7 @@ import { packRenderSoA } from '../simBuffers/packRenderSoA';
 import { RenderBufferPool, type AcquiredRenderBuffer } from '../simBuffers/renderBufferPool';
 import {
   extractSimTickDelta,
+  snapshotReplicaBuildings,
   profileFieldCoverage,
   relationshipFieldCoverage,
   splitStaticProps,
@@ -83,6 +84,15 @@ let prevBuildingGeometry: Map<number, string> | null = null;
 /** History revisions at the last acknowledged tick; unchanged families are not re-shipped. */
 let prevHistoryRevisions: HistoryRevisions | null = null;
 let previousEventHeadId: WorldState['eventLog'][number]['id'] | undefined;
+/** The received full upload is already held by the host, before worker-side repair. */
+let uploadedReplicaBaseline: {
+  buildings: Map<number, BuildingFingerprint>;
+  geometry: Map<number, string>;
+  history: HistoryRevisions;
+  eventHead: WorldState['eventLog'][number]['id'] | undefined;
+  relationships: Map<number, number>;
+} | null = null;
+
 
 /** Profiler snapshots carry the A* shape behind the pathfinding stages; no A* ran here otherwise. */
 function withPathfinderReport(snapshot: PerformanceSnapshot | undefined): PerformanceSnapshot | undefined {
@@ -133,6 +143,32 @@ function releaseAcquiredBuffer(acquired: AcquiredRenderBuffer): void {
 /* -------------------------------------------------------------------------- */
 /*  Pack & dispatch tick result                                             */
 /* -------------------------------------------------------------------------- */
+/** Use one delta preparation path for acknowledged ticks and owned recruitment. */
+function prepareReplicaDelta(nextWorld: WorldState, aliveNow?: Entity[]) {
+  const nextBuildings = new Map<number, BuildingFingerprint>();
+  const nextBuildingGeometry = new Map<number, string>();
+  const delta = extractSimTickDelta(nextWorld, aliveNow, {
+    cloneMode: 'transfer',
+    prevBuildings: prevBuildingsSnapshot,
+    nextBuildings,
+    prevBuildingGeometry,
+    nextBuildingGeometry,
+    prevHistoryRevisions,
+    previousEventHeadId,
+  });
+  attachStaticProps(delta);
+  attachReplicaFieldCoverage(delta);
+  return { delta, nextBuildings, nextBuildingGeometry };
+}
+
+function commitReplicaDelta(nextWorld: WorldState, prepared: ReturnType<typeof prepareReplicaDelta>): void {
+  prevBuildingsSnapshot = prepared.nextBuildings;
+  prevBuildingGeometry = prepared.nextBuildingGeometry;
+  prevHistoryRevisions = snapshotHistoryRevisions(nextWorld);
+  previousEventHeadId = nextWorld.eventLog[0]?.id;
+  uploadedReplicaBaseline = null;
+}
+
 function packAndPostTickResult(
   aliveNow: Entity[],
   acquired: AcquiredRenderBuffer,
@@ -146,19 +182,8 @@ function packAndPostTickResult(
     const pack = packRenderSoA(world, acquired.buffer, undefined, lastFocus, aliveNow);
     profileEnd('worker.packRenderSoA', packStart);
     const deltaStart = profileStart();
-    const nextBuildings = new Map<number, BuildingFingerprint>();
-    const nextBuildingGeometry = new Map<number, string>();
-    const delta = extractSimTickDelta(world, aliveNow, {
-      cloneMode: 'transfer',
-      prevBuildings: prevBuildingsSnapshot,
-      nextBuildings,
-      prevBuildingGeometry,
-      nextBuildingGeometry,
-      prevHistoryRevisions,
-      previousEventHeadId,
-    });
-    attachStaticProps(delta);
-    attachReplicaFieldCoverage(delta);
+    const prepared = prepareReplicaDelta(world, aliveNow);
+    const { delta } = prepared;
     profileEnd('worker.extractDelta', deltaStart);
     world.screenShakeImpulse = 0; // one-shot impulse – clear each tick
 
@@ -183,10 +208,7 @@ function packAndPostTickResult(
       lastAppliedCommandId,
     };
     self.postMessage(response, transferables);
-    prevBuildingsSnapshot = nextBuildings;
-    prevBuildingGeometry = nextBuildingGeometry;
-    prevHistoryRevisions = snapshotHistoryRevisions(world);
-    previousEventHeadId = world.eventLog[0]?.id;
+    commitReplicaDelta(world, prepared);
   } catch (err) {
     releaseAcquiredBuffer(acquired);
     throw err;
@@ -228,6 +250,15 @@ function assertRuntimeWorldUpload(nextWorld: WorldState): void {
 
 function resetWorkerSession(nextWorld: WorldState): void {
   assertRuntimeWorldUpload(nextWorld);
+  const incomingBuildings = snapshotReplicaBuildings(nextWorld.buildings);
+  uploadedReplicaBaseline = {
+    buildings: incomingBuildings.fingerprints,
+    geometry: incomingBuildings.geometry,
+    history: snapshotHistoryRevisions(nextWorld),
+    eventHead: nextWorld.eventLog[0]?.id,
+    relationships: new Map(nextWorld.entities.filter(entity => entity.alive)
+      .map(entity => [entity.id, revisionOf(entity, RELATIONSHIP_REVISION)])),
+  };
   repairJuvenileAssignmentsOnLoad(nextWorld);
   // Scripted dialogue sessions hold direct entity references; a reused id must not reclaim a scene.
   resetDialogueSessions();
@@ -272,20 +303,7 @@ function attachReplicaFieldCoverage(delta: SimTickDelta): void {
 /* -------------------------------------------------------------------------- */
 /*  Worker message handlers                                                  */
 /* -------------------------------------------------------------------------- */
-export function installWorkerMessageHandlers(): void {
-self.onunhandledrejection = (event: PromiseRejectionEvent) => {
-  postError(`Unhandled rejection: ${(event.reason as Error)?.message ?? String(event.reason)}`, 'general');
-};
-
-self.onerror = (event: unknown) => {
-  const e = event as ErrorEvent;
-  postError(
-    `Worker error: ${e.message ?? String(event)} at ${e.filename ?? 'unknown'}:${e.lineno ?? 0}:${e.colno ?? 0}`,
-    'general',
-  );
-};
-
-self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
+async function dispatchWorkerMessage(event: MessageEvent<WorkerRequest>): Promise<void> {
   const msg = event.data;
   if (!isWorkerProto(msg.proto)) {
     postError(workerProtoMismatch((msg as { proto?: unknown }).proto));
@@ -360,6 +378,7 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
           break;
         }
         if (!isWorkerCommand(msg.cmd)) {
+          uploadedReplicaBaseline = null;
           const delta = safeExtractCommandDelta(world);
           attachStaticProps(delta);
           attachReplicaFieldCoverage(delta);
@@ -375,19 +394,42 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
         }
 
         const prepBackup = extractSimPrep(world);
-        let delta;
+        let delta: SimTickDelta;
+        let prepared: ReturnType<typeof prepareReplicaDelta> | undefined;
         try {
+          const before = world;
           world = applyWorkerCommand(world, msg.cmd, 'owned');
+          // Recruitment retains the owned world and changes only the newcomer, beds and resources.
+          if (msg.cmd.op === 'recruitSettler' && world === before && !headlessMode) {
+            if (uploadedReplicaBaseline) {
+              prevBuildingsSnapshot = uploadedReplicaBaseline.buildings;
+              prevBuildingGeometry = uploadedReplicaBaseline.geometry;
+              prevHistoryRevisions = uploadedReplicaBaseline.history;
+              previousEventHeadId = uploadedReplicaBaseline.eventHead;
+              relationshipRevisionsSent = uploadedReplicaBaseline.relationships;
+            }
+            prepared = prepareReplicaDelta(world);
+            delta = prepared.delta;
+          } else {
+            uploadedReplicaBaseline = null;
+            prevBuildingsSnapshot = null;
+            prevBuildingGeometry = null;
+            prevHistoryRevisions = null;
+            previousEventHeadId = undefined;
+            delta = safeExtractCommandDelta(world);
+            attachStaticProps(delta);
+            attachReplicaFieldCoverage(delta);
+          }
           if (typeof msg.commandId === 'number') lastAppliedCommandId = msg.commandId;
+        } catch (err) {
+          applySimPrep(world, prepBackup);
+          uploadedReplicaBaseline = null;
           prevBuildingsSnapshot = null;
           prevBuildingGeometry = null;
           prevHistoryRevisions = null;
           previousEventHeadId = undefined;
-          delta = safeExtractCommandDelta(world);
-          attachStaticProps(delta);
-          attachReplicaFieldCoverage(delta);
-        } catch (err) {
-          applySimPrep(world, prepBackup);
+          relationshipRevisionsSent.clear();
+          profileFieldsSent.clear();
           const failedDelta = safeExtractCommandDelta(world);
           attachStaticProps(failedDelta);
           attachReplicaFieldCoverage(failedDelta);
@@ -445,6 +487,7 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
           scentBuffer,
         };
         self.postMessage(response, transferables);
+        if (prepared) commitReplicaDelta(world, prepared);
         break;
       }
 
@@ -493,6 +536,7 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
           postError('Worker not initialized', 'tick');
           break;
         }
+        uploadedReplicaBaseline = null;
         const prepBackup = extractSimPrep(world);
         try {
           gameTick(world, msg.focus);
@@ -554,7 +598,20 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
           : 'general';
     postError(err instanceof Error ? err.message : String(err), source);
   }
-};
+}
+
+export function installWorkerMessageHandlers(): void {
+  self.onunhandledrejection = (event: PromiseRejectionEvent) => {
+    postError(`Unhandled rejection: ${(event.reason as Error)?.message ?? String(event.reason)}`, 'general');
+  };
+  self.onerror = (event: unknown) => {
+    const e = event as ErrorEvent;
+    postError(
+      `Worker error: ${e.message ?? String(event)} at ${e.filename ?? 'unknown'}:${e.lineno ?? 0}:${e.colno ?? 0}`,
+      'general',
+    );
+  };
+  self.onmessage = dispatchWorkerMessage;
 }
 
 // Production worker bootstrap. Tests may reattach the cached module to a new

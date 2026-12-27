@@ -13,6 +13,9 @@ import { getRandomSurname } from './nameLoader';
 import { logEvent } from './eventLog';
 import { getSimRng } from './simRng';
 import { spendFood } from './economyLedger';
+import { buildingAccessPoints } from './buildingAccess';
+import { getReadOnlyPathGrid } from './pathfinding';
+import { getBuildingCenter } from './buildingGeometry';
 
 export const RECRUITMENT_COST = { food: 30, gold: 20 } as const;
 const TAMING_FOOD_COSTS: Partial<Record<EntityType, number>> = {
@@ -35,7 +38,7 @@ function recruitSpawnPosition(state: WorldState): { x: number; y: number } {
     (building) => building.type === BuildingType.House && building.completed,
   ) ?? state.buildings.find((building) => building.completed);
   if (!anchor) return { x: state.width / 2, y: state.height / 2 };
-  return { x: anchor.x + anchor.width / 2, y: anchor.y + anchor.height / 2 };
+  return getBuildingCenter(anchor);
 }
 
 /**
@@ -93,6 +96,17 @@ export function recruitSettler(
   indexLivingEntity(state, settler);
   // The next scheduled assignment pulse handles colony-wide housing and staffing.
   seatRecruitedSettler(settler, state.entities, state.buildings);
+  // Newly admitted residents arrive at their actual walkable home entrance, not a distant first house.
+  const home = state.buildings.find(building => building.id === settler.residenceBuildingId && building.completed);
+  if (home) {
+    const grid = state.worldMap ? getReadOnlyPathGrid(state.worldMap, state.buildings) : null;
+    const entrance = buildingAccessPoints(home, grid).find(point => point.x >= 0 && point.x < state.width
+      && point.y >= 0 && point.y < state.height);
+    if (entrance) {
+      settler.x = entrance.x;
+      settler.y = entrance.y;
+    }
+  }
 
   createDeathParticles(state, settler.x, settler.y, '#fcd34d', 12, 'star');
   addFloatingText(state, settler.x, settler.y - 15, '+1 Settler!', '#22c55e');

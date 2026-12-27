@@ -53,6 +53,21 @@ describe('witnessed duty reason history', () => {
     expect(loadGameFromParsed(save.parsed)?.world.entities.find(person => person.id === ill.id)?.dutyObservationHistory).toEqual(restored.dutyObservationHistory);
   });
 
+  it('records an actual on-duty meal away from a post on the same tick', () => {
+    const state = scenarioWorld();
+    const farm = finishedBuilding(10, BuildingType.Farm, { x: 100, y: 120, occupants: [1] });
+    const hungry = scenarioSettler(1, { x: 500, y: 500, workerBuildingId: farm.id, job: JobType.Farmer,
+      needs: { nutrition: 30, rest: 100, stamina: 100, severeHungerTicks: 0 } });
+    state.buildings = [farm];
+    state.entities = [hungry];
+    state.humanPopulation = 1;
+    state.resources.food = 100;
+    state.tick = TICKS_PER_DAY + 12 * TICKS_PER_HOUR;
+    tickHumans(state, scenarioContext(state, state.entities));
+    expect(hungry.needs?.lastMealTick).toBe(state.tick);
+    expect(hungry.dutyObservationToday).toEqual({ day: 1, scheduledTicks: 1, witnessedTicks: 0, missed: { eating: 1 } });
+  });
+
   it('does not turn legacy aggregate work into a cause, and rejects malformed observations', () => {
     const state = scenarioWorld();
     const worker = scenarioSettler(91, { scheduleLastWorkedHours: 0 });

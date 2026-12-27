@@ -13,6 +13,7 @@ import {
 import type { Building, Entity, WorldState } from '../src/game/gameTypes';
 import { applyWorkerCommand, isWorkerCommand, WORKER_CMD_PROTO, type WorkerCommand } from '../src/game/simWorker/commands';
 import { getResidenceCapacity } from '../src/game/housingModel';
+import { buildingAccessPoints, isAtBuildingReach } from '../src/game/buildingAccess';
 import { getBuildingUpgradeEligibility } from '../src/game/buildingMaintenanceActions';
 import { collectSimulationInvariantErrors } from '../src/game/simulation/simulationInvariants';
 import { testWorldMap } from '../src/test/worldMapFixtures';
@@ -377,7 +378,7 @@ describe('bounded command copies', () => {
   it('seats only the newcomer without rerunning the town-wide evening housing and staffing sweep', () => {
     const existing = human(1, { residenceBuildingId: 2 });
     const home = building(2, BuildingType.House, { occupants: [1] });
-    const villa = building(3, BuildingType.Villa);
+    const villa = building(3, BuildingType.Villa, { x: 320, y: 200 });
     const workplace = building(4, BuildingType.Farm);
     const world = makeWorld([existing], [home, villa, workplace]);
     world.maxHumanPopulation = 10;
@@ -385,6 +386,9 @@ describe('bounded command copies', () => {
     applyWorkerCommand(world, cmd({ op: 'recruitSettler' }), 'owned');
     const recruit = world.entities[1];
     expect(recruit.residenceBuildingId).toBe(3);
+    expect(buildingAccessPoints(villa, null)).toContainEqual(expect.objectContaining({ x: recruit.x, y: recruit.y }));
+    expect(isAtBuildingReach(recruit, villa, null)).toBe(true);
+    expect(isAtBuildingReach(recruit, home, null)).toBe(false);
     expect(existing.residenceBuildingId).toBe(2);
     expect(existing.workerBuildingId).toBeUndefined();
     expect(recruit.workerBuildingId).toBeUndefined();

@@ -1,4 +1,5 @@
-import { recordDutyObservation, settleDutyObservations, type MissedDutyReason } from './workAttendanceHistory';
+import { recordDutyObservation, settleDutyObservations } from './workAttendanceHistory';
+import type { MissedDutyReason } from './workObservationTypes';
 import type { Building, Entity, WorkAttendanceSegment } from './gameTypes';
 import { BUILDING_JOB_TYPES, JobType, isJobType } from './gameTypes';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from './dayCycleClock';

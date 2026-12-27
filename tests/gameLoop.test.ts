@@ -579,6 +579,31 @@ describe('gameLoop.commandDispatch.test.ts', () => {
       expect(loop.getWorld().entities.find((entity) => entity.id === 1)!.workerBuildingId).toBe(4);
     });
 
+    it('does not republish a colony before a non-preview recruitment reply', async () => {
+      const world = makeWorldForEntities([human(1)], [finishedBuilding(4, BuildingType.House)]);
+      world.maxHumanPopulation = 10;
+      const loop = new GameLoop(world, createInitialView(400, 300), () => null);
+      await settleLoop(loop);
+      const authoritative = structuredClone(world);
+      const fake = makeFakeHost(authoritative);
+      (loop as unknown as { workerEnabled: boolean }).workerEnabled = true;
+      (loop as unknown as { workerHost: unknown }).workerHost = fake.host;
+      (loop as unknown as { registerWorkerHandlers: (g: number) => void }).registerWorkerHandlers(0);
+      const listener = vi.fn();
+      const unsubscribe = loop.subscribe(listener);
+      await Promise.resolve();
+      listener.mockClear();
+      const command: WorkerCommand = { proto: WORKER_CMD_PROTO, op: 'recruitSettler' };
+      loop.applyCommand(command);
+      expect(listener).not.toHaveBeenCalled();
+      expect(loop.getWorld().entities).toHaveLength(1);
+      const result = applyWorkerCommand(authoritative, command, 'owned');
+      fake.fireCommandResult(result, true);
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(loop.getWorld().entities).toHaveLength(2);
+      unsubscribe(); loop.stop();
+    });
+
     it('tick results do NOT overwrite the optimistic display; the authoritative result replaces it', async () => {
       const world = makeWorldForEntities([human(1)], [finishedBuilding(4, BuildingType.Church, { completed: false, constructionProgress: 0 })]);
       const loop = new GameLoop(world, createInitialView(400, 300), () => null);

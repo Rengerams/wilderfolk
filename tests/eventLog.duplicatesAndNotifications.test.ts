@@ -154,15 +154,21 @@ describe('citywide hotel occupancy reporting', () => {
     const second = hotel(101, 1400, 300);
     const home = createBuilding(BuildingType.House, 100, 300, 900);
     home.completed = true;
+    const unstaffed = hotel(102, 1560, 300);
+    unstaffed.occupants = [];
     state.tick = TICKS_PER_DAY + 23 * TICKS_PER_HOUR;
-    state.entities = reservedLodgers(first.id, first.x, first.y, 500, state.tick);
-    state.buildings = [home, first, second];
+    const firstGuests = reservedLodgers(first.id, first.x, first.y, 500, state.tick);
+    const retained = reservedLodgers(unstaffed.id, unstaffed.x, unstaffed.y, 600, state.tick).slice(0, 2);
+    firstGuests[0].indoorBuildingId = first.id;
+    retained[0].indoorBuildingId = unstaffed.id;
+    state.entities = [...firstGuests, ...retained];
+    state.buildings = [home, first, second, unstaffed];
     invalidateEntityByIdMap(state);
 
     tickHotelLodging(state);
 
     expect(state.eventLog.some((event) =>
-      event.message.includes(`8/${HOTEL_GUEST_CAPACITY * 2} beds occupied across 2 hotels (1 full)`)
+      event.message.includes(`8/${HOTEL_GUEST_CAPACITY * 2} staffed beds reserved across 2 hotels (1 full); 2 arrived; 2 additional reservations in unstaffed hotels`)
     )).toBe(true);
   });
 });

@@ -720,11 +720,6 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
       if (workPresence != null) {
         recordPresentWorkTick(entity, 1, workplace?.id, workPresence);
       }
-      recordObservedDutyTick(entity, state.tick, workPresence === undefined
-        ? observeMissedDutyReason(entity, workplace, state.tick, {
-            indoorBuilding: previousIndoorBuildingId == null ? undefined : buildingById.get(previousIndoorBuildingId),
-            goingToHospital, threatened: !!huntingWere,
-          }) : undefined);
     }
 
 
@@ -799,6 +794,14 @@ export function tickHumans(state: WorldState, ctx: TickContext): void {
       // Only the scheduled clock-hour pulse attempts a meal; the meal owner owns eligibility.
       if (isStartOfClockHour(state.tick) && (!sleepingForNeeds || sleep.hasHospital)) {
         ateMeal = tryEatColonyMeal(entity, state);
+      }
+      // Finalize this tick's duty observation after the meal, before a possible death or throttle.
+      if (!entity.raidDeploymentId && workplace != null && shift.onShift) {
+        recordObservedDutyTick(entity, state.tick, workPresence === undefined
+          ? observeMissedDutyReason(entity, workplace, state.tick, {
+              indoorBuilding: previousIndoorBuildingId == null ? undefined : buildingById.get(previousIndoorBuildingId),
+              goingToHospital, threatened: !!huntingWere,
+            }) : undefined);
       }
       if (hasFatalStarvation(entity)) {
         killFromStarvation(entity, state, updatedBuildings, entityById);

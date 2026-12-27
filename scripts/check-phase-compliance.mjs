@@ -285,7 +285,70 @@ const BACKLOG_ROUND_PR = {
     },
   },
 };
-const EXACT_PATCH_PRS = [BACKLOG_ROUND_PR, RELEASE_VERSION_PR, FISHING_SHORE_ACCESS_PR, ASSIGNMENT_SEARCH_PR, PRODUCER_PARITY_CI_PR, STAFFING_VACANCY_PR, STAFFING_ROUTE_ORDER_PR, HOTEL_SUPERVISION_PR];
+// PR #311: exact post-merge recruitment, placement, observation and child-follow repairs.
+const RECRUIT_RECURRENCE_PR = {
+  branch: 'fix/recruitment-after-310',
+  number: '311',
+  files: {
+    'src/game/dashboardData.ts': {
+      before: 'b5f3c2139f9428960aaab825b85362d51fb3ac7a67e397d2695b21757de438e7',
+      after: 'e164d15f0fa9aa40405faf7b483c0ae2e3d0a5af68b423aef0cbf463606d8c21',
+    },
+    'src/game/gameTypes.ts': {
+      before: 'c9cddc58c5e0c22c3f073a692d8c217a3eaf73bd0ef5f880109246342708ea29',
+      after: '63472b3ef9e5fdbd31d260de593f36b132eabd77a94fff7f2974439156496f07',
+    },
+    'src/game/humanLeisureBehavior.ts': {
+      before: 'c46775149606e84d1fac5aab5bc8670cb369fd0994b862431e6d36be8829b706',
+      after: '8199f0584b6c80b3370dd12934f64eaa06dfddbef87f5c3ee51f26640e5f1bba',
+    },
+    'src/game/humanStatus.ts': {
+      before: 'f0c2631299384ff82c701c829a4f9aa719a3fca4e9c3ccbc8360b9f9eb2600a6',
+      after: '61d3911608536edc597c7ffc5917fbf8864627c04a63133f79471215d61d9356',
+    },
+    'src/game/humanTick.ts': {
+      before: '3f253850b5d396ad6d77fbf298af2562a04cebde98271a007d9fb295a7e84210',
+      after: 'd420a2af05a0f43a58400b708516f469ce87bb7c9de18108045cbf34774b08af',
+    },
+    'src/game/movementExplanation.ts': {
+      before: '51bcef182e040154717e07f4b0429b214277f7a7b255b01004f1882adab21e77',
+      after: '4151f09ce16709c5d9466d40bec4aaa8fc754deb67f5e0d0b701506a55e5a545',
+    },
+    'src/game/simBuffers/simDelta.ts': {
+      before: 'c711f7af977445ddd8c34f71b08bd63588668dc4ad6181608c3c632246e21007',
+      after: '438faaf57f83290c51016bfb1666bef52320e814fc12b0657a425e5420a3bc0e',
+    },
+    'src/game/simWorker/GameWorkerHost.ts': {
+      before: 'fca6ca270bac876f0eb482018aefacf66f5b08b6aba0b45c662c342f415df8ff',
+      after: '0c07b07af6bb1f930ce2f9693f738a4b50462fe8e251d43325d4ade0f2f60cff',
+    },
+    'src/game/simWorker/gameWorker.ts': {
+      before: '25256c5df5cb164f40e118324254248c76f1d0e297e78e89ab22f65b814e55ba',
+      after: 'fbcebfa7333fdb57785b305beee1559734a37a9eb4c854e8e8b5fc873c85d72f',
+    },
+    'src/game/workAbsence.ts': {
+      before: '5dfe2a8b9bfd9d17f31ad516e0ea22c5ee03c3084e7b849dec2ca7f3d518eb71',
+      after: '3d047a980ecf15996c56c5368f1f6e640c23a3c56eeb3499f72f0fa2bb098b87',
+    },
+    'src/game/workAttendance.ts': {
+      before: '038c2e316dc2681ed7444472a2f2035457ea98e500f79b5be3d229f445c2c039',
+      after: 'dac01a4d93444f546de04749e3eceaed45aafca6d2f44b5a444e16cd5ab6cadb',
+    },
+    'src/game/workforce.ts': {
+      before: '9fab4fe09e03a6760d8abf72f3c3f8aec2e6cc4de1de81e12966db9b83a4d0af',
+      after: '9b75227bf76038c456c8e55b2f734f71588f756bacb6baac572a14679361c97f',
+    },
+    'tests/gameWorker.seed.test.ts': {
+      before: '9f2c46a6d7b0ba1335b67986b24b04183391b2d8ab5fc64db6e930e4652424c7',
+      after: 'd35672a04172886ec27775c71fb202e392627c485be8165463ccdcd739c02b48',
+    },
+    'tests/humanStatus.projection.test.ts': {
+      before: '6794a9db887b5d3b05fa8a15516a3d1285e85a2f5624d26c1fa12b480c6a630a',
+      after: '50a2934a576603ad8770d90d708b25a5cdd81672775a51a1ba0b67a0d14bdebd',
+    },
+  },
+};
+const EXACT_PATCH_PRS = [RECRUIT_RECURRENCE_PR, BACKLOG_ROUND_PR, RELEASE_VERSION_PR, FISHING_SHORE_ACCESS_PR, ASSIGNMENT_SEARCH_PR, PRODUCER_PARITY_CI_PR, STAFFING_VACANCY_PR, STAFFING_ROUTE_ORDER_PR, HOTEL_SUPERVISION_PR];
 // PR #297 changes only the housing sweep cache; the duty/attendance code must be byte-identical.
 const HOUSING_PACKING_PR = {
   branch: 'fix/housing-size-packing-20261222',
@@ -838,7 +901,12 @@ function runSelfTest() {
   integrationManifest.sharedScopeFiles.push(...Object.keys(BACKLOG_ROUND_PR.files));
   const backlogScope = { ...integration, branch: BACKLOG_ROUND_PR.branch,
     prNumber: BACKLOG_ROUND_PR.number, files: ['src/game/humanLeisureBehavior.ts'] };
+  integrationManifest.sharedScopeFiles.push(...Object.keys(RECRUIT_RECURRENCE_PR.files));
+  const recruitRecurrenceScope = { ...integration, branch: RECRUIT_RECURRENCE_PR.branch,
+    prNumber: RECRUIT_RECURRENCE_PR.number, files: ['src/game/humanTick.ts'] };
   const exactPatchCases = [
+    ['recruitment recurrence cannot approve arbitrary duty edits', recruitRecurrenceScope],
+    ['another PR cannot claim recruitment recurrence scope', { ...recruitRecurrenceScope, prNumber: '312' }],
     ['backlog feature batch cannot change arbitrary leisure owner code', backlogScope],
     ['backlog feature batch cannot edit an attendance owner beyond the approved patch', { ...backlogScope, files: ['src/game/workAttendance.ts'] }],
     ['another PR cannot claim backlog feature scope', { ...backlogScope, prNumber: '311' }],

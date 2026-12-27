@@ -1,11 +1,11 @@
-import type { DutyObservationDay } from './workAttendanceHistory';
+import type { DutyObservationDay, HiringDecisionReceipt } from './workObservationTypes';
 // Entity types as const object
 import type { Resources } from './resourceTypes';
 import type { ValleyStage, EcosystemMetrics } from './ecologyTypes';
 import type { YearlyStats, LifetimeStats } from './statsRecords';
 import type { ScentGrid } from './scentGrid';
 import type { BeautyGrid } from './beautyGrid';
-import type { DistrictPlan } from './districts';
+import type { DistrictPlan } from './districtTypes';
 import type { EntitySpatialGrid, RoadAvoidanceIndex } from './spatialGrid';
 import type { AdjacencyIndex } from './adjacencyIndex';
 import { BuildingType } from './buildings';
@@ -16,7 +16,6 @@ import type { GenomeV2 } from './settlerTraits';
 import type { PersonalMark } from './personalMarks';
 import type { CareerHistory } from './careers/careerHistory';
 import type { CareerMilestones } from './careers/careerProgression';
-import type { HiringDecisionReceipt } from './workforceDecisionHistory';
 
 export { BuildingType, BUILDING_CONFIGS } from './buildings';
 export type { Building, BuildingConfig, StaffingMode } from './buildings';

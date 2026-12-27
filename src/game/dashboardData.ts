@@ -1,5 +1,4 @@
-import { MISSED_DUTY_LABELS, type DutyObservationDay, type MissedDutyReason } from './workAttendanceHistory';
-import type { HiringCandidateEvidence } from './workforceDecisionHistory';
+import { MISSED_DUTY_LABELS, type DutyObservationDay, type MissedDutyReason, type HiringCandidateEvidence } from './workObservationTypes';
 import { getHumanStaminaRatio } from './simulation/humanPhysiology';
 /**
  * Dashboard data snapshot — a pure read-only projection of authoritative state for the

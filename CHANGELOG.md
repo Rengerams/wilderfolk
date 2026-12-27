@@ -2,6 +2,20 @@
 
 ## 0.6.5.3 [Unreleased]
 
+- **Fixed (27 Dec 2026):** Hotel beds require a confirmed walkable route of at most two hours. Invalid journeys release unused reservations and reports separate reserved beds from actual arrivals.
+
+- **Fixed (27 Dec 2026):** Newly housed recruits appear at an actual walkable entrance to their assigned residence, avoiding an unnecessary journey from the first house across town. Existing residents and housing priority are unchanged.
+
+- **Fixed (27 Dec 2026):** Children no longer chase caregivers across the whole settlement. Nearby caregivers remain eligible, and a child joining a caregiver inside their shared home uses the proper entrance.
+
+- **Fixed (27 Dec 2026):** The settler inspector shows actual hotel recovery, confirmed homeward movement, and known route waits. A stationary settler away from home is no longer labelled as walking home.
+
+- **Fixed (27 Dec 2026):** Recruitment acknowledgements reuse the uploaded or last acknowledged replica baseline, avoid duplicate unchanged relationships and buildings, and do not republish the colony before a real reply.
+
+- **Fixed (27 Dec 2026):** Witnessed duty history records the same-tick meal after it is actually eaten. District and work evidence type contracts are independent of their runtime owners.
+
+- **Fixed (27 Dec 2026):** Repeated building commands cannot overlap fresh construction or charge materials twice for one plot. Debug construction skips research only, retaining the same placement rules.
+
 - **Fixed (26 Dec 2026):** Recruiting a settler no longer runs the whole town's housing and workforce optimisation. A newcomer gets a lawful bed when available; the regular assignment pulse handles the rest.
 
 - **Performance (26 Dec 2026):** Reuse the prepared navigation grid while repairing blocked human positions, and charge the portal ledger for its last partial slice.

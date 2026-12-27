@@ -170,13 +170,14 @@ function stripCrossingIsTheOnlyOverlap(
 }
 
 /**
- * Renderer-only spatial index over building footprints; a query visits only touched cells and
- * returns the same strict-inequality answer as the linear scan. Keyed on array identity + map size.
+ * Spatial index over building footprints shared by preview and command validation. A query visits only
+ * touched cells. Writers append sites in place or replace the array when removing sites.
  */
 const OCCUPANCY_CELL_SIZE = 64;
 
 interface BuildingOccupancyIndex {
   array: readonly Building[];
+  buildingCount: number;
   mapW: number;
   mapH: number;
   cols: number;
@@ -194,6 +195,7 @@ function getBuildingOccupancyIndex(
   if (
     occupancyIndex
     && occupancyIndex.array === buildings
+    && occupancyIndex.buildingCount === buildings.length
     && occupancyIndex.mapW === mapW
     && occupancyIndex.mapH === mapH
   ) {
@@ -217,7 +219,7 @@ function getBuildingOccupancyIndex(
       }
     }
   }
-  occupancyIndex = { array: buildings, mapW, mapH, cols, rows, buckets };
+  occupancyIndex = { array: buildings, buildingCount: buildings.length, mapW, mapH, cols, rows, buckets };
   return occupancyIndex;
 }
 
@@ -332,12 +334,13 @@ export function getPlaceBuildingFailureReason(
   x: number,
   y: number,
   rotation: BuildingRotation = 0,
+  ignoreResearch = false,
 ): 'terrain' | 'blocked' | 'research' | 'unique' | 'access' | null {
   const config = getBuildingConfig(type);
   const { width, height } = getBuildingFootprintForType(type, rotation);
   if (!isFootprintWithinMapBounds(width, height, x, y, world.width, world.height)) return 'blocked';
   if (
-    config.unlockRequirement
+    !ignoreResearch && config.unlockRequirement
     && !isBuildingTechUnlocked(config.unlockRequirement, world.unlockedTechs, world.researchNodes)
   ) {
     return 'research';

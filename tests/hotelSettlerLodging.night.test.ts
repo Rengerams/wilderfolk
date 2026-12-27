@@ -1,6 +1,6 @@
 /** Settlers reserve hotel beds before departure. */
 import { afterEach, describe, expect, it } from 'vitest';
-import { BuildingType, EntityType, Season, WeatherType } from '../src/game/gameTypes';
+import { BuildingType, EntityType, Season, TerrainType, WeatherType } from '../src/game/gameTypes';
 import { HOTEL_GUEST_CAPACITY } from '../src/game/hotelStay';
 import type { Building, Entity, WorldState } from '../src/game/gameTypes';
 import type { TickContext } from '../src/game/simulation/simulationTypes';
@@ -21,6 +21,9 @@ import { resetSimRng, setSimSeed } from '../src/game/simRng';
 import { initGame } from '../src/game/worldGen';
 import { tickHumans } from '../src/game/humanTick';
 import { getHumanActivityProjection } from '../src/game/humanStatus';
+import { testWorldMap } from '../src/test/worldMapFixtures';
+import { advanceNavigationTick, beginNavigationTick, endNavigationTick, setCurrentPathMap, setNavigationTickNodeAllowanceForTests } from '../src/game/pathfinding';
+import { buildingAccessPoint } from '../src/game/buildingAccess';
 
 const TEST_SEED = 20_261_010;
 /** 23:00 — deep night, so `stayIn` is unconditional and the old hourly home snap would fire. */
@@ -30,6 +33,7 @@ const WALKER_X = 1280;
 const WALKER_Y = 672;
 
 let settlerPrototype: Entity | undefined;
+let lodgingMap: WorldState['worldMap'];
 
 function baseSettler(): Entity {
   if (!settlerPrototype) {
@@ -123,8 +127,10 @@ function newWorld(): WorldState {
   state.resources.gold = 100;
   state.weather = WeatherType.Clear;
   state.tick = TICKS_PER_DAY + LATE_NIGHT_OFFSET;
-  // Test the lodging destination without unrelated terrain/path recovery changing its velocity.
-  state.worldMap = null;
+  // Deterministic open land isolates the lodging choice from generated terrain.
+  lodgingMap ??= testWorldMap({ tilesX: Math.ceil(state.width / 10), tilesY: Math.ceil(state.height / 10), seed: TEST_SEED });
+  state.worldMap = lodgingMap;
+  setCurrentPathMap(lodgingMap, []);
   return state;
 }
 
@@ -152,9 +158,81 @@ function contextFor(state: WorldState, humans: Entity[]): TickContext {
 
 afterEach(() => {
   resetSimRng();
+  setCurrentPathMap(null);
+  setNavigationTickNodeAllowanceForTests(0);
 });
 
 describe('settler lodging overnight', () => {
+  it.each([['blocked', false], ['over two hours', true]] as const)('rejects a %s route and releases a stale non-arrived bed', (_label, gap) => {
+    const state = newWorld();
+    const home = house(1, 30, 60);
+    const inn = hotel(2, 340, WALKER_Y);
+    const fallback = hotel(3, 80, WALKER_Y);
+    const walker = settler(1, { x: 200, y: WALKER_Y, residenceBuildingId: home.id });
+    const arrived = settler(2, { x: inn.x, y: inn.y, residenceBuildingId: home.id,
+      indoorBuildingId: inn.id, hotelStayBuildingId: inn.id, hotelStayUntilTick: state.tick + TICKS_PER_HOUR });
+    state.worldMap = testWorldMap({ tilesX: 55, tilesY: 80, seed: 33,
+      tileType: (x, y) => x === 27 && (!gap || y > 3) ? TerrainType.River : undefined });
+    state.buildings = [home, inn]; state.entities = [walker, arrived];
+    setCurrentPathMap(state.worldMap, state.buildings);
+    expect(lodgingHotelFor(walker, state.buildings, state.entities, state.tick)).toBeUndefined();
+    walker.hotelStayBuildingId = inn.id; walker.hotelStayUntilTick = state.tick + TICKS_PER_HOUR;
+    tickHotelLodging(state);
+    expect(walker.hotelStayBuildingId).toBeUndefined();
+    expect(arrived.hotelStayBuildingId).toBe(inn.id);
+    state.buildings.push(fallback);
+    setCurrentPathMap(state.worldMap, state.buildings);
+    expect(lodgingHotelFor(walker, state.buildings, state.entities, state.tick)).toBe(fallback);
+  });
+
+  it('does not admit an unpriced route or discard an already reserved bed when pricing is pending', () => {
+    const state = newWorld();
+    const home = house(1, 100, WALKER_Y);
+    const inn = hotel(2, WALKER_X + 140, WALKER_Y);
+    const walker = settler(1, { x: WALKER_X, y: WALKER_Y, residenceBuildingId: home.id });
+    state.buildings = [home, inn]; state.entities = [walker];
+    state.worldMap = null; setCurrentPathMap(null);
+    expect(lodgingHotelFor(walker, state.buildings, state.entities, state.tick)).toBeUndefined();
+    walker.hotelStayBuildingId = inn.id; walker.hotelStayUntilTick = state.tick + TICKS_PER_HOUR;
+    tickHotelLodging(state);
+    expect(lodgingHotelFor(walker, state.buildings, state.entities, state.tick)).toBe(inn);
+    expect(walker.hotelStayUntilTick).toBe(state.tick + TICKS_PER_HOUR);
+    // A blocked outdoor origin is not proof of disconnection: normal movement owns recovery.
+    state.worldMap = lodgingMap!;
+    const obstruction = house(3, walker.x, walker.y);
+    state.buildings.push(obstruction);
+    setCurrentPathMap(state.worldMap, state.buildings);
+    tickHotelLodging(state);
+    expect(walker.hotelStayBuildingId).toBe(inn.id);
+    checkoutHotelLodger(walker);
+    expect(lodgingHotelFor(walker, state.buildings, state.entities, state.tick)).toBeUndefined();
+    // A real indoor origin legitimately starts from that building's walkable frontage.
+    walker.indoorBuildingId = obstruction.id;
+    expect(lodgingHotelFor(walker, state.buildings, state.entities, state.tick)).toBe(inn);
+  });
+
+  it('waits for the live route ledger instead of treating its pending route as priced', () => {
+    const state = newWorld();
+    const home = house(1, 100, WALKER_Y);
+    const inn = hotel(2, WALKER_X + 140, WALKER_Y);
+    const walker = settler(1, { x: WALKER_X, y: WALKER_Y, residenceBuildingId: home.id });
+    state.worldMap = testWorldMap({ tilesX: 160, tilesY: 80, seed: 56,
+      tileType: (x, y) => x === 135 && y >= 62 && y <= 72 ? TerrainType.River : undefined });
+    state.buildings = [home, inn]; state.entities = [walker];
+    setCurrentPathMap(state.worldMap, state.buildings);
+    let candidate: Building | undefined;
+    for (let i = 0; i < 10 && !candidate; i++) {
+      setNavigationTickNodeAllowanceForTests(i === 0 ? 1 : 0);
+      beginNavigationTick(state.tick + i);
+      try {
+        candidate = lodgingHotelFor(walker, state.buildings, state.entities, state.tick + i);
+        if (i === 0) expect(candidate).toBeUndefined();
+        advanceNavigationTick();
+      } finally { endNavigationTick(); }
+    }
+    expect(candidate).toBe(inn);
+  });
+
   it('lets a minor reserve only at the hotel where a parent or custodian is already lodging', () => {
     const state = newWorld();
     const home = house(1, 100, WALKER_Y);
@@ -201,6 +279,10 @@ describe('settler lodging overnight', () => {
       fatherId: father.id, residenceBuildingId: home.id, needs: { nutrition: 80, rest: 40, stamina: 60 } });
     state.buildings = [home, inn];
     state.entities = [child, father];
+    setCurrentPathMap(state.worldMap, state.buildings);
+    const childDoor = buildingAccessPoint(inn);
+    child.x = childDoor.x; child.y = childDoor.y;
+    father.x = childDoor.x; father.y = childDoor.y;
     setSimSeed(TEST_SEED);
     tickHumans(state, contextFor(state, state.entities));
     expect(child.hotelStayBuildingId).toBe(inn.id);
@@ -330,6 +412,9 @@ describe('settler lodging overnight', () => {
     });
     state.buildings = [home, inn];
     state.entities = [walker];
+    setCurrentPathMap(state.worldMap, state.buildings);
+    const door = buildingAccessPoint(inn);
+    walker.x = door.x; walker.y = door.y;
     expect(lodgingHotelFor(walker, state.buildings, state.entities, state.tick)).toBe(inn);
     expect(isSettlerLodgingAtHotel(walker, state.buildings, state.tick)).toBe(false);
     setSimSeed(TEST_SEED);
