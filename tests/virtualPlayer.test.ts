@@ -30,6 +30,8 @@ import { applyWorkerCommand, WORKER_CMD_PROTO } from '../src/game/simWorker/comm
 import { canLaunchRaidOnRival, getRaidChoiceEligibility } from '../src/game/frontierCombat';
 import { getOpenBeds, getOpenPlayerBeds } from '../src/game/populationGrowth';
 import { canPlaceBuilding } from '../src/game/placementUtils';
+import { computeStorageMax } from '../src/game/economy';
+import { getAvailableStorageHeadroom } from '../src/game/resourceUtils';
 import { getBuildingCenter } from '../src/game/buildingGeometry';
 import { canAssignWorkerToBuilding } from '../src/game/buildingStaffingActions';
 import { assignMissingResidences } from '../src/game/housingPipeline';
@@ -1718,38 +1720,78 @@ describe('virtual player remaining action surface', () => {
     });
   });
 
-  it('clears a redundant empty outbuilding when the village has no room left', () => {
-    const occupants = [1, 2, 3, 4, 5, 6];
-    const world = makeWorld(
-      [
-        ...occupants.map((id) => human(id, { residenceBuildingId: 1, workerBuildingId: 1 })),
-        human(7, { workerBuildingId: 1 }),
-      ],
-      [
+  it.each([BuildingType.Silo, BuildingType.Store, BuildingType.Road, BuildingType.Quarry])(
+    'does not demolish %s when removal cannot create a legal House plot', (type) => {
+      const occupants = [1, 2, 3, 4, 5, 6];
+      const world = makeWorld([
+        ...occupants.map(id => human(id, { residenceBuildingId: 1 })), human(7),
+      ], [
         building(1, BuildingType.House, { occupants }),
-        building(3, BuildingType.Quarry, { occupants: [] }),
-        building(4, BuildingType.Quarry, { occupants: [] }),
-        building(5, BuildingType.FishingSpot, { x: 400, y: 200 }),
-      ],
-      { worldMap: unbuildableWorldMap() },
-    );
+        building(3, type, { x: 400, y: 200 }),
+        building(4, type, { x: 500, y: 200 }),
+      ], {
+        worldMap: unbuildableWorldMap(),
+        resources: { wood: 500, stone: 500, gold: 500, food: 5000, iron: 200 },
+      });
+      const decision = decideVirtualPlayerAction(world)?.command;
+      expect(decision).toMatchObject({ op: 'upgradeBuilding', buildingId: 1 });
+    },
+  );
 
-    const decision = decideVirtualPlayerAction(world)!;
+  it.each([
+    [BuildingType.Quarry, false, true],
+    [BuildingType.Quarry, true, false],
+    [BuildingType.Silo, false, false],
+    [BuildingType.Store, false, false],
+    [BuildingType.Farm, true, false],
+    [BuildingType.Road, false, false],
+  ] as const)(
+    'clears %s (shortage: %s) only when redundant: %s', (type, shortage, redundant) => {
+      const occupants = [1, 2, 3, 4, 5, 6];
+      const world = makeWorld([
+        ...occupants.map(id => human(id, { residenceBuildingId: 1, x: 40, y: 40 })),
+        human(7, { x: 40, y: 40 }),
+      ], [
+        building(1, BuildingType.House, { x: 40, y: 40, occupants }),
+        building(3, type, { x: 100, y: 40 }),
+        building(4, type, { x: 180, y: 40 }),
+      ], { width: 280, height: 80, resources: { wood: 500, stone: 500, gold: 500, food: 5000, iron: 200 } },
+      { foodProducer: false });
+      const leaderHouse = world.buildings.find(site => site.type === BuildingType.LeaderHouse)!;
+      leaderHouse.x = 240;
+      leaderHouse.y = 40;
+      world.storageMax = computeStorageMax(world.buildings);
+      if (type === BuildingType.Silo || type === BuildingType.Store) {
+        const stock = type === BuildingType.Silo ? 'food' : 'wood';
+        world.resources[stock] = world.storageMax[stock] - 1;
+        const manual = applyWorkerCommand(structuredClone(world), { proto: WORKER_CMD_PROTO, op: 'demolishBuilding', buildingId: 3 });
+        expect(manual.storageMax[stock]).toBeLessThan(world.storageMax[stock]);
+        expect(manual.resources[stock]).toBeGreaterThan(manual.storageMax[stock]);
+        // A player's expressly chosen removal preserves stock, but cannot accept another harvest.
+        expect(getAvailableStorageHeadroom(manual, stock)).toBe(0);
+      }
+      if (shortage && type === BuildingType.Quarry) world.resources.stone = 50;
+      if (shortage && type === BuildingType.Farm) {
+        world.tick = 4 * TICKS_PER_DAY;
+        world.foodHistory = [1, 2, 3].map(day => ({ day, produced: { farms: 2 }, consumed: { meals: 30 } }));
+      }
 
-    expect(decision.command).toEqual({
-      proto: WORKER_CMD_PROTO,
-      op: 'demolishBuilding',
-      buildingId: 3,
-    });
-    expect(decision.reason).toContain('no room left to build');
-
-    const applied = applyWorkerCommand(world, decision.command);
-    expect(applied.buildings.some((building_) => building_.id === 3)).toBe(false);
-    // One duplicate is gone, so the step retires with it.
-    expect(decideVirtualPlayerAction(applied)?.command ?? null).not.toMatchObject({
-      op: 'demolishBuilding',
-    });
-  });
+      expect(canPlaceBuilding(world, BuildingType.House, 100, 40)).toBe(false);
+      const cleared = { ...world, buildings: world.buildings.filter(site => site.id !== 3) };
+      expect(canPlaceBuilding(cleared, BuildingType.House, 100, 40)).toBe(true);
+      const decision = decideVirtualPlayerAction(world)!;
+      if (!redundant) {
+        expect(decision.command).toMatchObject({ op: 'upgradeBuilding', buildingId: 1 });
+        return;
+      }
+      expect(decision.command).toEqual({ proto: WORKER_CMD_PROTO, op: 'demolishBuilding', buildingId: 3 });
+      const applied = applyWorkerCommand(world, decision.command);
+      expect(applied.buildings.some(site => site.id === 3)).toBe(false);
+      expect(decideVirtualPlayerAction(applied)?.command).toMatchObject({
+        op: 'startBuilding', type: BuildingType.House, x: 100, y: 40,
+      });
+    },
+  );
 
   it('never demolishes a home, however crowded the village is', () => {
     const first = [1, 2, 3, 4, 5, 6];

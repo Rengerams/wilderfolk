@@ -504,7 +504,7 @@ function decideHousing(state: WorldState, homeless: number, openBeds: number, ne
   if (!spot) {
     if (homeless > 0) {
       // At a housing dead end, clear a redundant outbuilding before expanding an existing home.
-      const clearance = decideDemolish(state, needsBeds);
+      const clearance = decideDemolish(state);
       if (clearance) return clearance;
       for (const building of state.buildings) {
         if (building.type === BuildingType.LeaderHouse) continue;
@@ -1263,37 +1263,37 @@ function decideUpgrades(state: WorldState): VirtualPlayerDecision | null {
   return null;
 }
 
-/**
- * An outbuilding the colony can afford to lose: complete, empty, not a home and
- * not unique, and a type the colony already has a second completed copy of.
- */
+/** Clearance is safe only for surplus producers whose removal actually opens a lawful home plot. */
 function findRedundantOutbuilding(state: WorldState): Building | null {
+  const capacity = computeStorageMax(state.buildings);
+  const materialsNeeded = new Set(industryDemands(state).filter(demand => !demand.store)
+    .map(demand => demand.entry.type));
+  const foodNeeded = getRecentFoodFlow(state) === null
+    || !hasFoodMargin(state, VirtualPlayer.FOOD_BUFFER_DAYS)
+    || isMeasuredFoodDeficit(state, VirtualPlayer.FOOD_DEFICIT_TOLERANCE_RATIO)
+    || isProjectedFoodShortfall(state, dailyFoodNeedForSettlers(playerHumanCount(state.entities)),
+      VirtualPlayer.FOOD_DEFICIT_TOLERANCE_RATIO);
+  const copies = new Map<BuildingType, number>();
   for (const building of state.buildings) {
-    if (!building.completed) continue;
-    if (building.occupants.length > 0) continue;
-    if (isResidenceBuilding(building)) continue;
-    if (BUILDING_CONFIGS[building.type].unique) continue;
-
-    const completedCopies = state.buildings.filter(
-      (other) => other.completed && other.type === building.type,
-    ).length;
-    if (completedCopies < 2) continue;
-    return building;
+    if (building.completed) copies.set(building.type, (copies.get(building.type) ?? 0) + 1);
+  }
+  for (const building of state.buildings) {
+    if (!building.completed || building.occupants.length > 0) continue;
+    const type = building.type;
+    const foodProducer = FOOD_PRODUCER_TYPES.includes(type);
+    if (!foodProducer && !INDUSTRY_BUILD_ORDER.some(entry => entry.type === type)) continue;
+    if (BUILDING_CONFIGS[type].unique || (copies.get(type) ?? 0) < 2) continue;
+    if (materialsNeeded.has(type) || (foodProducer && foodNeeded)) continue;
+    const buildings = state.buildings.filter(site => site.id !== building.id);
+    const remaining = computeStorageMax(buildings);
+    if ((Object.keys(capacity) as (keyof typeof capacity)[]).some(key => remaining[key] < capacity[key])) continue;
+    if (findPlacementSpot({ ...state, buildings }, BuildingType.House, 0)) return building;
   }
   return null;
 }
 
-/**
- * 21 — clear room by demolishing a redundant outbuilding, but only at a genuine housing dead end:
- * unmet homeless housing, no plot left for another home, none already on the way.
- */
-function decideDemolish(state: WorldState, needsBeds: boolean): VirtualPlayerDecision | null {
-  if (!needsBeds) return null;
-  if (findPlacementSpot(state, BuildingType.House, 0)) return null;
-  if (isUnderConstruction(state, BuildingType.House) || isUnderConstruction(state, BuildingType.Mansion)) {
-    return null;
-  }
-
+/** Called only by the unmet-housing, no-plot branch after excluding pending home construction. */
+function decideDemolish(state: WorldState): VirtualPlayerDecision | null {
   const redundant = findRedundantOutbuilding(state);
   if (!redundant) return null;
   return {
@@ -1645,7 +1645,6 @@ export function decideVirtualPlayerAction(state: WorldState): VirtualPlayerDecis
     ?? decideWorkSchedule(state)
     ?? decideVenueSchedules(state)
     ?? decideRoads(state)
-    ?? decideDemolish(state, needsBeds)
     ?? decideUpkeep(state)
     // Defence of the village outranks one more gift: fortifying waits until gifting has failed.
     ?? (housingReserveShortage ? null : decidePerimeter(state))
