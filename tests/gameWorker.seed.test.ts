@@ -10,7 +10,9 @@ import { createInitialView } from '../src/game/viewState';
 import { TICKS_PER_DAY, WORKDAY_CLOSE_TICK } from '../src/game/dayCycleClock';
 import { createBuilding } from '../src/game/worldGen';
 import { createSeededRng, getSimRng, getSimSeed, resetSimRng } from '../src/game/simRng';
-import { BuildingType, MapSize, type WorldState } from '../src/game/gameTypes';
+import { BuildingType, EntityType, MapSize, type WorldState } from '../src/game/gameTypes';
+import { applySimTickDelta, isSimTickDelta } from '../src/game/simBuffers/simDelta';
+import { playerHumanCount } from '../src/game/playerHuman';
 
 interface SelfShim {
   onmessage: ((event: { data: WorkerRequest }) => void) | null;
@@ -86,6 +88,49 @@ describe('sim worker realm adopts the world seed', () => {
     expect(getSimRng('entityFactory')()).toBe(createSeededRng(222, 'entityFactory')());
   });
 });
+describe('owned recruitment replica baseline', () => {
+  it('sends only changed buildings and new relationship data even before the first tick of a loaded colony', async () => {
+    const { shim, posted } = await workerWithSelfShim();
+    const replica = initGame({ seed: 54, skipTerrain: true });
+    replica.maxHumanPopulation = 20;
+    replica.resources.food = 500;
+    replica.resources.gold = 500;
+    const settlers = replica.entities.filter(e => e.alive && e.type === EntityType.Human);
+    expect(settlers.length).toBeGreaterThanOrEqual(2);
+    settlers[0].friendships = { [settlers[1].id]: 42 };
+    const start = playerHumanCount(replica.entities);
+    const previousBuildings = replica.buildings.length;
+    const oldGenealogy = structuredClone(replica.genealogyRegistry);
+    await shim.onmessage!({ data: { type: 'init', proto: WORKER_PROTO, world: structuredClone(replica), features: [] } });
+    await shim.onmessage!({ data: { type: 'command', proto: WORKER_PROTO, cmd: { proto: 1, op: 'recruitSettler' }, commandId: 1 } });
+    const reply = posted.at(-1) as WorkerResponse;
+    if (reply.type !== 'commandResult' || !isSimTickDelta(reply.delta)) throw Error('recruitment did not acknowledge a valid delta');
+    expect(reply.ok).toBe(true);
+    expect(reply.commandId).toBe(1);
+    expect(reply.delta.buildings).toBeUndefined();
+    expect(reply.delta.changedBuildings).toBeDefined();
+    expect(reply.delta.buildingGeometryChanged).toBe(false);
+    expect(reply.delta).not.toHaveProperty('genealogyRegistry');
+    expect(reply.delta.aliveEntities.find(e => e.id === settlers[0].id)).not.toHaveProperty('friendships');
+    applySimTickDelta(replica, structuredClone(reply.delta), { cloneMode: 'transfer' });
+    expect(playerHumanCount(replica.entities)).toBe(start + 1);
+    expect(replica.resources.food).toBe(470);
+    expect(replica.resources.gold).toBe(480);
+    expect(replica.buildings).toHaveLength(previousBuildings);
+    expect(replica.entities.find(e => e.id === settlers[0].id)?.friendships).toEqual({ [settlers[1].id]: 42 });
+    expect(replica.genealogyRegistry).toEqual(oldGenealogy);
+    if (reply.renderBuffer && reply.bufferIndex !== undefined && reply.bufferLease !== undefined) {
+      await shim.onmessage!({ data: { type: 'returnBuffer', proto: WORKER_PROTO, bufferIndex: reply.bufferIndex, bufferLease: reply.bufferLease, buffer: reply.renderBuffer } });
+    }
+    await shim.onmessage!({ data: { type: 'tick', proto: WORKER_PROTO } });
+    const next = posted.at(-1) as WorkerResponse;
+    if (next.type !== 'tickResult' || !isSimTickDelta(next.delta)) throw Error('tick after recruitment did not acknowledge');
+    expect(next.delta.buildings).toBeUndefined();
+    applySimTickDelta(replica, structuredClone(next.delta), { cloneMode: 'transfer' });
+    expect(playerHumanCount(replica.entities)).toBe(start + 1);
+  });
+});
+
 describe('worker copy boundaries', () => {
   it('refuses raw saves and invalid attendance or hospital data on all upload paths', async () => {
     const { shim, posted } = await workerWithSelfShim();

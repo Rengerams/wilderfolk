@@ -1,5 +1,6 @@
 import { useRef, useState, type PointerEvent } from 'react';
-import { DISTRICT_KINDS, auditDistrictRoutes, previewDistrictBoundary, summarizeDistricts, validateDistrictDraft, type District, type DistrictDraft, type DistrictKind } from '../game/districts';
+import { auditDistrictRoutes, previewDistrictBoundary, summarizeDistricts, validateDistrictDraft } from '../game/districts';
+import { DISTRICT_KINDS, type District, type DistrictDraft, type DistrictKind } from '../game/districtTypes';
 import { BUILDING_CATEGORIES } from '../game/buildCatalog';
 import { getBuildingFootprintRect } from '../game/buildingGeometry';
 import type { WorldState } from '../game/gameTypes';

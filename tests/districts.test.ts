@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BuildingType, EntityType, JobType, MapSize, TerrainType } from '../src/game/gameTypes';
-import { auditDistrictRoutes, districtAt, normalizeDistrictPlan, previewDistrictBoundary, summarizeDistricts, type DistrictDraft } from '../src/game/districts';
+import { auditDistrictRoutes, districtAt, normalizeDistrictPlan, previewDistrictBoundary, summarizeDistricts } from '../src/game/districts';
+import type { DistrictDraft } from '../src/game/districtTypes';
 import { initGame } from '../src/game/worldGen';
 import { applyWorkerCommand, extractCommandDelta, isWorkerCommand } from '../src/game/simWorker/commands';
 import { applySimTickDelta } from '../src/game/simBuffers/simDelta';

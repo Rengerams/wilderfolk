@@ -792,13 +792,16 @@ export class GameLoop {
     if (this.workerEnabled && this.workerHost?.isReady()) {
       this.optimisticCommands.push(stamped);
       this.optimisticCommandIds.push(stamped.commandId!);
-      this.rebuildOptimisticDisplay();
-      if (this.world.entities !== this.workerHost.getAuthoritativeWorld()?.entities) {
-        this.catalog.rebuild(this.world.entities);
-        this.pruneStaleSelection();
-        this.catalogDirtyFromDeferredTick = false;
+      // Non-preview commands have nothing new to display until the authoritative reply.
+      if (canPreviewWorkerCommand(stamped)) {
+        this.rebuildOptimisticDisplay();
+        if (this.world.entities !== this.workerHost.getAuthoritativeWorld()?.entities) {
+          this.catalog.rebuild(this.world.entities);
+          this.pruneStaleSelection();
+          this.catalogDirtyFromDeferredTick = false;
+        }
+        this.notify(true, false, true);
       }
-      this.notify(true, false, true);
 
       const cmdGen = this.sessionGen;
       const commandEpoch = this.workerCommandEpoch;

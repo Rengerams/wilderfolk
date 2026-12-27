@@ -2,26 +2,7 @@ import type { Entity } from './gameTypes';
 import { getAbsoluteCalendarDay, TICKS_PER_DAY } from './dayCycleClock';
 import { bumpRevision, PROFILE_REVISION } from './entityRevision';
 
-/** Observations made at the attendance owner's actual duty tick, not reconstructed explanations. */
-export const MISSED_DUTY_LABELS = {
-  'hospital-patient': 'Receiving hospital care',
-  'hospital-travel': 'Urgent hospital travel',
-  exhausted: 'Medical exhaustion',
-  grieving: 'Grieving',
-  'threat-nearby': 'Threat nearby',
-  eating: 'Meal observed',
-  'commuting': 'Work journey in progress',
-  'route-pending': 'Route search pending',
-  'route-blocked': 'Confirmed blocked approach',
-  unknown: 'No witnessed reason',
-} as const;
-export type MissedDutyReason = keyof typeof MISSED_DUTY_LABELS;
-export interface DutyObservationDay {
-  day: number;
-  scheduledTicks: number;
-  witnessedTicks: number;
-  missed: Partial<Record<MissedDutyReason, number>>;
-}
+import { MISSED_DUTY_LABELS, type MissedDutyReason, type DutyObservationDay } from './workObservationTypes';
 const MAX_RECORDED_DUTY_DAYS = 7;
 
 /** All samples are bounded to one calendar day, and come only from the actual duty recorder. */

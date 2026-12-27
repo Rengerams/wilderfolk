@@ -7,7 +7,10 @@ import { DEFAULT_WORK_SCHEDULE } from '../src/game/workSchedule';
 import { getHumanActivityProjection, getHumanActivityStatus } from '../src/game/humanStatus';
 import { explainHumanMovement } from '../src/game/movementExplanation';
 import { buildingAccessPoint } from '../src/game/buildingAccess';
-import { setProjectedCommuteBuildingId } from '../src/game/simulation/humanMovement';
+import { commuteHumanToBuilding, setProjectedCommuteBuildingId } from '../src/game/simulation/humanMovement';
+import { building, human } from '../src/test/factories';
+import { testWorldMap } from '../src/test/worldMapFixtures';
+import { beginNavigationTick, endNavigationTick, resetPathGridCaches, setCurrentPathMap, setNavigationTickNodeAllowanceForTests } from '../src/game/pathfinding';
 
 describe('selected human activity projection', () => {
   it('returns stable read-only fields from the authoritative world', () => {
@@ -31,6 +34,57 @@ describe('selected human activity projection', () => {
     expect(world.tick).toBe(before.tick);
     expect(human.x).toBe(before.x);
     expect(human.y).toBe(before.y);
+  });
+
+  it('shows an exhausted resident actually resting at a hotel instead of walking to a distant permanent home', () => {
+    const world = initGame({ seed: 338, skipTerrain: true });
+    world.tick = 23 * TICKS_PER_HOUR;
+    const home = building(1, BuildingType.House, { x: 2200, y: 1200 });
+    const hotel = building(2, BuildingType.Hotel, { x: 400, y: 1200 });
+    const person = human(10810, { x: hotel.x, y: hotel.y, residenceBuildingId: home.id,
+      indoorBuildingId: hotel.id, hotelStayBuildingId: hotel.id, hotelStayUntilTick: world.tick + 80,
+      needs: { nutrition: 97, rest: 5, stamina: 21, sleepRecoveryUntilTick: world.tick + 30 } });
+    world.entities = [person];
+    world.buildings = [home, hotel];
+
+    expect(getHumanActivityProjection(world, person)).toMatchObject({
+      activity: 'Sleeping at hotel', home: { id: home.id }, target: { buildingId: hotel.id },
+    });
+    expect(explainHumanMovement(world, person.id)).toMatchObject({ status: 'none' });
+    person.indoorBuildingId = undefined;
+    person.x = 350;
+    person.vx = 2;
+    setProjectedCommuteBuildingId(person, hotel.id);
+    expect(getHumanActivityProjection(world, person)).toMatchObject({ activity: 'Walking to hotel', target: { buildingId: hotel.id } });
+    person.vx = 0;
+    expect(getHumanActivityProjection(world, person)).toMatchObject({ activity: 'Hotel bed reserved', target: { buildingId: hotel.id } });
+  });
+
+  it('shows a real homeward route wait and does not invent a walk after recovery', () => {
+    const world = initGame({ seed: 339, skipTerrain: true });
+    world.tick = 23 * TICKS_PER_HOUR;
+    const home = building(1, BuildingType.House, { x: 205, y: 125, width: 20, height: 20 });
+    const wall = building(2, BuildingType.Wall, { x: 100, y: 120, width: 10, height: 130 });
+    const person = human(3, { x: 55, y: 125, residenceBuildingId: home.id, needs: {
+      nutrition: 97, rest: 0, stamina: 25, sleepRecoveryUntilTick: world.tick + 80,
+    } });
+    world.entities = [person];
+    world.buildings = [home, wall];
+    world.worldMap = testWorldMap({ tilesX: 40, tilesY: 30 });
+    setCurrentPathMap(world.worldMap, world.buildings);
+    setNavigationTickNodeAllowanceForTests(1);
+    beginNavigationTick(world.tick);
+    try {
+      expect(commuteHumanToBuilding(person, home, 3)).toBe(false);
+      expect(getHumanActivityProjection(world, person)).toMatchObject({ activity: 'Waiting for home route to sleep', target: { buildingId: home.id } });
+      expect(explainHumanMovement(world, person.id)).toMatchObject({ status: 'pending' });
+    } finally { endNavigationTick(); setCurrentPathMap(null); resetPathGridCaches(); }
+    person.x = 40;
+    person.vx = person.vy = 0;
+    person.needs!.sleepRecoveryUntilTick = undefined;
+    person.needs!.rest = 90;
+    world.tick = (TICKS_PER_DAY + 9 * TICKS_PER_HOUR);
+    expect(getHumanActivityProjection(world, person)).toMatchObject({ activity: 'Idle away from home', target: null });
   });
 
   it('reports a deployed soldier as away with the war-band, not walking home', () => {

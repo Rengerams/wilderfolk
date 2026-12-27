@@ -7,7 +7,7 @@ import { faceVelocity } from './simulation/movementSteering';
 import { PER_TICK_RATE_SCALE, TICKS_PER_HOUR } from './dayCycle';
 import { deterministicCos, deterministicSin } from './simTrig';
 import { getBuildingCenter } from './buildingGeometry';
-import { getChildCustodian, hasResidenceAssignment } from './housingModel';
+import { getChildCustodian, hasResidenceAssignment, isAssignableHome } from './housingModel';
 import { getWorkSchedule, isOnWorkScheduleShift, isOnWorkCommuteHours } from './workSchedule';
 import { resolveShift } from './workDuty';
 import { resolveHumanWorkplace } from './workforceSummary';
@@ -37,6 +37,8 @@ import type { GenomeV2 } from './settlerTraits';
 
 /** One daily play roll, not a new companion every clock hour. */
 const KID_PLAY_CHANCE = 0.72;
+/** Caregiver company is local leisure, not an unsupervised journey across the settlement. */
+const CHILD_CAREGIVER_FOLLOW_RADIUS = SOCIAL_FRIENDSHIP_RADIUS * 2;
 /** Bound the candidate scan in large colonies. */
 export const CHILD_PLAYMATE_CANDIDATE_LIMIT = 32;
 /** Including the child: a pair, trio or four-child play circle. */
@@ -180,6 +182,7 @@ function chooseChildPlaySite(
  */
 function canFollowCaregiverDuringLeisure(
   state: WorldState,
+  child: Entity,
   caregiver: Entity | undefined,
   buildingById: ReadonlyMap<number, Building>,
   hourOfDay: number,
@@ -187,11 +190,13 @@ function canFollowCaregiverDuringLeisure(
   constructionByWorkerId?: ReadonlyMap<number, Building>,
 ): caregiver is Entity {
   if (!caregiver?.alive || !isPlayerHuman(caregiver) || caregiver.age < HUMAN_ADULT_MIN_AGE
-    || caregiver.prisonBuildingId != null || caregiver.raidDeploymentId != null) return false;
+    || caregiver.prisonBuildingId != null || caregiver.raidDeploymentId != null
+    || Math.hypot(caregiver.x - child.x, caregiver.y - child.y) > CHILD_CAREGIVER_FOLLOW_RADIUS) return false;
   if (isAsleepAtHome(caregiver, buildingById, hourOfDay)
     || resolveHumanNeedsIntent(caregiver, state.tick, false, false) !== 'continueActivity') return false;
   const indoor = caregiver.indoorBuildingId == null ? undefined : buildingById.get(caregiver.indoorBuildingId);
-  if (indoor?.type === BuildingType.Hospital) return false;
+  if (caregiver.indoorBuildingId != null && (!indoor || !isAssignableHome(indoor)
+    || indoor.id !== child.residenceBuildingId)) return false;
   const { workplace } = resolveHumanWorkplace(caregiver, state.buildings, state.entities,
     { buildingById, entityById, constructionByWorkerId });
   const siteId = workplace?.id ?? caregiver.workerBuildingId;
@@ -226,7 +231,7 @@ export function stopSupersededChildLeisure(
   if (following && !mandatoryChildActivity) {
     const caregiver = child.childLeisureTargetId == null
       ? undefined : entityById?.get(child.childLeisureTargetId);
-    if (canFollowCaregiverDuringLeisure(state, caregiver, buildingById, hourOfDay, entityById, constructionByWorkerId)) {
+    if (canFollowCaregiverDuringLeisure(state, child, caregiver, buildingById, hourOfDay, entityById, constructionByWorkerId)) {
       return false;
     }
   }
@@ -464,7 +469,7 @@ export function tickHumanChildLeisure(args: {
   let follow: Entity | undefined;
   let followWeight = -Infinity;
   for (const caregiver of new Set([mother, father, custodian])) {
-    if (!canFollowCaregiverDuringLeisure(state, caregiver, buildingById, hourOfDay, args.entityById, args.constructionByWorkerId)) continue;
+    if (!canFollowCaregiverDuringLeisure(state, entity, caregiver, buildingById, hourOfDay, args.entityById, args.constructionByWorkerId)) continue;
     const weight = evaluateAptitudeInfluence(caregiver, 'parentalCompany').factor;
     if (weight > followWeight) {
       follow = caregiver;
@@ -472,6 +477,17 @@ export function tickHumanChildLeisure(args: {
     }
   }
   if (follow?.alive && personDayRoll(entity.id, state.tick, 601) > 0.22) {
+    const sharedHome = follow.indoorBuildingId == null ? undefined : buildingById.get(follow.indoorBuildingId);
+    if (sharedHome && sharedHome.id === entity.residenceBuildingId && isAssignableHome(sharedHome)) {
+      if (commuteHumanToBuilding(entity, sharedHome, speed, 0.55)) {
+        enterHumanBuilding(entity, sharedHome);
+        entity.childLeisureActivity = 'home';
+      } else {
+        entity.childLeisureActivity = 'following';
+        entity.childLeisureTargetId = follow.id;
+      }
+      return true;
+    }
     const distance = Math.hypot(follow.x - entity.x, follow.y - entity.y) || 1;
     if (distance > 22) {
       steerHumanToward(entity, follow.x, follow.y, speed, 0.55, `child_follow_${entity.id}_${follow.id}`);

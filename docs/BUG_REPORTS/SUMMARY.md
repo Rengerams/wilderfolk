@@ -1,5 +1,19 @@
 # Bug report summary — one line per report
 
+**2026-12-27 — [Recruits begin far from assigned homes](../bug_report/2026-12-27-recruit-distant-home-spawn.md):** resolved locally; newcomers arrive at a validated home frontage instead of an unrelated first house.
+
+**2026-12-27 — [Children pursue distant and indoor caregivers as outdoor targets](../bug_report/2026-12-27-child-caregiver-remote-pursuit.md):** resolved locally; local caregiver eligibility is shared with off-screen cancellation, and children enter their shared home through the normal entrance.
+
+**2026-12-27 — [Hotel sleepers incorrectly shown walking home](../bug_report/2026-12-27-hotel-recovery-activity-projection.md):** resolved locally; witnessed hotel recovery and actual home route evidence determine the inspector, not distance from the permanent residence.
+
+**2026-12-27 — [Actual meal missing from duty observation](../bug_report/2026-12-27-duty-meal-observation-order.md):** resolved locally; sample finalized after the same-tick meal, never retrospective.
+
+**2026-12-27 — [Observation and district type import cycle](../bug_report/2026-12-27-observation-type-only-import-cycle.md):** resolved locally; leaf persisted contracts remove the cycle without weakening CI.
+
+**2026-12-27 — [Repeated commands overlap fresh construction](../bug_report/2026-12-27-stale-placement-occupancy-index.md):** resolved locally; worker and stroke additions refresh occupancy validation and refuse further overlapping charges.
+
+**2026-12-27 — [Debug research bypass permits illegal footprints](../bug_report/2026-12-27-debug-placement-research-bypass.md):** resolved locally; free debug construction ignores research only, preserving every physical placement check.
+
 **2026-12-26 — [Unwitnessed medical and civic practice](../bug_report/2026-12-26-unwitnessed-service-practice.md):** resolved locally; only verified attending assigned professionals gain service skill and activate specialization, without invented career days.
 **2026-12-26 — [Scattered family beds prevent an otherwise feasible reunion](../bug_report/2026-12-26-custody-scattered-vacancy-exchange.md):** resolved locally for one supporting household or two supporting singles within a bounded atomic exchange; exact 52-resident seed 53 and commute refusal regressions pass.
 

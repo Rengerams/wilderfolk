@@ -853,7 +853,7 @@ export class GameWorkerHost {
         applySimTickDelta(this.worldRef, delta, { cloneMode: 'transfer' });
         profileEnd('main.applyCommandDelta', applyStart);
         const hydrateStart = profileStart();
-        hydrateWorldRuntimeCaches(this.worldRef);
+        hydrateWorldRuntimeCaches(this.worldRef, delta.buildingGeometryChanged === false && !delta.terrainPatches?.length);
         profileEnd('main.hydrateCommand', hydrateStart);
         let render: WorkerTickRender | null = null;
         if (msg.renderBuffer != null && msg.bufferIndex != null) {
