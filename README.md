@@ -871,6 +871,7 @@ npm start
 | Doc | For |
 |-----|-----|
 | **[CHANGELOG.md](CHANGELOG.md)** | Detailed change log by version |
+| **[roadmap_V.0.6.5.3.md](roadmap_V.0.6.5.3.md)** | Next development roadmap — The Living Town |
 | **[AGENTS.md](AGENTS.md)** | Developers — build, test, lint, audit, commit conventions |
 
 ---

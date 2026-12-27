@@ -16,6 +16,8 @@
 
 - **Fixed (27 Dec 2026):** Repeated building commands cannot overlap fresh construction or charge materials twice for one plot. Debug construction skips research only, retaining the same placement rules.
 
+- **Docs (27 Dec 2026):** Establish the Living Town roadmap and reconcile its baseline with the merged carry-over: retain completed features and distinguish broader follow-up scope. No gameplay or version change.
+
 - **Fixed (26 Dec 2026):** Recruiting a settler no longer runs the whole town's housing and workforce optimisation. A newcomer gets a lawful bed when available; the regular assignment pulse handles the rest.
 
 - **Performance (26 Dec 2026):** Reuse the prepared navigation grid while repairing blocked human positions, and charge the portal ledger for its last partial slice.
