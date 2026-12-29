@@ -183,6 +183,9 @@ let gridCache: PathGrid | null = null;
 let gridCacheSeed = '';
 let gridCacheMap: WorldMap | null = null;
 
+// Only stable grid generations qualify; null marks eligibility before the first diagonal.
+let diagonalClearance = new WeakMap<PathGrid, Uint8Array | null>();
+
 /**
  * The passability grid's cache identity: seed alone does not identify the tiles, so preset,
  * blocking/cheapening buildings, size and runtime terrain overrides are all part of it.
@@ -268,6 +271,7 @@ export function getPathGrid(map: WorldMap, buildings?: Building[]): PathGrid {
   }
   recordGridRebuild();
   gridCache = buildPathGrid(map, buildings);
+  diagonalClearance.set(gridCache, null);
   gridCacheSeed = cacheKey;
   gridCacheMap = map;
   return gridCache;
@@ -311,6 +315,7 @@ let readOnlyGridCacheMap: WorldMap | null = null;
 export function getReadOnlyPathGrid(map: WorldMap, buildings?: Building[]): PathGrid {
   const cacheKey = pathGridCacheKey(map, buildings);
   if (readOnlyGridCache && readOnlyGridCacheMap === map && readOnlyGridCacheSeed === cacheKey) {
+    if (!diagonalClearance.has(readOnlyGridCache)) diagonalClearance.set(readOnlyGridCache, null);
     return readOnlyGridCache;
   }
   readOnlyGridCache = buildPathGrid(map, buildings);
@@ -520,6 +525,7 @@ export function resetPathGridCaches(): void {
   searchOpenSet = undefined;
   sharedRouteCaches = new WeakMap<PathGrid, SharedNavigationCache>();
   wildlifePathGrids = new WeakMap<PathGrid, PathGrid>();
+  diagonalClearance = new WeakMap<PathGrid, Uint8Array | null>();
   pathCache.clear();
   clearNavigationState();
   scratchPool.length = 0;
@@ -1413,9 +1419,21 @@ function walkStepCost(
 /** Diagonal corner clearance: the same verdict the movement integrator applies to a step. */
 function walkDiagonalClear(grid: PathGrid, cx: number, cy: number, dx: number, dy: number): boolean {
   if (dx === 0 || dy === 0) return true;
-  return !segmentCrossesBlocked(grid,
+  let cache = diagonalClearance.get(grid);
+  if (cache === null) {
+    cache = new Uint8Array(grid.cols * grid.rows);
+    diagonalClearance.set(grid, cache);
+  }
+  // Two bits per directed diagonal: 0 unknown, 1 clear, 2 blocked.
+  const index = cy * grid.cols + cx;
+  const shift = (Number(dx > 0) + 2 * Number(dy > 0)) * 2;
+  const verdict = cache ? (cache[index] >> shift) & 3 : 0;
+  if (verdict) return verdict === 1;
+  const clear = !segmentCrossesBlocked(grid,
     (cx + 0.5) * PATH_CELL, (cy + 0.5) * PATH_CELL,
     (cx + dx + 0.5) * PATH_CELL, (cy + dy + 0.5) * PATH_CELL, false, true);
+  if (cache) cache[index] |= (clear ? 1 : 2) << shift;
+  return clear;
 }
 
 /**

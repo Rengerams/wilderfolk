@@ -1,5 +1,7 @@
 # Bug report summary — one line per report
 
+**2026-12-29 — [Reserved manor beds mask housing pressure](../bug_report/2026-12-29-reserved-manor-masks-housing-pressure.md):** resolved locally; ordinary housing priority uses effective capacity; targeted regressions pass, annual verification pending.
+
 **2026-12-27 — [Automatic repairs consume heating fuel](../bug_report/2026-12-27-winter-repair-consumes-heating-fuel.md):** resolved locally; preserve paid heating through the next production workday.
 
 **2026-12-27 — [Material shortages ignore staffed upgrades](../bug_report/2026-12-27-autoplay-stalled-material-upgrades.md):** resolved locally; use a normal paid upgrade when a new producer is unavailable.

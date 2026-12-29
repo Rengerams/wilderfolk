@@ -24,6 +24,7 @@ import { TICKS_PER_DAY } from '../src/game/dayCycleClock';
 import { formatResourceCostNeed } from '../src/game/resourceCost';
 import { getOpenPlayerBeds } from '../src/game/populationGrowth';
 import { countHomelessSettlers } from '../src/game/housingModel';
+import { collectHousingDiagnostics } from '../src/game/housingDiagnostics';
 import { REPAIR_COST } from '../src/game/buildingMaintenanceActions';
 import { assignMissingWorkers, canAutoChangeWorkplace } from '../src/game/workforce';
 
@@ -196,6 +197,31 @@ function hudStatus(world: WorldState): string | null {
 }
 
 describe('the health verdict at the owner numbers', () => {
+  it.each([
+    [4, 'comfortable', false],
+    [5, 'tight', true],
+    [6, 'critical', true],
+  ] as const)('uses assignable beds with %i ordinary residents and a reserved manor', (ordinary, pressure, shouldBuild) => {
+    const world = ownerColony(ordinary + 1, {}, { mills: 1, farms: 2, spareHouses: 0 });
+    world.buildings = world.buildings.filter(site => site.type !== BuildingType.House || site.id === 100);
+    const home = world.buildings.find(site => site.id === 100)!;
+    const manor = world.buildings.find(site => site.id === 90)!;
+    home.occupants = world.entities.slice(0, ordinary).map(settler => settler.id);
+    const leader = world.entities[ordinary];
+    leader.residenceBuildingId = manor.id;
+    manor.occupants = [leader.id];
+    world.villageLeaderId = leader.id;
+    const snapshot = collectHousingDiagnostics(world);
+    expect(snapshot.occupiedBeds).toBe(ordinary + 1);
+    expect(snapshot.totalBeds).toBeGreaterThan(7);
+    expect(snapshot.openBeds).toBe(6 - ordinary);
+    expect(snapshot.homelessPlayerHumans).toBe(0);
+    expect(snapshot.housingPressure).toBe(pressure);
+    const command = decideVirtualPlayerAction(world)?.command;
+    if (shouldBuild) expect(command).toMatchObject({ op: 'startBuilding', type: BuildingType.House });
+    else expect(command).not.toMatchObject({ op: 'startBuilding', type: BuildingType.House });
+  });
+
   it('never calls a near-empty larder healthy, and names the food need it waits on', () => {
     // Owner report 2: 36 settlers, food 8 painted red, stone already recovered.
     const famine = ownerColony(36, {

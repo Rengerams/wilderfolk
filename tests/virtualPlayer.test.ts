@@ -799,7 +799,7 @@ describe('virtual player decision engine', () => {
         human(5, { residenceBuildingId: 1, workerBuildingId: 4 }),
       ],
       [
-        building(1, BuildingType.House, { occupants: [1, 2, 3, 4, 5] }),
+        building(1, BuildingType.House, { occupants: [1, 2, 3, 4, 5], level: 2 }),
         // Two workers: an overstaffed donor for the manual transfer path.
         building(2, BuildingType.LumberMill, { occupants: [1, 2] }),
         // One of four: an open post, but not an empty building.
@@ -860,12 +860,12 @@ describe('virtual player decision engine', () => {
 
   it('starts research only when the research owner would accept it', () => {
     // Unlocked, but its prerequisite is not researched — the command would be rejected.
-    const gated = makeWorld([human(1, { residenceBuildingId: 1 })], [], {
+    const gated = makeWorld([human(1, { residenceBuildingId: 1 })], [building(1, BuildingType.House, { occupants: [1] })], {
       researchNodes: [researchNode({ prerequisites: ['agriculture_0'] })],
     });
     expectNothingLeftButUpgrades(decideVirtualPlayerAction(gated));
 
-    const ready = makeWorld([human(1, { residenceBuildingId: 1 })], [], {
+    const ready = makeWorld([human(1, { residenceBuildingId: 1 })], [building(1, BuildingType.House, { occupants: [1] })], {
       researchNodes: [researchNode()],
     });
     expect(decideVirtualPlayerAction(ready)!.command).toEqual({
@@ -946,7 +946,7 @@ describe('virtual player decision engine', () => {
   it('builds the economy building it is short of instead of stalling', () => {
     // 100 wood is below the wood threshold with a Lumber Mill affordable and legal:
     // the bot answers the shortage rather than idling once it cannot afford Houses.
-    const world = makeWorld([human(1, { residenceBuildingId: 1 })], [], {
+    const world = makeWorld([human(1, { residenceBuildingId: 1 })], [building(1, BuildingType.House, { occupants: [1] })], {
       resources: { wood: 100, stone: 500, food: 500, gold: 500, iron: 0 },
     });
 
@@ -964,7 +964,7 @@ describe('virtual player decision engine', () => {
   ] as const)('gives low %s the same producer-build priority', (resource, type) => {
     const resources = { wood: 500, stone: 500, food: 500, gold: 500, iron: 500 };
     resources[resource] = 0;
-    const world = makeWorld([human(1, { residenceBuildingId: 1 })], [], { resources });
+    const world = makeWorld([human(1, { residenceBuildingId: 1 })], [building(1, BuildingType.House, { occupants: [1] })], { resources });
     const decision = decideVirtualPlayerAction(world);
     expect(decision?.command).toMatchObject({ op: 'startBuilding', type });
     expect(decision?.reason).toContain(resource);
@@ -975,7 +975,7 @@ describe('virtual player decision engine', () => {
     // the bot must not impose a smith precondition the game does not have.
     expect(BUILDING_CONFIGS[BuildingType.Mine].unlockRequirement).toBeUndefined();
 
-    const world = makeWorld([human(1, { residenceBuildingId: 1 })], [], {
+    const world = makeWorld([human(1, { residenceBuildingId: 1 })], [building(1, BuildingType.House, { occupants: [1] })], {
       resources: { wood: 500, stone: 500, food: 500, gold: 500, iron: 0 },
     });
 
@@ -991,7 +991,7 @@ describe('virtual player decision engine', () => {
   it('builds the Blacksmith once its research is in, so the forge is reachable', () => {
     // forestry_1 is the Blacksmith's research gate, and the placement owner wants
     // the *node* researched — not merely listed in `unlockedTechs`.
-    const world = makeWorld([human(1, { residenceBuildingId: 1 })], [], {
+    const world = makeWorld([human(1, { residenceBuildingId: 1 })], [building(1, BuildingType.House, { occupants: [1] })], {
       unlockedTechs: ['forestry_1'],
       researchNodes: [researchNode({ id: 'forestry_1', researched: true })],
     });
@@ -1004,7 +1004,7 @@ describe('virtual player decision engine', () => {
   });
 
   it('leaves the Blacksmith alone until its research is unlocked', () => {
-    const world = makeWorld([human(1, { residenceBuildingId: 1 })], []);
+    const world = makeWorld([human(1, { residenceBuildingId: 1 })], [building(1, BuildingType.House, { occupants: [1] })]);
 
     // No forestry_1 in `unlockedTechs`: the placement owner reports the building
     // locked, so no spot exists and the step proposes nothing.
@@ -1033,7 +1033,7 @@ describe('virtual player decision engine', () => {
     // …so the housing need is already being served and is not proposed again.
     expectNothingLeftButUpgrades(decideVirtualPlayerAction(applied));
 
-    const researchReady = makeWorld([human(1, { residenceBuildingId: 1 })], [], {
+    const researchReady = makeWorld([human(1, { residenceBuildingId: 1 })], [building(1, BuildingType.House, { occupants: [1] })], {
       researchNodes: [researchNode()],
     });
     const researchDecision = decideVirtualPlayerAction(researchReady)!;
@@ -1609,8 +1609,8 @@ describe('virtual player remaining action surface', () => {
         ...ids.slice(6).map((id) => human(id, { residenceBuildingId: 2, workerBuildingId: 2, job: JobType.Soldier })),
       ],
       [
-        building(1, BuildingType.House, { occupants: ids.slice(0, 6) }),
-        building(2, BuildingType.House, { occupants: ids.slice(6) }),
+        building(1, BuildingType.House, { occupants: ids.slice(0, 6), level: 2 }),
+        building(2, BuildingType.House, { occupants: ids.slice(6), level: 2 }),
         building(3, BuildingType.Farm),
         building(4, BuildingType.Farm),
       ],
