@@ -1,5 +1,15 @@
 # Bug report summary — one line per report
 
+**2026-12-27 — [Automatic repairs consume heating fuel](../bug_report/2026-12-27-winter-repair-consumes-heating-fuel.md):** resolved locally; preserve paid heating through the next production workday.
+
+**2026-12-27 — [Material shortages ignore staffed upgrades](../bug_report/2026-12-27-autoplay-stalled-material-upgrades.md):** resolved locally; use a normal paid upgrade when a new producer is unavailable.
+
+**2026-12-27 — [Spare-bed expansion dead end](../bug_report/2026-12-27-autoplay-spare-bed-upgrade-dead-end.md):** resolved locally; expand eligible homes before homelessness when food and materials permit.
+
+**2026-12-27 — [Auto-play demolishes functioning storage and unusable plots](../bug_report/2026-12-27-autoplay-destructive-housing-clearance.md):** resolved locally; protect storage and needed producers and verify a legal home plot before clearance.
+
+**2026-12-27 — [Auto-play mistakes partial vacancies for enough housing](../bug_report/2026-12-27-autoplay-homeless-vacancy-shortage.md):** resolved locally; the bot checks actual homeless demand and canonical family shortages, sharing the verdict with the waiting message.
+
 **2026-12-27 — [Hotel beds reserved for unpriced and invalid journeys](../bug_report/2026-12-27-hotel-unpriced-reservations.md):** resolved locally; confirmed frontage routes gate lodging, invalid non-arrived beds release and nightly summaries distinguish reserved from arrived.
 
 **2026-12-27 — [Recruits begin far from assigned homes](../bug_report/2026-12-27-recruit-distant-home-spawn.md):** resolved locally; newcomers arrive at a validated home frontage instead of an unrelated first house.

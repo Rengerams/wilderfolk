@@ -23,15 +23,19 @@ import type {
   WorldMap,
   WorldState,
 } from '../src/game/gameTypes';
-import { decideVirtualPlayerAction } from '../src/game/virtualPlayer';
+import { decideVirtualPlayerAction, virtualPlayerWaitingReason } from '../src/game/virtualPlayer';
 import { gameTick, initGame } from '../src/game/gameEngine';
 import { shouldVirtualPlayerAct, virtualPlayerStatusText } from '../src/hooks/useVirtualPlayer';
 import { applyWorkerCommand, WORKER_CMD_PROTO } from '../src/game/simWorker/commands';
 import { canLaunchRaidOnRival, getRaidChoiceEligibility } from '../src/game/frontierCombat';
 import { getOpenBeds, getOpenPlayerBeds } from '../src/game/populationGrowth';
 import { canPlaceBuilding } from '../src/game/placementUtils';
+import { computeStorageMax } from '../src/game/economy';
+import { getAvailableStorageHeadroom } from '../src/game/resourceUtils';
 import { getBuildingCenter } from '../src/game/buildingGeometry';
 import { canAssignWorkerToBuilding } from '../src/game/buildingStaffingActions';
+import { assignMissingResidences } from '../src/game/housingPipeline';
+import { getChildCustodian } from '../src/game/housingModel';
 import { assignMissingWorkers } from '../src/game/workforce';
 import { getRepairBuildingEligibility, buildingTypeHasLevelBenefit } from '../src/game/buildingMaintenanceActions';
 import { getForgeBlockReason, isForgeOrderComplete } from '../src/game/forge';
@@ -408,6 +412,57 @@ describe('virtual player decision engine', () => {
     // Snapped from the camp anchor at (600, 450) onto the 20-unit build grid.
     expect({ x: command.x, y: command.y }).toEqual({ x: 600, y: 460 });
     expect(decision!.reason).toContain('House');
+  });
+
+  it.each([1, 2])('distinguishes one free bed from %i homeless settlers', (homeless) => {
+    const housed = Array.from({ length: 5 }, (_, i) => human(i + 1, { residenceBuildingId: 1 }));
+    const waiting = Array.from({ length: homeless }, (_, i) => human(i + 10));
+    const state = makeWorld([...housed, ...waiting], [
+      building(1, BuildingType.House, { occupants: housed.map(person => person.id) }),
+    ]);
+    expect(getOpenPlayerBeds(state)).toBe(1);
+    const decision = decideVirtualPlayerAction(state)?.command;
+    if (homeless === 1) {
+      expect(decision).not.toMatchObject({ op: 'startBuilding', type: BuildingType.House });
+      expect(virtualPlayerWaitingReason(state) ?? '').not.toContain('settler homeless');
+    } else {
+      expect(decision).toMatchObject({ op: 'startBuilding', type: BuildingType.House });
+      expect(virtualPlayerWaitingReason(state)).toContain('2 settlers homeless');
+    }
+  });
+
+  it('builds for a homeless child when the last free bed cannot house its family', () => {
+    const residents = [
+      human(1, { gender: 'female', partnerId: 2, residenceBuildingId: 1, childrenIds: [3, 4] }),
+      human(2, { gender: 'male', partnerId: 1, residenceBuildingId: 1, childrenIds: [3, 4] }),
+      human(3, { age: 4, isJuvenile: true, motherId: 1, fatherId: 2, residenceBuildingId: 1 }),
+      human(4, { age: 1, isJuvenile: true, motherId: 1, fatherId: 2 }),
+      human(5, { gender: 'female', partnerId: 6, residenceBuildingId: 1, childrenIds: [7] }),
+      human(6, { gender: 'male', partnerId: 5, residenceBuildingId: 1, childrenIds: [7] }),
+      human(7, { age: 3, isJuvenile: true, motherId: 5, fatherId: 6, residenceBuildingId: 1 }),
+      human(8, { gender: 'female', partnerId: 9, residenceBuildingId: 2, childrenIds: [10, 11, 12] }),
+      human(9, { gender: 'male', partnerId: 8, residenceBuildingId: 2, childrenIds: [10, 11, 12] }),
+      ...[10, 11, 12].map(id => human(id, { age: 5, isJuvenile: true, motherId: 8, fatherId: 9, residenceBuildingId: 2 })),
+    ];
+    const state = makeWorld(residents, [
+      building(1, BuildingType.House, { x: 220, occupants: [1, 2, 3, 5, 6, 7] }),
+      building(2, BuildingType.House, { x: 360, occupants: [8, 9, 10, 11, 12] }),
+    ]);
+    expect(getOpenPlayerBeds(state)).toBe(1);
+    const command = decideVirtualPlayerAction(state)?.command;
+    expect(command).toMatchObject({ op: 'startBuilding', type: BuildingType.House });
+    if (command?.op !== 'startBuilding') throw new Error('expected House proposal');
+    expect(canPlaceBuilding(state, command.type, command.x, command.y, command.rotation)).toBe(true);
+    const applied = applyWorkerCommand(state, command);
+    const newHome = applied.buildings.find(home => home.id === state.nextBuildingId)!;
+    newHome.completed = true;
+    newHome.constructionProgress = 100;
+    expect(decideVirtualPlayerAction(applied)?.command).not.toMatchObject({ op: 'startBuilding', type: BuildingType.House });
+    assignMissingResidences(applied.entities, applied.buildings);
+    const child = applied.entities.find(person => person.id === 4)!;
+    const custodian = getChildCustodian(child, applied.entities);
+    expect(child.residenceBuildingId).toBeDefined();
+    expect(child.residenceBuildingId).toBe(custodian?.residenceBuildingId);
   });
 
   it('honours an optional matching district when locating a necessary House, with normal fallback', () => {
@@ -1362,6 +1417,54 @@ describe('virtual player remaining action surface', () => {
     expect(applied.buildings.find((b) => b.id === 1)?.level).toBe(2);
   });
 
+  it('expands a full home before homelessness when no legal new plot exists', () => {
+    const residents = Array.from({ length: 48 }, (_, index) => human(index + 1, { residenceBuildingId: 1 + Math.floor(index / 6) }));
+    const houses = Array.from({ length: 8 }, (_, index) => building(index + 1, BuildingType.House, {
+      occupants: residents.slice(index * 6, index * 6 + 6).map(person => person.id),
+    }));
+    const world = makeWorld(residents, [...houses, building(91, BuildingType.LeaderHouse, { completed: false, constructionProgress: 10 })], { worldMap: unbuildableWorldMap(),
+      resources: { wood: 500, stone: 200, gold: 500, iron: 150, food: 5000 } }, { leaderHouse: false });
+    expect(getOpenPlayerBeds(world)).toBe(0);
+    const decision = decideVirtualPlayerAction(world)!;
+    expect(decision.command).toMatchObject({ op: 'upgradeBuilding', buildingId: 1 });
+    expect(decision.reason).toContain('0 spare beds');
+    const applied = applyWorkerCommand(world, decision.command);
+    expect(applied.buildings.find(b => b.id === 1)?.level).toBe(2);
+    expect(getOpenPlayerBeds(applied)).toBe(2);
+    expect(decideVirtualPlayerAction({ ...world, resources: { ...world.resources, food: 1 } })?.command)
+      .not.toMatchObject({ op: 'upgradeBuilding', buildingId: 1 });
+  });
+
+  it('upgrades a staffed Lumber Mill during a wood shortage when no further plot exists', () => {
+    const world = makeWorld([human(1, { residenceBuildingId: 1, workerBuildingId: 2 })], [
+      building(1, BuildingType.House, { occupants: [1] }),
+      building(2, BuildingType.LumberMill, { occupants: [1] }),
+      building(3, BuildingType.LumberMill), building(4, BuildingType.Quarry),
+    ], { worldMap: unbuildableWorldMap(), resources: { wood: 93, stone: 200, gold: 500, iron: 150, food: 500 } });
+    const decision = decideVirtualPlayerAction(world)!;
+    expect(decision.command).toMatchObject({ op: 'upgradeBuilding', buildingId: 2 });
+    const applied = applyWorkerCommand(world, decision.command);
+    expect(applied.buildings.find(b => b.id === 2)?.level).toBe(2);
+    expect(applied.resources.wood).toBe(43);
+    expect(decideVirtualPlayerAction(applied)?.command).not.toMatchObject({ op: 'upgradeBuilding', buildingId: 2 });
+  });
+
+  it('ordinary paid repair leaves fuel for heating through a winter weekend', () => {
+    const world = makeWorld([human(1, { residenceBuildingId: 1, workerBuildingId: 2 })], [
+      building(1, BuildingType.House, { occupants: [1] }),
+      building(2, BuildingType.Farm, { occupants: [1] }),
+      building(3, BuildingType.LumberMill), building(4, BuildingType.Quarry),
+      building(5, BuildingType.Road, { health: 20 }), building(6, BuildingType.Road, { health: 30 }),
+    ], { tick: 291 * TICKS_PER_DAY, season: Season.Winter,
+      resources: { wood: 12, stone: 100, food: 500, gold: 500, iron: 150 } });
+    expect(decideVirtualPlayerAction(world)?.command.op ?? "").not.toMatch(/^repair/);
+    world.resources.wood = 13;
+    const decision = decideVirtualPlayerAction(world)!;
+    expect(decision.command).toMatchObject({ op: 'repairBuilding', buildingId: 5 });
+    const applied = applyWorkerCommand(world, decision.command);
+    expect(applied.resources.wood).toBe(3);
+  });
+
   it('never proposes an upgrade for a building whose level does nothing', () => {
     // A Church has no level benefit — no production block reads its level — so
     // `buildingTypeHasLevelBenefit` hides the upgrade and the bot must not buy it.
@@ -1665,38 +1768,78 @@ describe('virtual player remaining action surface', () => {
     });
   });
 
-  it('clears a redundant empty outbuilding when the village has no room left', () => {
-    const occupants = [1, 2, 3, 4, 5, 6];
-    const world = makeWorld(
-      [
-        ...occupants.map((id) => human(id, { residenceBuildingId: 1, workerBuildingId: 1 })),
-        human(7, { workerBuildingId: 1 }),
-      ],
-      [
+  it.each([BuildingType.Silo, BuildingType.Store, BuildingType.Road, BuildingType.Quarry])(
+    'does not demolish %s when removal cannot create a legal House plot', (type) => {
+      const occupants = [1, 2, 3, 4, 5, 6];
+      const world = makeWorld([
+        ...occupants.map(id => human(id, { residenceBuildingId: 1 })), human(7),
+      ], [
         building(1, BuildingType.House, { occupants }),
-        building(3, BuildingType.Quarry, { occupants: [] }),
-        building(4, BuildingType.Quarry, { occupants: [] }),
-        building(5, BuildingType.FishingSpot, { x: 400, y: 200 }),
-      ],
-      { worldMap: unbuildableWorldMap() },
-    );
+        building(3, type, { x: 400, y: 200 }),
+        building(4, type, { x: 500, y: 200 }),
+      ], {
+        worldMap: unbuildableWorldMap(),
+        resources: { wood: 500, stone: 500, gold: 500, food: 5000, iron: 200 },
+      });
+      const decision = decideVirtualPlayerAction(world)?.command;
+      expect(decision).toMatchObject({ op: 'upgradeBuilding', buildingId: 1 });
+    },
+  );
 
-    const decision = decideVirtualPlayerAction(world)!;
+  it.each([
+    [BuildingType.Quarry, false, true],
+    [BuildingType.Quarry, true, false],
+    [BuildingType.Silo, false, false],
+    [BuildingType.Store, false, false],
+    [BuildingType.Farm, true, false],
+    [BuildingType.Road, false, false],
+  ] as const)(
+    'clears %s (shortage: %s) only when redundant: %s', (type, shortage, redundant) => {
+      const occupants = [1, 2, 3, 4, 5, 6];
+      const world = makeWorld([
+        ...occupants.map(id => human(id, { residenceBuildingId: 1, x: 40, y: 40 })),
+        human(7, { x: 40, y: 40 }),
+      ], [
+        building(1, BuildingType.House, { x: 40, y: 40, occupants }),
+        building(3, type, { x: 100, y: 40 }),
+        building(4, type, { x: 180, y: 40 }),
+      ], { width: 280, height: 80, resources: { wood: 500, stone: 500, gold: 500, food: 5000, iron: 200 } },
+      { foodProducer: false });
+      const leaderHouse = world.buildings.find(site => site.type === BuildingType.LeaderHouse)!;
+      leaderHouse.x = 240;
+      leaderHouse.y = 40;
+      world.storageMax = computeStorageMax(world.buildings);
+      if (type === BuildingType.Silo || type === BuildingType.Store) {
+        const stock = type === BuildingType.Silo ? 'food' : 'wood';
+        world.resources[stock] = world.storageMax[stock] - 1;
+        const manual = applyWorkerCommand(structuredClone(world), { proto: WORKER_CMD_PROTO, op: 'demolishBuilding', buildingId: 3 });
+        expect(manual.storageMax[stock]).toBeLessThan(world.storageMax[stock]);
+        expect(manual.resources[stock]).toBeGreaterThan(manual.storageMax[stock]);
+        // A player's expressly chosen removal preserves stock, but cannot accept another harvest.
+        expect(getAvailableStorageHeadroom(manual, stock)).toBe(0);
+      }
+      if (shortage && type === BuildingType.Quarry) world.resources.stone = 50;
+      if (shortage && type === BuildingType.Farm) {
+        world.tick = 4 * TICKS_PER_DAY;
+        world.foodHistory = [1, 2, 3].map(day => ({ day, produced: { farms: 2 }, consumed: { meals: 30 } }));
+      }
 
-    expect(decision.command).toEqual({
-      proto: WORKER_CMD_PROTO,
-      op: 'demolishBuilding',
-      buildingId: 3,
-    });
-    expect(decision.reason).toContain('no room left to build');
-
-    const applied = applyWorkerCommand(world, decision.command);
-    expect(applied.buildings.some((building_) => building_.id === 3)).toBe(false);
-    // One duplicate is gone, so the step retires with it.
-    expect(decideVirtualPlayerAction(applied)?.command ?? null).not.toMatchObject({
-      op: 'demolishBuilding',
-    });
-  });
+      expect(canPlaceBuilding(world, BuildingType.House, 100, 40)).toBe(false);
+      const cleared = { ...world, buildings: world.buildings.filter(site => site.id !== 3) };
+      expect(canPlaceBuilding(cleared, BuildingType.House, 100, 40)).toBe(true);
+      const decision = decideVirtualPlayerAction(world)!;
+      if (!redundant) {
+        expect(decision.command).toMatchObject({ op: 'upgradeBuilding', buildingId: 1 });
+        return;
+      }
+      expect(decision.command).toEqual({ proto: WORKER_CMD_PROTO, op: 'demolishBuilding', buildingId: 3 });
+      const applied = applyWorkerCommand(world, decision.command);
+      expect(applied.buildings.some(site => site.id === 3)).toBe(false);
+      expect(decideVirtualPlayerAction(applied)?.command).toMatchObject({
+        op: 'startBuilding', type: BuildingType.House, x: 100, y: 40,
+      });
+    },
+  );
 
   it('never demolishes a home, however crowded the village is', () => {
     const first = [1, 2, 3, 4, 5, 6];

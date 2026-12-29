@@ -24,7 +24,7 @@ import { isPlayerHuman } from '../src/game/playerHuman';
 import { getWorkSchedule, getWorkScheduleHours } from '../src/game/workSchedule';
 import { setSimSeed, resetSimRng, enableSeededGlobalRandom } from '../src/game/simRng';
 import { tickDailyWorldEvents, tickYearBoundaryWorldEvents } from '../src/game/dailyWorldEvents';
-import { tickBuildingProgress, tickDailyBuildingEconomy } from '../src/game/dailyBuildingEconomy';
+import { tickBuildingProgress, tickDailyBuildingEconomy, tickWinterHeating } from '../src/game/dailyBuildingEconomy';
 import { getTradeHubCenter, tryAdvanceCaravanLeg } from '../src/game/tradeCaravans';
 import { respondToDiplomacyEvent } from '../src/game/rivalDiplomacy';
 import {
@@ -421,6 +421,38 @@ function loneProducerVillage(
   state.tick = tickAtDailyPhase(1, 'production') - 1;
   return { state, building };
 }
+
+describe('winter fuel priority', () => {
+  it('keeps all three dawns heated from Friday production without further wood income', () => {
+    const { state, building } = loneProducerVillage(BuildingType.Farm);
+    state.season = Season.Winter;
+    state.resources.wood = 3;
+    building.health = 90;
+    for (let day = 291; day <= 293; day++) {
+      state.tick = tickAtDailyPhase(day, 'construction');
+      tickBuildingProgress(state);
+      state.tick++;
+      expect(tickWinterHeating(state, 1, true)).toBe(true);
+      expect(state.resources.wood).toBe(293 - day);
+    }
+    expect(building.health).toBe(84);
+  });
+
+  it.each([[290, 2, 1], [291, 4, 3], [291, 5, 3], [359, 2, 0]])(
+    'day %i closes repairs with %i wood, retaining %i for the next production day', (day, wood, reserve) => {
+      const { state, building } = loneProducerVillage(BuildingType.Farm);
+      state.tick = tickAtDailyPhase(day, 'construction');
+      state.season = Season.Winter;
+      state.resources.wood = wood;
+      building.health = 90;
+      tickBuildingProgress(state);
+      expect(state.resources.wood).toBeGreaterThanOrEqual(reserve);
+      expect(building.health).toBe(wood >= reserve + 2 ? 93 : 88);
+      state.tick++;
+      expect(tickWinterHeating(state, 1, day !== 359)).toBe(true);
+    },
+  );
+});
 
 describe('M5 greenhouse food production reaches the economy ledger', () => {
   it('records staffed greenhouse output under its own ledger row', () => {
