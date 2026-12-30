@@ -6,7 +6,7 @@ import { getCurrentPathfinderTickCounters, resetPathfinderSession, setPathfindin
  */
 import { describe, expect, it } from 'vitest';
 import {
-  findPath, getPathGrid, getRouteObstruction, isExactWorldPointWalkable, isGroundWalkableAt,
+  findPath, getPathGrid, getReadOnlyPathGrid, getRouteObstruction, isExactWorldPointWalkable, isGroundWalkableAt,
   lineCrossesBlocked, setCurrentPathMap, steerWithPath, invalidateCommutePathsForWalker,
 } from '../src/game/pathfinding';
 import { BuildingType, PATH_CELL, TerrainType } from '../src/game/gameTypes';
@@ -23,6 +23,33 @@ function makeMap(width: number, height: number, seed: number, blocker: (x: numbe
 }
 
 describe('pathfinding', () => {
+  it('preserves directed diagonal routes across warm grids and topology changes', () => {
+    const map = makeMap(10, 10, 20261229, (x, y) => (x === 3 && y === 2) || (x === 2 && y === 3));
+    const grid = getPathGrid(map, []);
+    const projection = getReadOnlyPathGrid(map, []);
+    expect(getReadOnlyPathGrid(map, [])).toBe(projection);
+    const legs = [[1, 1, 8, 8], [8, 8, 1, 1], [1, 8, 8, 1], [8, 1, 1, 8]] as const;
+    for (const [sx, sy, tx, ty] of legs) {
+      const expected = findPath({ ...grid, blocked: grid.blocked.slice() }, sx, sy, tx, ty);
+      expect(expected).not.toBeNull();
+      expect(findPath(grid, sx, sy, tx, ty)).toEqual(expected);
+      expect(findPath(grid, sx, sy, tx, ty)).toEqual(expected);
+      expect(findPath(projection, sx, sy, tx, ty)).toEqual(expected);
+    }
+    const wall: Building = {
+      id: 501, type: BuildingType.House, x: 55, y: 50, width: 10, height: 100,
+      occupants: [], level: 1, constructionProgress: 100, completed: true, health: 100,
+      maxHealth: 100, spriteScale: 1, buildAnimTimer: 0,
+    };
+    const changed = getPathGrid(map, [wall]);
+    expect(changed).not.toBe(grid);
+    expect(findPath(changed, 1, 1, 8, 8)).toBeNull();
+    const mutable = { ...grid, blocked: grid.blocked.slice() };
+    expect(findPath(mutable, 1, 1, 8, 8)).not.toBeNull();
+    mutable.blocked.set(changed.blocked);
+    expect(findPath(mutable, 1, 1, 8, 8)).toBeNull();
+  });
+
   it('uses the single terrain walkability policy for shallow water, with a completed bridge exception', () => {
     const map = testWorldMap({
       tilesX: 10, tilesY: 10, seed: 20261127,

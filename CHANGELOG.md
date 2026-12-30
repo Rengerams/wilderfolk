@@ -2,6 +2,10 @@
 
 ## 0.6.5.3 [Unreleased]
 
+- **Fixed (29 Dec 2026):** Housing pressure excludes unoccupied reserved Leader’s House beds, so auto-play builds needed ordinary housing before settlers run out of assignable beds.
+
+- **Performance (29 Dec 2026):** Reuse exact directed diagonal clearance on stable navigation grids. One-off previews and caller-owned grids retain uncached checks.
+
 - **Fixed (27 Dec 2026):** Automatic repairs keep the wood needed for heating until the next workday, including weekends. Ordinary auto-play spending that already respects repair reserves also protects this fuel.
 
 - **Fixed (27 Dec 2026):** When an industrial shortage cannot be solved with a new workplace, auto-play can upgrade a staffed existing producer using the normal paid command.

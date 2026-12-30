@@ -3,7 +3,7 @@ import { BuildingType } from './gameTypes';
 import { getResidenceCapacity, isLeaderHouseResidence, isAssignableHome } from './housingModel';
 import { TICKS_PER_DAY } from './dayCycleClock';
 import { countHomelessSettlers, countResidentsInBuilding } from './housingModel';
-import { getOpenPlayerBeds } from './populationGrowth';
+import { getEffectiveBedCapacity, getOpenPlayerBeds } from './populationGrowth';
 import { isPlayerHuman } from './playerHuman';
 
 export interface HousingDiagnosticsSnapshot {
@@ -66,7 +66,8 @@ export function collectHousingDiagnostics(
     .reduce((sum, b) => sum + b.occupants.length, 0);
   const playerHouseBeds = totalBeds - leaderHouseBeds;
   const openBeds = getOpenPlayerBeds(state);
-  const pressureRatio = totalBeds <= 0 ? 1 : occupiedBeds / totalBeds;
+  const effectiveBeds = getEffectiveBedCapacity(state);
+  const pressureRatio = effectiveBeds <= 0 ? 1 : occupiedBeds / effectiveBeds;
 
   return {
     tick: state.tick,
