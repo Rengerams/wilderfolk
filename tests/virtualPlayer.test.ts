@@ -875,6 +875,26 @@ describe('virtual player decision engine', () => {
     });
   });
 
+  it('keeps winter heating fuel before starting ordinary research', () => {
+    const world = settledVillage(2, {
+      tick: 291 * TICKS_PER_DAY, season: Season.Winter,
+      resources: { wood: 12, stone: 200, food: 500, gold: 500, iron: 150 },
+      researchNodes: [researchNode()],
+    });
+
+    expect(decideVirtualPlayerAction(world)?.command.op).not.toBe('startResearch');
+    world.resources.wood = 13;
+    const decision = decideVirtualPlayerAction(world);
+    expect(decision?.command).toMatchObject({ op: 'startResearch', researchId: 'agriculture_1' });
+    expect(applyWorkerCommand(world, decision!.command).resources.wood).toBe(3);
+    const freeWorld = settledVillage(2, {
+      tick: 291 * TICKS_PER_DAY, season: Season.Winter,
+      resources: { wood: 0, stone: 200, food: 500, gold: 500, iron: 150 },
+      researchNodes: [researchNode({ cost: { wood: 0, stone: 0, food: 0, gold: 0, iron: 0 } })],
+    });
+    expect(decideVirtualPlayerAction(freeWorld)?.command).toMatchObject({ op: 'startResearch', researchId: 'agriculture_1' });
+  });
+
   it('researches the node that unlocks the building it wants, not the first one listed', () => {
     // The bot must research the node that unlocks the building it wants: the Agriculture chain
     // comes first in the game's order and would never reach the Blacksmith's `forestry_1` gate.
@@ -1113,6 +1133,19 @@ describe('virtual player remaining action surface', () => {
     const build = decideVirtualPlayerAction(world)!;
     expect(build.command).toMatchObject({ op: 'startBuilding', type: BuildingType.Hospital });
     expect(applyWorkerCommand(world, build.command).buildings.some(site => site.type === BuildingType.Hospital)).toBe(true);
+  });
+
+  it('keeps medical emergency research available when heating wood is short', () => {
+    const world = makeWorld(
+      [human(1, { residenceBuildingId: 1, workerBuildingId: 2 })],
+      [building(1, BuildingType.House, { occupants: [1] }), building(2, BuildingType.Farm, { occupants: [1] }),
+        building(3, BuildingType.Mansion, { level: 3 })],
+      { tick: 291 * TICKS_PER_DAY, season: Season.Winter,
+        resources: { wood: 12, stone: 200, food: 500, gold: 500, iron: 150 },
+        researchNodes: [researchNode({ id: 'medicine_1', type: ResearchType.Medicine })],
+        storyFlags: { local_illness_warned_day: 291, local_illness_building_id: 1, local_illness_closed_day: -1 } },
+    );
+    expect(decideVirtualPlayerAction(world)?.command).toMatchObject({ op: 'startResearch', researchId: 'medicine_1' });
   });
 
   it('repairs multiple eligible buildings with one command and pays for each', () => {
