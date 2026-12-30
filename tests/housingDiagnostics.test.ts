@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BuildingType, EntityType, MapSize } from '../src/game/gameTypes';
 import { initGame } from '../src/game/gameEngine';
 import { collectHousingDiagnostics, isHousingDiagnosticsHealthy } from '../src/game/housingDiagnostics';
+import { building, human } from '../src/test/factories';
 
 function house(id: number, occupants: number[] = []) {
   return {
@@ -19,6 +20,21 @@ function house(id: number, occupants: number[] = []) {
 }
 
 describe('housing diagnostics', () => {
+  it('excludes vacant reserved leader beds when reporting housing pressure', () => {
+    const state = initGame({ villageName: 'HousingPressure', size: MapSize.Medium });
+    const home = building(1, BuildingType.House);
+    const manor = building(2, BuildingType.LeaderHouse);
+    const residents = Array.from({ length: 6 }, (_, index) => human(index + 10, { residenceBuildingId: home.id }));
+    home.occupants = residents.map((resident) => resident.id);
+    state.entities = residents;
+    state.buildings = [home, manor];
+
+    const snapshot = collectHousingDiagnostics(state);
+
+    expect(snapshot.openBeds).toBe(0);
+    expect(snapshot.housingPressure).toBe('critical');
+  });
+
   it('reports beds, open capacity and healthy references from authoritative state', () => {
     const state = initGame({ villageName: 'HousingVale', size: MapSize.Medium });
     state.buildings = [house(1)];

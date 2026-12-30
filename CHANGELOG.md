@@ -2,6 +2,8 @@
 
 ## 0.6.5.3 [Unreleased]
 
+- **Fixed (30 Dec 2026):** Housing pressure excludes vacant beds reserved for the leader's household, so full ordinary homes no longer appear comfortable and auto-play can prepare more housing.
+
 - **Fixed (27 Dec 2026):** Automatic repairs keep the wood needed for heating until the next workday, including weekends. Ordinary auto-play spending that already respects repair reserves also protects this fuel.
 
 - **Fixed (27 Dec 2026):** When an industrial shortage cannot be solved with a new workplace, auto-play can upgrade a staffed existing producer using the normal paid command.
