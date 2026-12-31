@@ -8,7 +8,7 @@
 - Reporter: player screenshot and Huge-map save
 - Area: terrain renderer
 - Owner module: `src/game/renderer/terrain.ts`
-- Related PR/commit: pending
+- Related PR/commit: PR #319
 
 ## Status history
 - 2026-12-31 — reproduced in a focused renderer test and fixed locally.
