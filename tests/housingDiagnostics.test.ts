@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BuildingType, EntityType, MapSize } from '../src/game/gameTypes';
 import { initGame } from '../src/game/gameEngine';
 import { collectHousingDiagnostics, isHousingDiagnosticsHealthy } from '../src/game/housingDiagnostics';
+import { human } from '../src/test/factories';
 
 function house(id: number, occupants: number[] = []) {
   return {
@@ -35,6 +36,22 @@ describe('housing diagnostics', () => {
     state.buildings = [house(1, [9999])];
     const snapshot = collectHousingDiagnostics(state);
     expect(snapshot.occupantListMismatches).toBe(1);
+    expect(isHousingDiagnosticsHealthy(snapshot)).toBe(false);
+  });
+
+  it('counts cursed residents while detecting missing, dead and mismatched occupants', () => {
+    const state = initGame({ villageName: 'HousingCensus', size: MapSize.Medium });
+    const resident = human(10, { residenceBuildingId: 1 });
+    const cursed = human(11, { type: EntityType.Werewolf, moonHowlerCursed: true, residenceBuildingId: 1 });
+    const dead = human(12, { alive: false, residenceBuildingId: 1 });
+    const elsewhere = human(13, { residenceBuildingId: 2 });
+    state.entities = [resident, cursed, dead, elsewhere];
+    state.buildings = [house(1, [10, 11, 12, 13, 9999]), house(2, [13])];
+
+    const snapshot = collectHousingDiagnostics(state);
+
+    expect(snapshot.occupiedBeds).toBe(3);
+    expect(snapshot.occupantListMismatches).toBe(3);
     expect(isHousingDiagnosticsHealthy(snapshot)).toBe(false);
   });
 

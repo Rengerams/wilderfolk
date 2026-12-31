@@ -2,7 +2,7 @@ import type { WorldState } from './gameTypes';
 import { BuildingType } from './gameTypes';
 import { getResidenceCapacity, isLeaderHouseResidence, isAssignableHome } from './housingModel';
 import { TICKS_PER_DAY } from './dayCycleClock';
-import { countHomelessSettlers, countResidentsInBuilding } from './housingModel';
+import { buildResidenceOccupancy, countHomelessSettlers } from './housingModel';
 import { getEffectiveBedCapacity, getOpenPlayerBeds } from './populationGrowth';
 import { isPlayerHuman } from './playerHuman';
 
@@ -43,8 +43,13 @@ export function collectHousingDiagnostics(
   const residences = state.buildings.filter(isAssignableHome);
   const residenceById = new Map(residences.map((b) => [b.id, b]));
   const playerHumans = state.entities.filter((e) => e.alive && isPlayerHuman(e));
+  const occupancy = buildResidenceOccupancy(state.entities);
+  const entityById = new Map<number, (typeof state.entities)[number]>();
+  for (const entity of state.entities) {
+    if (!entityById.has(entity.id)) entityById.set(entity.id, entity);
+  }
   const totalBeds = residences.reduce((sum, b) => sum + getResidenceCapacity(b), 0);
-  const occupiedBeds = residences.reduce((sum, b) => sum + countResidentsInBuilding(state.entities, b.id), 0);
+  const occupiedBeds = residences.reduce((sum, b) => sum + (occupancy.get(b.id) ?? 0), 0);
   // Deliberately the raw **list** length beside capacity: this pair reports the occupant list's own
   // integrity, which `occupantListMismatches` below then explains. `occupiedBeds` is the owner's count.
   const overCapacityResidences = residences.filter((b) => b.occupants.length > getResidenceCapacity(b)).length;
@@ -54,7 +59,7 @@ export function collectHousingDiagnostics(
   ).length;
   const occupantListMismatches = residences.reduce((sum, building) => sum + building.occupants.filter(
     (id) => {
-      const human = state.entities.find((e) => e.id === id);
+      const human = entityById.get(id);
       return !human || !human.alive || human.residenceBuildingId !== building.id;
     },
   ).length, 0);
