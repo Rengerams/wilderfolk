@@ -875,6 +875,26 @@ describe('virtual player decision engine', () => {
     });
   });
 
+  it('keeps winter heating fuel before starting ordinary research', () => {
+    const world = settledVillage(2, {
+      tick: 291 * TICKS_PER_DAY, season: Season.Winter,
+      resources: { wood: 12, stone: 200, food: 500, gold: 500, iron: 150 },
+      researchNodes: [researchNode()],
+    });
+
+    expect(decideVirtualPlayerAction(world)?.command.op).not.toBe('startResearch');
+    world.resources.wood = 13;
+    const decision = decideVirtualPlayerAction(world);
+    expect(decision?.command).toMatchObject({ op: 'startResearch', researchId: 'agriculture_1' });
+    expect(applyWorkerCommand(world, decision!.command).resources.wood).toBe(3);
+    const freeWorld = settledVillage(2, {
+      tick: 291 * TICKS_PER_DAY, season: Season.Winter,
+      resources: { wood: 0, stone: 200, food: 500, gold: 500, iron: 150 },
+      researchNodes: [researchNode({ cost: { wood: 0, stone: 0, food: 0, gold: 0, iron: 0 } })],
+    });
+    expect(decideVirtualPlayerAction(freeWorld)?.command).toMatchObject({ op: 'startResearch', researchId: 'agriculture_1' });
+  });
+
   it('researches the node that unlocks the building it wants, not the first one listed', () => {
     // The bot must research the node that unlocks the building it wants: the Agriculture chain
     // comes first in the game's order and would never reach the Blacksmith's `forestry_1` gate.
@@ -1113,6 +1133,19 @@ describe('virtual player remaining action surface', () => {
     const build = decideVirtualPlayerAction(world)!;
     expect(build.command).toMatchObject({ op: 'startBuilding', type: BuildingType.Hospital });
     expect(applyWorkerCommand(world, build.command).buildings.some(site => site.type === BuildingType.Hospital)).toBe(true);
+  });
+
+  it('keeps medical emergency research available when heating wood is short', () => {
+    const world = makeWorld(
+      [human(1, { residenceBuildingId: 1, workerBuildingId: 2 })],
+      [building(1, BuildingType.House, { occupants: [1] }), building(2, BuildingType.Farm, { occupants: [1] }),
+        building(3, BuildingType.Mansion, { level: 3 })],
+      { tick: 291 * TICKS_PER_DAY, season: Season.Winter,
+        resources: { wood: 12, stone: 200, food: 500, gold: 500, iron: 150 },
+        researchNodes: [researchNode({ id: 'medicine_1', type: ResearchType.Medicine })],
+        storyFlags: { local_illness_warned_day: 291, local_illness_building_id: 1, local_illness_closed_day: -1 } },
+    );
+    expect(decideVirtualPlayerAction(world)?.command).toMatchObject({ op: 'startResearch', researchId: 'medicine_1' });
   });
 
   it('repairs multiple eligible buildings with one command and pays for each', () => {
@@ -1446,6 +1479,61 @@ describe('virtual player remaining action surface', () => {
     const applied = applyWorkerCommand(world, decision.command);
     expect(applied.buildings.find(b => b.id === 2)?.level).toBe(2);
     expect(applied.resources.wood).toBe(43);
+    expect(decideVirtualPlayerAction(applied)?.command).not.toMatchObject({ op: 'upgradeBuilding', buildingId: 2 });
+  });
+
+  it.each([[93, 0, true], [59, 0, false], [120, 0, false], [120, 291, true], [62, 291, false]] as const)('recovers a short wood shelf while another mill is unfinished (%i wood, day %i)', (wood, day, shouldUpgrade) => {
+    const world = makeWorld([human(1, { residenceBuildingId: 1, workerBuildingId: 2 })], [
+      building(1, BuildingType.House, { occupants: [1] }),
+      building(2, BuildingType.LumberMill, { occupants: [1] }),
+      building(3, BuildingType.LumberMill, { completed: false, constructionProgress: 19.8 }),
+      building(4, BuildingType.Quarry),
+    ], { worldMap: unbuildableWorldMap(), tick: day * TICKS_PER_DAY, season: day ? Season.Winter : Season.Spring,
+      resources: { wood, stone: 200, gold: 500, iron: 150, food: 500 } });
+    const decision = decideVirtualPlayerAction(world);
+    if (shouldUpgrade) {
+      expect(decision?.command).toMatchObject({ op: 'upgradeBuilding', buildingId: 2 });
+      const applied = applyWorkerCommand(world, decision!.command);
+      expect(applied.resources.wood).toBe(wood - 50);
+      expect(applied.buildings.find(b => b.id === 2)?.level).toBe(2);
+      expect(applied.buildings.find(b => b.id === 3)?.constructionProgress).toBe(19.8);
+      expect(decision?.reason).toContain('another producer is still going up');
+      if (day) expect(decision?.reason).toContain('117 wood outside the heating reserve');
+    } else {
+      expect(decision?.command).not.toMatchObject({ op: 'upgradeBuilding', buildingId: 2 });
+    }
+    expect(decision?.command).not.toMatchObject({ op: 'startBuilding', type: BuildingType.LumberMill });
+  });
+
+  it('expands a full wood shelf before adding another mill when winter reserve consumes its capacity', () => {
+    const residents = Array.from({ length: 1200 }, (_, index) => human(index + 1, {
+      residenceBuildingId: 1000 + Math.floor(index / 6), workerBuildingId: index < 3 ? 2 : undefined,
+    }));
+    const houses = Array.from({ length: 250 }, (_, index) => building(1000 + index, BuildingType.House, {
+      x: 20 + (index % 20) * 55, y: 20 + Math.floor(index / 20) * 50,
+      occupants: residents.slice(index * 6, index * 6 + 6).map(person => person.id),
+    }));
+    const silos = Array.from({ length: 14 }, (_, index) => building(2000 + index, BuildingType.Silo, {
+      x: 40 + index * 75, y: 720,
+    }));
+    const state = makeWorld(residents, [...houses, ...silos,
+      building(2, BuildingType.LumberMill, { x: 600, y: 690, occupants: [1, 2, 3] }),
+      building(3, BuildingType.Road, { x: 600, y: 825 }),
+    ], { tick: 291 * TICKS_PER_DAY, season: Season.Winter,
+      nextBuildingId: 3000, resources: { wood: 800, stone: 200, gold: 500, iron: 150, food: 20_000 },
+      foodHistory: [288, 289, 290].map(day => ({ day, produced: { farms: 42_000 }, consumed: { meals: 8400 } })),
+    });
+    expect(computeStorageMax(state.buildings).wood).toBe(800);
+    expect(getOpenPlayerBeds(state)).toBeGreaterThanOrEqual(300);
+    const decision = decideVirtualPlayerAction(state);
+    expect(decision?.command, JSON.stringify(decision)).toMatchObject({ op: 'startBuilding', type: BuildingType.Store });
+    expect(decision?.reason).toContain('heating reserve');
+    expect(virtualPlayerWaitingReason(state)).toContain('80 wood outside the heating reserve');
+    const applied = applyWorkerCommand(state, decision!.command);
+    expect(applied.resources.wood).toBe(765);
+    expect(applied.buildings.some(site => site.type === BuildingType.Store && !site.completed)).toBe(true);
+    expect(decideVirtualPlayerAction(applied)?.command).not.toMatchObject({ op: 'startBuilding', type: BuildingType.Store });
+    expect(decideVirtualPlayerAction(applied)?.command).not.toMatchObject({ op: 'startBuilding', type: BuildingType.LumberMill });
     expect(decideVirtualPlayerAction(applied)?.command).not.toMatchObject({ op: 'upgradeBuilding', buildingId: 2 });
   });
 

@@ -2,11 +2,13 @@
 
 **2026-12-31 — [Zoomed-out terrain shows black gaps](../bug_report/2026-12-31-zoomed-out-terrain-gaps.md):** fixed locally; coarse previews and bounded recent ground retention reduce empty patches while panning.
 
+**2026-12-30 — [Research spends winter heating fuel](../bug_report/2026-12-30-research-spends-winter-heating-fuel.md):** resolved locally; ordinary auto-play research preserves the heating reserve.
+
 **2026-12-29 — [Reserved manor beds mask housing pressure](../bug_report/2026-12-29-reserved-manor-masks-housing-pressure.md):** resolved locally; ordinary housing priority uses effective capacity; targeted regressions pass, annual verification pending.
 
 **2026-12-27 — [Automatic repairs consume heating fuel](../bug_report/2026-12-27-winter-repair-consumes-heating-fuel.md):** resolved locally; preserve paid heating through the next production workday.
 
-**2026-12-27 — [Material shortages ignore staffed upgrades](../bug_report/2026-12-27-autoplay-stalled-material-upgrades.md):** resolved locally; use a normal paid upgrade when a new producer is unavailable.
+**2026-12-27 — [Material shortages ignore staffed upgrades](../bug_report/2026-12-27-autoplay-stalled-material-upgrades.md):** resolved locally; paid staffed upgrades also recover shortages during pending construction; winter fuel is excluded from spendable wood.
 
 **2026-12-27 — [Spare-bed expansion dead end](../bug_report/2026-12-27-autoplay-spare-bed-upgrade-dead-end.md):** resolved locally; expand eligible homes before homelessness when food and materials permit.
 
