@@ -2,6 +2,8 @@
 
 ## 0.6.5.3 [Unreleased]
 
+- **Fixed (31 Dec 2026):** When a near-full wood shelf cannot hold the winter heating reserve plus the minimum stock, auto-play prioritizes affordable storage instead of adding or upgrading a producer.
+
 - **Fixed (30 Dec 2026):** Auto-play can upgrade a staffed producer during an urgent shortage while another is under construction. Wood pressure excludes the reserved winter fuel, and upgrades retain their actual costs and repair/heating reserves.
 
 - **Fixed (30 Dec 2026):** Auto-play preserves winter heating fuel when starting ordinary research; emergency medical research remains available.

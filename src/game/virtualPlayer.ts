@@ -805,7 +805,7 @@ function industryDemands(state: WorldState) {
   const limits = computeStorageMax(state.buildings);
   const wanted = wantedProducerCount(state, VirtualPlayer.SETTLERS_PER_INDUSTRY_PRODUCER);
   const heatingReserve = winterHeatingReserve(state.tick, playerHumanCount(state.entities));
-  return INDUSTRY_BUILD_ORDER.map((entry) => {
+  const demands = INDUSTRY_BUILD_ORDER.map((entry) => {
     const stock = state.resources[entry.stock] ?? 0;
     const store = entry.type === BuildingType.Store;
     const owned = state.buildings.filter(building => building.type === entry.type);
@@ -815,18 +815,23 @@ function industryDemands(state: WorldState) {
     const short = store ? needsAdditionalStore(state, limits) : available < entry.minimumStock;
     const saturated = storageNearlyFull(state, entry.stock, VirtualPlayer.INDUSTRY_STORAGE_PRESSURE_RATIO, limits);
     const stocked = stock >= wanted * entry.minimumStock * VirtualPlayer.INDUSTRY_AHEAD_STOCK_MULTIPLIER;
+    const capacityLimited = reserved > 0 && short && saturated && limits[entry.stock] < reserved + entry.minimumStock;
     const scaling = !store && built >= 1 && built < wanted && (short || (!saturated && !stocked));
     const stockDescription = `${Math.floor(available)} ${entry.stock}${reserved > 0 ? ' outside the heating reserve' : ''}`;
-    return { entry, stockDescription, store, owned, built, short, scaling };
-  }).filter(demand => demand.short || demand.scaling)
-    .sort((a, b) => Number(a.store) - Number(b.store) || Number(b.short) - Number(a.short));
+    return { entry, stockDescription, store, owned, built, short, scaling, capacityLimited };
+  }).filter(demand => demand.short || demand.scaling);
+  const storageRecovery = demands.some(demand => demand.capacityLimited);
+  return demands.sort((a, b) => (storageRecovery ? Number(b.store) - Number(a.store) : Number(a.store) - Number(b.store))
+    || Number(b.short) - Number(a.short));
 }
 
 /** One industry owner, evaluated separately for actual producers and late storage expansion. */
-function decideIndustry(state: WorldState, storeOnly = false): VirtualPlayerDecision | null {
+function decideIndustry(state: WorldState, storeOnly = false, allowStorageRecovery = false): VirtualPlayerDecision | null {
   const underConstruction = INDUSTRY_BUILD_ORDER.some((entry) => isUnderConstruction(state, entry.type));
-  for (const { entry, stockDescription, store, owned, short, scaling } of industryDemands(state)) {
-    if (store !== storeOnly) continue;
+  const demands = industryDemands(state);
+  const storageRecovery = demands.some(demand => demand.capacityLimited);
+  for (const { entry, stockDescription, store, owned, short, scaling, capacityLimited } of demands) {
+    if (capacityLimited || (store !== storeOnly && !(store && allowStorageRecovery && storageRecovery))) continue;
     if (underConstruction && (store || !short)) continue;
     const pending = owned.some(building => !building.completed);
     let mayBuild = !pending;
@@ -858,7 +863,9 @@ function decideIndustry(state: WorldState, storeOnly = false): VirtualPlayerDeci
     return {
       command: { proto: WORKER_CMD_PROTO, op: 'startBuilding', type: entry.type, x: spot.x, y: spot.y, rotation: 0 },
       reason: store
-        ? 'build a Store — wood, stone or iron storage is nearing capacity'
+        ? storageRecovery
+          ? 'build a Store — wood storage cannot hold the heating reserve and minimum stock'
+          : 'build a Store — wood, stone or iron storage is nearing capacity'
         : short
         ? `build a ${BUILDING_CONFIGS[entry.type].label} — only ${stockDescription} left`
         : `build a ${BUILDING_CONFIGS[entry.type].label} — ${owned.length} for ${adultSettlerCount(state)} adults`,
@@ -1656,7 +1663,7 @@ export function decideVirtualPlayerAction(state: WorldState): VirtualPlayerDecis
     ?? decideRepairs(state, true)
     ?? decideCivic(state, true)
     ?? decideResearch(state, true)
-    ?? decideIndustry(state)
+    ?? decideIndustry(state, false, !housingReserveShortage)
     ?? decideCivic(state)
     ?? decideResearch(state)
     ?? decideFestival(state)
@@ -1737,6 +1744,10 @@ export function virtualPlayerWaitingReason(state: WorldState): string | null {
     .map((entry) => entry.type)
     .find((type) => isUnderConstruction(state, type));
   const demands = industryDemands(state);
+  const capacityLimited = demands.find(demand => demand.capacityLimited);
+  if (capacityLimited) {
+    return `${capacityLimited.stockDescription} left — wood storage cannot hold the heating reserve and minimum stock; ${buildingNow ? `${BUILDING_CONFIGS[buildingNow].label} is still going up` : buildingBlockReason(state, BuildingType.Store, true)}`;
+  }
 
   // An unmanned producer is a concrete blocker; the ladder cannot crew it itself.
   for (const { entry, stockDescription, store, short, owned } of demands) {
