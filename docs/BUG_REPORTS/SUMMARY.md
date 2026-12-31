@@ -6,7 +6,7 @@
 
 **2026-12-27 — [Automatic repairs consume heating fuel](../bug_report/2026-12-27-winter-repair-consumes-heating-fuel.md):** resolved locally; preserve paid heating through the next production workday.
 
-**2026-12-27 — [Material shortages ignore staffed upgrades](../bug_report/2026-12-27-autoplay-stalled-material-upgrades.md):** resolved locally; use a normal paid upgrade when a new producer is unavailable.
+**2026-12-27 — [Material shortages ignore staffed upgrades](../bug_report/2026-12-27-autoplay-stalled-material-upgrades.md):** resolved locally; paid staffed upgrades also recover shortages during pending construction; winter fuel is excluded from spendable wood.
 
 **2026-12-27 — [Spare-bed expansion dead end](../bug_report/2026-12-27-autoplay-spare-bed-upgrade-dead-end.md):** resolved locally; expand eligible homes before homelessness when food and materials permit.
 
