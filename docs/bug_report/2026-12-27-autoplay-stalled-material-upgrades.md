@@ -11,6 +11,7 @@
 
 ## Status history
 - 2026-12-27 — verified annual save and fixed shared staffed-upgrade selection.
+- 2026-12-30 — merged #315 annual evidence revealed a remaining bypass while a same-type producer is unfinished; two focused cases reproduced the defect and were corrected.
 
 ## Evidence and reproduction
 The [360-day producer run](https://github.com/Rengerams/wilderfolk/actions/runs/52054778456) ended with 93 wood, 12 completed staffed level-one Lumber Mills and no pending mill. No new legal commutable producer was found by the bot. Its exact final synthetic save proposed an unrelated trade route despite the wood shortage and 180 idle settlers. The normal late upgrade rung refuses while there are idle settlers or housing reserve pressure. The new proposal upgrades Lumber Mill #17 from level one to two, retaining its three workers, spending exactly 50 wood (93 to 43), with zero invariant violations on applying the worker command. The new selector is shared with the existing food-staff upgrade rung.
@@ -23,3 +24,13 @@ None.
 
 ## Verification
 The actual final synthetic save accepts the paid command. The regression fixture exercises the blocked-plot/shortage case and refuses a second unaffordable upgrade. Seven affected suites: 239 tests passed. No claim of repaired annual balance until the subsequent run completes.
+
+## Follow-up, 2026-12-30
+
+[The exact #315 producer year](https://github.com/Rengerams/wilderfolk/actions/runs/52626575049) showed 14 staffed level-one mills and one pending mill at D300 (113 wood, 559 residents) through D314 (117 wood, 582 residents). D308 lacked one wood for heating. D360 ended at two wood, with 18 staffed level-one mills and a 19.8%-completed mill. This is evidence of material pressure, not proof that the pending construction alone caused every heating miss.
+
+`decideIndustry` returned early whenever it found an unfinished producer of the same type, before its existing upgrade fallback. `industryDemands` compared winter wood against the raw shelf, including already-committed heating fuel. The shortage projection now subtracts the existing heating reserve for wood only; capacity fullness still uses physical stock. The placement branch continues to forbid duplicate unfinished producers, while the shared paid upgrade fallback is allowed during a shortage. Costs, crew eligibility, reserve floor, storage caps, construction and output are unchanged.
+
+The table in `tests/virtualPlayer.test.ts` (pending site at 19.8%) failed on the parent with 93 wood in spring and 120 wood on the winter weekend. It verifies the actual worker command, its 50-wood cost and unchanged construction progress, and refuses duplicate starts, non-shortage upgrades and upgrades that would spend protected heating/repair fuel. Both red cases and all three controls now pass. Four focused suites: 184 tests passed. A fresh year is required to quantify the colony-level outcome; no guarantee of eliminating every unheated day is made.
+
+Full local verification on merged #315: 502 standard files, 4,004 tests passed; all four TypeScript configs, type-aware lint, actual production bundle, Knip, strict import cycles, source guards and owner/semantic duplicate gates passed. The sandbox denied tsx CLI IPC; the equivalent direct DNA command passed. The annual run remains pending integration.

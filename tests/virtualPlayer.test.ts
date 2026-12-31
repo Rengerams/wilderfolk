@@ -1482,6 +1482,29 @@ describe('virtual player remaining action surface', () => {
     expect(decideVirtualPlayerAction(applied)?.command).not.toMatchObject({ op: 'upgradeBuilding', buildingId: 2 });
   });
 
+  it.each([[93, 0, true], [59, 0, false], [120, 0, false], [120, 291, true], [62, 291, false]] as const)('recovers a short wood shelf while another mill is unfinished (%i wood, day %i)', (wood, day, shouldUpgrade) => {
+    const world = makeWorld([human(1, { residenceBuildingId: 1, workerBuildingId: 2 })], [
+      building(1, BuildingType.House, { occupants: [1] }),
+      building(2, BuildingType.LumberMill, { occupants: [1] }),
+      building(3, BuildingType.LumberMill, { completed: false, constructionProgress: 19.8 }),
+      building(4, BuildingType.Quarry),
+    ], { worldMap: unbuildableWorldMap(), tick: day * TICKS_PER_DAY, season: day ? Season.Winter : Season.Spring,
+      resources: { wood, stone: 200, gold: 500, iron: 150, food: 500 } });
+    const decision = decideVirtualPlayerAction(world);
+    if (shouldUpgrade) {
+      expect(decision?.command).toMatchObject({ op: 'upgradeBuilding', buildingId: 2 });
+      const applied = applyWorkerCommand(world, decision!.command);
+      expect(applied.resources.wood).toBe(wood - 50);
+      expect(applied.buildings.find(b => b.id === 2)?.level).toBe(2);
+      expect(applied.buildings.find(b => b.id === 3)?.constructionProgress).toBe(19.8);
+      expect(decision?.reason).toContain('another producer is still going up');
+      if (day) expect(decision?.reason).toContain('117 wood outside the heating reserve');
+    } else {
+      expect(decision?.command).not.toMatchObject({ op: 'upgradeBuilding', buildingId: 2 });
+    }
+    expect(decision?.command).not.toMatchObject({ op: 'startBuilding', type: BuildingType.LumberMill });
+  });
+
   it('ordinary paid repair leaves fuel for heating through a winter weekend', () => {
     const world = makeWorld([human(1, { residenceBuildingId: 1, workerBuildingId: 2 })], [
       building(1, BuildingType.House, { occupants: [1] }),
