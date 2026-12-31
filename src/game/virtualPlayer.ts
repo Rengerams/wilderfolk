@@ -214,6 +214,13 @@ function canAffordKeepingRepair(state: WorldState, cost: Partial<Resources>): bo
   });
 }
 
+/** Ordinary spending cannot consume the wood needed before the next production day. */
+function canAffordKeepingHeating(state: WorldState, cost: Partial<Resources>): boolean {
+  if (!canAfford(state, cost)) return false;
+  const wood = cost.wood ?? 0;
+  return wood <= 0 || state.resources.wood - wood >= winterHeatingReserve(state.tick, playerHumanCount(state.entities));
+}
+
 /**
  * The floor every *optional* build leaves behind: the repair owner's materials (`REPAIR_COST`) and
  * the food buffer, so building ahead can never leave a damaged building unrepairable.
@@ -709,7 +716,7 @@ function decideResearch(state: WorldState, medicalOnly = false): VirtualPlayerDe
   const need = neededResearch(state, medicalOnly);
   if (need && canStartResearch(state, need.nodeId)) {
     const node = state.researchNodes.find((candidate) => candidate.id === need.nodeId)!;
-    return {
+    if (medicalOnly || canAffordKeepingHeating(state, node.cost)) return {
       command: { proto: WORKER_CMD_PROTO, op: 'startResearch', researchId: need.nodeId },
       reason: `research ${node.name} — it unlocks the ${BUILDING_CONFIGS[need.forType].label}${medicalOnly ? ' during local medical pressure' : ''}`,
     };
@@ -717,7 +724,7 @@ function decideResearch(state: WorldState, medicalOnly = false): VirtualPlayerDe
 
   if (medicalOnly) return null;
   for (const node of state.researchNodes) {
-    if (!canStartResearch(state, node.id)) continue;
+    if (!canStartResearch(state, node.id) || !canAffordKeepingHeating(state, node.cost)) continue;
     return {
       command: { proto: WORKER_CMD_PROTO, op: 'startResearch', researchId: node.id },
       reason: `research ${node.name} — nothing in progress`,
