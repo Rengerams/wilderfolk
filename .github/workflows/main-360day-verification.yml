@@ -1,0 +1,118 @@
+name: PR 320 — capacity recovery annual verification
+on:
+  push:
+    branches: [verify/winter-storage-annual-20261231]
+permissions:
+  contents: read
+jobs:
+  producer-growth:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 8b7ba03d259c5b50b30d5706ee561ee6262d200d
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '26.12.1'
+          cache: npm
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      - name: Add read-only daily material and demolition observations to the harness
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+          p=Path(sys.argv[1] if len(sys.argv)>1 else 'scripts/run-full-year.mts')
+          s=p.read_text()
+          def replace_once(a,b):
+              global s
+              if s.count(a)!=1:
+                  raise SystemExit('unexpected harness anchor: '+repr(a))
+              s=s.replace(a,b)
+          replace_once("import { EntityType, MapSize } from '../src/game/gameTypes';", "import { BuildingType, EntityType, MapSize } from '../src/game/gameTypes';\nimport { buildSaveData } from '../src/game/saveLoad';\nimport { createInitialViewForWorld } from '../src/game/viewState';")
+          replace_once("  const operation = applyColonyBotAction(world);", """  const previousBuildings = world.buildings;
+            const previousCapacity = { ...world.storageMax };
+            const previousWood = world.resources.wood;
+            const operation = applyColonyBotAction(world);
+            if (operation && previousWood !== world.resources.wood) {
+              writeLog({ kind: 'verification-bot-wood-change', tick: world.tick,
+                day: Math.floor(world.tick / TICKS_PER_DAY), operation,
+                before: previousWood, after: world.resources.wood });
+            }
+            if (operation === 'demolishBuilding') {
+              const currentIds = new Set(world.buildings.map(site => site.id));
+              const removed = previousBuildings.filter(site => !currentIds.has(site.id));
+              writeLog({ kind: 'verification-demolition', tick: world.tick,
+                day: Math.floor(world.tick / TICKS_PER_DAY), removed: removed.map(site => ({ id: site.id, type: site.type, level: site.level })),
+                capacityBefore: previousCapacity, capacityAfter: world.storageMax, resources: world.resources });
+            }""")
+          replace_once("    if (!checkpoints.has(tick)) continue;", """    if (world.tick % TICKS_PER_DAY === 0) {
+                const materialSites = world.buildings.filter(site =>
+                  [BuildingType.LumberMill, BuildingType.Quarry, BuildingType.Mine, BuildingType.Store,
+                    BuildingType.WoodStorehouse, BuildingType.Barn, BuildingType.Silo,
+                    BuildingType.Farm, BuildingType.Greenhouse, BuildingType.FishingSpot].includes(site.type));
+                const sites: Record<string, { complete: number; pending: number; assigned: number; staffed: number; levels: Record<number, number> }> = {};
+                for (const site of materialSites) {
+                  const tally = sites[site.type] ??= { complete: 0, pending: 0, assigned: 0, staffed: 0, levels: {} };
+                  if (site.completed) {
+                    tally.complete++;
+                    tally.levels[site.level] = (tally.levels[site.level] ?? 0) + 1;
+                    tally.assigned += site.occupants.length;
+                    if (site.occupants.length) tally.staffed++;
+                  } else tally.pending++;
+                }
+                writeLog({ kind: 'verification-material-day', tick: world.tick,
+                  day: Math.floor(world.tick / TICKS_PER_DAY), season: world.season,
+                  people: livingSettlers(world), villageCanHeat: world.villageCanHeat ?? null,
+                  stock: world.resources, cap: world.storageMax, sites,
+                  gatheredToDate: world.lifetimeStats?.totalResourcesGathered ?? null,
+                  precedingFoodDay: world.foodHistory?.at(-1) ?? null });
+              }
+              if (!checkpoints.has(tick)) continue;""")
+          replace_once("""  run();
+          } catch (error) {""", """  run();
+            if (activeWorld) {
+              // At the end of the run only: canonical save preparation can synchronize genealogy.
+              writeFileSync(resolve(logDirectory, 'verification-final-save.json'),
+                JSON.stringify(buildSaveData(activeWorld, createInitialViewForWorld(activeWorld))), 'utf8');
+            }
+          } catch (error) {""")
+          p.write_text(s)
+          PY
+      - name: Run existing 360-day producer harness
+        shell: bash
+        run: |
+          set -o pipefail
+          npx tsx scripts/run-full-year.mts --scenario=producers --days=360 --seed=12345 --bot --verbose | tee producer-growth.log
+      - name: Verify the full run completed
+        shell: bash
+        run: |
+          node --input-type=commonjs <<'NODE'
+          const rows = require('node:fs').readFileSync('producer-growth.log','utf8').split(/\r?\n/)
+            .filter(line => line.startsWith('{"timestamp"')).map(line => JSON.parse(line));
+          const end = rows.find(row => row.kind === 'full-year-complete' && row.days === 360);
+          const checkpoints = rows.filter(row => row.kind === 'full-year-checkpoint');
+          if (!end || !checkpoints.some(row => row.day === 360)) throw new Error('Missing completed 360-day run');
+          for (const row of checkpoints) {
+            if (row.health.invariants.violations !== 0) throw new Error('Invariant violations at day ' + row.day);
+            console.log(JSON.stringify({day: row.day, settlers: row.population.settlers, working: row.health.workforce.working, staffedFarms: row.health.workforce.staffedFarms, residences: row.health.housing.residences, food: row.food, wood: row.wood, skillPoints: row.skillPoints}));
+          }
+          const removals = rows.filter(row => row.kind === 'verification-demolition');
+          const invalid = removals.filter(row => Object.keys(row.capacityBefore).some(key => row.capacityAfter[key] < row.capacityBefore[key]));
+          if (invalid.length) throw new Error('Automatic storage capacity reductions: ' + JSON.stringify(invalid));
+          const daily = rows.filter(row => row.kind === 'verification-material-day');
+          if (daily.length !== 360) throw new Error('Missing daily verification snapshots: ' + daily.length);
+          console.log(JSON.stringify({kind:'verification-annual-summary', demolitionCommands:removals.length,
+            demolished:removals.flatMap(row=>row.removed), winterUnheated:daily.filter(row=>row.season==='winter'&&row.villageCanHeat===false).length,
+            winterDays:daily.filter(row=>row.season==='winter').length}));
+          NODE
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pr320-annual-capacity-verification
+          path: |
+            producer-growth.log
+            docs/log/verification-final-save.json
+            docs/log/event-log-producers-seed12345-360d-*.jsonl
+          retention-days: 7
