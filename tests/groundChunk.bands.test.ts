@@ -253,3 +253,48 @@ describe('the ground fill is budgeted per frame, and a season change costs nothi
     expect(groundDraws(), 'a season change left the map with nothing to draw').toBeGreaterThan(0);
   });
 });
+
+describe('zoomed-out ground coverage', () => {
+  it('shows coarse terrain across the view on the first frame at 25% zoom', () => {
+    const map = generateRawTerrain(WORLD_W, WORLD_H, SEED, MapSize.Medium, 'continental');
+    map.decorations = [];
+    const snapshot = {
+      worldMap: map,
+      camera: { x: WORLD_W / 2, y: WORLD_H / 2, zoom: 0.25 },
+      width: WORLD_W, height: WORLD_H, season: Season.Spring, dayInYear: 100,
+    } as unknown as RenderSnapshot;
+    resetTerrainCaches();
+    counts.paintedPixels = 0;
+    counts.drawnWidths = [];
+    drawGround(destinationContext(), snapshot, 300, 225);
+    // Four or more full-size projected chunks must be visible, not two completed chunks and void.
+    expect(counts.drawnWidths.filter((width) => width === CHUNK).length).toBeGreaterThanOrEqual(4);
+    expect(counts.paintedPixels).toBeLessThanOrEqual(GROUND_BAKE_PIXEL_BUDGET + CHUNK);
+  });
+});
+
+
+describe('ground retained while panning', () => {
+  it('reuses recently viewed ground after panning away and back', () => {
+    const map = generateRawTerrain(WORLD_W, WORLD_H, SEED, MapSize.Medium, 'continental');
+    map.decorations = [];
+    const destination = destinationContext();
+    const snapshot = (x: number): RenderSnapshot => ({
+      worldMap: map, camera: { x, y: 450, zoom: 1 },
+      width: WORLD_W, height: WORLD_H, season: Season.Spring, dayInYear: 100,
+    } as unknown as RenderSnapshot);
+    resetTerrainCaches();
+    for (const x of [180, 1020]) {
+      let frames = 0;
+      do {
+        counts.paintedPixels = 0;
+        drawGround(destination, snapshot(x), 100, 100);
+        frames++;
+      } while (counts.paintedPixels > 0 && frames < 250);
+      expect(counts.paintedPixels).toBe(0);
+    }
+    counts.paintedPixels = 0;
+    drawGround(destination, snapshot(180), 100, 100);
+    expect(counts.paintedPixels).toBe(0);
+  });
+});

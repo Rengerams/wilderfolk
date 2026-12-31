@@ -249,10 +249,10 @@ export const SIMULATION_DECISIONS = {
   terrainClearingFields: {
     owner: 'renderer/terrain.ts — buildTerrainCache',
     cadence: 'render',
-    cadenceNote: 'Refresh override-dependent Whittaker fields on terrain revision; chunk surfaces retain their separate regional revision keys. Only renderer-local caches change.',
+    cadenceNote: 'Refresh override-dependent Whittaker fields on terrain revision; regional chunk caches use coarse previews at all zoom levels and retain up to 48 recently viewed offscreen chunks. Only renderer-local caches change.',
     writes: [],
     scheduledFrom: 'renderer/terrain.drawGround',
-    testFile: 'tests/groundChunk.rebake.test.ts, tests/terrain.clearingVisuals.test.ts',
+    testFile: 'tests/groundChunk.rebake.test.ts, tests/groundChunk.bands.test.ts, tests/terrain.clearingVisuals.test.ts',
   },
   colonyMovementObservation: {
     owner: 'scripts/colonyHealth.ts — createColonyObserver, sampleMovement, observe',
@@ -843,10 +843,10 @@ export const SIMULATION_DECISIONS = {
   terrainRiverSurface: {
     owner: 'renderer/whittakerTerrain.ts — buildRiverSurfaceFields, buildWhittakerFields, bakeWhittakerGround, sampleRiverPhase',
     cadence: 'render',
-    cadenceNote: 'Read-only map-cache prepass, grassland clearing mask, and budgeted chunk baking; no simulation writes.',
+    cadenceNote: 'Read-only map-cache prepass, grassland clearing mask, and budgeted chunk baking; coarse previews cover zoomed-out views while up to 48 recent offscreen chunks are retained; no simulation writes.',
     writes: [],
     scheduledFrom: 'renderer/terrain.ts → buildWhittakerFields on map cache change; bakeWhittakerGround for uncached ground chunks',
-    testFile: 'tests/terrain.riverMaterials.test.ts, tests/terrain.clearingVisuals.test.ts',
+    testFile: 'tests/terrain.riverMaterials.test.ts, tests/terrain.clearingVisuals.test.ts, tests/groundChunk.bands.test.ts',
   },
   commands: {
     owner: 'commands.ts (simWorker) → domain owners: building placement (placementUtils.getPlaceBuildingFailureReason and fishingSpotHasShoreAccess; read-only preview via pathfinding.previewSolidObstacleGrid and buildingAccessPoints), maintenance, staffing and configuration, settler interaction, forge, combat, diplomacy, story, town hall and trade',
