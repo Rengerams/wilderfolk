@@ -8,7 +8,7 @@
 - Reporter: investigation of issue #314
 - Area: auto-play, research, winter economy
 - Owner module: `virtualPlayer.ts`; heating cost remains owned by `economy.ts`
-- Related PR/commit: issue #314
+- Related PR/commit: PR #317; related issue #314
 
 ## Status history
 - 2026-12-30 — reproduced by a focused test and fixed in the existing auto-play decision owner.

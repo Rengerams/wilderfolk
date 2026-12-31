@@ -4,6 +4,8 @@
 
 - **Fixed (30 Dec 2026):** Auto-play preserves winter heating fuel when starting ordinary research; emergency medical research remains available.
 
+- **Performance (30 Dec 2026):** Housing diagnostics index residents once per snapshot, reducing repeated scans in large settlements.
+
 - **Fixed (29 Dec 2026):** Housing pressure excludes unoccupied reserved Leader’s House beds, so auto-play builds needed ordinary housing before settlers run out of assignable beds.
 
 - **Performance (29 Dec 2026):** Reuse exact directed diagonal clearance on stable navigation grids. One-off previews and caller-owned grids retain uncached checks.
