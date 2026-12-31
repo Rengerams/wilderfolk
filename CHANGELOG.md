@@ -2,7 +2,7 @@
 
 ## 0.6.5.3 [Unreleased]
 
-- **Fixed (31 Dec 2026):** Zoomed-out maps show a coarse ground preview sooner and retain recently viewed terrain while panning.
+- **Fixed (31 Dec 2026):** Zoomed-out maps show a coarse ground preview sooner, retain recently viewed terrain while panning, and keep complete previews during zoom changes.
 
 - **Performance (30 Dec 2026):** Housing diagnostics index residents once per snapshot, reducing repeated scans in large settlements.
 

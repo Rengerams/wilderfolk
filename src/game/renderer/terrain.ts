@@ -303,9 +303,9 @@ function buildTerrainCache(state: RenderSnapshot, cw: number, ch: number) {
       geometry: ReturnType<typeof chunkGeometry>,
       revision: string,
     ): void => {
-      if (chunk.preview) disposeCanvasSurface(chunk.preview);
-      if (chunk.previewProjected) disposeCanvasSurface(chunk.previewProjected);
       if (chunk.rowsTotal > 0 && chunk.rowsBaked >= chunk.rowsTotal) {
+        if (chunk.preview) disposeCanvasSurface(chunk.preview);
+        if (chunk.previewProjected) disposeCanvasSurface(chunk.previewProjected);
         chunk.preview = chunk.canvas;
         chunk.previewProjected = chunk.projected;
         chunk.previewStep = chunk.bakedStep;
@@ -313,20 +313,17 @@ function buildTerrainCache(state: RenderSnapshot, cw: number, ch: number) {
       } else {
         disposeCanvasSurface(chunk.canvas);
         if (chunk.projected) disposeCanvasSurface(chunk.projected);
-        chunk.preview = null;
-        chunk.previewProjected = null;
-        chunk.previewReady = false;
       }
       chunk.canvas = createCanvasSurface(Math.max(1, Math.ceil(geometry.worldW / targetStep)), geometry.rowsTotal);
       chunk.projected = null;
       chunk.rowsBaked = 0;
       chunk.rowsTotal = geometry.rowsTotal;
       chunk.bakedStep = targetStep;
-      chunk.revision = revision;
-      if (chunk.decor) {
+      if (chunk.revision !== revision && chunk.decor) {
         disposeCanvasSurface(chunk.decor);
         chunk.decor = null;
       }
+      chunk.revision = revision;
     };
 
     const ensureChunk = (origin: { x: number; y: number }): GroundChunk => {
@@ -431,23 +428,7 @@ function buildTerrainCache(state: RenderSnapshot, cw: number, ch: number) {
       const chunk = whittakerChunks.get(`${origin.x},${origin.y}`);
       if (!chunk) continue;
       if (!(chunk.bakedStep * 2 <= targetStep || chunk.bakedStep >= targetStep * 2)) continue;
-      if (chunk.rowsBaked > 0) {
-        // A canvas with rows already in it can stand in for the chunk; an empty one cannot.
-        if (chunk.preview) disposeCanvasSurface(chunk.preview);
-        if (chunk.previewProjected) disposeCanvasSurface(chunk.previewProjected);
-        chunk.preview = chunk.canvas;
-        chunk.previewProjected = chunk.projected;
-        chunk.previewReady = true;
-      } else {
-        disposeCanvasSurface(chunk.canvas);
-        if (chunk.projected) disposeCanvasSurface(chunk.projected);
-      }
-      chunk.projected = null;
-      const rows = Math.max(1, Math.ceil(chunk.worldH / targetStep));
-      chunk.canvas = createCanvasSurface(Math.max(1, Math.ceil(chunk.worldW / targetStep)), rows);
-      chunk.rowsTotal = rows;
-      chunk.bakedStep = targetStep;
-      chunk.rowsBaked = 0;
+      refreshChunk(chunk, chunkGeometry(origin), chunk.revision);
       rebaked++;
     }
 
