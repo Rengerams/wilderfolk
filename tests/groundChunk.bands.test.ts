@@ -2,7 +2,8 @@
  * The budgeted ground fill must match an unbudgeted bake: a chunk is filled in horizontal bands under
  * a per-frame pixel budget, so a band at its row offset must equal the same rows of a whole-chunk bake.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import * as heightMesh from '../src/game/renderer/heightMesh';
 import { generateRawTerrain } from '../src/game/terrain/terragen';
 import { GROUND_BAKE_PIXEL_BUDGET, drawGround, planGroundChunks, resetTerrainCaches } from '../src/game/renderer/terrain';
 import { MapSize, Season, type WorldMap } from '../src/game/gameTypes';
@@ -251,5 +252,62 @@ describe('the ground fill is budgeted per frame, and a season change costs nothi
     drawGround(destination, snapshot(Season.Winter), view.width, view.height);
     expect(counts.paintedPixels, 'a season change re-baked ground').toBe(0);
     expect(groundDraws(), 'a season change left the map with nothing to draw').toBeGreaterThan(0);
+  });
+});
+
+describe('zoomed-out ground coverage', () => {
+  it('shows coarse terrain across the view on the first frame at 25% zoom', () => {
+    const map = generateRawTerrain(WORLD_W, WORLD_H, SEED, MapSize.Medium, 'continental');
+    map.decorations = [];
+    const snapshot = {
+      worldMap: map,
+      camera: { x: WORLD_W / 2, y: WORLD_H / 2, zoom: 0.25 },
+      width: WORLD_W, height: WORLD_H, season: Season.Spring, dayInYear: 100,
+    } as unknown as RenderSnapshot;
+    resetTerrainCaches();
+    const projections = vi.spyOn(heightMesh, 'bakeHeightMeshSurface');
+    const destination = destinationContext();
+    try {
+      for (let frame = 0; frame < 4; frame++) {
+        projections.mockClear();
+        counts.paintedPixels = 0;
+        counts.drawnWidths = [];
+        drawGround(destination, snapshot, 300, 225);
+        expect(projections.mock.calls.length).toBeLessThanOrEqual(8);
+        expect(counts.drawnWidths.filter((width) => width === CHUNK).length).toBeGreaterThanOrEqual(4);
+        expect(counts.paintedPixels).toBeLessThanOrEqual(GROUND_BAKE_PIXEL_BUDGET + CHUNK);
+      }
+      // The window spans the entire map, including the narrower rightmost column.
+      expect(counts.drawnWidths.filter((width) => width === CHUNK)).toHaveLength(16);
+    } finally {
+      projections.mockRestore();
+      resetTerrainCaches();
+    }
+  });
+});
+
+
+describe('ground retained while panning', () => {
+  it('reuses recently viewed ground after panning away and back', () => {
+    const map = generateRawTerrain(WORLD_W, WORLD_H, SEED, MapSize.Medium, 'continental');
+    map.decorations = [];
+    const destination = destinationContext();
+    const snapshot = (x: number): RenderSnapshot => ({
+      worldMap: map, camera: { x, y: 450, zoom: 1 },
+      width: WORLD_W, height: WORLD_H, season: Season.Spring, dayInYear: 100,
+    } as unknown as RenderSnapshot);
+    resetTerrainCaches();
+    for (const x of [180, 1020]) {
+      let frames = 0;
+      do {
+        counts.paintedPixels = 0;
+        drawGround(destination, snapshot(x), 100, 100);
+        frames++;
+      } while (counts.paintedPixels > 0 && frames < 250);
+      expect(counts.paintedPixels).toBe(0);
+    }
+    counts.paintedPixels = 0;
+    drawGround(destination, snapshot(180), 100, 100);
+    expect(counts.paintedPixels).toBe(0);
   });
 });

@@ -4,6 +4,10 @@
 
 - **Docs (1 Jan 2027):** Reconcile the 0.6.5.2 roadmap with merged features and clarify the remaining work on large colonies, family housing, food and winter heating.
 
+- **Performance (1 Jan 2027):** Zoomed-out terrain previews and final ground tiles share a limit of eight height projections per frame to avoid bursts of drawing while panning.
+
+- **Fixed (31 Dec 2026):** Zoomed-out maps show a coarse ground preview sooner, retain recently viewed terrain while panning, and keep complete previews during zoom changes.
+
 - **Fixed (31 Dec 2026):** When a near-full wood shelf cannot hold the winter heating reserve plus the minimum stock, auto-play prioritizes affordable storage instead of adding or upgrading a producer.
 
 - **Fixed (30 Dec 2026):** Auto-play can upgrade a staffed producer during an urgent shortage while another is under construction. Wood pressure excludes the reserved winter fuel, and upgrades retain their actual costs and repair/heating reserves.
