@@ -1,5 +1,7 @@
 # Bug report summary — one line per report
 
+**2026-12-31 — [Zoomed-out terrain shows black gaps](../bug_report/2026-12-31-zoomed-out-terrain-gaps.md):** fixed locally; coarse previews and bounded recent ground retention reduce empty patches while panning.
+
 **2026-12-30 — [Research spends winter heating fuel](../bug_report/2026-12-30-research-spends-winter-heating-fuel.md):** resolved locally; ordinary auto-play research preserves the heating reserve.
 
 **2026-12-29 — [Reserved manor beds mask housing pressure](../bug_report/2026-12-29-reserved-manor-masks-housing-pressure.md):** resolved locally; ordinary housing priority uses effective capacity; targeted regressions pass, annual verification pending.

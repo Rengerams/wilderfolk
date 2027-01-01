@@ -23,7 +23,7 @@ interface SurfaceSize {
 
 const capture: { image: CapturedImage | null } = { image: null };
 /** Pixels the bake asked for, the widths of every `drawImage`, and every surface that was sized. */
-const counts = { paintedPixels: 0, drawnWidths: [] as number[], created: [] as SurfaceSize[] };
+const counts = { paintedPixels: 0, drawnWidths: [] as number[], drawnSources: [] as SurfaceSize[], created: [] as SurfaceSize[] };
 const realDocument = (globalThis as { document?: unknown }).document;
 
 /** The context every offscreen surface gets: captures the bake, counts the pixels it asked for. */
@@ -103,7 +103,7 @@ function destinationContext(): CanvasRenderingContext2D {
     setLineDash: () => {},
     createLinearGradient: () => gradient,
     createRadialGradient: () => gradient,
-    drawImage: (source: { width: number }) => { counts.drawnWidths.push(source.width); },
+    drawImage: (source: SurfaceSize) => { counts.drawnWidths.push(source.width); counts.drawnSources.push(source); },
     fillStyle: '',
     strokeStyle: '',
     lineWidth: 1,
@@ -120,6 +120,30 @@ const VIEW_H = 1100;
 const CHUNK = 256;
 
 describe('a zoom re-bakes the ground chunk by chunk, in place', () => {
+  it.each([2, 3] as const)('keeps a complete preview after panning and zooming on terrain version %i', (version) => {
+    const map = generateRawTerrain(WORLD_W, WORLD_H, SEED, MapSize.Medium, 'continental');
+    map.generationVersion = version;
+    map.decorations = [];
+    const destination = destinationContext();
+    const snapshot = (x: number, y: number, zoom: number): RenderSnapshot => ({
+      worldMap: map, camera: { x, y, zoom }, width: WORLD_W, height: WORLD_H,
+      season: Season.Spring, dayInYear: 100,
+    } as unknown as RenderSnapshot);
+    resetTerrainCaches();
+    for (let frame = 0; frame < 3; frame++) {
+      counts.drawnSources = [];
+      drawGround(destination, snapshot(128, 128, 1), 1, 1);
+    }
+    const previewWidth = version === 3 ? CHUNK : CHUNK / 4;
+    const preview = counts.drawnSources.find((surface) => surface.width === previewWidth);
+    expect(preview).toBeDefined();
+    drawGround(destination, snapshot(1100, 800, 1), 1, 1);
+    counts.drawnSources = [];
+    drawGround(destination, snapshot(128, 128, 0.5), 800, 600);
+    expect(preview?.width).toBe(previewWidth);
+    expect(counts.drawnSources).toContain(preview);
+  });
+
   it('refreshes the clearing fields without discarding unaffected chunk surfaces', () => {
     const map = generateRawTerrain(WORLD_W, WORLD_H, SEED, MapSize.Medium, 'continental');
     map.decorations = [];

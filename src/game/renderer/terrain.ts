@@ -90,7 +90,10 @@ const DECOR_RAISED_TOP_MARGIN = DECOR_CHUNK_MARGIN + HEIGHT_MESH_TOP_PAD;
 const DECOR_BAKE_CHUNKS_PER_FRAME = 1;
 
 export const GROUND_BAKE_PIXEL_BUDGET = 8192;
+// Mesh warps cost a full-size surface even for a low-resolution preview.
+const GROUND_MESH_PROJECTIONS_PER_FRAME = 8;
 const GROUND_PREVIEW_STEP_FACTOR = 4;
+const RETAINED_OFFSCREEN_GROUND_CHUNKS = 48;
 const GROUND_REBAKE_CHUNKS_PER_FRAME = 1;
 /** World px per canvas px to bake the ground at for a camera zoom: nearest power of two to `1 / zoom`, clamped to 1–4. */
 export function targetGroundStep(zoom: number): number {
@@ -262,14 +265,22 @@ function buildTerrainCache(state: RenderSnapshot, cw: number, ch: number) {
     // Every planned chunk stays cached for this frame, materialised or not, so the prune below only
     // drops what the camera has left behind.
     const keep = new Set<string>();
-    for (const origin of plan) keep.add(`${origin.x},${origin.y}`);
+    for (const origin of plan) {
+      const key = `${origin.x},${origin.y}`;
+      keep.add(key);
+      const cached = whittakerChunks.get(key);
+      if (cached) {
+        whittakerChunks.delete(key);
+        whittakerChunks.set(key, cached);
+      }
+    }
     let budget = GROUND_BAKE_PIXEL_BUDGET;
 
     /** What a chunk at `origin` covers — sized without allocating, so a plan entry can be costed first. */
     const chunkGeometry = (origin: { x: number; y: number }) => {
       const worldW = Math.min(chunkWorld, state.width - origin.x);
       const worldH = Math.min(chunkWorld, state.height - origin.y);
-      const previewStep = Math.min(4, targetStep * GROUND_PREVIEW_STEP_FACTOR);
+      const previewStep = Math.min(16, targetStep * GROUND_PREVIEW_STEP_FACTOR);
       return {
         worldW,
         worldH,
@@ -294,9 +305,9 @@ function buildTerrainCache(state: RenderSnapshot, cw: number, ch: number) {
       geometry: ReturnType<typeof chunkGeometry>,
       revision: string,
     ): void => {
-      if (chunk.preview) disposeCanvasSurface(chunk.preview);
-      if (chunk.previewProjected) disposeCanvasSurface(chunk.previewProjected);
       if (chunk.rowsTotal > 0 && chunk.rowsBaked >= chunk.rowsTotal) {
+        if (chunk.preview) disposeCanvasSurface(chunk.preview);
+        if (chunk.previewProjected) disposeCanvasSurface(chunk.previewProjected);
         chunk.preview = chunk.canvas;
         chunk.previewProjected = chunk.projected;
         chunk.previewStep = chunk.bakedStep;
@@ -304,20 +315,17 @@ function buildTerrainCache(state: RenderSnapshot, cw: number, ch: number) {
       } else {
         disposeCanvasSurface(chunk.canvas);
         if (chunk.projected) disposeCanvasSurface(chunk.projected);
-        chunk.preview = null;
-        chunk.previewProjected = null;
-        chunk.previewReady = false;
       }
       chunk.canvas = createCanvasSurface(Math.max(1, Math.ceil(geometry.worldW / targetStep)), geometry.rowsTotal);
       chunk.projected = null;
       chunk.rowsBaked = 0;
       chunk.rowsTotal = geometry.rowsTotal;
       chunk.bakedStep = targetStep;
-      chunk.revision = revision;
-      if (chunk.decor) {
+      if (chunk.revision !== revision && chunk.decor) {
         disposeCanvasSurface(chunk.decor);
         chunk.decor = null;
       }
+      chunk.revision = revision;
     };
 
     const ensureChunk = (origin: { x: number; y: number }): GroundChunk => {
@@ -384,8 +392,10 @@ function buildTerrainCache(state: RenderSnapshot, cw: number, ch: number) {
       decorBaked++;
     }
 
+    let projectionsLeft = GROUND_MESH_PROJECTIONS_PER_FRAME;
     let covered = 0;
     for (const origin of plan) {
+      if (projectionsLeft === 0) break;
       const existing = whittakerChunks.get(`${origin.x},${origin.y}`);
       if (existing && (!existing.preview || existing.previewReady)) continue;
       const geometry = chunkGeometry(origin);
@@ -406,6 +416,7 @@ function buildTerrainCache(state: RenderSnapshot, cw: number, ch: number) {
       if (!bakedPreview) break; // no continuous fields: the guard above already excluded this
       getCanvasContext(preview).drawImage(bakedPreview, 0, 0);
       if (heightMesh) {
+        projectionsLeft--;
         chunk.previewProjected = bakeHeightMeshSurface(preview, map, {
           x: chunk.worldX, y: chunk.worldY, width: chunk.worldW, height: chunk.worldH,
         });
@@ -422,29 +433,13 @@ function buildTerrainCache(state: RenderSnapshot, cw: number, ch: number) {
       const chunk = whittakerChunks.get(`${origin.x},${origin.y}`);
       if (!chunk) continue;
       if (!(chunk.bakedStep * 2 <= targetStep || chunk.bakedStep >= targetStep * 2)) continue;
-      if (chunk.rowsBaked > 0) {
-        // A canvas with rows already in it can stand in for the chunk; an empty one cannot.
-        if (chunk.preview) disposeCanvasSurface(chunk.preview);
-        if (chunk.previewProjected) disposeCanvasSurface(chunk.previewProjected);
-        chunk.preview = chunk.canvas;
-        chunk.previewProjected = chunk.projected;
-        chunk.previewReady = true;
-      } else {
-        disposeCanvasSurface(chunk.canvas);
-        if (chunk.projected) disposeCanvasSurface(chunk.projected);
-      }
-      chunk.projected = null;
-      const rows = Math.max(1, Math.ceil(chunk.worldH / targetStep));
-      chunk.canvas = createCanvasSurface(Math.max(1, Math.ceil(chunk.worldW / targetStep)), rows);
-      chunk.rowsTotal = rows;
-      chunk.bakedStep = targetStep;
-      chunk.rowsBaked = 0;
+      refreshChunk(chunk, chunkGeometry(origin), chunk.revision);
       rebaked++;
     }
 
  
     sharpen: for (const origin of plan) {
-      if (budget <= 0) break;
+      if (budget <= 0 || projectionsLeft === 0) break;
       const chunk = ensureChunk(origin);
       const chunkStep = chunk.bakedStep;
       while (budget > 0 && chunk.rowsBaked < chunk.rowsTotal) {
@@ -473,6 +468,7 @@ function buildTerrainCache(state: RenderSnapshot, cw: number, ch: number) {
         // Warp once per completed chunk, never inside the animation frame's draw path.
         // Both preview and final use the exact same terrain mesh / world XY coordinates.
         if (heightMesh && !chunk.projected) {
+          projectionsLeft--;
           chunk.projected = bakeHeightMeshSurface(chunk.canvas, map, {
             x: chunk.worldX, y: chunk.worldY, width: chunk.worldW, height: chunk.worldH,
           });
@@ -489,12 +485,15 @@ function buildTerrainCache(state: RenderSnapshot, cw: number, ch: number) {
       if (budget <= 0) break;
     }
 
-    // Prune chunks that moved out of the viewport + margin, releasing their surfaces.
-    for (const [chunkKey, chunk] of [...whittakerChunks]) {
-      if (!keep.has(chunkKey)) {
-        disposeGroundChunk(chunk);
-        whittakerChunks.delete(chunkKey);
-      }
+    // Keep a bounded recent offscreen history so panning back does not rebuild every chunk.
+    let offscreen = 0;
+    for (const key of whittakerChunks.keys()) if (!keep.has(key)) offscreen++;
+    for (const [chunkKey, chunk] of whittakerChunks) {
+      if (offscreen <= RETAINED_OFFSCREEN_GROUND_CHUNKS) break;
+      if (keep.has(chunkKey)) continue;
+      disposeGroundChunk(chunk);
+      whittakerChunks.delete(chunkKey);
+      offscreen--;
     }
 
     return;
