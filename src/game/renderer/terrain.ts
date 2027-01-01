@@ -90,6 +90,8 @@ const DECOR_RAISED_TOP_MARGIN = DECOR_CHUNK_MARGIN + HEIGHT_MESH_TOP_PAD;
 const DECOR_BAKE_CHUNKS_PER_FRAME = 1;
 
 export const GROUND_BAKE_PIXEL_BUDGET = 8192;
+// Mesh warps cost a full-size surface even for a low-resolution preview.
+const GROUND_MESH_PROJECTIONS_PER_FRAME = 8;
 const GROUND_PREVIEW_STEP_FACTOR = 4;
 const RETAINED_OFFSCREEN_GROUND_CHUNKS = 48;
 const GROUND_REBAKE_CHUNKS_PER_FRAME = 1;
@@ -390,8 +392,10 @@ function buildTerrainCache(state: RenderSnapshot, cw: number, ch: number) {
       decorBaked++;
     }
 
+    let projectionsLeft = GROUND_MESH_PROJECTIONS_PER_FRAME;
     let covered = 0;
     for (const origin of plan) {
+      if (projectionsLeft === 0) break;
       const existing = whittakerChunks.get(`${origin.x},${origin.y}`);
       if (existing && (!existing.preview || existing.previewReady)) continue;
       const geometry = chunkGeometry(origin);
@@ -412,6 +416,7 @@ function buildTerrainCache(state: RenderSnapshot, cw: number, ch: number) {
       if (!bakedPreview) break; // no continuous fields: the guard above already excluded this
       getCanvasContext(preview).drawImage(bakedPreview, 0, 0);
       if (heightMesh) {
+        projectionsLeft--;
         chunk.previewProjected = bakeHeightMeshSurface(preview, map, {
           x: chunk.worldX, y: chunk.worldY, width: chunk.worldW, height: chunk.worldH,
         });
@@ -434,7 +439,7 @@ function buildTerrainCache(state: RenderSnapshot, cw: number, ch: number) {
 
  
     sharpen: for (const origin of plan) {
-      if (budget <= 0) break;
+      if (budget <= 0 || projectionsLeft === 0) break;
       const chunk = ensureChunk(origin);
       const chunkStep = chunk.bakedStep;
       while (budget > 0 && chunk.rowsBaked < chunk.rowsTotal) {
@@ -463,6 +468,7 @@ function buildTerrainCache(state: RenderSnapshot, cw: number, ch: number) {
         // Warp once per completed chunk, never inside the animation frame's draw path.
         // Both preview and final use the exact same terrain mesh / world XY coordinates.
         if (heightMesh && !chunk.projected) {
+          projectionsLeft--;
           chunk.projected = bakeHeightMeshSurface(chunk.canvas, map, {
             x: chunk.worldX, y: chunk.worldY, width: chunk.worldW, height: chunk.worldH,
           });

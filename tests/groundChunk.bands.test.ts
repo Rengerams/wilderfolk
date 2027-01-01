@@ -2,7 +2,8 @@
  * The budgeted ground fill must match an unbudgeted bake: a chunk is filled in horizontal bands under
  * a per-frame pixel budget, so a band at its row offset must equal the same rows of a whole-chunk bake.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import * as heightMesh from '../src/game/renderer/heightMesh';
 import { generateRawTerrain } from '../src/game/terrain/terragen';
 import { GROUND_BAKE_PIXEL_BUDGET, drawGround, planGroundChunks, resetTerrainCaches } from '../src/game/renderer/terrain';
 import { MapSize, Season, type WorldMap } from '../src/game/gameTypes';
@@ -264,12 +265,24 @@ describe('zoomed-out ground coverage', () => {
       width: WORLD_W, height: WORLD_H, season: Season.Spring, dayInYear: 100,
     } as unknown as RenderSnapshot;
     resetTerrainCaches();
-    counts.paintedPixels = 0;
-    counts.drawnWidths = [];
-    drawGround(destinationContext(), snapshot, 300, 225);
-    // Four or more full-size projected chunks must be visible, not two completed chunks and void.
-    expect(counts.drawnWidths.filter((width) => width === CHUNK).length).toBeGreaterThanOrEqual(4);
-    expect(counts.paintedPixels).toBeLessThanOrEqual(GROUND_BAKE_PIXEL_BUDGET + CHUNK);
+    const projections = vi.spyOn(heightMesh, 'bakeHeightMeshSurface');
+    const destination = destinationContext();
+    try {
+      for (let frame = 0; frame < 4; frame++) {
+        projections.mockClear();
+        counts.paintedPixels = 0;
+        counts.drawnWidths = [];
+        drawGround(destination, snapshot, 300, 225);
+        expect(projections.mock.calls.length).toBeLessThanOrEqual(8);
+        expect(counts.drawnWidths.filter((width) => width === CHUNK).length).toBeGreaterThanOrEqual(4);
+        expect(counts.paintedPixels).toBeLessThanOrEqual(GROUND_BAKE_PIXEL_BUDGET + CHUNK);
+      }
+      // The window spans the entire map, including the narrower rightmost column.
+      expect(counts.drawnWidths.filter((width) => width === CHUNK)).toHaveLength(16);
+    } finally {
+      projections.mockRestore();
+      resetTerrainCaches();
+    }
   });
 });
 

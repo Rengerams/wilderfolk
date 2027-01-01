@@ -249,7 +249,7 @@ export const SIMULATION_DECISIONS = {
   terrainClearingFields: {
     owner: 'renderer/terrain.ts — buildTerrainCache',
     cadence: 'render',
-    cadenceNote: 'Refresh override-dependent Whittaker fields on terrain revision; regional chunk caches use coarse previews at all zoom levels and retain up to 48 recently viewed offscreen chunks. Only renderer-local caches change.',
+    cadenceNote: 'Refresh override-dependent Whittaker fields on terrain revision; coarse previews and final bakes share eight mesh projections per frame at all zoom levels and retain up to 48 recently viewed offscreen chunks. Only renderer-local caches change.',
     writes: [],
     scheduledFrom: 'renderer/terrain.drawGround',
     testFile: 'tests/groundChunk.rebake.test.ts, tests/groundChunk.bands.test.ts, tests/terrain.clearingVisuals.test.ts',
@@ -843,7 +843,7 @@ export const SIMULATION_DECISIONS = {
   terrainRiverSurface: {
     owner: 'renderer/whittakerTerrain.ts — buildRiverSurfaceFields, buildWhittakerFields, bakeWhittakerGround, sampleRiverPhase',
     cadence: 'render',
-    cadenceNote: 'Read-only map-cache prepass, grassland clearing mask, and budgeted chunk baking; coarse previews cover zoomed-out views while up to 48 recent offscreen chunks are retained; no simulation writes.',
+    cadenceNote: 'Read-only map-cache prepass, grassland clearing mask, and budgeted chunk baking; coarse previews share the projection budget with final bakes while up to 48 recent offscreen chunks are retained; no simulation writes.',
     writes: [],
     scheduledFrom: 'renderer/terrain.ts → buildWhittakerFields on map cache change; bakeWhittakerGround for uncached ground chunks',
     testFile: 'tests/terrain.riverMaterials.test.ts, tests/terrain.clearingVisuals.test.ts, tests/groundChunk.bands.test.ts',
