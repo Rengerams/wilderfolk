@@ -14,6 +14,8 @@
 - 2026-12-27 — observed actual early-year newborn housing warnings with all assignable beds occupied.
 - 2026-12-29 — reproduced incorrect pressure on the merged parent by running the focused test.
 
+- 2027-01-02 — Reproduced the same nominal-capacity mistake in the long-run stall verdict. A controlled case with one unhoused settler, six occupied ordinary beds, one occupied manor bed and 19 reserved vacancies passed despite no construction.
+
 ## Observed behavior
 A completed Leader's House with vacant reserved beds makes the pressure report comfortable even when the ordinary House has five or all six occupants. The auto-play housing decision then skips ahead-of-need housing.
 
@@ -33,6 +35,8 @@ collectHousingDiagnostics divides occupied beds by nominal capacity despite popu
 
 ## Fix
 Use the canonical getEffectiveBedCapacity as the denominator, retaining nominal statistics and existing food, material and construction gates. Correct unrelated decision fixtures to provide the homes and spare beds they assume.
+
+The follow-up in `scripts/colonyHealth.ts` uses the diagnostic's `openBeds` in `assessColonyStall`. A focused Node 24 replay of the verdict now flags zero assignable vacancies and clears the control with one ordinary bed free. See `tests/longRunStallVerdict.test.ts`.
 
 ## Save/migration impact
 None. Pure read-only projection; no persisted fields or assignment authority change.

@@ -6,6 +6,8 @@ import type { Building, Entity, WorldMap } from './gameTypes';
 import { BUILDING_CONFIGS, BuildingType, PATH_CELL } from './gameTypes';
 import {
   Walkability,
+  copyPathElevations,
+  hasContinuousFields,
   getTerrainRevision,
   isWalkableTerrainType,
   tileAt,
@@ -206,25 +208,25 @@ function buildPathGrid(map: WorldMap, buildings?: Building[]): PathGrid {
   const rows = map.height;
   const blocked = new Uint8Array(cols * rows);
   const terrainBlocked = new Uint8Array(cols * rows);
-  const elevation = new Float32Array(cols * rows);
+  const paths = map.pathGrid && map.pCols === cols && map.pRows === rows ? map.pathGrid : undefined;
+  const continuous = paths && hasContinuousFields(map);
+  const elevation = continuous ? copyPathElevations(map) : new Float32Array(cols * rows);
 
-  // Teraforge's L0 path grid is the authoritative occupancy layer; maps without one fall back to
-  // the tile owner, so both answer "can a walker stand here?" through one rule.
-  const hasPathGrid = !!map.pathGrid && map.pCols === cols && map.pRows === rows;
-  for (let y = 0; y < rows; y++) {
-    for (let x = 0; x < cols; x++) {
-      const i = y * cols + x;
-      const t = tileAt(map, x, y);
-      if (!t) continue;
-      elevation[i] = t.elevation;
-      // The L0 grid is authoritative: water and generator-reserved decor (a big rock) both bar
-      // walking; a map without one falls back to the terrain trait.
-      blocked[i] = hasPathGrid
-        ? (map.pathGrid![i] === Walkability.Open ? 0 : 1)
-        : (isWalkableTerrainType(t.type) ? 0 : 1);
-      terrainBlocked[i] = blocked[i];
+  if (paths && continuous) {
+    for (let i = 0; i < blocked.length; i++) blocked[i] = paths[i] === Walkability.Open ? 0 : 1;
+  } else {
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < cols; x++) {
+        const tile = tileAt(map, x, y);
+        if (!tile) continue;
+        const i = y * cols + x;
+        elevation[i] = tile.elevation;
+        const open = paths ? paths[i] === Walkability.Open : isWalkableTerrainType(tile.type);
+        blocked[i] = open ? 0 : 1;
+      }
     }
   }
+  terrainBlocked.set(blocked);
   let road: Uint8Array | null = null;
   let bridge: Uint8Array | undefined;
   const roadSurfaces = new Map<number, Building[]>();

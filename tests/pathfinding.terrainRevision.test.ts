@@ -3,7 +3,7 @@
  * the seed/preset/building signature that used to imply them.
  */
 import { describe, expect, it } from 'vitest';
-import { getPathGrid } from '../src/game/pathfinding';
+import { getPathGrid, getReadOnlyPathGrid } from '../src/game/pathfinding';
 import { PATH_CELL, TerrainType, MapPreset, MapSize, type WorldMap } from '../src/game/gameTypes';
 import { bumpTerrainRevision, rebakeTerrainGrids, setTileOverride } from '../src/game/terrain/terrainGrid';
 import { testWorldMap } from '../src/test/worldMapFixtures';
@@ -12,11 +12,15 @@ describe('SIM-18 — runtime terrain overrides invalidate the path grid', () => 
   it('rebuilds blocked cells after an override is applied to an open tile', () => {
     const map = testWorldMap({ tilesX: 10, tilesY: 10, seed: 77 });
     const index = 5 * 10 + 5;
-    expect(getPathGrid(map).blocked[index]).toBe(0);
+    const original = getPathGrid(map);
+    const height = original.elevation?.[index];
+    expect(height).toBe(40);
+    expect(original.blocked[index]).toBe(0);
+    expect(getReadOnlyPathGrid(map).elevation).not.toBe(original.elevation);
 
     setTileOverride(map, 5, 5, {
       type: TerrainType.River,
-      elevation: 40,
+      elevation: 75,
       moisture: 45,
       variation: 0.5,
     });
@@ -28,7 +32,19 @@ describe('SIM-18 — runtime terrain overrides invalidate the path grid', () => 
       bottom: 6 * PATH_CELL,
     });
 
+    const flooded = getReadOnlyPathGrid(map);
+    expect(flooded.elevation?.[index]).toBe(75);
     expect(getPathGrid(map).blocked[index]).toBe(1);
+    expect(getPathGrid(map).elevation?.[index]).toBe(75);
+    expect(original.elevation?.[index]).toBe(height);
+
+    map.overrides?.delete(index);
+    rebakeTerrainGrids(map, { startTx: 5, endTx: 5, startTy: 5, endTy: 5 });
+    bumpTerrainRevision();
+    expect(getPathGrid(map).blocked[index]).toBe(0);
+    expect(getPathGrid(map).elevation?.[index]).toBe(height);
+    expect(getReadOnlyPathGrid(map).elevation?.[index]).toBe(height);
+    expect(flooded.elevation?.[index]).toBe(75);
   });
 });
 

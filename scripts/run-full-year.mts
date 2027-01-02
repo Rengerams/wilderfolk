@@ -12,7 +12,8 @@ import { decideVirtualPlayerAction, FOOD_PRODUCER_TYPES } from '../src/game/virt
 import type { WorldState } from '../src/game/gameTypes';
 import { shouldVirtualPlayerAct } from '../src/hooks/useVirtualPlayer';
 import { BUILDING_CONFIGS } from '../src/game/buildings';
-import { getResidenceCapacity, isResidenceBuilding } from '../src/game/housingModel';
+import { getChildCustodian, getResidenceCapacity, isHomelessSettler, isResidenceBuilding } from '../src/game/housingModel';
+import { HUMAN_ADULT_MIN_AGE } from '../src/game/daycycleconstants';
 import { buildHousingUnits } from '../src/game/housingPipeline';
 import { isPlayerHuman } from '../src/game/playerHuman';
 import {
@@ -162,6 +163,10 @@ interface RunCounters {
   housingRelocations: number;
   housingRepeatMoves: number;
   homelessDays: number;
+  homelessPersonTicks: number;
+  unheatedWinterDays: number;
+  childGapTicks: number;
+  childGapStarts: number;
 }
 
 const counters: RunCounters = {
@@ -175,6 +180,10 @@ const counters: RunCounters = {
   housingRelocations: 0,
   housingRepeatMoves: 0,
   homelessDays: 0,
+  homelessPersonTicks: 0,
+  unheatedWinterDays: 0,
+  childGapTicks: 0,
+  childGapStarts: 0,
 };
 
 /** The world the running attempt owns, so a failure still leaves its event-log trace on disk. */
@@ -360,6 +369,7 @@ function writeCheckpoint(
   writeLog(
     {
       kind: 'full-year-checkpoint',
+      counters: { ...counters },
       skillPoints,
       scenario: options.scenario,
       restocksAtCheckpoint: SCENARIOS[options.scenario].restocksAtCheckpoint,
@@ -416,6 +426,36 @@ function writeEventLogTrace(world: WorldState): { path: string; entries: number;
     `[colony] event log trace ${relative(projectRoot, tracePath)} entries=${world.eventLog.length} bytes=${bytes}`,
   );
   return { path: tracePath, entries: world.eventLog.length, bytes };
+}
+
+/** Measure continuously. A free bed alone is no proof that an entire family can move. */
+function sampleHousingGaps(world: WorldState, active: Map<number, number>): void {
+  let seen: Set<number> | undefined;
+  for (const child of world.entities) {
+    if (!isHomelessSettler(child)) continue;
+    counters.homelessPersonTicks++;
+    if (child.age >= HUMAN_ADULT_MIN_AGE || child.partnerId != null) continue;
+    const guardian = getChildCustodian(child, world.entities);
+    if (guardian?.residenceBuildingId == null || guardian.type !== EntityType.Human) continue;
+    (seen ??= new Set<number>()).add(child.id);
+    counters.childGapTicks++;
+    if (active.has(child.id)) continue;
+    counters.childGapStarts++;
+    active.set(child.id, world.tick);
+    const housing = collectHousingDiagnostics(world);
+    const unit = buildHousingUnits(world.entities).find(members => members.includes(child));
+    writeLog({ kind: 'child-housing-gap', tick: world.tick, childId: child.id, custodianId: guardian.id,
+      householdSize: unit?.length, openBeds: housing.openBeds,
+      reservedVacancies: Math.max(0, housing.leaderHouseBeds - housing.reservedLeaderHouseBeds) });
+  }
+  if (active.size === (seen?.size ?? 0)) return;
+  for (const [childId, start] of active) {
+    if (seen?.has(childId)) continue;
+    const child = world.entities.find(entity => entity.id === childId);
+    writeLog({ kind: 'child-housing-gap-ended', tick: world.tick, childId, durationTicks: world.tick - start,
+      residenceId: child?.residenceBuildingId ?? null });
+    active.delete(childId);
+  }
 }
 
 function run(): void {
@@ -481,9 +521,13 @@ function run(): void {
     },
   });
 
+  const activeGaps = new Map<number, number>();
   for (let tick = 1; tick <= TOTAL_TICKS; tick += 1) {
     const tickStartedAt = performance.now();
     gameTick(world);
+    if (world.tick !== startTick + tick) {
+      throw new Error(`Calendar stopped at tick ${world.tick}, expected ${startTick + tick}. Check pause and settlement status.`);
+    }
     for (const error of collectInvariantErrors(world)) {
       if (invariantErrorsSeen.has(error)) continue;
       invariantErrorsSeen.add(error);
@@ -501,6 +545,10 @@ function run(): void {
       applyBotDecision(world);
     }
 
+    sampleHousingGaps(world, activeGaps);
+    if (world.tick % TICKS_PER_DAY === 0 && world.season === 'winter' && world.villageCanHeat === false) {
+      counters.unheatedWinterDays++;
+    }
     if (!checkpoints.has(tick)) continue;
 
     if (restocksAtCheckpoint) {
@@ -531,7 +579,7 @@ function run(): void {
     if (deltas.serializeMs > SERIALIZATION_SPIKE_MS) counters.serializationSpikes += 1;
     const health = observer.observe(day, deltas, invariantErrors);
     assert(invariantErrors.length === 0, `Simulation invariants failed at day ${day}: ${invariantErrors.join('; ')}`);
-    counters.homelessDays += health.housing.homelessPlayerHumans * CHECKPOINT_INTERVAL_DAYS;
+    counters.homelessDays = counters.homelessPersonTicks / TICKS_PER_DAY;
     healthObserved.push(health);
     // Evaluated from the observations so far, so a stalled colony is named at the checkpoint it
     // first reads as stalled rather than only at the end of the run.

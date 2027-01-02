@@ -1219,10 +1219,10 @@ export function assessColonyStall(input: ColonyStallInput): ColonyStallVerdict {
   const woodPin = world.storageMax.wood * RESOURCE_PINNED_SHARE;
   const stonePin = world.storageMax.stone * RESOURCE_PINNED_SHARE;
 
-  if (housing.homelessPlayerHumans > 0 && housing.occupiedBeds >= housing.totalBeds && newBuildingsAtEnd === 0) {
+  if (housing.homelessPlayerHumans > 0 && housing.openBeds === 0 && newBuildingsAtEnd === 0) {
     reasons.push('housing-full');
     evidence.push(
-      `housing-full: ${housing.homelessPlayerHumans} homeless with every one of ${housing.totalBeds} beds taken `
+      `housing-full: ${housing.homelessPlayerHumans} homeless with no assignable beds free `
         + `and 0 buildings raised in ${final.day} days`,
     );
   }
