@@ -2,6 +2,8 @@
 
 ## 0.6.5.3 [Unreleased]
 
+- **Performance (2 Jan 2027)** — Schedule, workforce policy and district changes reuse the worker’s last acknowledged state to reduce command latency and avoid sending unchanged buildings.
+
 - **Docs (1 Jan 2027):** Reconcile the 0.6.5.2 roadmap with merged features and clarify the remaining work on large colonies, family housing, food and winter heating.
 
 - **Performance (1 Jan 2027):** Zoomed-out terrain previews and final ground tiles share a limit of eight height projections per frame to avoid bursts of drawing while panning.
