@@ -13,7 +13,8 @@ describe('SIM-18 — runtime terrain overrides invalidate the path grid', () => 
     const map = testWorldMap({ tilesX: 10, tilesY: 10, seed: 77 });
     const index = 5 * 10 + 5;
     const original = getPathGrid(map);
-    const height = original.elevation[index];
+    const height = original.elevation?.[index];
+    expect(height).toBe(40);
     expect(original.blocked[index]).toBe(0);
     expect(getReadOnlyPathGrid(map).elevation).not.toBe(original.elevation);
 
@@ -32,18 +33,18 @@ describe('SIM-18 — runtime terrain overrides invalidate the path grid', () => 
     });
 
     const flooded = getReadOnlyPathGrid(map);
-    expect(flooded.elevation[index]).toBe(75);
+    expect(flooded.elevation?.[index]).toBe(75);
     expect(getPathGrid(map).blocked[index]).toBe(1);
-    expect(getPathGrid(map).elevation[index]).toBe(75);
-    expect(original.elevation[index]).toBe(height);
+    expect(getPathGrid(map).elevation?.[index]).toBe(75);
+    expect(original.elevation?.[index]).toBe(height);
 
     map.overrides?.delete(index);
     rebakeTerrainGrids(map, { startTx: 5, endTx: 5, startTy: 5, endTy: 5 });
     bumpTerrainRevision();
     expect(getPathGrid(map).blocked[index]).toBe(0);
-    expect(getPathGrid(map).elevation[index]).toBe(height);
-    expect(getReadOnlyPathGrid(map).elevation[index]).toBe(height);
-    expect(flooded.elevation[index]).toBe(75);
+    expect(getPathGrid(map).elevation?.[index]).toBe(height);
+    expect(getReadOnlyPathGrid(map).elevation?.[index]).toBe(height);
+    expect(flooded.elevation?.[index]).toBe(75);
   });
 });
 
