@@ -525,6 +525,9 @@ function run(): void {
   for (let tick = 1; tick <= TOTAL_TICKS; tick += 1) {
     const tickStartedAt = performance.now();
     gameTick(world);
+    if (world.tick !== startTick + tick) {
+      throw new Error(`Calendar stopped at tick ${world.tick}, expected ${startTick + tick}. Check pause and settlement status.`);
+    }
     for (const error of collectInvariantErrors(world)) {
       if (invariantErrorsSeen.has(error)) continue;
       invariantErrorsSeen.add(error);

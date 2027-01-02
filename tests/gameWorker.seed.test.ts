@@ -88,29 +88,6 @@ describe('sim worker realm adopts the world seed', () => {
     expect(getSimRng('entityFactory')()).toBe(createSeededRng(222, 'entityFactory')());
   });
 });
-describe('lightweight worker commands', () => {
-  it('updates the schedule without resending unchanged buildings or genealogy', async () => {
-    const { shim, posted } = await workerWithSelfShim();
-    const replica = initGame({ seed: 54, skipTerrain: true });
-    const buildings = structuredClone(replica.buildings);
-    await shim.onmessage!({ data: { type: 'init', proto: WORKER_PROTO, world: structuredClone(replica), features: [] } });
-    await shim.onmessage!({ data: {
-      type: 'command', proto: WORKER_PROTO, commandId: 1,
-      cmd: { proto: 1, op: 'setWorkSchedule', startHour: 6, endHour: 15 },
-    } });
-    const reply = posted.at(-1) as WorkerResponse;
-    if (reply.type !== 'commandResult' || !isSimTickDelta(reply.delta)) throw Error('missing schedule delta');
-    expect(reply.ok).toBe(true);
-    expect(reply.commandId).toBe(1);
-    expect(reply.delta.buildings).toBeUndefined();
-    expect(reply.delta.changedBuildings).toHaveLength(0);
-    expect(reply.delta).not.toHaveProperty('genealogyRegistry');
-    applySimTickDelta(replica, structuredClone(reply.delta), { cloneMode: 'transfer' });
-    expect(replica.workSchedule).toEqual({ startHour: 6, endHour: 15 });
-    expect(replica.buildings).toEqual(buildings);
-  });
-});
-
 describe('owned recruitment replica baseline', () => {
   it('sends only changed buildings and new relationship data even before the first tick of a loaded colony', async () => {
     const { shim, posted } = await workerWithSelfShim();
