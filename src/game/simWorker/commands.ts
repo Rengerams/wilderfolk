@@ -283,6 +283,12 @@ export function isWorkerCommand(cmd: unknown): cmd is WorkerCommand {
   return validateWorkerCommandShape(c as { op: WorkerCommand['op'] } & Record<string, unknown>);
 }
 
+/** Commands that change only top-level policy fields, never entities or buildings. */
+export function isLightweightWorkerCommand(cmd: WorkerCommand): boolean {
+  return cmd.op === 'setWorkSchedule' || cmd.op === 'setVenueSchedule' || cmd.op === 'setWorkforcePolicy'
+    || cmd.op === 'saveDistrict' || cmd.op === 'removeDistrict';
+}
+
 /** Apply a versioned command on the worker-authoritative world. */
 export function applyWorkerCommand(world: WorldState, cmd: WorkerCommand, ownership: 'isolated' | 'owned' = 'isolated'): WorldState {
   if (world.raidRecovery?.status === 'destroyed') return world;

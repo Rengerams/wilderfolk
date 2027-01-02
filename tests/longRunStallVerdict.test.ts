@@ -33,6 +33,7 @@ function reportOf(overrides: {
       homelessPlayerHumans: 23,
       occupiedBeds: 48,
       totalBeds: 48,
+      openBeds: 0,
       ...overrides.housing,
     },
 
@@ -100,6 +101,17 @@ describe('long-run non-vacuity verdict', () => {
 
     expect(verdict.evidence.join(' ')).toContain('23 homeless');
     expect(verdict.evidence.join(' ')).toContain('larder at 0');
+  });
+
+  it.each([0, 1])('counts ordinary vacancies with reserved manor beds and %i open beds', (openBeds) => {
+    const final = reportOf({
+      housing: { totalBeds: 26, occupiedBeds: 7 - openBeds, leaderHouseBeds: 20, reservedLeaderHouseBeds: 1,
+        homelessPlayerHumans: 1, openBeds },
+    });
+    const verdict = assessColonyStall({
+      world: fakeWorld(600, 300), snapshots: [final], final, newBuildingsAtEnd: 0,
+    });
+    expect(verdict.reasons.includes('housing-full')).toBe(openBeds === 0);
   });
 
   it('clears the housing and resource rules once the colony raises a building', () => {

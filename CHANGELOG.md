@@ -2,6 +2,8 @@
 
 ## 0.6.5.3 [Unreleased]
 
+- **Performance and housing (2 Jan 2027)** — Reuse generated path heights and send smaller worker updates for settings and districts. Colony checks now count actual time without a home, record child housing gaps and cold winter days, and exclude reserved vacancies from stall decisions.
+
 - **Docs (1 Jan 2027):** Reconcile the 0.6.5.2 roadmap with merged features and clarify the remaining work on large colonies, family housing, food and winter heating.
 
 - **Performance (1 Jan 2027):** Zoomed-out terrain previews and final ground tiles share a limit of eight height projections per frame to avoid bursts of drawing while panning.

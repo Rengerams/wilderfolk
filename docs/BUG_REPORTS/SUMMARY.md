@@ -1,10 +1,12 @@
 # Bug report summary — one line per report
 
+**2027-01-02 — [Checkpoint estimates miss temporary housing gaps](../bug_report/2027-01-02-checkpoints-miss-housing-gaps.md)** — Resolved locally. The annual observer now counts person-ticks and tracks child housing gaps.
+
 **2026-12-31 — [Zoomed-out terrain shows black gaps](../bug_report/2026-12-31-zoomed-out-terrain-gaps.md):** fixed locally; coarse previews and bounded recent ground retention reduce empty patches while panning.
 
 **2026-12-30 — [Research spends winter heating fuel](../bug_report/2026-12-30-research-spends-winter-heating-fuel.md):** resolved locally; ordinary auto-play research preserves the heating reserve.
 
-**2026-12-29 — [Reserved manor beds mask housing pressure](../bug_report/2026-12-29-reserved-manor-masks-housing-pressure.md):** resolved locally; ordinary housing priority uses effective capacity; targeted regressions pass, annual verification pending.
+**2026-12-29 — [Reserved manor beds mask housing pressure](../bug_report/2026-12-29-reserved-manor-masks-housing-pressure.md):** resolved locally; ordinary housing priority uses effective capacity. The 2 January follow-up applies assignable vacancies to the stall verdict and passes the zero and one vacancy controls.
 
 **2026-12-27 — [Automatic repairs consume heating fuel](../bug_report/2026-12-27-winter-repair-consumes-heating-fuel.md):** resolved locally; preserve paid heating through the next production workday.
 

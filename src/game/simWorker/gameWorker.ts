@@ -43,6 +43,7 @@ import { ensureScentGrid, isScentGridRuntime, ScentGrid, USE_SCENT_GRID } from '
 import {
   applyWorkerCommand,
   isWorkerCommand,
+  isLightweightWorkerCommand,
   safeExtractCommandDelta,
 } from './commands';
 
@@ -143,7 +144,7 @@ function releaseAcquiredBuffer(acquired: AcquiredRenderBuffer): void {
 /* -------------------------------------------------------------------------- */
 /*  Pack & dispatch tick result                                             */
 /* -------------------------------------------------------------------------- */
-/** Use one delta preparation path for acknowledged ticks and owned recruitment. */
+/** Share replica baselines across ticks, owned recruitment and lightweight commands. */
 function prepareReplicaDelta(nextWorld: WorldState, aliveNow?: Entity[]) {
   const nextBuildings = new Map<number, BuildingFingerprint>();
   const nextBuildingGeometry = new Map<number, string>();
@@ -393,14 +394,15 @@ async function dispatchWorkerMessage(event: MessageEvent<WorkerRequest>): Promis
           break;
         }
 
-        const prepBackup = extractSimPrep(world);
+        const before: WorldState = world;
+        const lightweight = isLightweightWorkerCommand(msg.cmd);
+        const prepBackup = lightweight ? null : extractSimPrep(world);
         let delta: SimTickDelta;
         let prepared: ReturnType<typeof prepareReplicaDelta> | undefined;
         try {
-          const before = world;
           world = applyWorkerCommand(world, msg.cmd, 'owned');
-          // Recruitment retains the owned world and changes only the newcomer, beds and resources.
-          if (msg.cmd.op === 'recruitSettler' && world === before && !headlessMode) {
+          // Lightweight edits only replace the world shell. Recruitment edits the owned world in place.
+          if (!headlessMode && (lightweight || (msg.cmd.op === 'recruitSettler' && world === before))) {
             if (uploadedReplicaBaseline) {
               prevBuildingsSnapshot = uploadedReplicaBaseline.buildings;
               prevBuildingGeometry = uploadedReplicaBaseline.geometry;
@@ -422,7 +424,8 @@ async function dispatchWorkerMessage(event: MessageEvent<WorkerRequest>): Promis
           }
           if (typeof msg.commandId === 'number') lastAppliedCommandId = msg.commandId;
         } catch (err) {
-          applySimPrep(world, prepBackup);
+          if (prepBackup) applySimPrep(world, prepBackup);
+          else world = before;
           uploadedReplicaBaseline = null;
           prevBuildingsSnapshot = null;
           prevBuildingGeometry = null;

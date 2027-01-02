@@ -22,7 +22,7 @@ import { retainDialogueSessionsForWorld } from './humanChat';
 import { COMMAND_REPLY_DEADLINE_MS, GameWorkerHost, isGameWorkerEnabled, type WorkerUiPatch } from './simWorker/GameWorkerHost';
 import { applySimPrep, extractSimPrep } from './simWorker/simPrep';
 import type { StampedWorkerCommand, WorkerCommand } from './simWorker/commands';
-import { applyWorkerCommand } from './simWorker/commands';
+import { applyWorkerCommand, isLightweightWorkerCommand } from './simWorker/commands';
 import { carryPresentationControls, createOptimisticDisplayWorld, hydrateWorldRuntimeCaches } from './worldRuntimeCaches';
 import type { ScentGridReader } from './scentGrid';
 import {
@@ -49,12 +49,6 @@ const MAX_CATCHUP_STEPS = 12;
 function catchUpBudgetFor(speed: number): number {
   const requested = Number.isFinite(speed) && speed > 0 ? speed : 1;
   return Math.min(240, Math.max(MAX_CATCHUP_STEPS, Math.ceil(requested * 2)));
-}
-
-/** Commands that change only top-level policy fields, never entities or buildings. */
-function isLightweightWorkerCommand(cmd: WorkerCommand): boolean {
-  return cmd.op === 'setWorkSchedule' || cmd.op === 'setVenueSchedule' || cmd.op === 'setWorkforcePolicy'
-    || cmd.op === 'saveDistrict' || cmd.op === 'removeDistrict';
 }
 
 /** Only bounded edits may replay on the UI thread while the worker is authoritative. */

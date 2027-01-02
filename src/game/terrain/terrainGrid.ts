@@ -188,7 +188,31 @@ export function tileAt(map: WorldMap, tx: number, ty: number): TerrainTile | und
 
   const override = map.overrides?.get(ty * map.width + tx);
   if (override) return override;
+  return baseTileAt(map, tx, ty);
+}
 
+const pathElevations = new WeakMap<WorldMap, Float32Array>();
+
+/** Generated heights are fixed. Each grid receives a private copy with the current sparse overrides. */
+export function copyPathElevations(map: WorldMap): Float32Array {
+  let base = pathElevations.get(map);
+  if (!base || base.length !== map.width * map.height) {
+    base = new Float32Array(map.width * map.height);
+    for (let y = 0; y < map.height; y++) {
+      for (let x = 0; x < map.width; x++) {
+        base[y * map.width + x] = baseTileAt(map, x, y)?.elevation ?? 0;
+      }
+    }
+    pathElevations.set(map, base);
+  }
+  const elevation = base.slice();
+  if (map.overrides) {
+    for (const [index, tile] of map.overrides) elevation[index] = tile.elevation;
+  }
+  return elevation;
+}
+
+function baseTileAt(map: WorldMap, tx: number, ty: number): TerrainTile | undefined {
   let cache = projectionCache.get(map);
   const key = ty * map.width + tx;
   const cached = cache?.get(key);
